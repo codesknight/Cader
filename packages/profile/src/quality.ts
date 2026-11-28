@@ -17,6 +17,7 @@ export interface CheckResult {
   details?:unknown;
 }
 export interface QualityResume {
+  recovery_origin?:Record<string,any>;
   failure?:{code:string;stage?:QualityPhase;source?:string}|null;
   progressive?: import('./progressive.js').ProgressiveState | null;
   budget?: {execution_round:number;tool_reservations:number;cad_reservations:number;reported_tokens:number;round_tool_reservations?:number;round_cad_reservations?:number;model_steps?:number;started_at?:string};
@@ -250,6 +251,7 @@ export async function runQualityTask(options: {
   let reviewFlight: Promise<VisualResult> | undefined;
   let guidance = '';
   const referenceTask=options.referenceTask??options.resume?.reference_task??undefined;
+  const recoveryOrigin=options.resume?.recovery_origin;
   const sourceStrokeRequested=/手绘风格|手写风格|手写字体|铅笔效果|(?:保留|保持|模仿|照搬).{0,8}(?:笔触|笔迹)|sketch[- ]style|hand[- ]drawn style|handwritten font|preserve.{0,16}strokes?/i.test(task);
   const renderingContract=()=>referenceObservation?.structured?.drawing_kind!=='schematic'?{output:'editable CAD',requirements:'Follow the original requested visual features; do not invent output-style requirements.'}:({output:'editable CAD',source_is_not_output_style:true,preserve_stroke_texture:sourceStrokeRequested,preserve_source_font:sourceStrokeRequested,
     requirements:'Preserve symbols, literal labels, connections and relative layout. Hand-drawn describes the input medium; do not require rough strokes or handwriting in CAD unless explicitly requested.'});
@@ -275,7 +277,7 @@ export async function runQualityTask(options: {
   }[] = [];
   const hash = createHash('sha256').update(task).digest('hex');
   const taskId = options.resume?.task_id ?? randomUUID();
-  const state = () => ({ version: 1, progressive:null as import('./progressive.js').ProgressiveState|null,task_id: taskId, phase, original_request: task, request_sha256: hash, plan, round, checks, visual, reviews, visual_calls: visualCalls, visual_attempt_count:visualAttempts,
+  const state = () => ({ version: 1, recovery_origin:recoveryOrigin,progressive:null as import('./progressive.js').ProgressiveState|null,task_id: taskId, phase, original_request: task, request_sha256: hash, plan, round, checks, visual, reviews, visual_calls: visualCalls, visual_attempt_count:visualAttempts,
     visual_model_call_count:runtime?.reviewStats?priorModelCalls+runtime.reviewStats().model_calls:visualCalls.reduce((sum,call)=>sum+(call.review.attempts?.length??1),0),
     visual_error:visualError,transitions, failure,reference_task:referenceTask??null,reference_observation:referenceObservation,label_confirmations:labelConfirmations,unconfirmed_label_reviews:unconfirmedLabelReviews,connection_confirmations:connectionConfirmations,unconfirmed_connection_reviews:unconfirmedConnectionReviews,artifact,quality_accepted:accepted&&phase==='complete', model_runs: modelRuns, checkpoints,drawing_units:drawingUnits,active_drawing_unit:activeUnit,active_planning_unit:activePlanningUnit,planning_units:planningUnits,source_layout:sourceLayoutEvidence,source_frame:sourceFrameEvidence, budget:runtime?.budgetState?.(),execution: owner.facts() });
   const publish = () => { const facts=owner.facts();const context = {...qualityTaskContext(state()),

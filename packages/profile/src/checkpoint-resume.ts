@@ -1,4 +1,16 @@
 import{createHash}from'node:crypto';import type{CheckpointFork,ReferenceIndex}from'@cader/dsh-adapter';import{sourceDigest,assertSourceWorklist,verifySourceItem,verifySourceCheckpoint}from'./source-worklist.js';
+import{importReferenceImage}from'./reference-input.js';
+
+/** Copies the already authorized reference into the new workspace. No broader
+ * file access, CAD mutation or historical visual acceptance is granted. */
+export async function stageCheckpointReference(state:any,workspace:string){
+ const task=state.reference_task,expected=state.progressive?.source_worklist?.source_sha256;
+ if(state.recovery_origin?.baseline!=='explicitly_user_reviewed_new_observation'||state.quality_accepted||!task?.image||!expected||task.image.sha256!==expected||state.request_sha256!==createHash('sha256').update(state.original_request).digest('hex'))throw Error('CHECKPOINT_REFERENCE_BINDING_REQUIRED');
+ const image=await importReferenceImage(workspace,task.image.path);
+ if(image.sha256!==expected||image.width!==task.image.width||image.height!==task.image.height)throw Error('CHECKPOINT_REFERENCE_CHANGED');
+ const next=structuredClone(state);next.reference_task.image={path:image.path,sha256:image.sha256,width:image.width,height:image.height};
+ next.recovery_origin.reference_import={original_path:task.image.path,local_path:image.path,sha256:image.sha256,old_visual_evidence_reused:false};return next;
+}
 
 /** Trusted Harness migration after explicit NEW-baseline approval and verified
  * MCP fork. Historical Native/visual evidence remains in the old run, unchanged. */

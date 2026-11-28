@@ -86,6 +86,11 @@ export async function runTask(root: string, input: { task: string; mcpPath?: str
       const image=await importReferenceImage(workspace,input.referenceTask?.image.path??input.image);
       if(input.referenceTask&&image.sha256!==input.referenceTask.image.sha256)throw new Error('REFERENCE_CHANGED_RESELECT_REQUIRED');
       input.image=image.path;
+      if(input.referenceTask){
+        if(image.width!==input.referenceTask.image.width||image.height!==input.referenceTask.image.height)throw new Error('REFERENCE_CHANGED_RESELECT_REQUIRED');
+        input.referenceTask={...input.referenceTask,image:{path:image.path,sha256:image.sha256,width:image.width,height:image.height}};
+        if(input.qualityResume)input.qualityResume={...input.qualityResume,reference_task:input.referenceTask};
+      }
       if(routedIntent!=='analysis'&&!input.referenceTask&&(input.intent==='redraw'||wantsRedraw(input.originalTask??input.task)))
         input.referenceTask={request:input.originalTask??input.task,image:{path:image.path,sha256:image.sha256,width:image.width,height:image.height},
           outputPath:referenceOutput(workspace,input.originalTask??input.task,originalImage),freshDrawing:true};

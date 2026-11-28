@@ -1,4 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto';
+import{stageCheckpointReference}from'./checkpoint-resume.js';
 import {readReferenceImage,parseAcceptancePlan,acceptancePlanSchema,parseProgressivePlan,progressivePlanSchema,rasterizeProgressivePlan,parseProgressivePartition,progressivePartitionSchema} from '@cader/config';
 import type {QualityPlan,ProgressivePlanData,ReferenceObservationData} from '@cader/config';
 import type {ToolDefinition,createLiveRuntime,ImageView} from '@cader/dsh-adapter';
@@ -76,7 +77,7 @@ export function verifyProgressiveBatch(entities:Entity[],bounds:Box,prior:Entity
 /** Reuses DSH runtime, ExecutionSession authority/journal and existing native
  * readback/vision/file verifiers. This is a task scheduler, not an AgentLoop. */
 export async function runProgressiveTask(options:Options):Promise<Awaited<ReturnType<typeof runQualityTask>>>{
-  const {runtime,owner,task,signal}=options,reference=options.referenceTask??options.resume?.reference_task??undefined;
+  const {runtime,owner,task,signal}=options;let reference=options.referenceTask??options.resume?.reference_task??undefined,recoveryOrigin=options.resume?.recovery_origin;
   const taskId=options.resume?.task_id??randomUUID(),requestHash=createHash('sha256').update(task).digest('hex');
   const outputPath=reference?.outputPath??(referencedPaths(task,'dwg').length?referenceOutput(owner.workspace,task,'drawing.png'):undefined);
   const image=reference?.image??{width:1000,height:1000};
@@ -99,7 +100,7 @@ export async function runProgressiveTask(options:Options):Promise<Awaited<Return
   const priorCaptures=options.resume?.visual_attempt_count??visualCalls.length,priorVisualModels=options.resume?.visual_model_call_count??0;
   const modelRuns:{phase:QualityPhase;status:string;text:string;tools:string[];error_code?:string;handoff?:unknown}[]=structuredClone(options.resume?.model_runs??[]),transitions:{phase:QualityPhase;at:string}[]=structuredClone(options.resume?.transitions??[]),checkpoints:unknown[]=structuredClone(options.resume?.checkpoints??[]);
   const progressive:ProgressiveState=structuredClone(options.resume?.progressive??{version:1,source_sha256:reference?.image.sha256??null,scope_sha256:requestHash,plan:null,plan_sha256:null,active_region:null,regions:[],connection:null,document:null,observed_sha256:null,confirmed_operation_ids:[],resume_count:0});
-  const state=()=>({version:1,task_id:taskId,phase,original_request:task,request_sha256:requestHash,plan,round,checks,visual,reviews:[],visual_calls:visualCalls,
+  const state=()=>({version:1,recovery_origin:recoveryOrigin,task_id:taskId,phase,original_request:task,request_sha256:requestHash,plan,round,checks,visual,reviews:[],visual_calls:visualCalls,
     visual_attempt_count:priorCaptures+(runtime?.reviewStats().capture_attempts??0),visual_model_call_count:priorVisualModels+(runtime?.reviewStats().model_calls??0),visual_error:visualError,
     transitions,failure,reference_task:reference??null,reference_observation:null,label_confirmations:[],unconfirmed_label_reviews:[],connection_confirmations:[],unconfirmed_connection_reviews:[],artifact,
     quality_accepted:accepted&&phase==='complete',model_runs:modelRuns,checkpoints,drawing_units:[],active_drawing_unit:null,active_planning_unit:null,planning_units:[],source_layout:null,source_frame:null,budget:runtime?.budgetState(),execution:owner.facts(),progressive});
@@ -155,6 +156,7 @@ export async function runProgressiveTask(options:Options):Promise<Awaited<Return
   const crop=(bounds:Box):ImageView=>({crop:{left:Math.round(bounds[0][0]*image.width),top:Math.round(bounds[0][1]*image.height),width:Math.round(bounds[1][0]*image.width)-Math.round(bounds[0][0]*image.width),height:Math.round(bounds[1][1]*image.height)-Math.round(bounds[0][1]*image.height)}});
   const emitRegion=(r:ProgressiveRegion)=>options.emit({type:'task.region',region:r.id,status:r.status,failure:r.failure,entities:r.entity_ids.length,batches:r.batches.length});
   try{
+    if(options.resume?.recovery_origin&&reference){const staged=await stageCheckpointReference({...options.resume,reference_task:reference},owner.workspace);reference=staged.reference_task;recoveryOrigin=staged.recovery_origin;}
     if(!runtime)throw new Error('QUALITY_RUNTIME_REQUIRED');runtime.enableTaskBudget();await assertSource();
     if(options.resume){
       if(options.resume.request_sha256!==requestHash||progressive.scope_sha256!==requestHash||progressive.source_sha256!==(reference?.image.sha256??null)||(progressive.plan?progressive.plan_sha256!==digest(progressive.plan):progressive.plan_sha256!==null)||options.resume.execution.local_connection_id!==owner.facts().local_connection_id||options.resume.execution.scratch!==owner.facts().scratch)throw new Error('CONTINUATION_BINDING_CHANGED');

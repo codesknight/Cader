@@ -479,3 +479,5 @@ BUG125（confirmed，修复部分完成）：失去原进程/连接后继续任�
 BUG126（confirmed，接入复验中）：缺Handle的旧摘要不能直接消费MCP新严格恢复合同。补只读精确投影审核候选（原图3014唯一）、明确人工新基线审批、真实fork回执及全映射校验、Harness-only新owner和源ID迁移。原历史缺字段不伪补，旧视觉不复用。482 TS/30 Python与Ruff/typecheck/smoke通过；留存实机回执parser通过，完整新模型/CAD续绘待验。见[接入边界](2026-11-28-checkpoint-fork-adaptation.md)。
 
 BUG127（confirmed，修复待真实续绘复验）：生产 fork_checkpoint 在180050ms普通工具超时后unknown。独立只读完整Native3014/3014匹配，单次读取129.406秒；严格fork需两次读取，旧生命周期预算不足。测试驱动finally释放backend又使原journal丢失。新增独立checkpoint_timeout_ms（普通工具仍短超时），后续驱动故障保留原backend；484 tests/typecheck/DSH smoke通过，69390bf CI双绿。用户明确批准封存19副作用，旧unknown/claim/DWG/屏障保留，未提升验收。见[超时证据](2026-11-28-checkpoint-timeout.md)。
+
+BUG128（confirmed，修复待完整原图复验）：真实3014实体恢复成功后，参考图仍绑定旧工作区路径，被workspace边界拒绝。runTask已导入但未同步referenceTask；另普通/渐进质量记录丢失新恢复来源字段。补同hash/尺寸不可变导入和恢复依据/原预算持续持久化，494 TS/Node24/typecheck/DSH smoke通过。原连接未重启，已用生产helper安全迁移参考副本和留存来源回执，模型及自动视觉已运行；全图未过。见[证据](2026-11-28-checkpoint-reference.md)。

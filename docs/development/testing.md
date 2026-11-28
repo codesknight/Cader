@@ -463,3 +463,5 @@ REQ053 / BUG125 / #20：继续任务时发现旧writer及本机AutoCAD均不在�
 REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonly-02完整快照3014唯一投影对应、无二义，仍不证明历史缺字段；用户明确批准新恢复基线，审批另记。补受控fork回执/全映射校验、Harness-only一次恢复入口、新owner/新任务源ID重绑及全量待视觉复验、恢复观察批次额度。482 TS/typecheck/smoke、Python30/Ruff通过；MCP真实留存fork回执3014项生产parser通过仅组件。新实机恢复/模型续绘/整图验收待完成，草稿不合并。见[接入记录](2026-11-28-checkpoint-fork-adaptation.md)。
 
 2026-11-28 / REQ-053 / BUG127 / #20：pnpm typecheck、pnpm test（484/484）、pnpm smoke通过；新增真实stdio延迟fixture两项通过，分别验证生命周期独立超时、普通工具短超时及同连接继续查询。此为协议传输组件，不是真实CAD成功恢复。真实attempt19超时未知，独立只读3014严格字段匹配仅为副作用核查；用户批准封存，新授权恢复另记。69390bf两项远程CI成功。
+
+2026-11-28 / #20 / BUG128：Node24.9.0下typecheck、494/494 tests、DSH组件smoke通过，10项新参考图/异常来源持久化/真实任务装配测试通过。真实attempt21：fork恢复3014实体、总346846ms、新身份/映射/Native读回及文件通过，0 unknown；已启动真实模型续验，尚非整图通过。旧原图、claim、屏障及224项保全不改写。
