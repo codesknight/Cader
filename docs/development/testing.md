@@ -469,3 +469,5 @@ REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonl
 2026-11-29 / #20 / BUG129：Node24.9.0下pnpm typecheck、pnpm test（496/496）、pnpm smoke通过。两项直接Harness反例验证恢复区域无checks时零主模型先新鲜读回/受控视觉，Native不符零视觉且committed待验。当前真实attempt21继续原owner，不冒称热加载新分支；最终原图尚待验。
 
 2026-11-29 / #20 / BUG130：Node24.9.0 typecheck、500/500 tests、DSH组件smoke通过，源读取/刷新20项focused通过。测试文字为合成通用说明，不复制私有图纸内容。独立真实模型对原图单项复核3次，16287 tokens、双TARGET clear，0 CAD操作，未作为整图通过；主任务的未执行源事实迁移和完整验收待追加。
+
+2026-11-29 / #20 / BUG131：Node24.9.0 pnpm typecheck、503/503 tests、pnpm smoke通过。真实MainAgent对3619项原执行facts的投影状态请求成功，6869 reported tokens、0工具/0CAD。只读保存检查点采集中；不标原图完成。[记录](2026-11-29-execution-context.md)。

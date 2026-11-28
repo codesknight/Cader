@@ -24,6 +24,7 @@ import FileSystem from '@deepseek-ai/dsh-fs-local';
 import type { ModelProfile, RuntimeConfig, McpConfig } from '@cader/config';
 import { parseVisualReport, visualReportSchema, requireCredential, loadSkills, mcpEnvironment, workspacePath, readReferenceImage,parseReferenceObservation,referenceObservationSchema,parseReferenceLabels,referenceLabelsSchema,parseReferenceLabelInventory,referenceLabelInventorySchema,parseReferenceNets,reconcileSourceNets,referenceMembershipSchema,parseReferenceMembership,mergeConfirmedSourceConnections,parseSourceConnectionReview,referenceComponentInventorySchema,parseReferenceComponentInventory,reconcileSourceComponents,reconcileSourceLabels } from '@cader/config';
 import { ChildPool } from './pool.js';
+import { modelExecutionState } from './execution-context.js';
 import { ExecutionBudget } from './budget.js';
 import type { BudgetStop } from './budget.js';
 import { capabilityCatalog } from './capabilities.js';
@@ -580,7 +581,7 @@ export async function createLiveRuntime(options: LiveOptions) {
                 image_refs: imageRefs,
                 remaining_image_views:request.maxImageViews===undefined?null:Math.max(0,request.maxImageViews-imageViews),
                 permission_mode: profile.role==='main'?(options.permissionMode ?? 'read-only'):'read-only',
-                execution_state: request.independentEvidence?null:(()=>{const state=options.executionState?.();if(!state||typeof state!=='object'||!Array.isArray((state as {operations?:unknown[]}).operations))return state??null;const {operations,...rest}=state as Record<string,unknown>&{operations:unknown[]};return {...rest,operations:request.sourceBatch?operations.slice(-8).map((value:any)=>({operation_id:value.operation_id,tool:value.tool,outcome:value.outcome,stage:value.stage,created_entity_ids:value.created_entity_ids,dispatched:value.dispatched,native_dispatched:value.native_dispatched})):operations.slice(-8),operation_history_scope:'Latest 8 only; full immutable ledger remains with Harness. Older confirmed writes must not be replayed; query current entities when needed.'};})(),
+                execution_state: request.independentEvidence ? null : modelExecutionState(options.executionState?.()),
                 task_state: request.independentEvidence?(request.taskState?.()??null):(request.taskState ?? options.taskState)?.() ?? null,
                 execution: request.independentEvidence?'Read-only independent evidence worker; Harness controls CAD execution. Use the current supplied evidence scope.':options.executionTools ? 'Program-controlled tools available; request actions and obey approval results. New scratch drawings require no existing DWG or reference image.' : 'No dynamic execution session selected.',
                 document_identity_and_units: request.independentEvidence?'Use the current evidence identity and coordinate frame; no physical scale is inferred.':'not verified; do not assume target identity or units',

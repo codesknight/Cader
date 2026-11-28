@@ -5,6 +5,28 @@ import { loadConfig } from '@cader/config';
 import { createLiveRuntime } from '@cader/dsh-adapter';
 import type { StreamChunk } from '@cader/dsh-adapter';
 
+test('actual DSH Available context excludes saved full-document file results', async () => {
+  const prior = process.env.CADER_CONTEXT_FIXTURE; process.env.CADER_CONTEXT_FIXTURE = 'offline-context-fixture';
+  const config = await loadConfig(process.cwd());
+  config.profiles = config.profiles.map(p => ({ ...p, api_key_env: 'CADER_CONTEXT_FIXTURE' }));
+  const receipt = { request_id: 'full-readback', stage: 'completed', file_result: { items: Array(3620).fill({ coordinates: Array(80).fill(1), marker: 'NEVER_IN_CONTEXT' }) } };
+  const runtime = await createLiveRuntime({ ...config, root: process.cwd(), runDirectory: resolve('.cader/tests/large-file-context'),
+    executionState: () => ({ frozen: true, native_target: { instance_id: 'same-mcp', document_id: 'same-doc' }, recovery: { eligible: false, reason: 'ORIGINAL_CONNECTION_REQUIRED' }, operations: [], file_operations: [{ operation_id: 'readback', execution_receipt: receipt }] }) });
+  let captured = '';
+  runtime.ctx.on('llm/stream', async function* (request): AsyncGenerator<StreamChunk> {
+    captured = JSON.stringify(request.messages);
+    yield { type: 'finish', reason: { kind: 'stop' } };
+  });
+  try {
+    await runtime.run('MainAgent', 'Inspect current status only.');
+    assert.ok(captured.length < 100_000);
+    assert.ok(!captured.includes('NEVER_IN_CONTEXT'));
+    assert.match(captured, /ORIGINAL_CONNECTION_REQUIRED/);
+    assert.match(captured, /same-doc/);
+    assert.match(captured, /full-readback/);
+  } finally { await runtime.dispose(); if (prior === undefined) delete process.env.CADER_CONTEXT_FIXTURE; else process.env.CADER_CONTEXT_FIXTURE = prior; }
+});
+
 test('actual DSH loop loads configs Static/Skill, isolates worker tools and enforces shared budget without provider I/O', async () => {
   const prior = process.env.CADER_FIXTURE_KEY;
   process.env.CADER_FIXTURE_KEY = 'sk-fixture-not-a-live-key';

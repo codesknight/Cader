@@ -799,3 +799,5 @@ The recovered task imports an immutable reference copy into its new workspace, c
 If restored items have independent Native checks but no regional check yet, Harness first performs fresh readonly readback and visual review, without waiting for repeated model worklist queries. Native mismatches or existing failed checks stop this automatic branch; a recovery marker never bypasses acceptance.
 
 Independent source-text readings may agree despite layout spaces between Han characters or after a numeric list prefix. The comparison key is never used as output text. SI case, numerical punctuation, orientation and Latin word boundaries remain significant; actual layout still requires visual acceptance. New source evidence may update only unexecuted labels, never rewrite confirmed entities or grant CAD acceptance.
+
+Model-facing execution status uses bounded summaries of recent operations and receipt identities. Full-document file query payloads stay in the Harness audit, including after saving. Counts, document binding, freeze state and recovery eligibility remain visible; previews never authorize replay or replace Native evidence.

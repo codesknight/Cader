@@ -54,3 +54,5 @@ export type {ReferenceIndex,SourceItem,PixelBox} from './reference-index.js';
 
 export {sourceItemView,sourceLiteralKey,sourceReadingAgreementKey,reviewIndexedSource} from './reference-review.js';
 export type {IndexedSourceReading} from './reference-review.js';
+
+export { modelExecutionState, modelExecutionControlResult } from './execution-context.js';
