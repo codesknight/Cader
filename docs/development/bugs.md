@@ -487,3 +487,5 @@ BUG129（confirmed，修复待新分支完整实机覆盖）：恢复区域清�
 BUG130（confirmed，修复待主任务导入）：中文说明的两次TARGET均clear且字符/单位/标点一致，仅数字列表前缀及相邻汉字间空格有差异，被旧逐空格比较判uncertain。拆分内容一致性比较键与输出文字，保留Latin词边界、大小写、数字标点和方向；仅未执行源事实可经同hash/双TARGET刷新。500 tests/typecheck/DSH smoke通过；同一原图真实source-only 3模型调用/16287 reported tokens、0 CAD、quality=false。主owner不热改，待安全暂停导入并加计用量，旧证据保留。见[证据](2026-11-29-cjk-reading-agreement.md)。
 
 BUG131（confirmed，修复待原任务完整复验）：文件验证query回执约3.9MB通过execution_state rest全量注入，续绘最后1项前CONTEXT_WINDOW_EXCEEDED。补白名单、有界回执/ID预览及控制工具同边界，原证据不截断不更改。503 tests/typecheck/DSH smoke与真实原facts模型状态请求通过（6869 tokens、0CAD）；原图未验收。见[记录](2026-11-29-execution-context.md)。
+
+BUG132（confirmed，修复待完整实机验证）：恢复内容每64路径逐ID primitive_visibility及每3项高清复查，之后又做完整窗口，形成高成本重复验收。恢复专用分支保留严格新鲜Native、全部源图/CAD配对区域及全图/P1验收，以awaiting_region_review区分Native准备与视觉通过，先调度未绘内容。509 tests/typecheck/smoke通过；当前旧owner未热改。见[记录](2026-11-29-restored-window-routing.md)。

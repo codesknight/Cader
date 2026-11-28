@@ -2,7 +2,7 @@ import type { ReferenceIndex, SourceItem, ToolDefinition, createLiveRuntime } fr
 import type { ProgressiveState, ProgressiveRegion } from './progressive.js';
 import type { ExecutionSession } from './execution.js';
 import type { QualityPhase } from './quality.js';
-import { sourceDigest, sourceSelection, sourceItemOperation, reconcileSourceBatch, verifySourceItem, sourceItemOwner, sourceWorklistPage, sourceWorklistSummary, cadRequestDigest, sourceBatchReviewAccepted, sourceGroupReviewScope, sourceBatchSelection, sourceWindowReviewScope, sourcePrimitiveCoverage, expandSourceIds, sourceRenderScope,refreshUnexecutedSourceReadings } from './source-worklist.js';
+import { sourceDigest, sourceSelection, sourceItemOperation, reconcileSourceBatch, verifySourceItem, verifySourceCheckpoint, sourceItemOwner, sourceWorklistPage, sourceWorklistSummary, cadRequestDigest, sourceBatchReviewAccepted, sourceGroupReviewScope, sourceBatchSelection, sourceWindowReviewScope, sourcePrimitiveCoverage, expandSourceIds, sourceRenderScope,refreshUnexecutedSourceReadings } from './source-worklist.js';
 type Runtime = Awaited<ReturnType<typeof createLiveRuntime>>;
 type Model = (instruction: string, request?: Parameters<Runtime['run']>[2]) => Promise<Awaited<ReturnType<Runtime['run']>>>;
 type Snapshot = Awaited<ReturnType<ExecutionSession['snapshot']>>;
@@ -48,7 +48,16 @@ export async function runIndexedRegions(c: Context) {
         const initial = frontier();
         return () => { if (owner.facts().frozen || frontier() !== initial) throw new Error('SOURCE_READONLY_FRONTIER_CHANGED'); };
     };
-    for (const region of p.regions) {
+    // Missing content first. Restored content receives NEW complete source-window
+    // acceptance below, not another visual census of every tiny vector stroke.
+    const recoveryFacts = owner.facts();
+    const recovered = Boolean(p.recovered_checkpoint && recoveryFacts.operations?.some(op => op.tool === 'fork_checkpoint' && op.outcome === 'committed' && op.execution_receipt?.native_acknowledged === true && op.execution_receipt?.result_document_id === recoveryFacts.native_target?.document_id && op.restored_entity_ids?.length));
+    const regions = recovered ? [...p.regions].sort((a, b) => {
+        const pending = (r: ProgressiveRegion) => index.items.some(i => sourceItemOwner(index, i) === Number(r.id.replace('source_tile_', '')) && !['committed', 'verified'].includes(work.items[i.id]!.status));
+        return Number(pending(b)) - Number(pending(a));
+    }) : p.regions;
+    let restoredObservation: { snapshot: Snapshot; guard: () => void } | undefined;
+    for (const region of regions) {
         const stopped = runtime.executionStop();
         if (stopped)
             throw new Error(stopped);
@@ -59,6 +68,23 @@ export async function runIndexedRegions(c: Context) {
         region.failure = null;
         await c.persist();
         const tile = Number(region.id.replace('source_tile_', '')), local = index.items.filter(i => sourceItemOwner(index, i) === tile), localIds = new Set(local.map(i => i.id));
+        if (recovered && local.every(i => ['committed', 'verified'].includes(work.items[i.id]!.status))) {
+            try { restoredObservation?.guard(); } catch { restoredObservation = undefined; }
+            if (!restoredObservation) {
+                const snapshot = await c.observe(), guard = readOnlyGuard();
+                const proof = verifySourceCheckpoint(index, work, snapshot.entities);
+                if (!proof.ok) throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');
+                restoredObservation = { snapshot, guard };
+            }
+            const snapshot = restoredObservation.snapshot;
+            region.entity_ids = local.flatMap(i => work.items[i.id]!.entity_ids);
+            region.checks = local.flatMap(i => verifySourceItem(index, i, work.items[i.id]!, snapshot.entities));
+            if (region.checks.some(check => check.status !== 'pass')) throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');
+            region.status = 'awaiting_region_review'; region.failure = null;
+            c.emit({ type: 'task.restored_native_ready', region: region.id, entity_count: region.entity_ids.length, visual_accepted: false, next: 'fresh_complete_source_window' });
+            await c.persist();
+            continue;
+        }
         let idle = 0;
         let compiledIds: string[] = [];
         const read = () => c.observe();
@@ -324,7 +350,7 @@ export async function runIndexedRegions(c: Context) {
     p.active_region = null;
     // No primitive-only checkpoint can release complete coverage. Every source
     // window is independently compared AFTER all source IDs have native proof.
-    if (!index.items.every(item => work.items[item.id]!.status === 'verified'))
+    if (!index.items.every(item => work.items[item.id]!.status === 'verified' || recovered && work.items[item.id]!.status === 'committed'))
         return;
     const pendingRegions = p.regions.filter(r => r.status !== 'verified');
     // At most eight read-only full-window reviews share a real native bracket.
@@ -332,6 +358,7 @@ export async function runIndexedRegions(c: Context) {
     for (let offset = 0; offset < pendingRegions.length; offset += 8) {
         await c.assertSource();
         const before = await readFull(), hash = sourceDigest(before.entities), assertReadOnly = readOnlyGuard();
+        if (recovered && !verifySourceCheckpoint(index, work, before.entities).ok) throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');
         const observed: {region: ProgressiveRegion; review: Review}[] = [];
         for (const region of pendingRegions.slice(offset, offset + 8)) {
             await c.assertSource(); assertReadOnly(); p.active_region = region.id;
@@ -352,6 +379,13 @@ export async function runIndexedRegions(c: Context) {
             region.last_review = review;
             region.status = valid ? 'verified' : 'blocked';
             region.failure = valid ? null : 'SOURCE_FULL_REGION_VISUAL_PENDING';
+            if (valid && recovered) for (const item of index.items.filter(i => sourceItemOwner(index, i) === Number(region.id.replace('source_tile_', '')))) {
+                const state = work.items[item.id]!;
+                state.native_checks = verifySourceItem(index, item, state, after.entities);
+                if (state.native_checks.some(check => check.status !== 'pass')) throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');
+                state.status = 'verified';
+                state.visual_evidence = { scope: 'NEW complete source-window and fresh Native bracket; no historical visual pass reused', image_ref: review.image_ref, scope_id: (review.evidence as any)?.review_scope?.id, report_sha256: sourceDigest(review.structured) };
+            }
             // Ownership checkpoints are independent of overlapping review windows.
             region.final_sha256 = sourceDigest(after.entities.filter(e => region.entity_ids.includes(e.object_id)));
             c.emit({ type: 'task.region', region: region.id, status: region.status, failure: region.failure });

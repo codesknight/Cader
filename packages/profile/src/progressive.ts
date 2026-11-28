@@ -37,7 +37,7 @@ export function progressiveFrame(plan:ProgressivePlanData,image:{width:number;he
   return {point,toSource:(p:number[])=>[a[0]+p[0]!/scale,b[1]-p[1]!/(scale*image.height/image.width)],box:(bounds:Box):Box=>[point([bounds[0][0],bounds[1][1]]) as [number,number],point([bounds[1][0],bounds[0][1]]) as [number,number]],units:'Relative image layout, not inferred physical dimensions'};
 }
 export interface ProgressiveRegion {
-  id:string;status:'pending'|'observing'|'ready'|'drawing'|'repairing'|'verified'|'partial_verified'|'blocked';failure:string|null;
+  id:string;status:'pending'|'observing'|'ready'|'drawing'|'repairing'|'verified'|'partial_verified'|'awaiting_region_review'|'blocked';failure:string|null;
   draft_source?:Awaited<ReturnType<Runtime['inspectProgressiveDraft']>>;
   draft_plan_history?:QualityPlan[];
   verification_errors?:{stage:string;error:string;at:string}[];

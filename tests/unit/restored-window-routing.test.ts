@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { runIndexedRegions, createSourceWorklist, sourceItemOperation } from '@cader/profile';
+
+function fixture(options: { changedBefore?: boolean; changedAfter?: boolean; uncertain?: boolean; missing?: boolean; noReceipt?: boolean } = {}) {
+  const index: any = { source: { sha256: 'a'.repeat(64), width: 100, height: 100 }, tiles: [{ owner: [0,0,100,100], view: [0,0,100,100] }],
+    items: Array.from({length:201}, (_,i) => ({id:'path'+i,kind:'path',bounds:[10,20,20,20],points:[[10,20],[20,20]],closed:false,stroke_width:1})) };
+  if(options.missing){ index.tiles=[{owner:[0,0,50,100],view:[0,0,50,100]},{owner:[50,0,100,100],view:[50,0,100,100]}];index.items.push({id:'missing',kind:'path',bounds:[60,20,70,20],points:[[60,20],[70,20]],closed:false,stroke_width:1}); }
+  const work=createSourceWorklist(index,'frozen'), entities=index.items.slice(0,201).map((item:any,i:number)=>{
+    const state=work.items[item.id]!; Object.assign(state,{status:'committed',entity_ids:[i+1],operation_ids:['fork'],native_checks:[{id:'source_'+item.id,status:'pass',evidence:'historical Native only'}]});
+    const args=sourceItemOperation(index,item,state).arguments as any;
+    return {object_id:i+1,type:'AcDb2dPolyline',coordinates:args.points.flat(),coordinate_dimension:3,closed:false,normal:[0,0,1],elevation:0,constant_width:args.width,bulges:[0,0],bounding_box:{min:[100,800,0],max:[200,800,0]}};
+  });
+  const regions=index.tiles.map((_:any,i:number)=>({id:'source_tile_'+i,status:'pending',entity_ids:[],batches:[],repairs:0,failure:null}));
+  const p:any={recovered_checkpoint:{original_task_id:'old',original_manifest_sha256:'b'.repeat(64)},regions,plan:{regions:regions.map((r:any)=>({id:r.id}))},source_worklist:work,document:'owned'};
+  const observed:{reads:number;models:number;questions:any[]}={reads:0,models:0,questions:[]};
+  const facts=()=>({frozen:false,local_connection_id:'owner',scratch:'owned',native_target:{instance_id:'mcp',document_id:'doc'},operations:[{operation_id:'fork',tool:'fork_checkpoint',outcome:'committed',restored_entity_ids:entities.map((e:any)=>e.object_id),...(options.noReceipt?{}:{execution_receipt:{native_acknowledged:true,result_document_id:'doc'}})}]});
+  const c:any={index,progressive:p,owner:{facts,definitions:()=>[]},task:'generic original drawing',sourcePath:'fixture',runtime:{executionStop(){},setVerificationScope(){},async reviewCadView(question:string){const q=JSON.parse(question);observed.questions.push(q);return {review_valid:true,image_ref:'new-current-image',evidence:{reference:{sha256:index.source.sha256},document:'owned',review_scope:q.review_scope},structured:{verdict:options.uncertain?'uncertain':'pass',checklist:[{requirement_id:'indexed_region_fidelity',status:options.uncertain?'uncertain':'pass'}]}};}},
+    async model(){observed.models++;throw Error('MODEL_REQUESTED_'+p.active_region);},async observe(){observed.reads++;const rows=structuredClone(entities);if(options.changedBefore||options.changedAfter&&observed.reads===3)rows[0].constant_width=0;return {entities:rows,document:'owned',scope:'full_document'};},async observeTargets(){throw Error('PER_PRIMITIVE_CENSUS_NOT_EXPECTED');},async enter(){},async persist(){},async checkpoint(){},async assertSource(){},emit(){},onVisual(){}};
+  return {c,p,work,observed};
+}
+
+test('reviewed restore of 201 tiny paths requires NEW full-window comparison instead of 64-item visual censuses',async()=>{
+  const {c,p,work,observed}=fixture();await runIndexedRegions(c);
+  assert.equal(observed.models,0);assert.equal(observed.questions.length,1);assert.equal(observed.reads,3);
+  assert.equal(observed.questions[0].review_scope.mode,'source-window');assert.equal(observed.questions[0].review_scope.geometry_only,false);
+  assert.equal(p.regions[0].status,'verified');assert.ok(Object.values(work.items).every(s=>s.status==='verified'&&(s.visual_evidence as any)?.image_ref==='new-current-image'));
+});
+for(const options of [{uncertain:true},{changedAfter:true}])test('restored Native readiness never certifies an uncertain/stale fresh window: '+JSON.stringify(options),async()=>{
+  const {c,p,work}=fixture(options);await runIndexedRegions(c);
+  assert.equal(p.regions[0].status,'blocked');assert.ok(Object.values(work.items).every(s=>s.status==='committed'));
+});
+test('restored full Native mismatch stops before any visual or model request',async()=>{
+  const {c,work,observed}=fixture({changedBefore:true});await assert.rejects(runIndexedRegions(c),/SOURCE_RESTORED_NATIVE_MISMATCH/);
+  assert.equal(observed.questions.length,0);assert.equal(observed.models,0);assert.ok(Object.values(work.items).every(s=>s.status==='committed'));
+});
+test('missing region is scheduled before fully restored regions; no whole-window acceptance before missing Native content exists',async()=>{
+  const {c,p,observed}=fixture({missing:true});await assert.rejects(runIndexedRegions(c),/MODEL_REQUESTED_source_tile_1/);
+  assert.equal(p.active_region,'source_tile_1');assert.equal(observed.reads,0);assert.equal(observed.questions.length,0);
+});
+test('recovery metadata without original validated fork receipt does not enable full-window restore path',async()=>{
+  const {c,observed}=fixture({noReceipt:true});await assert.rejects(runIndexedRegions(c),/PER_PRIMITIVE_CENSUS_NOT_EXPECTED/);
+  assert.equal(observed.questions.length,0);assert.equal(observed.models,0);
+});
