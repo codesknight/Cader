@@ -1,0 +1,28 @@
+import{createHash}from'node:crypto';import type{CheckpointFork,ReferenceIndex}from'@cader/dsh-adapter';import{sourceDigest,assertSourceWorklist,verifySourceItem,verifySourceCheckpoint}from'./source-worklist.js';
+
+/** Trusted Harness migration after explicit NEW-baseline approval and verified
+ * MCP fork. Historical Native/visual evidence remains in the old run, unchanged. */
+export function prepareCheckpointResume(original:any,input:{task_id:string;approval:{approved:true;source_dwg_sha256:string;new_snapshot_sha256:string};bridge:{projection_bijective:boolean;unique_projection_candidates:{legacy_object_id:string;observed_handle:string;observed_object_id:string;type:string}[]};fork:CheckpointFork;execution:any;entities:Record<string,any>[];index:ReferenceIndex;original_manifest_sha256:string}){
+ const fail=(code:string):never=>{throw Error('CHECKPOINT_RESUME_'+code);};const {fork,execution,index}=input;
+ if(input.approval.approved!==true||input.approval.source_dwg_sha256!==fork.source.sha256||input.approval.new_snapshot_sha256!==fork.snapshot_sha256||!input.bridge.projection_bijective||original.quality_accepted||original.execution.frozen||original.execution.operations.some((op:any)=>['unknown','committed_observation_failed'].includes(op.outcome)))fail('REVIEW_OR_HISTORY');
+ if(!input.task_id||input.task_id===original.task_id||!execution.local_connection_id||execution.local_connection_id===original.execution.local_connection_id||execution.frozen||execution.native_target?.document_id!==fork.document_id||execution.native_target?.instance_id!==fork.instance_id)fail('NEW_OWNER_REQUIRED');
+ const restore=execution.operations.find((op:any)=>op.tool==='fork_checkpoint'&&op.outcome==='committed');if(!restore||execution.operations.length!==1||restore.execution_receipt?.result_document_id!==fork.document_id)fail('RESTORE_RECEIPT_REQUIRED');
+ const q=structuredClone(original),work=q.progressive?.source_worklist;if(!work)fail('SOURCE_INDEX_REQUIRED');assertSourceWorklist(index,work);
+ const byHandle=new Map(fork.mapping.map(r=>[r.handle,r])),byOld=new Map(input.bridge.unique_projection_candidates.map(r=>[r.legacy_object_id,r]));
+ if(byOld.size!==fork.mapping.length||byOld.size!==input.bridge.unique_projection_candidates.length)fail('BRIDGE_NOT_BIJECTIVE');
+ const used=new Set<number>();for(const state of Object.values(work.items)as any[]){
+  if(state.status==='unknown')fail('UNKNOWN_SOURCE_ITEM');if(!['verified','committed'].includes(state.status)){if(state.entity_ids.length||state.operation_ids.length)fail('UNEXECUTED_ITEM_HAS_NATIVE_HISTORY');continue;}
+  const historical=structuredClone(state);state.entity_ids=state.entity_ids.map((id:number)=>{const bridge=byOld.get(String(id)),row=bridge?byHandle.get(bridge.observed_handle):undefined;if(!bridge||!row||row.old_object_id!==bridge.observed_object_id||row.type!==bridge.type)fail('MAPPING_MISMATCH');const next=Number(row!.new_object_id);if(!Number.isSafeInteger(next)||next<=0||used.has(next))fail('MAPPING_AMBIGUOUS');used.add(next);return next;});
+  state.history=[...state.history??[],{reason:'reviewed_new_baseline',original_manifest_sha256:input.original_manifest_sha256,old_native_visual_state:historical}];state.operation_ids=[restore.operation_id];state.status='committed';delete state.visual_evidence;
+ }
+ if(used.size!==fork.mapping.length||input.entities.length!==used.size||input.entities.some(e=>!used.has(e.object_id)))fail('NATIVE_SET_MISMATCH');
+ const proof=verifySourceCheckpoint(index,work,input.entities);if(!proof.ok)fail('SOURCE_NATIVE_MISMATCH');
+ for(const item of index.items)if(work.items[item.id].status==='committed')work.items[item.id].native_checks=verifySourceItem(index,item,work.items[item.id],input.entities);
+ work.active_batch=null;work.observation_rounds={};
+ q.task_id=input.task_id;q.phase='pending_verification';q.quality_accepted=false;q.failure=null;q.artifact=null;q.execution=structuredClone(execution);q.checks=[];q.visual=null;q.visual_calls=[];q.reviews=[];q.visual_error=null;q.visual_attempt_count=0;q.visual_model_call_count=0;q.model_runs=[];q.transitions=[];q.checkpoints=[];delete q.budget;
+ q.recovery_origin={original_task_id:original.task_id,original_manifest_sha256:input.original_manifest_sha256,original_budget:original.budget,original_quality_accepted:false,baseline:'explicitly_user_reviewed_new_observation',snapshot_sha256:fork.snapshot_sha256,grant_sha256:fork.grant_sha256,native_proof:proof,old_visual_evidence_reused:false};
+ const p=q.progressive;p.connection=execution.local_connection_id;p.document=execution.scratch;p.observed_sha256=sourceDigest(input.entities);p.confirmed_operation_ids=[restore.operation_id];p.resume_count=0;p.active_region=null;p.recovered_checkpoint={original_task_id:original.task_id,original_manifest_sha256:input.original_manifest_sha256};delete p.last_tool_error;
+ for(const region of p.regions){region.status='pending';region.entity_ids=[];region.batches=[];region.failure=null;region.repairs=0;delete region.last_review;delete region.final_sha256;delete region.checks;}
+ // Original request/hash/plan and all source IDs remain unchanged.
+ if(q.request_sha256!==createHash('sha256').update(q.original_request).digest('hex'))fail('ORIGINAL_REQUEST_CHANGED');return q;
+}

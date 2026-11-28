@@ -41,6 +41,8 @@ export { comEvidence, parseNativeBinding, observedArguments, parseExecutionEnvel
 export type { ComEvidence, NativeBinding, ObservedRequest, ExecutionReceipt } from './execution-evidence.js';
 
 export {parseFileResult} from './file-evidence.js';
+export{parseCheckpointFork,checkpointMappingHash}from'./checkpoint-evidence.js';
+export type{CheckpointExpectation,CheckpointFork}from'./checkpoint-evidence.js';
 export type {ComFileArtifact,VerificationDocument,VerificationQuery} from './file-evidence.js';
 export {sourceCoordinates,sourceRegionView,clipSourceView,sourceAspectViews} from './source-coordinates.js';
 

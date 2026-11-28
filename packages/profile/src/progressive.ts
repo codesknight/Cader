@@ -47,6 +47,7 @@ export interface ProgressiveRegion {
   uncertainty_review?:{index:number;disposition:'local_required'|'cross_region'|'out_of_request';feature:'drawing_fidelity'|'physical_scale'|'source_entity_class'|'source_file_format';anchor_ids:string[];evidence:string}[];
 }
 export interface ProgressiveState {
+  recovered_checkpoint?:{original_task_id:string;original_manifest_sha256:string};
   version:1;source_sha256:string|null;scope_sha256:string;plan:ProgressivePlanData|null;plan_sha256:string|null;
   active_region:string|null;regions:ProgressiveRegion[];connection:string|null;document:string|null;
   observed_sha256:string|null;confirmed_operation_ids:string[];resume_count:number;

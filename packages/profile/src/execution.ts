@@ -13,6 +13,8 @@ import type { QualityPlan } from '@cader/config';
 import { inspectLegacyBarrier, archiveReviewedBarrier } from './legacy-barrier.js';
 import type { BarrierReview } from './legacy-barrier.js';
 import {verifyArtifactBytes,verifyReopenBinding,verifyQueryBinding,summaryFingerprint,filePathKey} from './file-artifacts.js';
+import{parseCheckpointFork}from'@cader/dsh-adapter';
+import type{CheckpointExpectation}from'@cader/dsh-adapter';
 import type {LocalArtifact,FileVerificationEvidence} from './file-artifacts.js';
 
 export type PermissionMode = 'read-only' | 'ask' | 'workspace-write' | 'full-access';
@@ -24,7 +26,7 @@ type Client = Awaited<ReturnType<typeof createMcpClient>>;
 type Outcome = 'committed' | 'committed_observation_failed' | 'unknown' | 'blocked_not_dispatched' | 'failed_before_dispatch' | 'read_failed';
 export interface CadOperationRecord { operation_id: string; tool_call_id?: string; agent_id?: string; tool: string;
   arguments_sha256?:string;request_arguments_sha256?:string;created_entity_ids?:number[];subject_entity_id?:number;
-  stage: string; outcome: Outcome; dispatched: boolean; evidence_route?:string; execution_receipt?:ExecutionReceipt; transport_dispatched?:boolean; native_dispatched?:boolean; error?: unknown; target: string | null; duration_ms: number }
+  restored_entity_ids?:number[];stage: string; outcome: Outcome; dispatched: boolean; evidence_route?:string; execution_receipt?:ExecutionReceipt; transport_dispatched?:boolean; native_dispatched?:boolean; error?: unknown; target: string | null; duration_ms: number }
 
 /** One owner and one persistent MCP process per interactive workspace. COM retains its
  * scratch document binding; a new client must never inherit write authority. */
@@ -66,6 +68,36 @@ export class ExecutionSession {
     await this.audit({phase:'task_authorized',task_id:id,target:this.scratch,plan});return true;
   }
   endTask(){this.taskGrant=undefined;}
+  /** Harness-only entry: no tool exposes this method or writes local grants.
+   * Creates a NEW owned document through MCP's reviewed one-use grant. */
+  async restoreReviewedCheckpoint(taskId:string,grantId:string,expected:CheckpointExpectation,confirm:Approval){return this.serial(async()=>{
+    if(this.mode==='read-only'||this.frozen||!this.client||!this.evidence?.operations.includes('fork_checkpoint')||this.scratch||this.nativeTarget||this.operations.length||this.fileOperations.length||this.taskEntities.size)throw new Error('CHECKPOINT_FRESH_EXECUTION_REQUIRED');
+    if(!/^[A-Za-z0-9._-]{1,128}$/.test(grantId)||!taskId)throw new Error('CHECKPOINT_REVIEWED_GRANT_REQUIRED');
+    await verifyArtifactBytes(expected.source.path,expected.source);
+    if(!await confirm(this.clean('CAD 检查点恢复授权\n仅从人工审核的新基线创建全新工作副本，原文件不改写。\n'+JSON.stringify({grant_id:grantId,source:expected.source,snapshot_sha256:expected.snapshot_sha256,entities:expected.entities.length,quality_accepted:false})+'\n不重放未知操作；新图仍需原生、源图和视觉复验。'),this.workspace))throw new Error('CHECKPOINT_OPERATOR_DECLINED');
+    const request:ObservedRequest={instance_id:this.evidence.instance_id,request_id:randomUUID(),document_id:null,operation:'fork_checkpoint',arguments:{grant_id:grantId}};
+    const record:CadOperationRecord={operation_id:request.request_id,tool:'fork_checkpoint',target:null,stage:'checkpoint_preflight',outcome:'failed_before_dispatch',dispatched:false,duration_ms:0};const started=Date.now();
+    await this.acquire();
+    try{
+      await this.audit({phase:'checkpoint_restore_prepared',task_id:taskId,request_json:JSON.stringify(request),expected});this.observedRequests.set(request.request_id,structuredClone(request));
+      record.dispatched=true;record.transport_dispatched=true;record.stage='checkpoint_dispatch';const result=await this.cadCall('fork_checkpoint',request.arguments,request.request_id,request);record.execution_receipt=result.receipt;record.native_dispatched=result.receipt?.native_invoked;
+      const fork=parseCheckpointFork(result.value,request,result.receipt!,expected);
+      this.nativeTarget={instance_id:fork.instance_id,document_id:fork.document_id};this.scratch=fork.name;
+      await this.checkIdentity(true);const rows=await this.readBack('query_entities',{}) as {object_id:number}[],ids=fork.mapping.map(row=>Number(row.new_object_id));
+      if(rows.length!==ids.length||new Set(rows.map(row=>row.object_id)).size!==ids.length||rows.some(row=>!ids.includes(row.object_id)))throw new Error('CHECKPOINT_NATIVE_SET_MISMATCH');
+      await verifyArtifactBytes(fork.working.path,expected.source);await verifyArtifactBytes(expected.source.path,expected.source);
+      record.outcome='committed';record.stage='confirmed';record.target=this.scratch;record.restored_entity_ids=ids;record.duration_ms=Date.now()-started;
+      await this.audit({...record,phase:'checkpoint_restored',task_id:taskId,fork,observed:rows,quality_accepted:false});this.operations.push(record);
+      this.taskEntities.set(taskId,{connection:this.localConnectionId,target:this.scratch,created:new Set(ids),startMark:0,newOperation:record.operation_id,freshRequired:true});
+      return {fork,snapshot:{document:this.scratch,entities:rows,observed_at:new Date().toISOString(),scope:'full_document' as const},operation:structuredClone(record)};
+    }catch(error){
+      if(error instanceof ExecutionReceiptError){record.execution_receipt=error.receipt;record.outcome=error.outcome;record.dispatched=error.outcome!=='failed_before_dispatch';}
+      else if(record.dispatched)record.outcome=record.execution_receipt?.native_acknowledged?'committed_observation_failed':'unknown';
+      record.error=this.diagnostic(error);record.duration_ms=Date.now()-started;
+      if(record.dispatched){this.frozen=true;this.freeze={operation_id:request.request_id,stage:'file_dispatch',outcome:record.outcome,reason:'CAD_CHECKPOINT_BARRIER',sameConnection:true};await writeFile(this.lock!,this.clean(JSON.stringify({frozen:true,owner_pid:process.pid,runDirectory:this.runDirectory,request:request.request_id,tool:record.tool,stage:'file_dispatch',outcome:record.outcome,error:record.error})));}
+      this.operations.push(record);await this.audit({...record,phase:'checkpoint_restore_failed'});throw error;
+    }
+  });}
   /** Scheduler refinement never grants new document or entity authority. */
   async refineTaskPlan(id:string,plan:QualityPlan){
     const scope=this.taskScope(id);
@@ -77,7 +109,7 @@ export class ExecutionSession {
     const operations=task?this.operations.slice(task.startMark).filter(op=>op.target===task.target):[];
     return {owned,target:task?.target??null,connection:task?.connection??null,
       new_drawing_confirmed:Boolean(owned&&task?.newOperation&&operations.some(op=>op.operation_id===task.newOperation&&op.outcome==='committed')),
-      geometry_confirmed:owned?operations.filter(op=>op.outcome==='committed'&&/^(?:draw_|add_dimension|copy_entity|mirror_entity)/.test(op.tool)).length:0,
+      geometry_confirmed:owned?operations.filter(op=>op.outcome==='committed'&&(/^(?:draw_|add_dimension|copy_entity|mirror_entity)/.test(op.tool)||op.tool==='fork_checkpoint'&&Boolean(op.restored_entity_ids?.length))).length:0,
       entity_ids:owned?[...task!.created]:[]};
   }
   taskArtifact(id:string){
