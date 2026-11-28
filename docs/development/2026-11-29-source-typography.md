@@ -27,3 +27,5 @@ Node 24.9.0 / pnpm 11.28.5：typecheck 通过；测试及 DSH 组件 smoke 通�
 当前原 owner 保持安全暂停，累计 20,055,482 reported tokens，原 20M 上限已触发；时间起点及计数未重置。新代码没有热加载到该 owner。后续需人工审核已保存 3,620 实体新基线及下一次恢复授权，并明确批准总任务预算/时间扩展；在此之前不进行新付费模型或 Native 写入。attempt22 的 Saved=false 窗口及旧 unknown/claim/屏障全部保留。
 
 私有证据：`.cader/runs/whole-sheet-20261127/attempt-23/` 下 `saved-checkpoint-proof/report.json`、`all-text-ink.json`、`window-metadata-sizing.json` 及原质量记录、视觉报告、执行账本。原 DWG 与图像不提交公开仓库。最终整图验收尚未通过。
+
+恢复前合同复核发现，实际 COM Text 查询提供 rotation_radians，而 degrees 的 rotation 仅用于其他投影。已修正源文字 Native 角度比较，新增90度/完整圈/弧度投影/缺字段反例；留存真实P1文字回执也确认该字段。521 tests/typecheck/DSH smoke重新通过，0新CAD/API。两仓库前述提交CI各两组通过；追加角度修复仍待新CI。原始224项保护文件再核查224/224未变，attempt23两个文档Saved=true，attempt22旧窗口仍Saved=false，均未关闭。

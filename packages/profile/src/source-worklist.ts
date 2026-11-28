@@ -341,7 +341,12 @@ export function verifySourceItem(index: ReferenceIndex, item: SourceItem, state:
     }
     else {
         const box = a.fit_box;
-        pass = owned.length === 1 && owned[0]!.type === 'AcDbText' && owned[0]!.text_string === a.text && Number.isFinite(owned[0]!.rotation) && Math.abs(Math.atan2(Math.sin((owned[0]!.rotation-a.rotation)*Math.PI/180),Math.cos((owned[0]!.rotation-a.rotation)*Math.PI/180)))<1e-6 && owned[0]!.bounding_box && near([...owned[0]!.bounding_box.min.slice(0, 2), ...owned[0]!.bounding_box.max.slice(0, 2)], box);
+        // COM text summaries expose rotation_radians; rotation (degrees) is
+        // also accepted for adapters that explicitly provide that projection.
+        const native = owned[0], radians = Number.isFinite(native?.rotation_radians) ? native!.rotation_radians : Number.isFinite(native?.rotation) ? native!.rotation * Math.PI / 180 : NaN;
+        const expected = a.rotation * Math.PI / 180;
+        const rotationMatches = Number.isFinite(radians) && Math.abs(Math.atan2(Math.sin(radians-expected),Math.cos(radians-expected))) < 1e-6;
+        pass = owned.length === 1 && native!.type === 'AcDbText' && native!.text_string === a.text && rotationMatches && native!.bounding_box && near([...native!.bounding_box.min.slice(0, 2), ...native!.bounding_box.max.slice(0, 2)], box);
         actual = owned.map(e => ({ object_id: e.object_id, text: e.text_string, bounds: e.bounding_box }));
     }
     return [{ id: 'source_' + item.id, status: pass ? 'pass' : 'fail', evidence: JSON.stringify({ source_sha256: index.source.sha256, item_id: item.id, expected: operation, actual, scope: 'native coordinates/literal text only; image and complete coverage remain separate' }) }];

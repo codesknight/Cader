@@ -44,4 +44,8 @@ test('Native text rotation uses degrees, including equivalent full turns',()=>{
   assert.equal(verifySourceItem(f.index,f.item,f.state,[native])[0]!.status,'pass');
   assert.equal(verifySourceItem(f.index,f.item,f.state,[{...native,rotation:450}])[0]!.status,'pass');
   assert.equal(verifySourceItem(f.index,f.item,f.state,[{...native,rotation:Math.PI/2}])[0]!.status,'fail');
+  const {rotation:_,...com}=native;
+  assert.equal(verifySourceItem(f.index,f.item,f.state,[{...com,rotation_radians:Math.PI/2}])[0]!.status,'pass','Actual COM Text projection exposes radians');
+  assert.equal(verifySourceItem(f.index,f.item,f.state,[{...com,rotation_radians:90}])[0]!.status,'fail');
+  assert.equal(verifySourceItem(f.index,f.item,f.state,[com])[0]!.status,'fail');
 });
