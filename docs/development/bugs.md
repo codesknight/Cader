@@ -477,3 +477,5 @@ BUG124（confirmed，修复复验中）：宽图重复一致不能排除邻行�
 BUG125（confirmed，修复部分完成）：失去原进程/连接后继续任务应在模型runner前明确拒绝，不能消耗token后才发现不能续写。已补身份/unknown预检及两入口实际CLI零runner反例，455 tests/typecheck/smoke通过；旧writer消失原因未确认，跨进程检查点副本恢复入口仍未实现。202份文件保留，整图未过。见[证据与剩余缺口](2026-11-28-lost-owner-preflight.md)。
 
 BUG126（confirmed，接入复验中）：缺Handle的旧摘要不能直接消费MCP新严格恢复合同。补只读精确投影审核候选（原图3014唯一）、明确人工新基线审批、真实fork回执及全映射校验、Harness-only新owner和源ID迁移。原历史缺字段不伪补，旧视觉不复用。482 TS/30 Python与Ruff/typecheck/smoke通过；留存实机回执parser通过，完整新模型/CAD续绘待验。见[接入边界](2026-11-28-checkpoint-fork-adaptation.md)。
+
+BUG127（confirmed，修复待真实续绘复验）：生产 fork_checkpoint 在180050ms普通工具超时后unknown。独立只读完整Native3014/3014匹配，单次读取129.406秒；严格fork需两次读取，旧生命周期预算不足。测试驱动finally释放backend又使原journal丢失。新增独立checkpoint_timeout_ms（普通工具仍短超时），后续驱动故障保留原backend；484 tests/typecheck/DSH smoke通过，69390bf CI双绿。用户明确批准封存19副作用，旧unknown/claim/DWG/屏障保留，未提升验收。见[超时证据](2026-11-28-checkpoint-timeout.md)。

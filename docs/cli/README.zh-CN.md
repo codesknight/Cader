@@ -417,6 +417,8 @@ if (-not (Test-Path configs/mcp/AutoCAD.local.yaml)) {
 
 MCP 配置路径以 Cader 配置根目录为基准，须在其中。普通 profile 与受控 HTTP profile 用途不同，不能互换；`/mcp use` 不自动启动 AutoCAD 或切换后端。
 
+受控检查点服务可选配置 `checkpoint_timeout_ms: 600000`（范围 1000–1800000 毫秒）。仅 `execute_observed_operation` 中的 `fork_checkpoint`、`get_checkpoint_snapshot` 使用此等待时间；普通工具仍使用 `tool_timeout_ms`，未配置时沿用普通超时。大图完整 Native 快照可能需要数分钟。超时仍须保留未知结果和原连接进行对账，不自动重放、重连或解除写屏障；此选项不提供后台任务或跨连接恢复。
+
 也可用短文件名 `/mcp use AutoCAD.local.yaml`；配置选择后在 `/mcp tools`、状态查询或下一轮任务建立连接。发现44个工具不代表全部开放：当前动态执行审核普通 COM 工具的子集，不开放不匹配的 HTTP 原子接口、VQA 或任意脚本入口。
 
 ```text

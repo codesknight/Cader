@@ -461,3 +461,5 @@ BUG124 / #20：真实原图未执行源文字项出现宽图邻行串读、76×2
 REQ053 / BUG125 / #20：继续任务时发现旧writer及本机AutoCAD均不在，最后审计只读query准备，退出原因未证实。没有再从头重画、删锁或接管旧图。202/202保护hash相同，最大已保存3014实体待验DWG及只读副本文件头/字节/hash一致，整图仍未过。补CLI原连接丢失预检：原连接/文档/Native身份不一致在runner前返回ORIGINAL_TASK_CONNECTION_LOST；两种继续入口零模型/零CAD夹具通过。typecheck、455 tests、DSH组件smoke通过。新增MCP受控检查点副本/实体映射协同建议（未实现、未实测）。见[实际证据](2026-11-28-lost-owner-preflight.md)。
 
 REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonly-02完整快照3014唯一投影对应、无二义，仍不证明历史缺字段；用户明确批准新恢复基线，审批另记。补受控fork回执/全映射校验、Harness-only一次恢复入口、新owner/新任务源ID重绑及全量待视觉复验、恢复观察批次额度。482 TS/typecheck/smoke、Python30/Ruff通过；MCP真实留存fork回执3014项生产parser通过仅组件。新实机恢复/模型续绘/整图验收待完成，草稿不合并。见[接入记录](2026-11-28-checkpoint-fork-adaptation.md)。
+
+2026-11-28 / REQ-053 / BUG127 / #20：pnpm typecheck、pnpm test（484/484）、pnpm smoke通过；新增真实stdio延迟fixture两项通过，分别验证生命周期独立超时、普通工具短超时及同连接继续查询。此为协议传输组件，不是真实CAD成功恢复。真实attempt19超时未知，独立只读3014严格字段匹配仅为副作用核查；用户批准封存，新授权恢复另记。69390bf两项远程CI成功。

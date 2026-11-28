@@ -430,6 +430,8 @@ The current agent exposes only reviewed backend-status, layer and symbol-library
 
 ### Select a Skill and domain
 
+Managed checkpoint services may configure `checkpoint_timeout_ms: 600000` (1000–1800000 milliseconds). Only `execute_observed_operation` for `fork_checkpoint` and `get_checkpoint_snapshot` uses this deadline. Ordinary tools retain `tool_timeout_ms`; omitting the option preserves the ordinary deadline. Full Native snapshots of large drawings can take several minutes. A timeout still preserves an unknown outcome and requires reconciliation on the original connection: it never authorizes replay, reconnect or unlocking. This option does not implement background jobs or cross-connection recovery.
+
 ```text
 /skills use cad-redraw-review
 /domain electrical

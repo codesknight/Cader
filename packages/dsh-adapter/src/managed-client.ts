@@ -44,7 +44,7 @@ export async function createMcpClient(config: McpConfig) {
     await ctx.plugin(nativeExecutor);
     await ctx.plugin(mcpClient, { serverName: config.server_name, transport: 'stdio', command: config.command,
       args: config.args, cwd: config.cwd, env: mcpEnvironment(config), startupTimeoutMs: config.startup_timeout_ms,
-      toolCallTimeoutMs: config.tool_timeout_ms, failOnStartupError: true, reconnect: { enabled: false } });
+      toolCallTimeoutMs: Math.max(config.tool_timeout_ms,config.checkpoint_timeout_ms??0), failOnStartupError: true, reconnect: { enabled: false } });
     return {
       definitions: () => ctx.tools.schemas().map(tool => ctx.tools.get(tool.name)!),
       toolNames: () => ctx.tools.schemas().map(tool => tool.name.replace(`mcp__${config.server_name}__`, '')),
@@ -55,7 +55,9 @@ export async function createMcpClient(config: McpConfig) {
         const requestId=['new_drawing','export_current_view'].includes(name)&&properties?.request_id ? callId??randomUUID():undefined;
         const payload=requestId?{...args,request_id:requestId}:args;
         assertToolArguments(definition, payload);
-        const result = await invokeTool(ctx, `mcp__${config.server_name}__${name}`, payload, undefined, callId);
+        const lifecycle=name==='execute_observed_operation'&&['fork_checkpoint','get_checkpoint_snapshot'].includes(String(args.operation));
+        const timeout=lifecycle?(config.checkpoint_timeout_ms??config.tool_timeout_ms):config.tool_timeout_ms;
+        const result = await invokeTool(ctx, `mcp__${config.server_name}__${name}`, payload, AbortSignal.timeout(timeout), callId);
         if(result.isError&&requestId&&name==='new_drawing'){
           const evidence=nativeCreateRejection(result.error.message,requestId);
           if(evidence)throw new NativeCreateNotInvokedError(requestId,evidence);
