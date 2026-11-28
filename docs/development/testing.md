@@ -473,3 +473,5 @@ REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonl
 2026-11-29 / #20 / BUG131：Node24.9.0 pnpm typecheck、503/503 tests、pnpm smoke通过。真实MainAgent对3619项原执行facts的投影状态请求成功，6869 reported tokens、0工具/0CAD。只读保存检查点采集中；不标原图完成。[记录](2026-11-29-execution-context.md)。
 
 2026-11-29 / #20 / BUG132：Node24.9.0 pnpm typecheck、509/509 tests、pnpm smoke通过；新增6项恢复完整窗口Harness组件反例。真实attempt22 fork3619项/158377ms通过，新修复路径未标实机通过。[记录](2026-11-29-restored-window-routing.md)。
+
+2026-11-29 / #20 / BUG133：协同MCP checkpoint30 tests、全347 passed/34 skipped及两项远程CI通过；最低查询权限读取真实已退出writer38636 exit0，仍拒绝当前运行PID。attempt22独立65531ms完整3619项Native比对批准基线一致，Saved=false窗口保留；这不等于新视觉验收。当前attempt23真实回归未完成。

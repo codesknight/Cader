@@ -51,7 +51,10 @@ export async function runIndexedRegions(c: Context) {
     // Missing content first. Restored content receives NEW complete source-window
     // acceptance below, not another visual census of every tiny vector stroke.
     const recoveryFacts = owner.facts();
-    const recovered = Boolean(p.recovered_checkpoint && recoveryFacts.operations?.some(op => op.tool === 'fork_checkpoint' && op.outcome === 'committed' && op.execution_receipt?.native_acknowledged === true && op.execution_receipt?.result_document_id === recoveryFacts.native_target?.document_id && op.restored_entity_ids?.length));
+    const restoredFork = recoveryFacts.operations?.find(op => op.tool === 'fork_checkpoint' && op.outcome === 'committed' && op.execution_receipt?.native_acknowledged === true && op.execution_receipt?.result_document_id === recoveryFacts.native_target?.document_id && op.restored_entity_ids?.length);
+    const recovered = Boolean(p.recovered_checkpoint && restoredFork);
+    const restoredIds = new Set(restoredFork?.restored_entity_ids ?? []);
+    const canAwaitWindow = (item: SourceItem) => { const state = work.items[item.id]!; return state.status === 'verified' || state.status === 'committed' && state.entity_ids.length > 0 && state.entity_ids.every(id => restoredIds.has(id)); };
     const regions = recovered ? [...p.regions].sort((a, b) => {
         const pending = (r: ProgressiveRegion) => index.items.some(i => sourceItemOwner(index, i) === Number(r.id.replace('source_tile_', '')) && !['committed', 'verified'].includes(work.items[i.id]!.status));
         return Number(pending(b)) - Number(pending(a));
@@ -68,7 +71,7 @@ export async function runIndexedRegions(c: Context) {
         region.failure = null;
         await c.persist();
         const tile = Number(region.id.replace('source_tile_', '')), local = index.items.filter(i => sourceItemOwner(index, i) === tile), localIds = new Set(local.map(i => i.id));
-        if (recovered && local.every(i => ['committed', 'verified'].includes(work.items[i.id]!.status))) {
+        if (recovered && local.every(canAwaitWindow)) {
             try { restoredObservation?.guard(); } catch { restoredObservation = undefined; }
             if (!restoredObservation) {
                 const snapshot = await c.observe(), guard = readOnlyGuard();
@@ -350,7 +353,7 @@ export async function runIndexedRegions(c: Context) {
     p.active_region = null;
     // No primitive-only checkpoint can release complete coverage. Every source
     // window is independently compared AFTER all source IDs have native proof.
-    if (!index.items.every(item => work.items[item.id]!.status === 'verified' || recovered && work.items[item.id]!.status === 'committed'))
+    if (!index.items.every(item => work.items[item.id]!.status === 'verified' || recovered && canAwaitWindow(item)))
         return;
     const pendingRegions = p.regions.filter(r => r.status !== 'verified');
     // At most eight read-only full-window reviews share a real native bracket.

@@ -23,3 +23,5 @@ attempt22 的严格恢复3619项成功（158377ms，Native ACK与全映射通过
 Node24.9.0 pnpm typecheck、509/509 tests、pnpm smoke通过。6项新增Harness组件用例覆盖201个细小路径的一次新完整窗口（无主Agent清点或逐图元census）、不确定/后读回变化不提升、Native不符零模型调用、未绘区域优先，以及缺真实fork回执不能进入此路径。fixture明确不是实机模型结果。
 
 真实attempt22仍加载2844247，其新鲜微图元观察证据保留；不冒称热更新。修复分支的真实完整恢复续绘验收待执行。原图、未知屏障、224项保护文件未变化，attempt21已封存，新用户审核基线仍为其已保存3619项DWG。
+
+补充安全边界：完整窗口恢复分支仅处理真实fork.mapping覆盖的committed ID；新派发且尚未通过批次视觉的ID不能借恢复标记进入该分支。另增1项反例，共510 tests/typecheck/smoke通过。实机attempt23加载0429ea2，后补ID边界未冒称热加载；独立最终验证将额外检查每个新绘ID确有通过的批次Native/视觉覆盖。
