@@ -465,3 +465,5 @@ REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonl
 2026-11-28 / REQ-053 / BUG127 / #20：pnpm typecheck、pnpm test（484/484）、pnpm smoke通过；新增真实stdio延迟fixture两项通过，分别验证生命周期独立超时、普通工具短超时及同连接继续查询。此为协议传输组件，不是真实CAD成功恢复。真实attempt19超时未知，独立只读3014严格字段匹配仅为副作用核查；用户批准封存，新授权恢复另记。69390bf两项远程CI成功。
 
 2026-11-28 / #20 / BUG128：Node24.9.0下typecheck、494/494 tests、DSH组件smoke通过，10项新参考图/异常来源持久化/真实任务装配测试通过。真实attempt21：fork恢复3014实体、总346846ms、新身份/映射/Native读回及文件通过，0 unknown；已启动真实模型续验，尚非整图通过。旧原图、claim、屏障及224项保全不改写。
+
+2026-11-29 / #20 / BUG129：Node24.9.0下pnpm typecheck、pnpm test（496/496）、pnpm smoke通过。两项直接Harness反例验证恢复区域无checks时零主模型先新鲜读回/受控视觉，Native不符零视觉且committed待验。当前真实attempt21继续原owner，不冒称热加载新分支；最终原图尚待验。

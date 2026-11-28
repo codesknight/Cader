@@ -269,7 +269,7 @@ export async function runIndexedRegions(c: Context) {
             const waiting = local.filter(i => work.items[i.id]!.status === 'committed');
             // Finish a bounded read-only observation before giving the Agent
             // another drawing turn. A missing closeup is not a CAD defect.
-            if (waiting.length && region.checks?.length && region.checks.every(c => c.status === 'pass') && waiting.every(i => work.items[i.id]!.native_checks?.length && work.items[i.id]!.native_checks!.every(c => c.status === 'pass'))) {
+            if (waiting.length && (region.checks?.length ? region.checks.every(c => c.status === 'pass') : Boolean(p.recovered_checkpoint)) && waiting.every(i => work.items[i.id]!.native_checks?.length && work.items[i.id]!.native_checks!.every(c => c.status === 'pass'))) {
                 const key = region.id + ':' + owner.facts().operations.length+(p.recovered_checkpoint?':'+sourceDigest(waiting.slice(0,64).map(i=>i.id)):'');
                 const rounds = work.observation_rounds ??= {}, used = rounds[key] ?? 0;
                 if (!Number.isSafeInteger(used) || used < 0) throw new Error('SOURCE_OBSERVATION_CHECKPOINT_INVALID');
