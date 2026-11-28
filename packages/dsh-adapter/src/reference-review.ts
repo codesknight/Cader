@@ -14,7 +14,11 @@ export interface IndexedSourceReading {
     semantic_pending: boolean;
 }
 export const sourceLiteralKey=(text:string|null)=>text===null?null:text.normalize('NFC').trim().replace(/\s+/gu,' ');
-const sameReading=(a:IndexedSourceReading,b:IndexedSourceReading)=>sourceLiteralKey(a.text)===sourceLiteralKey(b.text)&&a.rotation===b.rotation;
+/** Compare glyph content without treating CJK layout gaps as new characters.
+ * Never use this key as output text: retain the selected reading's spacing.
+ * Latin word boundaries, SI case, digits and punctuation remain significant. */
+export const sourceReadingAgreementKey=(text:string|null)=>sourceLiteralKey(text)?.replace(/(?<=\p{Script=Han}) (?=\p{Script=Han})/gu,'').replace(/^(\d+[.．、]) (?=\p{Script=Han})/u,'$1')??null;
+const sameReading=(a:IndexedSourceReading,b:IndexedSourceReading)=>sourceReadingAgreementKey(a.text)===sourceReadingAgreementKey(b.text)&&a.rotation===b.rotation;
 export function sourceItemView(index: ReferenceIndex, items: SourceItem[],padding=24) {
     const left = Math.max(0, Math.floor(Math.min(...items.map(i => i.bounds[0])) - padding)), top = Math.max(0, Math.floor(Math.min(...items.map(i => i.bounds[1])) - padding));
     const right = Math.min(index.source.width, Math.ceil(Math.max(...items.map(i => i.bounds[2])) + padding + 1)), bottom = Math.min(index.source.height, Math.ceil(Math.max(...items.map(i => i.bounds[3])) + padding + 1));
@@ -63,7 +67,7 @@ export async function reviewIndexedSource(run: (profile: string, instruction: st
         return { id: result.id, items: structured, view };
     };
     const first = await read(items);
-    const disputed = items.filter(i => i.kind === 'text' && first.items.find(r => r.id === i.id)?.status === 'clear' && (sourceLiteralKey(first.items.find(r => r.id === i.id)?.text??null) !== sourceLiteralKey(i.text) || i.alternatives.length));
+    const disputed = items.filter(i => i.kind === 'text' && first.items.find(r => r.id === i.id)?.status === 'clear' && (sourceReadingAgreementKey(first.items.find(r => r.id === i.id)?.text??null) !== sourceReadingAgreementKey(i.text) || i.alternatives.length));
     const second = disputed.length ? await read(disputed, true) : null;
     let readings = first.items.map(row => { const other = second?.items.find(r => r.id === row.id); return other && (other.status !== 'clear' || !sameReading(other,row)) ? { ...row, status: 'uncertain' as const, evidence: 'Independent literal readings disagree; explicit clarification or new evidence required.' } : row; });
     const targetRequired=new Set([...disputed.map(i=>i.id),...options.forceTargetConfirmation?items.filter(i=>i.kind==='text').map(i=>i.id):[]]);

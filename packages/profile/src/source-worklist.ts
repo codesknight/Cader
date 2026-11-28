@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import {sourceItemView,sourceLiteralKey}from'@cader/dsh-adapter';
+import {sourceItemView,sourceLiteralKey,sourceReadingAgreementKey}from'@cader/dsh-adapter';
 import type { ReferenceIndex, SourceItem,reviewIndexedSource } from '@cader/dsh-adapter';
 import type { CadOperationRecord } from './execution.js';
 import type { CheckResult } from './quality.js';
@@ -46,7 +46,7 @@ export function refreshUnexecutedSourceReadings(index:ReferenceIndex,work:Source
         if(!row||row.status!=='clear'||!row.text?.trim()||row.text.length>1024||row.rotation===null||![0,90,180,270].includes(row.rotation))throw Error('SOURCE_REFRESH_READING_UNCERTAIN');
         const crop=sourceItemView(index,[item],1).crop;
         const targets=report.attempts.filter(a=>a.items.length===1&&a.items[0]?.id===id&&Number.isSafeInteger(a.view.display_scale)&&(a.view.display_scale??0)>=1&&(a.view.display_scale??0)<=8&&sourceDigest(a.view.crop)===sourceDigest(crop)).slice(-2);
-        if(targets.length!==2||targets[0]!.id===targets[1]!.id||targets.some(a=>a.items[0]!.status!=='clear'||sourceLiteralKey(a.items[0]!.text)!==sourceLiteralKey(row.text)||a.items[0]!.rotation!==row.rotation))throw Error('SOURCE_REFRESH_TARGET_PROOF_REQUIRED');
+        if(targets.length!==2||targets[0]!.id===targets[1]!.id||targets.some(a=>a.items[0]!.status!=='clear'||sourceReadingAgreementKey(a.items[0]!.text)!==sourceReadingAgreementKey(row.text)||a.items[0]!.rotation!==row.rotation))throw Error('SOURCE_REFRESH_TARGET_PROOF_REQUIRED');
         return {id,state,row};
     });
     for(const {state,row}of updates){

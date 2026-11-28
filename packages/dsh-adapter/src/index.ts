@@ -52,5 +52,5 @@ export {indexReferenceSource,parseReferenceIndex} from './reference-index.js';
 export {runSourceHelper,sourceHelperEnvironment,sourceHelperFailureCode} from './source-helper.js';
 export type {ReferenceIndex,SourceItem,PixelBox} from './reference-index.js';
 
-export {sourceItemView,sourceLiteralKey,reviewIndexedSource} from './reference-review.js';
+export {sourceItemView,sourceLiteralKey,sourceReadingAgreementKey,reviewIndexedSource} from './reference-review.js';
 export type {IndexedSourceReading} from './reference-review.js';

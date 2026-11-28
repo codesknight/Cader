@@ -483,3 +483,5 @@ BUG127（confirmed，修复待真实续绘复验）：生产 fork_checkpoint 在
 BUG128（confirmed，修复待完整原图复验）：真实3014实体恢复成功后，参考图仍绑定旧工作区路径，被workspace边界拒绝。runTask已导入但未同步referenceTask；另普通/渐进质量记录丢失新恢复来源字段。补同hash/尺寸不可变导入和恢复依据/原预算持续持久化，494 TS/Node24/typecheck/DSH smoke通过。原连接未重启，已用生产helper安全迁移参考副本和留存来源回执，模型及自动视觉已运行；全图未过。见[证据](2026-11-28-checkpoint-reference.md)。
 
 BUG129（confirmed，修复待新分支完整实机覆盖）：恢复区域清除checks后未进入只读优先，主模型在已提交图元上反复翻页。新区域实际约增加110万reported tokens；不将其全归因单调用。补明确恢复场景、Native检查均通过时的只读优先，仍新鲜读回再视觉；Native差异不派发写入。496 tests/typecheck/组件smoke通过，旧live owner未热改；原图真实回归继续。见[记录](2026-11-29-restored-observation-routing.md)。
+
+BUG130（confirmed，修复待主任务导入）：中文说明的两次TARGET均clear且字符/单位/标点一致，仅数字列表前缀及相邻汉字间空格有差异，被旧逐空格比较判uncertain。拆分内容一致性比较键与输出文字，保留Latin词边界、大小写、数字标点和方向；仅未执行源事实可经同hash/双TARGET刷新。500 tests/typecheck/DSH smoke通过；同一原图真实source-only 3模型调用/16287 reported tokens、0 CAD、quality=false。主owner不热改，待安全暂停导入并加计用量，旧证据保留。见[证据](2026-11-29-cjk-reading-agreement.md)。
