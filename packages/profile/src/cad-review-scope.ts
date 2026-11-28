@@ -15,14 +15,16 @@ export function scopedNativeWindowContainsTargets(evidence:unknown):boolean{
   const window=request?.world_window;
   if(!scope||!['affected-batch','draft-subset','complete-region','source-window'].includes(scope.mode)||!proof?.configuration_verified||proof.projection!=='WCS_XY_TOP'||!Array.isArray(window)||window.length!==4||!window.every(Number.isFinite)||window[0]>=window[2]||window[1]>=window[3])return false;
   for(const other of [scope.view?.world_window,proof.world_window])if(!Array.isArray(other)||other.length!==4||other.some((v:number,i:number)=>!Number.isFinite(v)||Math.abs(v-window[i])>1e-7))return false;
-  if(!Array.isArray(scope.targets)||!scope.targets.length||!Array.isArray(scope.entity_ids)||scope.entity_ids.length!==scope.targets.length||new Set(scope.entity_ids).size!==scope.targets.length||new Set(scope.targets.map((t:any)=>t.entity_id)).size!==scope.targets.length)return false;
+  if(!Array.isArray(scope.targets)||!Array.isArray(scope.entity_ids))return false;
   if(scope.mode==='source-window'){
     const image=scope.source_window?.image,crop=scope.view?.sourceView?.crop;
     if(!image||!Number.isInteger(image.width)||!Number.isInteger(image.height)||image.width<=0||image.height<=0||!crop||!scope.source_sha256)return false;
     const expected=[crop.left*1000/image.width,(image.height-crop.top-crop.height)*1000/image.width,(crop.left+crop.width)*1000/image.width,(image.height-crop.top)*1000/image.width];
     if(crop.left<0||crop.top<0||crop.width<=0||crop.height<=0||crop.left+crop.width>image.width||crop.top+crop.height>image.height||window.some((v:number,i:number)=>Math.abs(v-expected[i]!)>1e-7))return false;
+    if(scope.native_window_catalog)return !scope.geometry_only&&scope.targets.length===0&&scope.entity_ids.length===0&&Number.isSafeInteger(scope.native_window_catalog.count)&&scope.native_window_catalog.count>=0&&/^[a-f0-9]{64}$/.test(scope.native_window_catalog.sha256??'');
     return scope.targets.every((target:any)=>{const box=target.native_geometry?.bounding_box;return scope.entity_ids.includes(target.entity_id)&&target.native_geometry?.object_id===target.entity_id&&Array.isArray(box?.min)&&Array.isArray(box?.max)&&[...box.min.slice(0,2),...box.max.slice(0,2)].every(Number.isFinite)&&box.max[0]>=window[0]&&box.max[1]>=window[1]&&box.min[0]<=window[2]&&box.min[1]<=window[3];});
   }
+  if(!scope.targets.length||scope.entity_ids.length!==scope.targets.length||new Set(scope.entity_ids).size!==scope.targets.length||new Set(scope.targets.map((t:any)=>t.entity_id)).size!==scope.targets.length)return false;
   return scope.targets.every((target:any)=>{
     const box=target.native_geometry?.bounding_box;
     return scope.entity_ids.includes(target.entity_id)&&target.native_geometry?.object_id===target.entity_id&&Array.isArray(box?.min)&&Array.isArray(box?.max)&&box.min.length>=2&&box.max.length>=2&&[...box.min.slice(0,2),...box.max.slice(0,2)].every(Number.isFinite)&&box.min[0]<=box.max[0]&&box.min[1]<=box.max[1]&&box.min[0]>=window[0]&&box.min[1]>=window[1]&&box.max[0]<=window[2]&&box.max[1]<=window[3];

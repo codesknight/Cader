@@ -21,7 +21,7 @@ import type {LocalArtifact,FileVerificationEvidence} from './file-artifacts.js';
 export type PermissionMode = 'read-only' | 'ask' | 'workspace-write' | 'full-access';
 export const PERMISSION_MODES: PermissionMode[] = ['read-only', 'ask', 'workspace-write', 'full-access'];
 const reads = new Set(['get_document_binding', 'get_backend_status', 'list_layers', 'list_blocks', 'list_symbol_library', 'query_entities', 'query_entities_in_region', 'get_entity', 'get_block_attributes']);
-const writes = new Set(['new_drawing', 'draw_line', 'draw_circle', 'draw_arc', 'draw_rectangle', 'draw_text', 'draw_polyline', 'draw_mtext', 'draw_hatch', 'add_dimension', 'create_layer', 'set_layer_properties', 'move_entity', 'rotate_entity', 'copy_entity', 'scale_entity', 'mirror_entity', 'delete_entity', 'save_drawing']);
+const writes = new Set(['new_drawing', 'draw_line', 'draw_circle', 'draw_arc', 'draw_rectangle', 'draw_text', 'draw_polyline', 'draw_mtext', 'draw_hatch', 'add_dimension', 'create_layer', 'set_layer_properties', 'refit_text', 'move_entity', 'rotate_entity', 'copy_entity', 'scale_entity', 'mirror_entity', 'delete_entity', 'save_drawing']);
 export type Approval = (description: string, cwd: string) => Promise<boolean>;
 type Client = Awaited<ReturnType<typeof createMcpClient>>;
 type Outcome = 'committed' | 'committed_observation_failed' | 'unknown' | 'blocked_not_dispatched' | 'failed_before_dispatch' | 'read_failed';
@@ -522,7 +522,7 @@ export class ExecutionSession {
     if(cad?.name==='delete_entity'&&this.taskGrant?.target===this.scratch&&this.taskGrant?.created.has(Number(cad.payload.object_id)))return;
     if(!destructive&&!shell&&cad&&this.taskGrant&&this.taskGrant.target===this.scratch){
       const safe=new Set(['create_layer','set_layer_properties','draw_line','draw_circle','draw_arc','draw_rectangle','draw_text','draw_mtext','draw_polyline','draw_hatch','add_dimension','export_current_view']);
-      if(safe.has(cad.name)||(cad.name==='new_drawing'&&this.taskGrant.newAllowed)||(['move_entity','rotate_entity','scale_entity','copy_entity','mirror_entity'].includes(cad.name)&&this.taskGrant.created.has(Number(cad.payload.object_id))))return;
+      if(safe.has(cad.name)||(cad.name==='new_drawing'&&this.taskGrant.newAllowed)||(['refit_text','move_entity','rotate_entity','scale_entity','copy_entity','mirror_entity'].includes(cad.name)&&this.taskGrant.created.has(Number(cad.payload.object_id))))return;
     }
     if (this.mode === 'full-access' || (this.mode === 'workspace-write' && !destructive && !shell)) return;
     if (!await confirm?.(description, this.workspace)) throw new Error('APPROVAL_REQUIRED_OR_DENIED');
@@ -547,7 +547,9 @@ export class ExecutionSession {
     this.lock = lock;
   }
   definitions(confirm?: Approval): ToolDefinition[] {
-    return (this.client?.definitions() ?? []).filter(tool => reads.has(tool.name.split('__').at(-1)!) || writes.has(tool.name.split('__').at(-1)!))
+    const ordinary = this.client?.definitions() ?? [], template = ordinary.find(tool => tool.name.endsWith('__draw_text'));
+    const refit = template && this.evidence?.operations.includes('refit_text') ? [{ ...template, name: template.name.replace(/__draw_text$/, '__refit_text'), description: 'Refit an existing owned XY single-line text to independently measured source ink bounds. Preserves literal text; expected_text must exactly match. Native execution receipts and normal permission/ownership rules apply.', parameters: { type: 'object', properties: { object_id: { type: 'integer', minimum: 1 }, fit_box: { type: 'array', minItems: 4, maxItems: 4, items: { type: 'number' } }, expected_text: { type: 'string', minLength: 1, maxLength: 1024 } }, required: ['object_id', 'fit_box', 'expected_text'], additionalProperties: false } }] : [];
+    return [...ordinary, ...refit].filter(tool => reads.has(tool.name.split('__').at(-1)!) || writes.has(tool.name.split('__').at(-1)!))
       .map(publishCadInputContract)
       .map(tool => ({ ...tool, description:tool.name.endsWith('__save_drawing')&&this.evidence?.file_artifacts?tool.description+' Saves to an exclusive artifact subdirectory under the requested parent; use the returned actual path. SaveAs renames this working document without changing identity. Later saves keep the original requested parent directory; do not use an artifact subdirectory as a new output root. The Scheduler requires independent read-only reopen verification before delivery.':tool.description, output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] },
         isConcurrencySafe: () => false,

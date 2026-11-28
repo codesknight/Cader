@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
-import {sourceItemView,sourceLiteralKey,sourceReadingAgreementKey}from'@cader/dsh-adapter';
-import type { ReferenceIndex, SourceItem,reviewIndexedSource } from '@cader/dsh-adapter';
+import {sourceItemView,sourceLiteralKey,sourceReadingAgreementKey,parseSourceTypography}from'@cader/dsh-adapter';
+import type { ReferenceIndex, SourceItem,reviewIndexedSource,SourceInkProposal } from '@cader/dsh-adapter';
 import type { CadOperationRecord } from './execution.js';
 import type { CheckResult } from './quality.js';
 import { cadRequestDigest } from './cad-arguments.js';
 import { scopedNativeWindowContainsTargets, progressiveReviewScope } from './cad-review-scope.js';
 export { cadRequestDigest } from './cad-arguments.js';
 type Entity = Record<string, any>;
+export interface SourceTextInkProof { source_sha256: string; method: 'isolated-ocr-ink-bounds/1'; proposal: SourceInkProposal; report_sha256: string; operation_id?: string; restored_by?: string }
 export type SourceState = {
     status: 'pending' | 'accepted' | 'committed' | 'verified' | 'uncertain' | 'unknown';
     entity_ids: number[];
@@ -17,6 +18,10 @@ export type SourceState = {
     native_checks?: CheckResult[];
     visual_evidence?: unknown;
     history?: unknown[];
+    initial_typography?: SourceTextInkProof;
+    typography?: SourceTextInkProof;
+    typography_history?: SourceTextInkProof[];
+    pending_typography?: SourceTextInkProof;
 };
 export interface SourceWorklist {
     version: 1;
@@ -29,7 +34,10 @@ export interface SourceWorklist {
         ids: string[];
         operation_mark: number;
         arguments_sha256: string[];
+        mode?: 'create' | 'refine-text-layout';
+        typography_proofs?: Record<string, SourceTextInkProof>;
     } | null;
+    pending_review_ids?: string[];
     rounds: number;
     observation_rounds?: Record<string, number>;
     residual_reviews: unknown[];
@@ -68,10 +76,17 @@ export function reconcileKnownSourceCheckpoint(index:ReferenceIndex,work:SourceW
     for(const op of suffix){
         const name=op.tool.split('__').at(-1);
         if(name==='save_drawing'&&!op.created_entity_ids?.length)continue;
+        if (name === 'refit_text') {
+            const candidates = index.items.filter(i => work.items[i.id]!.operation_ids.includes(op.operation_id));
+            if (candidates.length !== 1) throw Error('SOURCE_RESUME_OPERATION_UNBOUND');
+            const item = candidates[0]!, state = work.items[item.id]!, proof = [state.typography, ...state.typography_history ?? []].find(p => p?.operation_id === op.operation_id);
+            if (!proof || !['committed', 'verified'].includes(state.status) || op.request_arguments_sha256 !== cadRequestDigest(name, sourceTextRefitOperation(index, item, state, proof).arguments)) throw Error('SOURCE_RESUME_ARGUMENTS_CHANGED');
+            continue;
+        }
         if(!['draw_polyline','draw_text'].includes(name??'')||op.created_entity_ids?.length!==1)throw new Error('SOURCE_RESUME_UNSUPPORTED_OPERATION');
         const candidates=index.items.filter(i=>work.items[i.id]!.operation_ids.includes(op.operation_id));
         if(candidates.length!==1)throw new Error('SOURCE_RESUME_OPERATION_UNBOUND');
-        const item=candidates[0]!,state=work.items[item.id]!,expected=sourceItemOperation(index,item,state);
+        const item=candidates[0]!,state=work.items[item.id]!,expected=sourceItemOperation(index,item,{...state,typography:undefined});
         if(!['committed','verified'].includes(state.status)||sourceDigest(state.entity_ids)!==sourceDigest(op.created_entity_ids)||op.request_arguments_sha256!==cadRequestDigest(expected.tool,expected.arguments))throw new Error('SOURCE_RESUME_ARGUMENTS_CHANGED');
     }
     const native=verifySourceCheckpoint(index,work,entities);
@@ -138,10 +153,10 @@ export function sourceWindowReviewScope(index: ReferenceIndex, tile: number, ent
         number
     ] = [x * s, (h - b) * s, a * s, (h - y) * s];
     const targets = entities.filter(e => e.bounding_box && e.bounding_box.max[0] >= window[0] && e.bounding_box.min[0] <= window[2] && e.bounding_box.max[1] >= window[1] && e.bounding_box.min[1] <= window[3]).map(e => ({ object_id: e.object_id, type: e.type, bounding_box: e.bounding_box, ...typeof e.text_string === 'string' ? { text_string: e.text_string } : {} }));
-    const base = progressiveReviewScope({ region: 'source_tile_' + tile, mode: 'source-window', document, snapshot_hash: snapshot, source_sha256: index.source.sha256, entities: targets, bounds: [[window[0], window[1]], [window[2], window[3]]], image: index.source, source_bounds: [[0, 0], [1, 1]], toSource: p => [p[0]! / 1000, 1 - p[1]! / s / h] });
+    const base = progressiveReviewScope({ region: 'source_tile_' + tile, mode: 'source-window', document, snapshot_hash: snapshot, source_sha256: index.source.sha256, entities: [], bounds: [[window[0], window[1]], [window[2], window[3]]], image: index.source, source_bounds: [[0, 0], [1, 1]], toSource: p => [p[0]! / 1000, 1 - p[1]! / s / h] });
     const view = { world_window: window, min_long_edge: 2048, sourceView: { crop: { left: x, top: y, width: a - x, height: b - y } } };
     const { id: _old, ...binding } = base.binding;
-    const bound = { ...binding, view, source_window: { image: { width: index.source.width, height: h }, scope: 'All source content within paired pixel-edge window; crossing entities intentionally cropped. Global boundaries remain separately mandatory.' } };
+    const bound = { ...binding, view, native_window_catalog: { count: targets.length, sha256: sourceDigest(targets), binding: 'Fresh full Native snapshot plus WCS/pixel-edge window; no claim of individual entity pixel observations or exact printer pixel mapping.' }, source_window: { image: { width: index.source.width, height: h }, scope: 'All source content within paired pixel-edge window; crossing entities intentionally cropped. Global boundaries remain separately mandatory.' } };
     return { view, binding: { ...bound, id: sourceDigest(bound) }, entities: targets };
 }
 export function sourceGroupReviewScope(input: Parameters<typeof progressiveReviewScope>[0], items: SourceItem[], work: SourceWorklist) {
@@ -261,11 +276,24 @@ export function expandSourceIds(index: ReferenceIndex, work: SourceWorklist, req
     sourceSelection(index, work, ids, true);
     return ids;
 }
+export function sourceTextBounds(index: ReferenceIndex, item: SourceItem, state: SourceState, proof = state.typography ?? state.initial_typography) {
+    if (!proof) return item.bounds;
+    if (item.kind !== 'text' || !/^[a-f0-9]{64}$/.test(proof.report_sha256)) throw Error('SOURCE_TEXT_INK_PROOF_INVALID');
+    const rotation = state.rotation ?? (item.bounds[2] - item.bounds[0] >= item.bounds[3] - item.bounds[1] ? 0 : 90);
+    parseSourceTypography({ contract: 'cader-source-typography/1', source_sha256: proof.source_sha256, method: proof.method, items: [proof.proposal] }, index.source.sha256, [{ id: item.id, bounds: item.bounds, rotation }]);
+    if (proof.proposal.status !== 'clear' || !proof.proposal.ink_bounds) throw Error('SOURCE_TEXT_INK_NOT_CLEAR');
+    return proof.proposal.ink_bounds as SourceItem['bounds'];
+}
+export function sourceTextRefitOperation(index: ReferenceIndex, item: SourceItem, state: SourceState, proof: SourceTextInkProof) {
+    if (item.kind !== 'text' || state.entity_ids.length !== 1) throw Error('SOURCE_TEXT_REFIT_TARGET_INVALID');
+    const expected = sourceItemOperation(index, item, { ...state, typography: proof });
+    return { tool: 'mcp__autocad__refit_text', arguments: { object_id: state.entity_ids[0], fit_box: (expected.arguments as any).fit_box, expected_text: state.text ?? item.text } };
+}
 export function sourceItemOperation(index: ReferenceIndex, item: SourceItem, state: SourceState) {
     const scale = 1000 / index.source.width, point = ([x, y]: number[]) => [Number((x! * scale).toFixed(6)), Number(((index.source.height - y!) * scale).toFixed(6)), 0];
     if (item.kind === 'path')
         return { tool: 'mcp__autocad__draw_polyline', arguments: { points: item.points.map(point), closed: item.closed, layer: 'CADER_SOURCE_GEOMETRY', width: Number(((item.stroke_width ?? 1) * scale).toFixed(6)) } };
-    const [x, y, a, b] = item.bounds, rotation = state.rotation ?? (a - x >= b - y ? 0 : 90), box = [x * scale, (index.source.height - b) * scale, a * scale, (index.source.height - y) * scale].map(v => Number(v.toFixed(6)));
+    const [x, y, a, b] = sourceTextBounds(index, item, state), rotation = state.rotation ?? (item.bounds[2] - item.bounds[0] >= item.bounds[3] - item.bounds[1] ? 0 : 90), box = [x * scale, (index.source.height - b) * scale, a * scale, (index.source.height - y) * scale].map(v => Number(v.toFixed(6)));
     return { tool: 'mcp__autocad__draw_text', arguments: { position_x: box[0], position_y: box[1], position_z: 0, text: state.text ?? item.text, height: Math.max(.001, Math.min(a - x, b - y) * scale), rotation, layer: 'CADER_SOURCE_TEXT', fit_box: box } };
 }
 /** Bind exact acknowledged leaves to source IDs. No missing/failed native result
@@ -283,7 +311,15 @@ export function reconcileSourceBatch(work: SourceWorklist, operations: CadOperat
         if (state.operation_ids.includes(op.operation_id))
             continue;
         state.operation_ids.push(op.operation_id);
-        if (op.outcome === 'committed' && op.created_entity_ids?.length) {
+        if (batch.mode === 'refine-text-layout' && op.outcome === 'committed') {
+            const proof = batch.typography_proofs?.[id], modified = op.execution_receipt?.affected_entities.modified.map(Number);
+            if (!proof || sourceDigest(modified?.slice().sort()) !== sourceDigest(state.entity_ids.slice().sort())) throw Error('SOURCE_TEXT_REFIT_RECEIPT_MISMATCH');
+            (state.history ??= []).push({ reason: 'acknowledged_source_ink_refit', old_typography: state.typography ?? state.initial_typography ?? null, native_checks: state.native_checks, visual_evidence: state.visual_evidence });
+            if (state.typography) (state.typography_history ??= []).push(state.typography);
+            state.typography = { ...proof, operation_id: op.operation_id }; delete state.pending_typography; delete state.visual_evidence;
+            state.status = 'committed';
+        }
+        else if (op.outcome === 'committed' && op.created_entity_ids?.length) {
             state.entity_ids = [...new Set(op.created_entity_ids)];
             state.status = 'committed';
         }
@@ -305,7 +341,7 @@ export function verifySourceItem(index: ReferenceIndex, item: SourceItem, state:
     }
     else {
         const box = a.fit_box;
-        pass = owned.length === 1 && owned[0]!.type === 'AcDbText' && owned[0]!.text_string === a.text && owned[0]!.bounding_box && near([...owned[0]!.bounding_box.min.slice(0, 2), ...owned[0]!.bounding_box.max.slice(0, 2)], box);
+        pass = owned.length === 1 && owned[0]!.type === 'AcDbText' && owned[0]!.text_string === a.text && Number.isFinite(owned[0]!.rotation) && Math.abs(Math.atan2(Math.sin((owned[0]!.rotation-a.rotation)*Math.PI/180),Math.cos((owned[0]!.rotation-a.rotation)*Math.PI/180)))<1e-6 && owned[0]!.bounding_box && near([...owned[0]!.bounding_box.min.slice(0, 2), ...owned[0]!.bounding_box.max.slice(0, 2)], box);
         actual = owned.map(e => ({ object_id: e.object_id, text: e.text_string, bounds: e.bounding_box }));
     }
     return [{ id: 'source_' + item.id, status: pass ? 'pass' : 'fail', evidence: JSON.stringify({ source_sha256: index.source.sha256, item_id: item.id, expected: operation, actual, scope: 'native coordinates/literal text only; image and complete coverage remain separate' }) }];

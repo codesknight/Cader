@@ -56,3 +56,6 @@ export {sourceItemView,sourceLiteralKey,sourceReadingAgreementKey,reviewIndexedS
 export type {IndexedSourceReading} from './reference-review.js';
 
 export { modelExecutionState, modelExecutionControlResult } from './execution-context.js';
+
+export {parseSourceTypography} from './source-typography.js';
+export type {SourceInkProposal,SourceTypographyReport} from './source-typography.js';

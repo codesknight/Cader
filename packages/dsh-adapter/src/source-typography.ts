@@ -1,0 +1,33 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { resolve, join } from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
+import { readReferenceImage } from '@cader/config';
+import { runSourceHelper } from './source-helper.js';
+
+export interface SourceInkProposal {
+  id: string; original_bounds: number[]; ink_bounds: number[] | null; rotation: number;
+  status: 'clear' | 'uncertain'; reason: string; rectangle_sha256: string; foreground_pixels: number;
+}
+export interface SourceTypographyReport {
+  contract: 'cader-source-typography/1'; source_sha256: string; method: 'isolated-ocr-ink-bounds/1'; items: SourceInkProposal[];
+}
+export function parseSourceTypography(value: unknown, source: string, requested: {id: string; bounds: number[]; rotation: number}[]): SourceTypographyReport {
+  const v = value as SourceTypographyReport;
+  if (v?.contract !== 'cader-source-typography/1' || v.source_sha256 !== source || v.method !== 'isolated-ocr-ink-bounds/1' || !Array.isArray(v.items) || v.items.length !== requested.length || new Set(v.items.map(i => i.id)).size !== requested.length) throw Error('SOURCE_TEXT_INK_REPORT_INVALID');
+  for (const row of v.items) {
+    const item = requested.find(i => i.id === row.id), b = row.ink_bounds;
+    if (!item || JSON.stringify(item.bounds) !== JSON.stringify(row.original_bounds) || row.rotation !== item.rotation || !/^[a-f0-9]{64}$/.test(row.rectangle_sha256) || !Number.isSafeInteger(row.foreground_pixels) || row.foreground_pixels < 0 || !['clear', 'uncertain'].includes(row.status)) throw Error('SOURCE_TEXT_INK_BINDING_INVALID');
+    if (row.status === 'clear' && (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isSafeInteger) || b[0]! < item.bounds[0]! || b[1]! < item.bounds[1]! || b[2]! > item.bounds[2]! || b[3]! > item.bounds[3]! || b[0]! >= b[2]! || b[1]! >= b[3]! || row.foreground_pixels < 3) || row.status === 'uncertain' && b !== null) throw Error('SOURCE_TEXT_INK_BOUNDS_INVALID');
+  }
+  return structuredClone(v);
+}
+export async function inspectSourceTypography(options: {root: string; workspace: string; runDirectory: string}, path: string, source: string, items: {id: string; bounds: number[]; rotation: number}[], signal: AbortSignal) {
+  if(items.length>128){const results:SourceTypographyReport[]=[];for(let offset=0;offset<items.length;offset+=128)results.push(await inspectSourceTypography(options,path,source,items.slice(offset,offset+128),signal));return parseSourceTypography({contract:'cader-source-typography/1',source_sha256:source,method:'isolated-ocr-ink-bounds/1',items:results.flatMap(r=>r.items)},source,items);}
+  const image = await readReferenceImage(options.workspace, path);
+  if (createHash('sha256').update(image.data).digest('hex') !== source) throw Error('SOURCE_TEXT_INK_IMAGE_CHANGED');
+  const id = randomUUID(), input = join(options.runDirectory, `text-ink-${id}.input.json`), output = join(options.runDirectory, `text-ink-${id}.json`);
+  await writeFile(input, JSON.stringify({source_path: path, source_sha256: source, items}), {flag: 'wx'});
+  const python = resolve(options.root, 'cader-mcp/.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+  await runSourceHelper({python, args: ['-m', 'cader_mcp.source_typography', input, output], root: options.root, signal, diagnostic: output+'.diagnostic', metadata: {source_sha256: source, item_count: items.length}});
+  return parseSourceTypography(JSON.parse(await readFile(output, 'utf8')), source, items);
+}

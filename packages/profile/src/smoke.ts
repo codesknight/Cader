@@ -97,3 +97,6 @@ export {runIndexedRegions} from './indexed-regions.js';
 export {visualEvidenceSummary} from './quality.js';
 
 export {canReuseValidatedObservation} from './progressive.js';
+
+export {sourceTextBounds,sourceTextRefitOperation} from './source-worklist.js';
+export {sourceTypographyInputs,inkProof,prepareTextRefitBatch,typographyCandidates} from './source-typography.js';

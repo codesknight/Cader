@@ -1,14 +1,17 @@
+import { sourceTypographyInputs, inkProof, prepareTextRefitBatch, typographyCandidates } from './source-typography.js';
 import type { ReferenceIndex, SourceItem, ToolDefinition, createLiveRuntime } from '@cader/dsh-adapter';
 import type { ProgressiveState, ProgressiveRegion } from './progressive.js';
 import type { ExecutionSession } from './execution.js';
 import type { QualityPhase } from './quality.js';
-import { sourceDigest, sourceSelection, sourceItemOperation, reconcileSourceBatch, verifySourceItem, verifySourceCheckpoint, sourceItemOwner, sourceWorklistPage, sourceWorklistSummary, cadRequestDigest, sourceBatchReviewAccepted, sourceGroupReviewScope, sourceBatchSelection, sourceWindowReviewScope, sourcePrimitiveCoverage, expandSourceIds, sourceRenderScope,refreshUnexecutedSourceReadings } from './source-worklist.js';
+import { sourceDigest, sourceSelection, sourceItemOperation, reconcileSourceBatch, verifySourceItem, verifySourceCheckpoint, sourceItemOwner, sourceWorklistPage, sourceWorklistSummary, cadRequestDigest, sourceBatchReviewAccepted, sourceGroupReviewScope, sourceBatchSelection, sourceWindowReviewScope, sourcePrimitiveCoverage, expandSourceIds, sourceRenderScope,refreshUnexecutedSourceReadings,sourceTextRefitOperation } from './source-worklist.js';
 type Runtime = Awaited<ReturnType<typeof createLiveRuntime>>;
 type Model = (instruction: string, request?: Parameters<Runtime['run']>[2]) => Promise<Awaited<ReturnType<Runtime['run']>>>;
 type Snapshot = Awaited<ReturnType<ExecutionSession['snapshot']>>;
 type Review = Awaited<ReturnType<Runtime['reviewCadView']>>;
 interface Context {
     runtime: Runtime;
+    textRepairCycle?: number;
+    onRepairRound?: (round:number)=>void;
     owner: ExecutionSession;
     progressive: ProgressiveState;
     index: ReferenceIndex;
@@ -54,7 +57,19 @@ export async function runIndexedRegions(c: Context) {
     const restoredFork = recoveryFacts.operations?.find(op => op.tool === 'fork_checkpoint' && op.outcome === 'committed' && op.execution_receipt?.native_acknowledged === true && op.execution_receipt?.result_document_id === recoveryFacts.native_target?.document_id && op.restored_entity_ids?.length);
     const recovered = Boolean(p.recovered_checkpoint && restoredFork);
     const restoredIds = new Set(restoredFork?.restored_entity_ids ?? []);
-    const canAwaitWindow = (item: SourceItem) => { const state = work.items[item.id]!; return state.status === 'verified' || state.status === 'committed' && state.entity_ids.length > 0 && state.entity_ids.every(id => restoredIds.has(id)); };
+    const canAwaitWindow = (item: SourceItem) => { const state = work.items[item.id]!; return state.status === 'verified' || state.status === 'committed' && (!state.typography?.operation_id || state.typography.restored_by===restoredFork?.operation_id) && state.entity_ids.length > 0 && state.entity_ids.every(id => restoredIds.has(id)); };
+    const refitTool = names.find(name=>name.endsWith('__refit_text'));
+    const repairCycle = c.textRepairCycle ?? 0;
+    if(runtime.inspectSourceTypography && repairCycle < 3) {
+        const knownText=index.items.filter(i=>i.kind==='text'&&['committed','verified'].includes(work.items[i.id]!.status));
+        for(let offset=0;offset<knownText.length;offset+=128){
+            await c.assertSource();
+            const report=await runtime.inspectSourceTypography(c.sourcePath,index.source.sha256,sourceTypographyInputs(knownText.slice(offset,offset+128),work),c.signal);
+            const candidates=typographyCandidates(index,work,report);
+            for(const candidate of candidates){const item=itemMap.get(candidate.id)!;const region=p.regions.find(r=>r.id==='source_tile_'+sourceItemOwner(index,item));if(region){region.text_layout_repair_requested=true;region.status='pending';}}
+        }
+        await c.persist();
+    }
     const regions = recovered ? [...p.regions].sort((a, b) => {
         const pending = (r: ProgressiveRegion) => index.items.some(i => sourceItemOwner(index, i) === Number(r.id.replace('source_tile_', '')) && !['committed', 'verified'].includes(work.items[i.id]!.status));
         return Number(pending(b)) - Number(pending(a));
@@ -71,7 +86,7 @@ export async function runIndexedRegions(c: Context) {
         region.failure = null;
         await c.persist();
         const tile = Number(region.id.replace('source_tile_', '')), local = index.items.filter(i => sourceItemOwner(index, i) === tile), localIds = new Set(local.map(i => i.id));
-        if (recovered && local.every(canAwaitWindow)) {
+        if (recovered && !region.text_layout_repair_requested && local.every(canAwaitWindow)) {
             try { restoredObservation?.guard(); } catch { restoredObservation = undefined; }
             if (!restoredObservation) {
                 const snapshot = await c.observe(), guard = readOnlyGuard();
@@ -95,9 +110,10 @@ export async function runIndexedRegions(c: Context) {
         const afterBatch = async () => {
             await sync();
             const active = work.active_batch;
-            const scope = sourceBatchSelection(local, work, active?.ids), selected = scope.items;
+            const scope = sourceBatchSelection(local, work, active?.ids ?? work.pending_review_ids), selected = scope.items;
             if (!selected.length)
                 return;
+            work.pending_review_ids = selected.map(i=>i.id);
             const selectedIds = selected.flatMap(i => work.items[i.id]!.entity_ids);
             const readTargets = () => c.observeTargets ? c.observeTargets(selectedIds) : read();
             const snapshot = await readTargets(), assertReadOnly = readOnlyGuard();
@@ -149,6 +165,7 @@ export async function runIndexedRegions(c: Context) {
             region.entity_ids = [...new Set(local.flatMap(i => work.items[i.id]!.entity_ids))];
             await c.checkpoint('indexed_batch_observed', after);
             const valid = coverage.complete;
+            if(valid)delete work.pending_review_ids;
             batch.status = valid ? 'pass' : 'fail';
             for (const item of selected) {
                 const state = work.items[item.id]!;
@@ -189,10 +206,21 @@ export async function runIndexedRegions(c: Context) {
             } };
         const finish: ToolDefinition = { name: 'cader_finish_drawing_unit', description: 'Request complete verification of all source IDs in the CURRENT region. Missing IDs cannot pass, and this cannot complete the entire drawing.', parameters: { type: 'object', properties: { unit_id: { const: region.id, type: 'string' } }, required: ['unit_id'], additionalProperties: false }, output: { schema: { type: 'string' }, render: (_a, v) => [{ type: 'text', text: String(v) }] }, async execute(_args, exec) { await finishRegion(); exec.concludeTurn(); return JSON.stringify({ region: region.id, primitive_verified: true, full_region_review: 'pending until all source primitives exist', task_complete: false }); } };
         const sourceBatch = {
-            async compile(ids: string[], callId: string, capacity = 64) {
+            canRefineText:Boolean(refitTool && runtime.inspectSourceTypography),
+            async compile(ids: string[], callId: string, capacity = 64, mode: 'create'|'refine-text-layout' = 'create') {
                 await c.assertSource();
                 if (ids.some(id => !localIds.has(id)))
                     throw new Error('SOURCE_BATCH_REGION_OWNERSHIP_REQUIRED');
+                if(mode==='refine-text-layout'){
+                    if(!refitTool)throw Error('SOURCE_TEXT_REFIT_BACKEND_UNAVAILABLE');
+                    if(ids.length>capacity)throw Error('SOURCE_TEXT_REFIT_BATCH_CAPACITY');
+                    const items=ids.map(id=>itemMap.get(id)!);
+                    if(items.some(i=>i.kind!=='text'||!['committed','verified'].includes(work.items[i.id]!.status)||work.items[i.id]!.entity_ids.length!==1))throw Error('SOURCE_TEXT_REFIT_TARGET_INVALID');
+                    const report=await runtime.inspectSourceTypography(c.sourcePath,index.source.sha256,sourceTypographyInputs(items,work),c.signal);
+                    const snapshot=c.observeTargets?await c.observeTargets(items.flatMap(i=>work.items[i.id]!.entity_ids)):await c.observe();
+                    const compiled=prepareTextRefitBatch(index,work,ids,report,snapshot.entities,callId,owner.facts().operations.length,refitTool);
+                    compiledIds=ids;await c.persist();await c.enter('correcting');return compiled;
+                }
                 if (local.some(i => work.items[i.id]!.status === 'committed'))
                     throw new Error('SOURCE_COMMITTED_REVIEW_REQUIRED: Verify the confirmed pending batch before dispatching new geometry; never replay it.');
                 ids = expandSourceIds(index, work, ids, capacity);
@@ -245,13 +273,15 @@ export async function runIndexedRegions(c: Context) {
                 const blocked = items.filter(i => work.items[i.id]!.status !== 'accepted');
                 if (blocked.length)
                     throw new Error('SOURCE_BATCH_NOT_FULLY_ACCEPTED: ' + JSON.stringify({ accepted: items.filter(i => work.items[i.id]!.status === 'accepted').map(i => i.id), unresolved: blocked.map(i => ({ id: i.id, evidence: work.items[i.id]!.source_evidence })), next: 'Select accepted IDs; preserve unresolved facts for bounded clarification, never repeat the entire source inventory.' }));
+                const inkTextItems=items.filter(i=>i.kind==='text');
+                if(inkTextItems.length){const report=await runtime.inspectSourceTypography(c.sourcePath,index.source.sha256,sourceTypographyInputs(inkTextItems,work),c.signal);for(const item of inkTextItems)work.items[item.id]!.initial_typography=inkProof(report,item.id);}
                 const operations = items.map(i => sourceItemOperation(index, i, work.items[i.id]!));
                 work.active_batch = { root_call_id: callId, ids, operation_mark: owner.facts().operations.length, arguments_sha256: operations.map(o => cadRequestDigest(o.tool, o.arguments)) };
                 await c.persist();
                 await c.enter('drawing');
                 return { operations };
             },
-            async settled() { await sync(); work.active_batch = null; await c.persist(); },
+            async settled() { await sync(); if(!work.active_batch?.ids.some(id=>work.items[id]!.status==='unknown'))work.active_batch = null; await c.persist(); },
             summary: (ids: string[]) => ({ requested_ids: ids, expanded_source_ids: compiledIds, items: compiledIds.map(id => ({ id, status: work.items[id]!.status, entity_ids: work.items[id]!.entity_ids, operation_ids: work.items[id]!.operation_ids })), native_checks: { passed: region.checks?.filter(c => c.status === 'pass').length ?? 0, failures: region.checks?.filter(c => c.status !== 'pass').slice(0, 8) }, visual: region.batches.at(-1)?.status ?? 'pending', full_evidence: 'Private execution journal, source worklist and bounded native/visual reports retained by Harness' })
         };
         const beforeCad = async (name: string, args: unknown) => {
@@ -262,6 +292,10 @@ export async function runIndexedRegions(c: Context) {
             if (['draw_polyline', 'draw_text'].includes(tool)) {
                 if (!work.active_batch || !work.active_batch.ids.some(id => sourceDigest(sourceItemOperation(index, itemMap.get(id)!, work.items[id]!).arguments) === sourceDigest(a)))
                     throw new Error('SOURCE_ITEM_ID_EXECUTION_REQUIRED');
+                return;
+            }
+            if(tool==='refit_text'){
+                if(work.active_batch?.mode!=='refine-text-layout'||!work.active_batch.ids.some(id=>{const proof=work.active_batch!.typography_proofs?.[id];return proof&&sourceDigest(sourceTextRefitOperation(index,itemMap.get(id)!,work.items[id]!,proof).arguments)===sourceDigest(a);}))throw Error('SOURCE_TEXT_INK_PATCH_REQUIRED');
                 return;
             }
             if (['move_entity', 'rotate_entity', 'scale_entity'].includes(tool)) {
@@ -281,10 +315,25 @@ export async function runIndexedRegions(c: Context) {
             }
             throw new Error('SOURCE_REGION_WRITE_NOT_AUTHORIZED');
         };
+        if(region.text_layout_repair_requested){
+            if(!refitTool||repairCycle>=3){region.status='blocked';region.failure='SOURCE_TEXT_LAYOUT_REPAIR_UNAVAILABLE';continue;}
+            await c.enter('correcting');
+            const report=await runtime.inspectSourceTypography(c.sourcePath,index.source.sha256,sourceTypographyInputs(local,work),c.signal),candidates=typographyCandidates(index,work,report);
+            if(candidates.length){
+                const mark=owner.facts().operations.length;
+                await c.model('使用中文。独立原图墨迹检查发现本区文字被拟合到含留白的OCR检测框，可能拉高/挤压行距。候选来自实际原图像素，不是新文字或新几何猜测。自主选择需要修正的source IDs，调用cader_apply_source_batch，mode必须refine-text-layout；程序计算墨迹框，保留原文与实体ID，通过同一Patch预算、权限、串行MCP和自动原生/视觉检查。不要重建、改字、移动正确路径或清点其他区域。该修正批次后由Scheduler继续完整源图验收，不调用finish绘图单元。'+JSON.stringify({region:region.id,candidates,last_window_review:region.last_review?.structured??null}),{cadAction:true,image:c.sourcePath,imageView:{crop:{left:index.tiles[tile]!.view[0],top:index.tiles[tile]!.view[1],width:index.tiles[tile]!.view[2]-index.tiles[tile]!.view[0],height:index.tiles[tile]!.view[3]-index.tiles[tile]!.view[1]}},onlyTools:[refitTool,'cader_apply_cad_patch','cader_apply_source_batch','cader_review_cad_view'],sourceBatch,beforeCadOperation:beforeCad,afterCadBatch:afterBatch,controlledReview:async()=>{await afterBatch();const latest=region.batches.at(-1);if(!latest?.review)throw Error('SOURCE_BATCH_VISUAL_EVIDENCE_MISSING');return latest.review;},reviewEndsTurn:true,schedulerStepSlice:8});
+                if(owner.facts().frozen)throw Error('CAD_WRITE_FROZEN');
+                if(owner.facts().operations.length===mark){region.status='blocked';region.failure='SOURCE_TEXT_LAYOUT_NO_PROGRESS';region.text_layout_repair_requested=false;await c.persist();continue;}
+                region.repairs++;c.onRepairRound?.(Math.max(repairCycle+1,1));
+                for(const other of p.regions)if(candidates.some(candidate=>{const b=itemMap.get(candidate.id)!.bounds,v=index.tiles[Number(other.id.replace('source_tile_',''))]!.view;return b[0]<=v[2]&&b[2]>=v[0]&&b[1]<=v[3]&&b[3]>=v[1];})){if(other.status==='verified')other.status='awaiting_region_review';delete other.final_sha256;}
+            }
+            region.text_layout_repair_requested=false;await c.persist();
+        }
         for (;;) {
             const stopped = runtime.executionStop();
             if (stopped)
                 throw new Error(stopped);
+            if(recovered&&local.every(canAwaitWindow)&&!local.every(i=>work.items[i.id]!.status==='verified')){region.entity_ids=local.flatMap(i=>work.items[i.id]!.entity_ids);region.status='awaiting_region_review';await c.persist();break;}
             if (local.every(i => work.items[i.id]!.status === 'verified')) {
                 await finishRegion();
                 break;
@@ -299,7 +348,7 @@ export async function runIndexedRegions(c: Context) {
             // Finish a bounded read-only observation before giving the Agent
             // another drawing turn. A missing closeup is not a CAD defect.
             if (waiting.length && (region.checks?.length ? region.checks.every(c => c.status === 'pass') : Boolean(p.recovered_checkpoint)) && waiting.every(i => work.items[i.id]!.native_checks?.length && work.items[i.id]!.native_checks!.every(c => c.status === 'pass'))) {
-                const key = region.id + ':' + owner.facts().operations.length+(p.recovered_checkpoint?':'+sourceDigest(waiting.slice(0,64).map(i=>i.id)):'');
+                const key = region.id + ':' + owner.facts().operations.length+(p.recovered_checkpoint?':'+sourceDigest(work.pending_review_ids??waiting.slice(0,64).map(i=>i.id)):'');
                 const rounds = work.observation_rounds ??= {}, used = rounds[key] ?? 0;
                 if (!Number.isSafeInteger(used) || used < 0) throw new Error('SOURCE_OBSERVATION_CHECKPOINT_INVALID');
                 if (used >= 2) {
@@ -315,7 +364,7 @@ export async function runIndexedRegions(c: Context) {
             }
             const mark = owner.facts().operations.length, progress = sourceDigest(Object.entries(work.items).map(([id, s]) => [id, s.status, s.entity_ids, s.text ?? null, s.rotation ?? null]));
             await c.enter(region.status === 'repairing' ? 'correcting' : 'drawing');
-            const result = await c.model('使用中文。根据当前工作清单自主选择源图ID并实际绘制，不重新清点全图、不手抄坐标、不重放已确认项。先用list_layers核对CADER_SOURCE_GEOMETRY、CADER_SOURCE_TEXT，已有则复用，缺少时才create_layer；cader_apply_source_batch接受本区最多64个ID（仍受当前工具schema及单轮容量约束），程序复用原Patch预检/权限/预算和串行MCP，自动源复核、原生读回及视觉检查。若文字与路径跨度过大可拆批。源图不可辨项保持待确认，可继续其他accepted/pending项；不要重复提交同一uncertain集合。已提交但待验项用cader_review_cad_view交回受控检查；具体几何失败用本区局部移动/旋转/缩放patch，不删除重建全图。所有ID通过后调用cader_finish_drawing_unit；任务完整性由全图独立验收决定。' + JSON.stringify({ task: c.task, region: p.plan!.regions.find(r => r.id === region.id), worklist: sourceWorklistPage(index, work, tile), native_checks: { passed: region.checks?.filter(c => c.status === 'pass').length ?? 0, failures: region.checks?.filter(c => c.status !== 'pass').slice(0, 8) }, last_visual: { status: region.batches.at(-1)?.status, closeup_reports: region.batches.at(-1)?.review_history?.length ?? 0, scope: 'Primitive evidence only; full-region/global still pending' } }), { cadAction: true, image: c.sourcePath, imageView: { crop: { left: index.tiles[tile]!.view[0], top: index.tiles[tile]!.view[1], width: index.tiles[tile]!.view[2] - index.tiles[tile]!.view[0], height: index.tiles[tile]!.view[3] - index.tiles[tile]!.view[1] } }, maxImageViews: 2, onlyTools: [...names.filter(n => /__(?:draw_polyline|draw_text|create_layer|move_entity|rotate_entity|scale_entity|get_entity|list_layers)$/.test(n)), 'cader_apply_cad_patch', 'cader_review_cad_view', 'cader_view_image', pageTool.name, finish.name], extraTools: [pageTool, finish], sourceBatch, beforeCadOperation: beforeCad, afterCadBatch: afterBatch, controlledReview: async () => {
+            const result = await c.model('使用中文。根据当前工作清单自主选择源图ID并实际绘制，不重新清点全图、不手抄坐标、不重放已确认项。先用list_layers核对CADER_SOURCE_GEOMETRY、CADER_SOURCE_TEXT，已有则复用，缺少时才create_layer；cader_apply_source_batch接受本区最多64个ID（仍受当前工具schema及单轮容量约束），程序复用原Patch预检/权限/预算和串行MCP，自动源复核、原生读回及视觉检查。若文字与路径跨度过大可拆批。源图不可辨项保持待确认，可继续其他accepted/pending项；不要重复提交同一uncertain集合。已提交但待验项用cader_review_cad_view交回受控检查；具体几何失败用本区局部移动/旋转/缩放patch，不删除重建全图。所有ID通过后调用cader_finish_drawing_unit；任务完整性由全图独立验收决定。' + JSON.stringify({ task: c.task, region: p.plan!.regions.find(r => r.id === region.id), worklist: sourceWorklistPage(index, work, tile), native_checks: { passed: region.checks?.filter(c => c.status === 'pass').length ?? 0, failures: region.checks?.filter(c => c.status !== 'pass').slice(0, 8) }, last_visual: { status: region.batches.at(-1)?.status, closeup_reports: region.batches.at(-1)?.review_history?.length ?? 0, scope: 'Primitive evidence only; full-region/global still pending' } }), { cadAction: true, image: c.sourcePath, imageView: { crop: { left: index.tiles[tile]!.view[0], top: index.tiles[tile]!.view[1], width: index.tiles[tile]!.view[2] - index.tiles[tile]!.view[0], height: index.tiles[tile]!.view[3] - index.tiles[tile]!.view[1] } }, maxImageViews: 2, onlyTools: [...names.filter(n => /__(?:refit_text|draw_polyline|draw_text|create_layer|move_entity|rotate_entity|scale_entity|get_entity|list_layers)$/.test(n)), 'cader_apply_cad_patch', 'cader_review_cad_view', 'cader_view_image', pageTool.name, finish.name], extraTools: [pageTool, finish], sourceBatch, beforeCadOperation: beforeCad, afterCadBatch: afterBatch, controlledReview: async () => {
                     await afterBatch();
                     const latest = region.batches.at(-1);
                     const review = latest?.review_history?.at(-1) ?? latest?.review;
@@ -351,6 +400,7 @@ export async function runIndexedRegions(c: Context) {
         c.emit({ type: 'task.region', region: region.id, status: region.status, failure: region.failure, entities: region.entity_ids.length, batches: region.batches.length });
     }
     p.active_region = null;
+    if(p.regions.some(r=>['SOURCE_TEXT_LAYOUT_NO_PROGRESS','SOURCE_TEXT_LAYOUT_REPAIR_UNAVAILABLE'].includes(r.failure??'')))return;
     // No primitive-only checkpoint can release complete coverage. Every source
     // window is independently compared AFTER all source IDs have native proof.
     if (!index.items.every(item => work.items[item.id]!.status === 'verified' || recovered && canAwaitWindow(item)))
@@ -370,7 +420,7 @@ export async function runIndexedRegions(c: Context) {
             const requirements = [{ id: 'indexed_region_fidelity', description: '完整核对原图A与CAD图B的配对区域：所有可见符号、线条、标注字形/文字及小数点、线宽、布局和窗口内连接一致，无遗漏或新增。两侧窗口具有同一原图像素边界，跨窗口实体在两侧同时截断是预期取景，不是缺陷；全图及跨区连接仍须单独验收。不得把先前图元通过当成本区域已经通过。' }];
             await c.enter('vision');
             runtime.setVerificationScope('source-region-full:' + region.id);
-            const review = await runtime.reviewCadView(JSON.stringify({ review_scope: scoped.binding, requirements, original_request: c.task, entity_snapshot: scoped.entities, verification_scope: 'complete-source-window', note: 'All source items have now been drawn. Evaluate every visible source detail within the exact paired window, including source content with no matching native entity. This is full fidelity, not primitive-only acceptance.' }), c.signal, c.sourcePath, undefined, scoped.view);
+            const review = await runtime.reviewCadView(JSON.stringify({ review_scope: scoped.binding, requirements, original_request: c.task, entity_snapshot: [], native_snapshot_summary: scoped.binding.native_window_catalog, verification_scope: 'complete-source-window', note: 'All source items have now been drawn. Evaluate every visible source detail within the exact paired window, including source content with no matching native entity. This is a full paired-image window review, not a census of individual Native IDs. checked_entity_ids and defect entity_ids must be empty; describe actual visible differences by location within the paired image. Full Native identity/geometry is independently retained and verified by Harness.' }), c.signal, c.sourcePath, undefined, scoped.view);
             c.onVisual(review, hash);
             assertReadOnly(); observed.push({region, review});
             region.last_review = review; region.status = 'partial_verified';
@@ -396,5 +446,9 @@ export async function runIndexedRegions(c: Context) {
         await c.checkpoint('indexed_full_region_review_group', after);
     }
     p.active_region = null;
+    if(refitTool&&runtime.inspectSourceTypography&&repairCycle<3&&p.regions.some(r=>r.status==='blocked')){
+        const candidates=index.items.filter(i=>i.kind==='text'&&p.regions.some(r=>r.status==='blocked'&&r.id==='source_tile_'+sourceItemOwner(index,i)));
+        if(candidates.length){const report=await runtime.inspectSourceTypography(c.sourcePath,index.source.sha256,sourceTypographyInputs(candidates.slice(0,128),work),c.signal);if(typographyCandidates(index,work,report).length){c.onRepairRound?.(repairCycle+1);return runIndexedRegions({...c,textRepairCycle:repairCycle+1});}}
+    }
     async function readFull() { return c.observe(); }
 }

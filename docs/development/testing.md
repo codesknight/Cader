@@ -475,3 +475,5 @@ REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonl
 2026-11-29 / #20 / BUG132：Node24.9.0 pnpm typecheck、509/509 tests、pnpm smoke通过；新增6项恢复完整窗口Harness组件反例。真实attempt22 fork3619项/158377ms通过，新修复路径未标实机通过。[记录](2026-11-29-restored-window-routing.md)。
 
 2026-11-29 / #20 / BUG133：协同MCP checkpoint30 tests、全347 passed/34 skipped及两项远程CI通过；最低查询权限读取真实已退出writer38636 exit0，仍拒绝当前运行PID。attempt22独立65531ms完整3619项Native比对批准基线一致，Saved=false窗口保留；这不等于新视觉验收。当前attempt23真实回归未完成。
+
+2026-11-29 BUG134/135 / #20：Node24.9.0 `pnpm typecheck`、`pnpm test` 521/521、`pnpm smoke`通过（真实DSH、模型/Native为确定性fixture，未测完整真实app）。`uv run --project cader-mcp ruff check cader-mcp`、`ruff format --check cader-mcp`、`pytest -q cader-mcp/tests`通过（36 passed）；原图helper CLI118/118隔离墨迹clear为源图本地检查，不是CAD验收。协同MCP `python -m pytest -q` 357 passed/34 skipped，含内存MCP协议回执关联。整图真实文字修复与新完整窗口未运行；旧attempt23有真实失败，保存3620实体，0unknown，20M cap触发。见[测试边界与证据](2026-11-29-source-typography.md)。

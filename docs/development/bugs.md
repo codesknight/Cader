@@ -491,3 +491,7 @@ BUG131（confirmed，修复待原任务完整复验）：文件验证query回执
 BUG132（confirmed，修复待完整实机验证）：恢复内容每64路径逐ID primitive_visibility及每3项高清复查，之后又做完整窗口，形成高成本重复验收。恢复专用分支保留严格新鲜Native、全部源图/CAD配对区域及全图/P1验收，以awaiting_region_review区分Native准备与视觉通过，先调度未绘内容。509 tests/typecheck/smoke通过；当前旧owner未热改。见[记录](2026-11-29-restored-window-routing.md)。
 
 BUG133（confirmed，MCP协同修复）：已退出原writer的PROCESS_QUERY_INFORMATION失败，有限查询真实退出码0；require_dead改为API所需最小权限，保留STILL_ACTIVE/无权限拒绝。MCP checkpoint30及全347/34skipped通过；不以CIM无记录推断死亡，不绕过grant。联合回归继续。
+
+BUG134（confirmed，修复待真实视觉回归）：完整配对窗口包含571实体时，236185字节Native目标目录重复进入视觉上下文并消耗预算。改为窗口级目录count/hash与完整Native前后快照，实际投影1098字节；不宣称逐ID像素观察，不减少源图窗口内容。组件测试通过，真实新视觉待验。[记录](2026-11-29-source-typography.md)。
+
+BUG135（confirmed，修复待真实CAD回归）：OCR留白框被当成文字墨迹框进行fit，真实原图文字偏大/重叠。新增固定源墨迹检查、受控refine-text-layout批次及MCP refit_text，保留原文/ID/历史，unknown不重放；修复后重新Native/视觉/整图门禁。源118框本地检查clear不等于CAD通过。[记录](2026-11-29-source-typography.md)。

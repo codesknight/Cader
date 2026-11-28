@@ -216,3 +216,8 @@ test('CAD-only primitive rendering requires native source proof and can never sa
  assert.equal(sourcePrimitiveCoverage([report],[{...native,coordinates:[1,2,3]}],v.source.sha256,'owned','state','state',w.index_sha256).complete,false);
  assert.equal(sourceBatchReviewAccepted(report,v.source.sha256,'owned','state','state','indexed_region_fidelity'),false);
 });
+
+test('full-window visual metadata stays bounded for large Native catalogs without claiming per-entity observations',()=>{
+ const v=index(),rows=Array.from({length:3620},(_,i)=>({object_id:i+1,type:'AcDbPolyline',bounding_box:{min:[0,300,0],max:[900,900,0]}}));
+ const scope=sourceWindowReviewScope(v,0,rows,'owned','state');assert.equal(scope.entities.length,3620);assert.equal(scope.binding.native_window_catalog.count,3620);assert.match(scope.binding.native_window_catalog.sha256,/^[a-f0-9]{64}$/);assert.deepEqual(scope.binding.entity_ids,[]);assert.deepEqual(scope.binding.targets,[]);assert.ok(JSON.stringify(scope.binding).length<6000);
+});
