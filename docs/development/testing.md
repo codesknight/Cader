@@ -457,3 +457,5 @@ BUG122 / #20：真实整图attempt17在2982已验＋32已确认待验时模型QU
 BUG123 / #20：实际attempt17未成功续跑，旧CLI 16MB上限拒绝58.5MB质量记录，未捕获异常导致原驱动退出/连接释放。新增统一256MiB分块有界证据读取、已加载resume对象复用、尺寸/格式错误非致命reply，owner不dispose。434 tests/typecheck/smoke通过；同一实际失败记录新入口完整加载约330ms且字节hash不变。旧3014实体DWG和P1验证保留，整图未过；下一轮必须新工作图，不能虚称原连接仍在。见[大记录证据](2026-11-28-large-quality-manifest.md)。
 
 BUG124 / #20：真实原图未执行源文字项出现宽图邻行串读、76×27微小TARGET一清晰一不确定。补所有生产/观察分歧必须两次目标证据、有界队列尾项保持uncertain、nearest整数显示放大和逆坐标、仅未执行源项可刷新。446 tests/typecheck/smoke通过；原始目标真实模型两次一致、0CAD，实际发送图与独立逐像素复制证明一致，原源图不改写。活跃attempt18仍a084，证据尚未导入质量文件，不能称Native/整图通过。见[目标证据](2026-11-28-literal-target-proof.md)。
+
+REQ053 / BUG125 / #20：继续任务时发现旧writer及本机AutoCAD均不在，最后审计只读query准备，退出原因未证实。没有再从头重画、删锁或接管旧图。202/202保护hash相同，最大已保存3014实体待验DWG及只读副本文件头/字节/hash一致，整图仍未过。补CLI原连接丢失预检：原连接/文档/Native身份不一致在runner前返回ORIGINAL_TASK_CONNECTION_LOST；两种继续入口零模型/零CAD夹具通过。typecheck、455 tests、DSH组件smoke通过。新增MCP受控检查点副本/实体映射协同建议（未实现、未实测）。见[实际证据](2026-11-28-lost-owner-preflight.md)。

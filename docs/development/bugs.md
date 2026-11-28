@@ -473,3 +473,5 @@ BUG122（confirmed，修复复验中）：provider故障错误阻止只读checkp
 BUG123（confirmed，修复复验中）：写入端可产生58MB大图质量记录，CLI读取固定16MB限制导致resume异常，旧测试驱动退出。统一256MiB分块有界读取、复用已解析resume、非致命CLI错误已修复；434测试/typecheck/smoke及原始失败文件完整加载通过。原始新任务完整回归仍待通过。见[记录](2026-11-28-large-quality-manifest.md)。
 
 BUG124（confirmed，修复复验中）：宽图重复一致不能排除邻行串读；微小TARGET实际有一轮因太小而uncertain。已补分歧强制目标对读、nearest显示缩放/精确逆变换和未执行源事实刷新。446测试及原始目标真实模型/逐像素组件通过，CAD/整图待验证。详见[证据](2026-11-28-literal-target-proof.md)。
+
+BUG125（confirmed，修复部分完成）：失去原进程/连接后继续任务应在模型runner前明确拒绝，不能消耗token后才发现不能续写。已补身份/unknown预检及两入口实际CLI零runner反例，455 tests/typecheck/smoke通过；旧writer消失原因未确认，跨进程检查点副本恢复入口仍未实现。202份文件保留，整图未过。见[证据与剩余缺口](2026-11-28-lost-owner-preflight.md)。

@@ -7,6 +7,7 @@ import type { PublicEvent } from '@cader/dsh-adapter';
 import { runTask } from './task.js';
 import { SessionStore, newSession, privateDirectory, environmentRedactor, terminalText } from './session-store.js';
 import {readQualityManifest}from'./quality-store.js';
+import {qualityContinuationBlock}from'./quality-continuation.js';
 import type { ChatSession } from './session-store.js';
 import { runUserShell } from './interactive-shell.js';
 import { ExecutionSession, PERMISSION_MODES } from './execution.js';
@@ -276,6 +277,7 @@ export class InteractiveSession {
     return { text: `上下文已生成未验证摘要，原对话完整保留。文字token估算 ${before.estimatedTextTokens} → ${this.context().estimatedTextTokens}` };
   }
   private async converse(line: string, callbacks: ChatCallbacks, qualityResume?:QualityResume): Promise<ChatReply> {
+    if(qualityResume){const blocked=qualityContinuationBlock(qualityResume,this.execution.facts());if(blocked)return {text:this.clean(blocked.code+'：'+blocked.reason),error:true};}
     if (this.state.messages.length > 1900 || Buffer.byteLength(JSON.stringify(this.state)) > 1_600_000)
       return { text: '会话存档接近上限，请 /clear 开始新会话；旧记录保留。', error: true };
     if (line.length > 24000 || this.context().estimatedTextTokens > 20000) return { text: '上下文达到本轮上限，请先 /compact 或 /clear。', error: true };
@@ -307,6 +309,7 @@ export class InteractiveSession {
       if(priorQuality.phase==='complete')return remember('当前任务已验收通过，未重复绘图。请明确描述新的绘图需求。');
       if(!priorQuality.plan)return remember('当前任务尚未建立有效验收计划，请重新发送完整绘图需求；未重放CAD操作。');
       qualityResume=priorQuality;line=priorQuality.original_request;
+      const blocked=qualityContinuationBlock(priorQuality,this.execution.facts());if(blocked)return {...await remember(blocked.code+'：'+blocked.reason),error:true};
     }
     const explicit=[...new Set([...line.matchAll(/(?:^|\s)@(?:"([^"]+)"|([^\s]+))/g)].map(match=>match[1]??match[2]!).concat(referencedPaths(line)))];
     const references=explicit;
@@ -331,7 +334,7 @@ export class InteractiveSession {
         if(!qualityResume&&referenceTask.qualityRun){
           const {saved}=await readQualityManifest(await workspacePath(this.state.workspace,referenceTask.qualityRun));
           if(saved.phase==='complete')return {text:`该重绘任务已完成，DWG：${saved.artifact?.path??saved.execution?.artifact?.path??referenceTask.outputPath}；未重复绘图。`};
-          if(saved.plan)qualityResume=saved;
+          if(saved.plan){qualityResume=saved;const blocked=qualityContinuationBlock(saved,this.execution.facts());if(blocked)return {text:this.clean(blocked.code+'：'+blocked.reason),error:true};}
         }
       }
     }
