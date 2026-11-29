@@ -520,3 +520,7 @@ BUG143（confirmed交接缺口，修复组件通过）：自动批次读回/视�
 2026-11-29 BUG146/147 / #20：真实120s子视觉超时后，未纳入provider证据暂停集导致只读artifact checkpoint失败并错误归因saving；后续Source预检在恢复预算前失败，写入0计数。Native0unknown、P1实际verified3919。代码先恢复并在恢复失败时保留旧budget；允许非全局取消的只读provider checkpoint，保留同源保存回声的首因；旧版可信子请求分类迁移仍必须进入严格原连接Source前缀对账。610tests/typecheck/smoke通过，真实续跑对账及整图待验。原26150303用量不重置，未知usage另记。[证据](2026-11-29-child-timeout-resume.md)。
 
 2026-11-29 BUG148 / #20（confirmed，装配文案修复，实机成本复验待执行）：真实MainAgent在已有待验/推荐ID时用146494 tokens做诊断、翻页和受控复核，随后下一轮才选绘图组。Harness笼统“已提交待验应复核”与Skill的pending_complete_window路由冲突。Available补待绘、待完整窗口、未检查已提交数量并明确分流；保留自主工具入口、程序复用及全部验收，不宣称仅文案修改解决质量或成本。当前旧进程未热加载新装配。见[记录](2026-11-29-gap-deferred-window.md)。
+
+2026-11-30 BUG149 / #20（confirmed局部失真，未解决）：实际整图已绘4087实体但公式/字形/曲线仍失真，生成索引点位相符不代表原图正确。3条分数线宽0.91px低于原灰度墨迹约1.475px；端帽代理与CAD不同。真实原公式组件实验未解决全部缺损，浅灰221盲连还产生错误，旧失败均保留；只读分析器不接入自动写入。见[证据](2026-11-30-source-model-quality.md)。
+
+2026-11-30 BUG150 / #20（confirmed，程序修复组件复验中）：完整窗口出现已确认失败仍付费扫其它窗口，同Runtime Native/source未变时可能再扫。新增失败/无效配对的Native后核对后交回修正、同运行时失败epoch去重；保留uncertain有界批次、显式新Runtime复核及全部验收，旧进程不热替换。见[记录](2026-11-30-source-model-quality.md)。

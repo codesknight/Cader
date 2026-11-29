@@ -40,6 +40,10 @@ interface Context {
 /** A Scheduler mode using the same DSH loop/serial executor/permissions/recovery.
  * Model selects item IDs and local patches. Neither OCR nor a fixed drawing
  * sequence can bypass actual native and visual verification. */
+// An explicit resumed task receives a new Runtime and can request new evidence.
+// Within one Runtime, an unchanged failed window must hand back to correction.
+const unresolvedWindowEpochs = new WeakMap<object, Set<string>>();
+
 export async function runIndexedRegions(c: Context) {
     const { index, progressive: p, runtime, owner } = c, work = p.source_worklist!;
     if(pendingGapOwnershipNeedsRepair(index,work)){
@@ -453,11 +457,23 @@ export async function runIndexedRegions(c: Context) {
         for (const region of pendingRegions.slice(offset, offset + 8)) {
             await c.assertSource(); assertReadOnly(); p.active_region = region.id;
             const tile = Number(region.id.replace('source_tile_', ''));
+            const epoch=sourceDigest({region:region.id,document:p.document,connection:owner.facts().local_connection_id,native_target:owner.facts().native_target,snapshot:hash,source:index.source.sha256,request:c.task});
+            if (unresolvedWindowEpochs.get(runtime)?.has(epoch)) {
+                region.status='blocked';region.failure='SOURCE_FULL_REGION_VISUAL_PENDING';
+                p.active_region=null;
+                c.emit({type:'task.source_review_handoff',reason:'SOURCE_WINDOW_UNCHANGED_REFINEMENT_REQUIRED',region:region.id,quality_accepted:false,reused_unaccepted_evidence:true});
+                await c.checkpoint('indexed_failed_window_unchanged',before);
+                return;
+            }
             await c.enter('vision');
             const bundle=await reviewSourceWindowPairs({runtime,index,tile,entities:before.entities,document:p.document!,snapshot:hash,sourcePath:c.sourcePath,task:c.task,signal:c.signal,onReview:async(review,part,pending)=>{c.onVisual(review,hash);assertReadOnly();region.last_review=review;region.window_review=structuredClone(pending);c.emit({type:'task.window_pair_reviewed',region:region.id,part,verdict:review.structured?.verdict,task_complete:false});await c.persist();}});
             assertReadOnly(); observed.push({region, bundle});
             region.window_review=bundle;region.status = 'partial_verified';
             await c.persist();
+            // Stop the paid sweep at the first failed/invalid complete pair.
+            // This is NOT acceptance: the fresh post-query below still binds
+            // every collected report before returning actionable evidence.
+            if (bundle.parts.some(part=>!part.review.review_valid||part.review.structured?.verdict==='fail'||part.local_reviews?.some(local=>!local.review.review_valid||local.review.structured?.verdict==='fail'))) break;
         }
         const after = await readFull(); assertReadOnly();
         for (const {region, bundle} of observed) {
@@ -465,6 +481,7 @@ export async function runIndexedRegions(c: Context) {
             const valid=sourceWindowPairsAccepted(bundle,index,tile,before.entities,p.document!,hash,sourceDigest(after.entities));
             region.status = valid ? 'verified' : 'blocked';
             region.failure = valid ? null : 'SOURCE_FULL_REGION_VISUAL_PENDING';
+            if(!valid&&sourceDigest(after.entities)===hash){const epochs=unresolvedWindowEpochs.get(runtime)??new Set<string>();epochs.add(sourceDigest({region:region.id,document:p.document,connection:owner.facts().local_connection_id,native_target:owner.facts().native_target,snapshot:hash,source:index.source.sha256,request:c.task}));unresolvedWindowEpochs.set(runtime,epochs);}
             if (valid && completeNativeRequired) for (const item of index.items.filter(i => sourceItemOwner(index, i) === Number(region.id.replace('source_tile_', '')))) {
                 const state = work.items[item.id]!;
                 state.native_checks = verifySourceItem(index, item, state, after.entities);
@@ -483,6 +500,11 @@ export async function runIndexedRegions(c: Context) {
             c.emit({ type: 'task.region', region: region.id, status: region.status, failure: region.failure });
         }
         await c.checkpoint('indexed_full_region_review_group', after);
+        if (observed.some(({region}) => region.status !== 'verified')) {
+            p.active_region = null;
+            c.emit({type:'task.source_review_handoff',reason:'SOURCE_WINDOW_REFINEMENT_REQUIRED',observed_regions:observed.map(({region})=>region.id),remaining_regions:pendingRegions.filter(r=>r.status!=='verified').map(r=>r.id),quality_accepted:false});
+            break;
+        }
     }
     p.active_region = null;
     if(refitTool&&runtime.inspectSourceTypography&&repairCycle<3&&p.regions.some(r=>r.status==='blocked')){

@@ -98,3 +98,30 @@ for(const code of ['SOURCE_RESIDUAL_HELPER_FAILED','SOURCE_HELPER_RESOURCE_EXHAU
  c.model=async(_instruction?:string,request?:any)=>{models++;await request.sourceBatch.compile(['path_a'],'fixture');throw Error('Unreachable');};
  await assert.rejects(runIndexedRegions(c),new RegExp(code));assert.equal(models,1);assert.equal(helpers,1);assert.equal(notifications,1);assert.equal(f.work.items.path_a!.status,'pending');assert.equal(f.facts.operations.length,0);assert.notEqual(f.regions[0]!.failure,'SOURCE_REGION_NO_PROGRESS');
 });
+
+
+test('an unresolved complete source window hands off before paying for unrelated windows, after fresh post-read',async()=>{
+ const f=fixture(17);let reads=0,reviews=0,checkpoints=0;
+ const c=context(f,async()=>{reads++;return {entities:structuredClone(f.entities),document:'owned'};},async question=>{reviews++;return report(question,'fail');});
+ c.checkpoint=async()=>{checkpoints++;};
+ await runIndexedRegions(c);
+ assert.equal(reads,2,'Failed evidence still needs the independent Native bracket');
+ assert.equal(reviews,1,'Do not spend the remaining16 windows before a necessary correction');
+ assert.equal(checkpoints,1);
+ assert.equal(f.regions[0]!.status,'blocked');
+ assert.equal(f.regions.filter(r=>r.status==='verified').length,0);
+ assert.ok(f.regions.slice(1).every(r=>r.status==='partial_verified'),'Untested regions remain unaccepted');
+ assert.equal(f.facts.operations.length,0);
+});
+
+
+test('unchanged failed source evidence cannot consume another automatic review, but explicit new Runtime can',async()=>{
+ const f=fixture(1),op=sourceItemOperation(f.index,f.index.items[0],f.work.items.path_a!),points=op.arguments.points as number[][];
+ f.entities=[{...f.entities[0],coordinates:points.flat(),coordinate_dimension:3,type:'AcDb2dPolyline',closed:false,constant_width:op.arguments.width,normal:[0,0,1],elevation:0,bulges:points.map(()=>0)}];
+ let reviews=0;const c=context(f,async()=>({entities:structuredClone(f.entities),document:'owned'}),async q=>{reviews++;return report(q,'fail');});
+ await runIndexedRegions(c);assert.equal(reviews,1);
+ await runIndexedRegions(c);assert.equal(reviews,1,'Same Native/source/runtime failure has no new paid observation');
+ assert.equal(f.regions[0]!.status,'blocked');
+ c.runtime={...c.runtime};await runIndexedRegions(c);assert.equal(reviews,2,'Explicit new Runtime may re-observe without pretending the old report passed');
+ assert.notEqual(f.regions[0]!.status,'verified');assert.equal(f.facts.operations.length,0);
+});
