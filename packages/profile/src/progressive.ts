@@ -91,7 +91,7 @@ export async function runProgressiveTask(options:Options):Promise<Awaited<Return
     {id:'fresh_document',check:'new_document',source_quote:task.slice(0,800),description:'本任务新建工作图，不接管旧图'},
     {id:'global_fidelity',check:'visual',source_quote:task.slice(0,800),description:'全部请求范围、外观和跨区连接完整复现；局部通过不能代替整体验收'}]};
   let resumeBudgetRestored=!options.resume?.budget;
-  let phase:QualityPhase='planning',round=0,accepted=false,authorized=false,persistFailed=false,failure:Awaited<ReturnType<typeof runQualityTask>>['failure']=null;
+  let phase:QualityPhase='planning',round=options.resume?.round??0,accepted=false,authorized=false,persistFailed=false,failure:Awaited<ReturnType<typeof runQualityTask>>['failure']=null;
   let artifact:Awaited<ReturnType<typeof runQualityTask>>['artifact']=null;
   let checks:CheckResult[]=[],visual:Review|null=null;
   let visualError:string|null=null;
@@ -164,6 +164,7 @@ export async function runProgressiveTask(options:Options):Promise<Awaited<Return
   const emitRegion=(r:ProgressiveRegion)=>options.emit({type:'task.region',region:r.id,status:r.status,failure:r.failure,entities:r.entity_ids.length,batches:r.batches.length});
   try{
     if(runtime&&options.resume?.budget&&runtime.restoreTaskBudget){runtime.restoreTaskBudget(options.resume.budget);resumeBudgetRestored=true;}
+    if(!Number.isSafeInteger(round)||round<0||round>3)throw Error('PROGRESSIVE_REPAIR_ROUND_CHECKPOINT_INVALID');
     if(options.resume?.recovery_origin&&reference){const staged=await stageCheckpointReference({...options.resume,reference_task:reference},owner.workspace);reference=staged.reference_task;recoveryOrigin=staged.recovery_origin;}
     if(!runtime)throw new Error('QUALITY_RUNTIME_REQUIRED');runtime.enableTaskBudget();await assertSource();
     if(options.resume){
