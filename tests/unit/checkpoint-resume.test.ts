@@ -10,6 +10,10 @@ test('source refusals persist through a verified owner fork without reusing visu
  const next=prepareCheckpointResume(original,input);
  assert.deepEqual(next.progressive.source_worklist.items.path.source_path_rejections,refusals);assert.equal(next.quality_accepted,false);assert.equal(next.progressive.source_worklist.items.path.visual_evidence,undefined);
 });
+
+for(const complete of [false,true])test('a pending label transaction cannot be turned into a new checkpoint baseline: '+complete,()=>{
+ const {original,input}=fixture();original.progressive.source_worklist.pending_source_label={complete};assert.throws(()=>prepareCheckpointResume(original,input),/SOURCE_LABEL_MIGRATION_PENDING/);
+});
 test('repeated verified forks reference sealed history instead of recursively duplicating it',()=>{
  const f=fixture();let original=f.original;
  for(let n=0;n<20;n++){

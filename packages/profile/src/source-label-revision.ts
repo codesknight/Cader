@@ -1,0 +1,107 @@
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {parseReferenceIndex} from '@cader/dsh-adapter';
+import type {ReferenceIndex,SourceItem,SourceLabelProposal,SourceLabelEvidence} from '@cader/dsh-adapter';
+import {sourceDigest,assertSourceWorklist,sourceItemOwner,sourceItemOperation,verifySourceCheckpoint,cadRequestDigest} from './source-worklist.js';
+import type {SourceState,SourceWorklist,SourceTextInkProof} from './source-worklist.js';
+import {effectiveSourcePath} from './source-path-refinement.js';
+import type {CadOperationRecord} from './execution.js';
+
+type Text=Extract<SourceItem,{kind:'text'}>;
+type Leaf={tool:string;arguments:Record<string,unknown>};
+export interface SourceLabelRevision {
+ contract:'cader-source-label-revision/1';source_sha256:string;parent_index_sha256:string;parent_index_path:string;
+ proposal:SourceLabelProposal;target:Text;target_state:SourceState;evidence:SourceLabelEvidence;
+ prior:{item:SourceItem;state:SourceState}[];created_entity_id?:number;deleted_entity_ids:number[];
+ operations:{operation_id:string;tool:string;request_arguments_sha256:string}[];
+ complete:boolean;unknown?:boolean;quality_accepted:false;
+ repair_round?:number;
+}
+
+/** A hypothesis about ONE source label, not permission or an OCR verdict. */
+export function sourceLabelCandidate(index:ReferenceIndex,work:SourceWorklist,proposal:SourceLabelProposal){
+ assertSourceWorklist(index,work);const b=proposal?.bounds,ids=proposal?.ids;
+ if(!b||b.length!==4||!b.every(Number.isFinite)||b[0]<0||b[1]<0||b[2]>=index.source.width||b[3]>=index.source.height||b[2]<=b[0]||b[3]<=b[1]||Math.max(b[2]-b[0],b[3]-b[1])>512||!Array.isArray(ids)||ids.length<2||ids.length>63||new Set(ids).size!==ids.length||typeof proposal.text!=='string'||!proposal.text.trim()||proposal.text.length>256||/[\r\n\u0000]/u.test(proposal.text)||![0,90,180,270].includes(proposal.rotation))throw Error('SOURCE_LABEL_CANDIDATE_INVALID');
+ const paths=ids.map(id=>{const item=index.items.find(i=>i.id===id),s=work.items[id];if(!item||item.kind!=='path'||!s||!['committed','verified'].includes(s.status)||s.entity_ids.length!==1||s.pending_path_revision)throw Error('SOURCE_LABEL_OWNED_PATH_REQUIRED');const path=effectiveSourcePath(index,item,s);if(path.points.some(([x,y])=>x<b[0]-1||y<b[1]-1||x>b[2]+1||y>b[3]+1))throw Error('SOURCE_LABEL_PATH_OUTSIDE_BOX');return path;});
+ if(new Set(paths.map(i=>sourceItemOwner(index,i))).size!==1||paths.reduce((n,p)=>n+p.points.length,0)>4096)throw Error('SOURCE_LABEL_SCOPE_INVALID');
+ const owner=sourceItemOwner(index,paths[0]!);
+ const omitted=index.items.filter(i=>i.kind==='path'&&!ids.includes(i.id)&&sourceItemOwner(index,i)===owner&&['committed','verified'].includes(work.items[i.id]!.status)).some(i=>effectiveSourcePath(index,i as Extract<SourceItem,{kind:'path'}>,work.items[i.id]!).points.every(([x,y])=>x>=b[0]-1&&y>=b[1]-1&&x<=b[2]+1&&y<=b[3]+1));
+ if(omitted)throw Error('SOURCE_LABEL_GROUP_INCOMPLETE');
+ const target:Text={id:'label_'+sourceDigest({source:index.source.sha256,proposal}).slice(0,32),kind:'text',status:'proposal',bounds:[...b],text:proposal.text,quad:[[b[0],b[1]],[b[2],b[1]],[b[2],b[3]],[b[0],b[3]]],score:0,alternatives:[]};
+ if(index.items.some(i=>i.id===target.id)||sourceItemOwner(index,target)!==sourceItemOwner(index,paths[0]!))throw Error('SOURCE_LABEL_TARGET_OWNER_INVALID');
+ return {target,paths};
+}
+
+function sourceProof(index:ReferenceIndex,proposal:SourceLabelProposal,e:SourceLabelEvidence){
+ if(e?.contract!=='cader-source-label-observation/1'||e.source_sha256!==index.source.sha256||e.proposal_sha256!==sourceDigest(proposal)||e.quality_accepted!==false||!Array.isArray(e.attempts)||e.attempts.length!==2||new Set(e.attempts.map(a=>a.id)).size!==2||e.attempts.some(a=>!a.id||a.reading.status!=='clear'||a.reading.exclusively_label!==true||a.reading.text!==proposal.text||a.reading.rotation!==proposal.rotation))throw Error('SOURCE_LABEL_INDEPENDENT_PROOF_REQUIRED');
+}
+
+/** Intermediate projection is only exact Native consistency. It removes ONLY
+ * ACK-deleted IDs and adds ONLY the acknowledged new target. No source facts
+ * or visual verdicts are silently promoted while the Patch is incomplete. */
+export function sourceLabelProjection(index:ReferenceIndex,work:SourceWorklist){
+ const r=work.pending_source_label;
+ if(!r||r.unknown||r.source_sha256!==index.source.sha256||r.parent_index_sha256!==work.index_sha256||r.parent_index_path!==work.index_path)throw Error('SOURCE_LABEL_PENDING_BINDING_INVALID');
+ sourceProof(index,r.proposal,r.evidence);
+ const candidate=sourceLabelCandidate(index,work,r.proposal),oldIds=r.prior.map(p=>p.state.entity_ids[0]!);
+ if(sourceDigest(candidate.target)!==sourceDigest(r.target)||r.target_state.text!==r.proposal.text||r.target_state.rotation!==r.proposal.rotation||sourceDigest(r.prior.map(p=>p.item.id))!==sourceDigest(r.proposal.ids)||r.prior.some(p=>sourceDigest(work.items[p.item.id])!==sourceDigest(p.state)||sourceDigest(index.items.find(i=>i.id===p.item.id))!==sourceDigest(p.item))||new Set(r.deleted_entity_ids).size!==r.deleted_entity_ids.length||r.deleted_entity_ids.some(id=>!oldIds.includes(id))||r.created_entity_id!==undefined&&(!Number.isSafeInteger(r.created_entity_id)||r.created_entity_id<=0||Object.values(work.items).some(s=>s.entity_ids.includes(r.created_entity_id!))))throw Error('SOURCE_LABEL_PENDING_TARGET_CHANGED');
+ const retired=new Set(r.prior.filter(p=>r.deleted_entity_ids.includes(p.state.entity_ids[0]!)).map(p=>p.item.id));
+ const projected={...index,items:[...index.items.filter(i=>!retired.has(i.id)),...r.created_entity_id?[r.target]:[]]},states={...work.items};for(const id of retired)delete states[id];
+ if(r.created_entity_id)states[r.target.id]={...r.target_state,entity_ids:[r.created_entity_id],status:'committed'};
+ const {pending_source_label:_pending,...plain}=work;
+ return {index:projected,work:{...plain,index_sha256:sourceDigest(projected),items:states} as SourceWorklist};
+}
+
+export function prepareSourceLabelRevision(index:ReferenceIndex,work:SourceWorklist,proposal:SourceLabelProposal,evidence:SourceLabelEvidence,ink:SourceTextInkProof|undefined,entities:Record<string,any>[],root:string,mark:number,capacity:number){
+ assertSourceWorklist(index,work);if(work.active_batch||!root||Object.values(work.items).some(s=>s.status==='unknown'))throw Error('SOURCE_LABEL_EXECUTION_STATE_INVALID');
+ let r=work.pending_source_label;
+ if(r){
+  if(r.complete||r.unknown||sourceDigest(r.proposal)!==sourceDigest(proposal))throw Error('SOURCE_LABEL_PENDING_TARGET_CHANGED');
+  const projection=sourceLabelProjection(index,work);if(!verifySourceCheckpoint(projection.index,projection.work,entities).ok)throw Error('SOURCE_LABEL_PREFIX_NATIVE_MISMATCH');
+ }else{
+  const {target}=sourceLabelCandidate(index,work,proposal);sourceProof(index,proposal,evidence);
+  if(!verifySourceCheckpoint(index,work,entities).ok||Object.values(work.items).some(s=>s.pending_path_revision))throw Error('SOURCE_LABEL_NATIVE_PRECONDITION');
+  const target_state:SourceState={status:'accepted',entity_ids:[],operation_ids:[],rotation:proposal.rotation,text:proposal.text,...ink?{initial_typography:ink}:{},source_evidence:{kind:'independent-source-label-revision',source_sha256:index.source.sha256,evidence_sha256:sourceDigest(evidence),quality_accepted:false}};
+  // Validate the existing ink proof/fit-box implementation before dispatch.
+  sourceItemOperation(index,target,target_state);
+  r={contract:'cader-source-label-revision/1',source_sha256:index.source.sha256,parent_index_sha256:work.index_sha256,parent_index_path:work.index_path,proposal:structuredClone(proposal),target,target_state,evidence:structuredClone(evidence),prior:proposal.ids.map(id=>({item:structuredClone(index.items.find(i=>i.id===id)!),state:structuredClone(work.items[id]!)})),deleted_entity_ids:[],operations:[],complete:false,quality_accepted:false};
+ }
+ const operations:Leaf[]=[...r.created_entity_id?[]:[sourceItemOperation(index,r.target,r.target_state)],...r.prior.filter(p=>!r!.deleted_entity_ids.includes(p.state.entity_ids[0]!)).map(p=>({tool:'mcp__autocad__delete_entity',arguments:{object_id:p.state.entity_ids[0]!}}))];
+ if(operations.length>capacity)throw Error('SOURCE_LABEL_PATCH_CAPACITY');
+ work.pending_source_label=r;work.active_batch={root_call_id:root,ids:[...proposal.ids],operation_mark:mark,mode:'refine-source-label',arguments_sha256:operations.map(o=>cadRequestDigest(o.tool,o.arguments)),label_operations:operations};
+ return {operations};
+}
+
+export function reconcileSourceLabelRevision(work:SourceWorklist,operations:CadOperationRecord[]){
+ const b=work.active_batch,r=work.pending_source_label;if(b?.mode!=='refine-source-label'||!b.label_operations||!r)throw Error('SOURCE_LABEL_PENDING_STATE_MISSING');
+ const fail=(code:string):never=>{r.unknown=true;for(const p of r.prior)work.items[p.item.id]!.status='unknown';throw Error(code);};
+ for(const [i,leaf]of b.label_operations.entries()){
+  const rows=operations.filter(o=>o.tool_call_id===`${b.root_call_id}:patch:${i}`);if(rows.length>1)fail('SOURCE_LABEL_DUPLICATE_LEAF');const op=rows[0];if(!op)break;
+  if(op.request_arguments_sha256!==b.arguments_sha256[i]||op.tool.split('__').at(-1)!==leaf.tool.split('__').at(-1))fail('SOURCE_LABEL_ARGUMENT_BINDING_INVALID');
+  if(r.operations.some(p=>p.operation_id===op.operation_id))continue;
+  if(['unknown','committed_observation_failed'].includes(op.outcome)){r.unknown=true;for(const p of r.prior)work.items[p.item.id]!.status='unknown';return;}
+  if(op.outcome!=='committed')break;
+  const receipt=op.execution_receipt,a=receipt?.affected_entities;if(receipt?.native_acknowledged!==true||receipt.status!=='succeeded'||!a||a.complete!==true)fail('SOURCE_LABEL_ACK_REQUIRED');
+  if(leaf.tool.endsWith('__draw_text')){
+   if(r.created_entity_id||op.created_entity_ids?.length!==1||!Number.isSafeInteger(op.created_entity_ids[0])||op.created_entity_ids[0]!<=0||Object.values(work.items).some(s=>s.entity_ids.includes(op.created_entity_ids![0]!))||sourceDigest(a!.created.map(Number))!==sourceDigest(op.created_entity_ids)||a!.deleted.length||a!.modified.length)fail('SOURCE_LABEL_CREATE_RECEIPT_INVALID');
+   r.created_entity_id=op.created_entity_ids![0]!;
+  }else{
+   const id=leaf.arguments.object_id as number;if(!r.created_entity_id||!r.prior.some(p=>p.state.entity_ids[0]===id)||r.deleted_entity_ids.includes(id)||sourceDigest(a!.deleted.map(Number))!==sourceDigest([id])||a!.created.length||a!.modified.length)fail('SOURCE_LABEL_DELETE_RECEIPT_INVALID');r.deleted_entity_ids.push(id);
+  }
+  r.operations.push({operation_id:op.operation_id,tool:leaf.tool,request_arguments_sha256:op.request_arguments_sha256!});
+ }
+ r.complete=Boolean(r.created_entity_id)&&r.deleted_entity_ids.length===r.prior.length;
+}
+
+/** Commit a NEW immutable hypothesis index only after every real receipt and
+ * full Native read agree. Retired source states remain explicit provenance. */
+export async function finalizeSourceLabelRevision(index:ReferenceIndex,work:SourceWorklist,entities:Record<string,any>[],directory:string){
+ const r=work.pending_source_label;if(!r||!r.complete||r.unknown)throw Error('SOURCE_LABEL_COMPLETE_ACK_REQUIRED');
+ const projected=sourceLabelProjection(index,work);if(!verifySourceCheckpoint(projected.index,projected.work,entities).ok)throw Error('SOURCE_LABEL_FINAL_NATIVE_MISMATCH');
+ const oldIds=new Set(r.prior.map(p=>p.item.id)),next=parseReferenceIndex({...index,engine:{...index.engine,source_label_parent:{path:work.index_path,sha256:work.index_sha256},source_label_revision_sha256:sourceDigest(r),annotation_blocks:[...((index.engine.annotation_blocks??[])as any[]),{bounds:r.target.bounds}]},items:[...index.items.filter(i=>!oldIds.has(i.id)),r.target]},index.source),sha=sourceDigest(next),folder=join(directory,'source-label-index-migrations'),path=join(folder,sha+'.json');await mkdir(folder,{recursive:true});
+ try{await writeFile(path,JSON.stringify(next),{flag:'wx'});}catch(error){if((error as NodeJS.ErrnoException).code!=='EEXIST'||sourceDigest(JSON.parse(await readFile(path,'utf8')))!==sha)throw error;}
+ const migration={...structuredClone(r),index_path:path,index_sha256:sha,native_snapshot_sha256:sourceDigest(entities)};
+ for(const id of oldIds)delete work.items[id];work.items[r.target.id]={...structuredClone(r.target_state),entity_ids:[r.created_entity_id!],operation_ids:r.operations.map(o=>o.operation_id),status:'committed'};
+ (work.source_label_revisions??=[]).push(migration);work.index_path=path;work.index_sha256=sha;delete work.pending_source_label;work.active_batch=null;
+ work.pending_review_ids=[...new Set([...(work.pending_review_ids??[]).filter(id=>!oldIds.has(id)),r.target.id])];Object.assign(index,next);return migration;
+}

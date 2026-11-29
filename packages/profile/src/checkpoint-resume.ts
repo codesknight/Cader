@@ -20,6 +20,7 @@ export function prepareCheckpointResume(original:any,input:{task_id:string;appro
  if(!input.task_id||input.task_id===original.task_id||!execution.local_connection_id||execution.local_connection_id===original.execution.local_connection_id||execution.frozen||execution.native_target?.document_id!==fork.document_id||execution.native_target?.instance_id!==fork.instance_id)fail('NEW_OWNER_REQUIRED');
  const restore=execution.operations.find((op:any)=>op.tool==='fork_checkpoint'&&op.outcome==='committed');if(!restore||execution.operations.length!==1||restore.execution_receipt?.result_document_id!==fork.document_id)fail('RESTORE_RECEIPT_REQUIRED');
  const q=structuredClone(original),work=q.progressive?.source_worklist;if(!work)fail('SOURCE_INDEX_REQUIRED');assertSourceWorklist(index,work);
+ if(work.pending_source_label)fail('SOURCE_LABEL_MIGRATION_PENDING');
  const byHandle=new Map(fork.mapping.map(r=>[r.handle,r])),byOld=new Map(input.bridge.unique_projection_candidates.map(r=>[r.legacy_object_id,r]));
  if(byOld.size!==fork.mapping.length||byOld.size!==input.bridge.unique_projection_candidates.length)fail('BRIDGE_NOT_BIJECTIVE');
  const used=new Set<number>();for(const [sourceItemId,state] of Object.entries(work.items)as [string,any][]){

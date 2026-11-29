@@ -2,6 +2,15 @@ import type { AgentResult, PublicEvent } from '@cader/dsh-adapter';
 
 export type FailureSource = 'provider' | 'agent' | 'mcp' | 'configuration' | 'runtime' | 'verification' | 'usage';
 const hints: Record<string, string> = {
+  SOURCE_LABEL_PREFIX_PENDING:'标注替换尚有未完成步骤，保留原连接、已确认新文字和删除账本；只能继续剩余步骤，不重复创建。',
+  SOURCE_LABEL_UNKNOWN_OUTCOME:'标注替换出现未知写入，停止后续删除；保留原图、连接和证据，先对账。',
+  SOURCE_LABEL_NATIVE_CHANGED:'标注源检查期间Native状态改变，已停止派发；核对图纸与账本，不重放已确认操作。',
+  SOURCE_LABEL_SOURCE_PROOF_REQUIRED:'独立原图读取未支持该完整标注替换，未派发；核对保留的字面值、方向和专属文字范围反馈。',
+  SOURCE_LABEL_PREVIOUSLY_REJECTED:'同一原图和标注提案已被拒绝，未重复付费读取；查看反馈并改变有证据的提案。',
+  SOURCE_LABEL_OBSERVATION_INVALID:'原图标注观察未形成有效报告，已交回调度；不继续删除旧字形或宣称完成。',
+  SOURCE_LABEL_PREFIX_NATIVE_MISMATCH:'标注替换的已确认前缀与当前图纸不符，拒绝续写；保留原连接和账本核查。',
+  SOURCE_LABEL_FINAL_NATIVE_MISMATCH:'标注组写入已回执，但完整Native核对不符，尚未提交新索引或验收；保留原连接与全部回执。',
+  CHECKPOINT_RESUME_SOURCE_LABEL_MIGRATION_PENDING:'标注替换尚未完成原连接对账或索引提交，不能作为新检查点恢复基线；先在原连接安全续跑。',
   SOURCE_CURVE_REPORT_INVALID:'只读源拟合返回的ID、坐标或证据绑定不合法，已停止本阶段；保留原图和执行进度，不把辅助程序错误解释为源图不可辨。',
   SOURCE_HELPER_RESOURCE_EXHAUSTED:'本机源图辅助程序报告内存或启动资源不足，已停止新绘图和跨区重试；查看私有failure诊断，释放资源后在原连接上/quality resume。未把源图判为不可辨，未重放CAD操作。',
   SOURCE_RESIDUAL_HELPER_FAILED:'本机源图辅助程序失败，已暂停并保存退出码、stderr及输入哈希诊断；这不是CAD冻结或原图不清。修复本机辅助环境后再在原连接续跑。',

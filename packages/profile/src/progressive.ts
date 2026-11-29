@@ -48,6 +48,7 @@ export interface ProgressiveRegion {
   text_layout_repair_requested?:boolean;
   source_path_repair_requested?:boolean;
   source_path_repair_item_ids?:string[];
+  source_label_migrated?:boolean;
   source_path_repair_attempts?:number;
   source_path_group_state?:{evidence_sha256:string;round:number;cursor:number;attempted:number[];pass_attempts?:number};
   source_path_group_history?:{evidence_sha256:string;round:number;cursor:number;outcome:string}[];

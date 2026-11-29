@@ -555,3 +555,5 @@ REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonl
 2026-11-30 BUG168：pnpm typecheck通过，pnpm test 709/709、0skip，pnpm smoke通过；实际DSH预算交接定向20/20，新例验证候选值持久于预算队列而不重解失效引用，原1234 fixture token不归零。产品Python未变。真实39旧Node1d236a4保留，same-owner普通续跑待准未派发目标；新BUG168 Node尚未实机加载，不能用fixture标为整图通过。
 
 2026-11-30 BUG167对账跟进：pnpm typecheck、pnpm test（710/710、0skip）、pnpm smoke通过；SourcePath定向35/35。新用例在真实对账函数中确认另一个合法源ID的待办不被替换提交覆盖。旧39真实Native续跑已完成第三次创建/删除，0unknown，不代表加载新代码。
+
+2026-11-30 BUG169最终离线复验：pnpm typecheck、pnpm test（757/757，0skip）、pnpm smoke全部通过。包含实际DSH组件+确定性源/Native的10项成组Harness分支、7项source-only独立读取分支、28项事务/账本用例及2项pending-group fork拒绝。原始源码和真实执行轨迹仍在私有attempt39；新组功能尚未实机加载，不标真实AutoCAD或full-app-profile通过。Python未改，不重复宣称新执行。详见2026-11-30-source-label-revision.md。

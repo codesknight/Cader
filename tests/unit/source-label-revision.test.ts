@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,readFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {createSourceWorklist,sourceItemOperation,sourceDigest,sourceLabelCandidate,prepareSourceLabelRevision,reconcileSourceBatch,verifySourceCheckpoint,finalizeSourceLabelRevision,reconcileKnownSourceCheckpoint} from '@cader/profile';
+
+function fixture(){
+ const paths=Array.from({length:3},(_,i)=>({id:'p'+i,kind:'path',status:'proposal',bounds:[10+i*10,10,15+i*10,20],points:[[10+i*10,10],[15+i*10,20]],closed:false,pixel_length:12,stroke_width:1})),index:any={version:1,source:{sha256:'a'.repeat(64),width:100,height:100},engine:{coordinate_system:'original-pixels-top-left-y-down'},coverage:{},semantics:'not_verified',quality_accepted:false,tiles:[{owner:[0,0,50,100],view:[0,0,60,100]},{owner:[50,0,100,100],view:[40,0,100,100]}],items:paths},work=createSourceWorklist(index,'immutable-original');
+ const entities=paths.map((p,i)=>{const state=work.items[p.id]!;Object.assign(state,{status:'committed',entity_ids:[i+1],operation_ids:['original-'+i]});const a:any=sourceItemOperation(index,p as any,state).arguments;return {object_id:i+1,type:'AcDb2dPolyline',coordinates:a.points.flat(),coordinate_dimension:3,constant_width:a.width,normal:[0,0,1],elevation:0,closed:a.closed,bulges:a.points.map(()=>0)};});
+ const proposal:any={ids:['p0','p1'],bounds:[9,9,26,21],text:'10kΩ',rotation:0};
+ const evidence:any={contract:'cader-source-label-observation/1',source_sha256:index.source.sha256,proposal_sha256:sourceDigest(proposal),quality_accepted:false,attempts:['first','second'].map(id=>({id,reading:{status:'clear',text:'10kΩ',rotation:0,exclusively_label:true,evidence:'Independently observed exact glyphs'},view:{crop:{left:8,top:8,width:20,height:15},display_scale:8}}))};
+ const prepare=(native:any[]=entities,capacity=3)=>prepareSourceLabelRevision(index,work,proposal,evidence,undefined,native,'group-root',0,capacity);
+ const ack=(i:number,kind='ok')=>{const leaf=work.active_batch!.label_operations![i]!,create=leaf.tool.endsWith('__draw_text'),id=leaf.arguments.object_id;return {operation_id:'ack-'+i,tool_call_id:'group-root:patch:'+i,tool:leaf.tool,outcome:kind==='unknown'?'unknown':'committed',created_entity_ids:create?[8]:[],request_arguments_sha256:work.active_batch!.arguments_sha256[i],execution_receipt:{status:'succeeded',native_acknowledged:true,affected_entities:{complete:true,created:create?['8']:[],deleted:create?[]:[String(id)],modified:[]}}}as any;};
+ const textNative=()=>{const r=work.pending_source_label!,a:any=sourceItemOperation(index,r.target,r.target_state).arguments;return {object_id:8,type:'AcDbText',text_string:a.text,rotation_radians:0,bounding_box:{min:[a.fit_box[0],a.fit_box[1],0],max:[a.fit_box[2],a.fit_box[3],0]}};};
+ return {index,work,entities,proposal,evidence,prepare,ack,textNative};
+}
+
+for(const fault of ['none','case','unit','reader','duplicate-reader','diagram','source','proposal','native','capacity','foreign','outside']as const)test('group label preflight refuses unsupported source/Native authority: '+fault,()=>{
+ const f=fixture();let capacity=3;
+ if(fault==='case')f.evidence.attempts[1].reading.text='10KΩ';if(fault==='unit')f.evidence.attempts[1].reading.text='10kV';if(fault==='reader')f.evidence.attempts[1].reading.status='uncertain';if(fault==='duplicate-reader')f.evidence.attempts[1].id='first';if(fault==='diagram')f.evidence.attempts[1].reading.exclusively_label=false;if(fault==='source')f.evidence.source_sha256='b'.repeat(64);if(fault==='proposal')f.evidence.proposal_sha256='b'.repeat(64);if(fault==='native')f.entities[0]!.constant_width++;if(fault==='capacity')capacity=2;if(fault==='foreign')f.proposal.ids[1]='foreign';if(fault==='outside')f.proposal.bounds=[0,0,4,4];
+ if(fault==='none'){assert.equal(f.prepare(f.entities,capacity).operations.length,3);assert.equal(f.work.pending_source_label!.quality_accepted,false);}else{assert.throws(()=>f.prepare(f.entities,capacity),/SOURCE_LABEL_/);assert.equal(f.work.active_batch,undefined);assert.equal(f.work.pending_source_label,undefined);}
+});
+
+for(const prefix of [0,1,2,3])test('group known prefix '+prefix+' preserves Native truth and resumes only missing leaves',async()=>{
+ const f=fixture(),before=sourceDigest(f.index),other=sourceDigest(f.work.items.p2),oldStates=sourceDigest(f.work.items);f.prepare();const ops=Array.from({length:prefix},(_,i)=>f.ack(i));reconcileSourceBatch(f.work,ops);reconcileSourceBatch(f.work,ops);
+ const current=[...f.entities.filter(e=>!f.work.pending_source_label!.deleted_entity_ids.includes(e.object_id)),...prefix?[f.textNative()]:[]];assert.equal(verifySourceCheckpoint(f.index,f.work,current).ok,true);assert.equal(sourceDigest(f.index),before);assert.equal(sourceDigest(f.work.items),oldStates,'Active old hypotheses stay immutable until complete receipt migration');
+ if(prefix<3){f.work.active_batch=null;const rest=f.prepare(current,3-prefix);assert.equal(rest.operations.length,3-prefix);assert.equal(rest.operations.some(o=>o.tool.endsWith('__draw_text')),prefix===0);return;}
+ const directory=await mkdtemp(resolve('.cader/tests/label-migration-')),migration=await finalizeSourceLabelRevision(f.index,f.work,current,directory);assert.equal(migration.prior.length,2);assert.equal(migration.quality_accepted,false);assert.equal(f.index.items.length,2);assert.equal(sourceDigest(f.work.items.p2),other);assert.equal(f.work.items.p0,undefined);assert.equal(f.work.items.p1,undefined);assert.equal(f.work.pending_source_label,undefined);assert.equal(verifySourceCheckpoint(f.index,f.work,current).ok,true);assert.deepEqual(f.work.pending_review_ids,[migration.target.id]);assert.equal(f.work.items[migration.target.id]!.status,'committed');assert.equal(sourceDigest(JSON.parse(await readFile(f.work.index_path,'utf8'))),f.work.index_sha256);assert.equal(migration.parent_index_sha256,before);
+});
+
+for(const fault of ['unknown','hash','wrong-delete','duplicate','missing-completeness']as const)test('group receipt '+fault+' cannot promote or replay a partial migration',()=>{
+ const f=fixture();f.prepare();const op=f.ack(0,fault==='unknown'?'unknown':'ok');if(fault==='hash')op.request_arguments_sha256='bad';if(fault==='wrong-delete'){op.execution_receipt.affected_entities.created=[];op.execution_receipt.affected_entities.deleted=['2'];}if(fault==='missing-completeness')delete op.execution_receipt.affected_entities.complete;
+ if(fault==='unknown')reconcileSourceBatch(f.work,[op]);else assert.throws(()=>reconcileSourceBatch(f.work,fault==='duplicate'?[op,{...op,operation_id:'duplicate'}]:[op]),/SOURCE_LABEL_/);
+ assert.equal(f.work.pending_source_label!.unknown,true);assert.equal(f.work.pending_source_label!.complete,false);assert.throws(()=>verifySourceCheckpoint(f.index,f.work,f.entities),/SOURCE_LABEL_/);
+});
+
+test('group cannot be finalized while its acknowledged new TEXT is missing or literal changed',async()=>{
+ const f=fixture();f.prepare();reconcileSourceBatch(f.work,[f.ack(0),f.ack(1),f.ack(2)]);const directory=await mkdtemp(resolve('.cader/tests/label-bad-final-'));
+ await assert.rejects(finalizeSourceLabelRevision(f.index,f.work,[f.entities[2]!],directory),/SOURCE_LABEL_FINAL_NATIVE_MISMATCH/);const wrong={...f.textNative(),text_string:'100kΩ'};await assert.rejects(finalizeSourceLabelRevision(f.index,f.work,[f.entities[2]!,wrong],directory),/SOURCE_LABEL_FINAL_NATIVE_MISMATCH/);assert.equal(f.work.items.p0!.entity_ids[0],1);assert.equal(f.work.source_label_revisions,undefined);
+});
+
+test('a stale source checkpoint reconciles only the exact acknowledged label prefix from its journal',()=>{
+ const f=fixture();f.prepare();const created=f.ack(0),previous:any={operation_id:'previous',tool:'fork_checkpoint',outcome:'committed'},native=[...f.entities,f.textNative()];
+ const proof=reconcileKnownSourceCheckpoint(f.index,f.work,['previous'],[previous,created],native);assert.equal(proof.native.ok,true);assert.equal(f.work.pending_source_label!.created_entity_id,8);assert.equal(f.work.pending_source_label!.complete,false);assert.deepEqual(f.work.items.p0!.entity_ids,[1]);
+});
+
+for(const fault of ['proposal','target','prior','deleted','collision']as const)test('persisted group projection rejects '+fault+' drift before continuation',()=>{
+ const f=fixture();f.prepare();const r=f.work.pending_source_label!;if(fault==='proposal')r.proposal.text='10KΩ';if(fault==='target')r.target.text='100kΩ';if(fault==='prior')r.prior[0]!.state.operation_ids=['tampered'];if(fault==='deleted')r.deleted_entity_ids=[3];if(fault==='collision')r.created_entity_id=3;
+ assert.throws(()=>verifySourceCheckpoint(f.index,f.work,f.entities),/SOURCE_LABEL_/);
+});

@@ -7,6 +7,8 @@ import { cadRequestDigest } from './cad-arguments.js';
 import { scopedNativeWindowContainsTargets, progressiveReviewScope } from './cad-review-scope.js';
 import {effectiveSourcePath,reconcileSourcePathRefinement} from './source-path-refinement.js';
 import type {SourcePathRevision} from './source-path-refinement.js';
+import {sourceLabelProjection,reconcileSourceLabelRevision} from './source-label-revision.js';
+import type {SourceLabelRevision} from './source-label-revision.js';
 export { cadRequestDigest } from './cad-arguments.js';
 type Entity = Record<string, any>;
 export interface SourceTextInkProof { source_sha256: string; method: 'isolated-ocr-ink-bounds/1'; proposal: SourceInkProposal; report_sha256: string; operation_id?: string; restored_by?: string }
@@ -37,12 +39,16 @@ export interface SourceWorklist {
     index_sha256: string;
     source_sha256: string;
     items: Record<string, SourceState>;
+    pending_source_label?:SourceLabelRevision;
+    source_label_revisions?:(SourceLabelRevision&{index_path:string;index_sha256:string;native_snapshot_sha256:string})[];
+    source_label_rejections?:{key:string;source_sha256:string;evidence:import('@cader/dsh-adapter').SourceLabelEvidence}[];
     active_batch?: {
         root_call_id: string;
         ids: string[];
         operation_mark: number;
         arguments_sha256: string[];
-        mode?: 'create' | 'refine-text-layout' | 'refine-source-path';
+        mode?: 'create' | 'refine-text-layout' | 'refine-source-path' | 'refine-source-label';
+        label_operations?: {tool:string;arguments:Record<string,unknown>}[];
         path_operations?: {tool:string;arguments:Record<string,unknown>}[];
         typography_proofs?: Record<string, SourceTextInkProof>;
     } | null;
@@ -84,10 +90,15 @@ export function reconcileKnownSourceCheckpoint(index:ReferenceIndex,work:SourceW
     const confirmed=operations.filter(o=>o.outcome==='committed');
     if(new Set(confirmed.map(o=>o.operation_id)).size!==confirmed.length||new Set(previous).size!==previous.length||previous.length>=confirmed.length||!previous.every((id,i)=>confirmed[i]?.operation_id===id))throw new Error('SOURCE_RESUME_LEDGER_NOT_PREFIX');
     const suffix=confirmed.slice(previous.length);
+    if(work.active_batch?.mode==='refine-source-label')reconcileSourceLabelRevision(work,operations);
     const revisions=Object.values(work.items).flatMap(s=>[s.path_revision,...s.path_revision_history??[]].filter((r):r is SourcePathRevision=>Boolean(r)));
     for(const op of suffix){
         const name=op.tool.split('__').at(-1);
         if(name==='save_drawing'&&!op.created_entity_ids?.length)continue;
+        const groups=[...work.source_label_revisions??[],...work.pending_source_label?[work.pending_source_label]:[]],groupLeaves=groups.flatMap(r=>r.operations).filter(row=>row.operation_id===op.operation_id);
+        if(groupLeaves.length){if(groupLeaves.length!==1||groupLeaves[0]!.tool.split('__').at(-1)!==name||groupLeaves[0]!.request_arguments_sha256!==op.request_arguments_sha256)throw Error('SOURCE_RESUME_LABEL_BINDING_INVALID');continue;}
+        const retiredLabels=groups.flatMap(r=>r.prior).filter(p=>p.state.operation_ids.includes(op.operation_id)&&name==='draw_polyline'&&sourceDigest(op.created_entity_ids)===sourceDigest(p.state.entity_ids));
+        if(retiredLabels.length){if(retiredLabels.length!==1||op.request_arguments_sha256!==cadRequestDigest(name!,sourceItemOperation(index,retiredLabels[0]!.item,retiredLabels[0]!.state).arguments))throw Error('SOURCE_RESUME_RETIRED_LABEL_BINDING_INVALID');continue;}
         const revised=revisions.flatMap(r=>r.operations).filter(o=>o.operation_id===op.operation_id);
         if(revised.length){if(revised.length!==1||revised[0]!.tool.split('__').at(-1)!==name||revised[0]!.request_arguments_sha256!==op.request_arguments_sha256)throw Error('SOURCE_RESUME_PATH_REVISION_BINDING_INVALID');continue;}
         const retired=revisions.filter(r=>r.complete&&r.prior.state.operation_ids.includes(op.operation_id)&&name==='draw_polyline'&&sourceDigest(op.created_entity_ids)===sourceDigest([r.prior.entity_id]));
@@ -112,6 +123,7 @@ export function reconcileKnownSourceCheckpoint(index:ReferenceIndex,work:SourceW
 /** A full checkpoint verifies every known committed/verified source item,
  * including earlier batches; a targeted observation can never replace this. */
 export function verifySourceCheckpoint(index:ReferenceIndex,work:SourceWorklist,entities:Entity[]){
+    if(work.pending_source_label){const p=sourceLabelProjection(index,work);return verifySourceCheckpoint(p.index,p.work,entities);}
     const known=index.items.filter(i=>['committed','verified'].includes(work.items[i.id]!.status)),byId=new Map(entities.map(e=>[e.object_id,e]));
     const ids=new Set(known.flatMap(i=>work.items[i.id]!.entity_ids)),unexpected=entities.filter(e=>!ids.has(e.object_id));
     const invalid=known.filter(i=>{const state=work.items[i.id]!;return verifySourceItem(index,i,state,state.entity_ids.flatMap(id=>byId.has(id)?[byId.get(id)!]:[])).some(c=>c.status!=='pass');});
@@ -326,6 +338,7 @@ export function reconcileSourceBatch(work: SourceWorklist, operations: CadOperat
     if (!batch)
         return;
     if(batch.mode==='refine-source-path'){reconcileSourcePathRefinement(work,operations);return;}
+    if(batch.mode==='refine-source-label'){reconcileSourceLabelRevision(work,operations);return;}
     for (const [i, id] of batch.ids.entries()) {
         const state = work.items[id]!, op = operations.find(o => o.tool_call_id === `${batch.root_call_id}:patch:${i}`);
         if (!op)

@@ -61,3 +61,5 @@ export {parseSourceTypography} from './source-typography.js';
 export type {SourceInkProposal,SourceTypographyReport} from './source-typography.js';
 
 export {sourcePathPreview} from './source-path-preview.js';
+export {observeSourceLabel} from './source-label-observation.js';
+export type {SourceLabelProposal,SourceLabelReading,SourceLabelEvidence} from './source-label-observation.js';
