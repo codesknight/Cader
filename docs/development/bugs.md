@@ -560,3 +560,7 @@ BUG165：保存待验稿的失败说明误称模型中断，已修正分类和�
 ### BUG-167（2026-11-30，Issue #20）
 
 真实38：恢复后待验残差被canAwaitWindow排除，全局pending_review_ids又令另有修订路径的区域选到空批次，误报只读重观察上限；0付费增量、0图元修改。已修正队列与恢复条件，跨owner待办分别清理；两次真实同frontier上限不放宽。fixture定向70/70，新版实机待冷恢复，整图仍未验收。
+
+### BUG-168（2026-11-30，Issue #20）
+
+真实39原子Patch预算拒绝正确0写入，但编译保存pending目标后临时候选引用状态失效；队列续跑报SOURCE_CURVE_CANDIDATE_STALE_OR_UNKNOWN/CONTINUATION_OPERATION_FAILED。已修复为队列保存解析后的精确提案，仍重新compile/核验Native和已确认前缀；定向20/20，完整复验进行中。原失败、保存文件与0unknown记录保留，旧owner通过新Runtime续已准未派发项，不冒称加载新Node代码。

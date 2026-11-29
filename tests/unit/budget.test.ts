@@ -39,6 +39,22 @@ test('semantic work units share a round and cannot reset task or round allowance
   }finally{await runtime.dispose();}
 });
 
+test('source candidate continuation retains exact resolved values after atomic budget refusal makes its handle stale',async()=>{
+ const c=await config();c.runtime.max_tool_calls=12;c.runtime.validation_tool_reserve=2;
+ const path={points:[[1,2],[3,4]] as [number,number][],closed:false,stroke_width:1},writes:string[]=[];let steps=0,compiled=0,resolved=0,pending=false,checks=0;
+ const runtime=await createLiveRuntime({...c,root:process.cwd(),runDirectory:resolve('.cader/tests/candidate-budget-continuation'),executionTools:['draw_polyline','delete_entity'].map(name=>defineTool({name:'mcp__autocad__'+name,description:'Offline serial fixture',parameters:{},output:{schema:{type:'string'},render:(_a,v)=>[{type:'text',text:String(v)}]},async execute(){writes.push(name);return 'fixture ACK';}}))});
+ runtime.restoreTaskBudget({execution_round:1,tool_reservations:8,cad_reservations:0,reported_tokens:1234,round_tool_reservations:8,round_cad_reservations:0,model_steps:0,started_at:new Date().toISOString()});
+ const sourceBatch={canRefinePath:true,resolveCandidate(id:string,ref:string){resolved++;assert.equal(id,'stroke');assert.equal(ref,'a'.repeat(64));if(pending)throw Error('SOURCE_CURVE_CANDIDATE_STALE_OR_UNKNOWN');return structuredClone(path);},async compile(ids:string[],_call:string,_capacity:number,mode?:string,value?:typeof path){compiled++;assert.deepEqual(ids,['stroke']);assert.equal(mode,'refine-source-path');assert.deepEqual(value,path);pending=true;return {operations:[{tool:'mcp__autocad__draw_polyline',arguments:{}},{tool:'mcp__autocad__delete_entity',arguments:{}}]};},async settled(){}};
+ runtime.ctx.on('llm/stream',async function*():AsyncGenerator<StreamChunk>{if(++steps===1)yield* call('cader_apply_source_batch',{ids:['stroke'],mode:'refine-source-path',candidate_ref:'a'.repeat(64)},'candidate-before-budget');else yield* finish();});
+ try{
+  const first=await runtime.run('MainAgent','Fixture',{harnessTask:true,keepExecutionRound:true,sourceBatch,afterCadBatch:async()=>{checks++;}});
+  assert.equal(first.handoff?.code,'EXECUTION_ROUND_EXHAUSTED');assert.deepEqual(writes,[]);assert.equal(compiled,1);assert.equal(pending,true);
+  const saved=runtime.budgetState();assert.equal(saved.pending.length,1);const queued=saved.pending[0]!.arguments as any;assert.equal(queued.candidate_ref,undefined);assert.deepEqual(queued.path,path);assert.equal(saved.reported_tokens,1234);
+  const continued=await runtime.run('MainAgent','Continue',{harnessTask:true,continuePending:true,sourceBatch,afterCadBatch:async()=>{checks++;}});
+  assert.equal(continued.status,'succeeded');assert.deepEqual(writes,['draw_polyline','delete_entity']);assert.equal(compiled,2);assert.equal(resolved,1,'Do not re-resolve a handle invalidated by its own admitted pending target');assert.equal(checks,1);assert.equal(runtime.budgetState().pending.length,0);assert.equal(runtime.budgetState().execution_round,2);assert.equal(runtime.budgetState().reported_tokens,1234);
+ }finally{await runtime.dispose();}
+});
+
 for(const readFailed of [false,true])test(`final scoped Patch checks in without an extra model request: ${readFailed}`,async()=>{
   const c=await config();let steps=0,writes=0,checked=0;const events:PublicEvent[]=[];
   const runtime=await createLiveRuntime({...c,root:process.cwd(),runDirectory:resolve(`.cader/tests/final-unit-patch-${readFailed}`),onEvent:e=>events.push(e),executionTools:['draw_circle','draw_line'].map(name=>defineTool({name:`mcp__autocad__${name}`,description:'Offline unit fixture',parameters:{radius:{type:'number',required:true}},output:{schema:{type:'string'},render:(_a,v)=>[{type:'text',text:String(v)}]},async execute(){writes++;return 'acknowledged fixture only';}}))});

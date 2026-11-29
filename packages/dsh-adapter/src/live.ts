@@ -400,9 +400,17 @@ export async function createLiveRuntime(options: LiveOptions) {
                       assertToolArguments(sourceTool,args);const {ids,mode,path,candidate_ref}=(args as {candidate_ref?:string;ids:string[];mode?:'create'|'refine-text-layout'|'refine-source-path';path?:{points:[number,number][];closed:boolean;stroke_width:number}});
                       if(mode==='refine-source-path'?(ids.length!==1||Boolean(path)===Boolean(candidate_ref)||!sourceBatch.canRefinePath||Boolean(candidate_ref&&!sourceBatch.resolveCandidate)):path!==undefined||candidate_ref!==undefined)throw Error('SOURCE_PATH_REFINEMENT_ARGUMENTS_INVALID');
                       let compiled:Awaited<ReturnType<typeof sourceBatch.compile>>;
-                      try{const proposed=candidate_ref?sourceBatch.resolveCandidate!(ids[0]!,candidate_ref):path;compiled=await sourceBatch.compile(ids,String(exec.callId),patchLimit,mode,proposed);}
+                      let proposed=path;
+                      try{proposed=candidate_ref?sourceBatch.resolveCandidate!(ids[0]!,candidate_ref):path;compiled=await sourceBatch.compile(ids,String(exec.callId),patchLimit,mode,proposed);}
                       catch(error){if(['SOURCE_RESIDUAL_HELPER_FAILED','SOURCE_HELPER_RESOURCE_EXHAUSTED','CHECKPOINT_PERSIST_FAILED','SOURCE_GAP_GROUP_METADATA_REPAIR_REQUIRED'].includes((error as Error).message)){handoff={kind:'verification',code:(error as Error).message};exec.concludeTurn();}throw error;}
-                      sourcePatchRoots.set(String(exec.callId),{tool:sourceTool.name,arguments:args});
+                      // Compilation may persist an admitted pending target before
+                      // the atomic Patch budget check. Its old candidate handle
+                      // then becomes stale even when NO leaf was dispatched.
+                      // Queue the exact resolved proposal, never that ephemeral
+                      // lookup handle. Continuation still recompiles/checks the
+                      // known prefix through the same source and Native guards.
+                      const {candidate_ref:_candidate,...durableArgs}=args as Record<string,unknown>;
+                      sourcePatchRoots.set(String(exec.callId),{tool:sourceTool.name,arguments:candidate_ref?{...durableArgs,path:structuredClone(proposed)}:args});
                       let failure:unknown;
                       try{await patch.execute(compiled,exec);}catch(error){failure=error;}
                       finally{sourcePatchRoots.delete(String(exec.callId));try{await sourceBatch.settled(ids,String(exec.callId));}catch(error){failure??=error;}}
