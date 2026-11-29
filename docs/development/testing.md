@@ -535,3 +535,5 @@ REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonl
 2026-11-30 BUG158 f2e8064：两组CI46305549755/46305544898成功。BUG159新定向32/32及typecheck通过；其中数值预览3个fixture保留clear/reject及原图不变，非付费模型或CAD质量实测。
 
 2026-11-30 BUG159：pnpm test 675/675、0skip，pnpm typecheck及pnpm smoke通过；私有bug159-tests.txt/bug159-smoke.txt。实际原图attempt36已有1个经独立源批准的受控路径替换、3个已确认操作（含恢复）、0unknown，整图仍未验收；当前owner未加载数值预览，不能据此宣称新诊断实机通过。
+
+2026-11-30 真实原图：attempt36双文档严格Native/P1保存核对通过185422ms，4086未改字段相同、1替换对应ACK及源提案；未称视觉通过。attempt37恢复4087及真实Main自主补2项ACK通过，当前4089/0unknown；新显示与数值预览的实机效果及整图验收仍待。675组件测试及两组CI成功不替代这些待验条件。
