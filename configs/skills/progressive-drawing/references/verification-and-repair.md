@@ -34,3 +34,5 @@ For indexed large line art, the construction checkpoint is primitive-only: obser
 重绘应保留符号含义、文字数值、连接、相对布局及必要线宽。用户未要求的精确字体和抗锯齿差别不是缺陷；不能将真实缺线、错字或不可读内容归为字体差别，也不能把源图原有笔画间隙当成CAD新增缺口。新高清局部不能提高原图实际信息量；原图确实模糊的必要条件保持待验并请求用户确认。
 
 全图二值化可能遗漏浅色但有意义的斜杠或点。以程序独立灰度对照的候选为线索，不能因旧Otsu残差为0就认定全部原图已表达。Harness只追加pending源项、保留旧索引和已确认实体；从worklist选取一个gap空间组调用原source batch入口，不混合多个gap组或重画旧source ID。每组最多32项并接受程序源像素支持、权限/整批预算、串行执行、逐实体Native及真实局部图案复核。局部采用完整配对源窗口，不声称微点逐像素身份，整图仍单独验收。候选、编译DTO或代理渲染都不是已完成的CAD。
+
+空间组必须属于同一个独占owner，不能用重叠感知框扩大绘图归属。主Agent从当前已提供的推荐组自主选择ID；若Native已证明图层存在，直接复用，信息充分时不反复list_layers或翻工作页。每批自动检查后交回Scheduler，不把内部SOURCE_GAP_GROUP_METADATA_REPAIR_REQUIRED当成人工授权不足，也不改用原始坐标绕过组校验。程序只能修复没有原生/操作记录的旧分组；已确认及unknown内容保持原样。

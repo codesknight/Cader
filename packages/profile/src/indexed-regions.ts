@@ -1,6 +1,6 @@
 import { sourceTypographyInputs, inkProof, prepareTextRefitBatch, typographyCandidates } from './source-typography.js';
 import {reviewSourceWindowPairs,sourceWindowPairsAccepted} from './source-window-review.js';
-import {extendSourceGapIndex,reviewSourceGapBatch} from './source-gap.js';
+import {extendSourceGapIndex,reviewSourceGapBatch,pendingGapOwnershipNeedsRepair,normalizePendingGapOwnership} from './source-gap.js';
 import type {SourceWindowPairBundle} from './source-window-review.js';
 import type { ReferenceIndex, SourceItem, ToolDefinition, createLiveRuntime } from '@cader/dsh-adapter';
 import type { ProgressiveState, ProgressiveRegion } from './progressive.js';
@@ -42,6 +42,12 @@ interface Context {
  * sequence can bypass actual native and visual verification. */
 export async function runIndexedRegions(c: Context) {
     const { index, progressive: p, runtime, owner } = c, work = p.source_worklist!;
+    if(pendingGapOwnershipNeedsRepair(index,work)){
+        await c.assertSource();if(owner.facts().frozen)throw Error('CAD_WRITE_FROZEN');const before=await c.observe(),frontier=sourceDigest(owner.facts().operations);
+        const migration=await normalizePendingGapOwnership(index,work,before.entities,owner.runDirectory);
+        if(owner.facts().frozen||sourceDigest(owner.facts().operations)!==frontier)throw Error('SOURCE_GAP_REGROUP_FRONTIER_CHANGED');
+        if(migration){await c.persist();c.emit({type:'task.source_gap_group_repaired',...migration});}
+    }
     // Observe missing SOURCE contrast before paying for another full-sheet
     // review. New proposals still traverse the existing source/Native/visual
     // batch gates and serial Patch executor. No old item is changed/replayed.
@@ -72,6 +78,8 @@ export async function runIndexedRegions(c: Context) {
     const restoredFork = recoveryFacts.operations?.find(op => op.tool === 'fork_checkpoint' && op.outcome === 'committed' && op.execution_receipt?.native_acknowledged === true && op.execution_receipt?.result_document_id === recoveryFacts.native_target?.document_id && op.restored_entity_ids?.length);
     const recovered = Boolean(p.recovered_checkpoint && restoredFork);
     const restoredIds = new Set(restoredFork?.restored_entity_ids ?? []);
+    const knownLayers=new Set<string>();
+    if(recovered&&c.observeRecentFull){const snapshot=await c.observeRecentFull();if(!verifySourceCheckpoint(index,work,snapshot.entities).ok)throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');for(const entity of snapshot.entities)if(typeof entity.layer==='string')knownLayers.add(entity.layer);}
     const canAwaitWindow = (item: SourceItem) => { const state = work.items[item.id]!; return state.status === 'verified' || state.status === 'committed' && (!state.typography?.operation_id || state.typography.restored_by===restoredFork?.operation_id) && state.entity_ids.length > 0 && state.entity_ids.every(id => restoredIds.has(id)); };
     const refitTool = names.find(name=>name.endsWith('__refit_text'));
     const repairCycle = c.textRepairCycle ?? 0;
@@ -249,7 +257,7 @@ export async function runIndexedRegions(c: Context) {
                 ids = expandSourceIds(index, work, ids, capacity);
                 const gapItems=ids.map(id=>itemMap.get(id)!);if(gapItems.some(i=>work.items[i.id]!.gap_origin)&&(!gapItems.every(i=>work.items[i.id]!.gap_origin)||new Set(gapItems.map(i=>i.group_id)).size!==1))throw Error('SOURCE_GAP_BATCH_ONE_SPATIAL_GROUP_REQUIRED: select one gap group; every group has at most32 IDs and uses a bounded local source/CAD check');
                 if (ids.some(id => !localIds.has(id)))
-                    throw new Error('SOURCE_BATCH_REGION_OWNERSHIP_REQUIRED');
+                    throw new Error(ids.some(id=>Boolean(work.items[id]?.gap_origin))?'SOURCE_GAP_GROUP_METADATA_REPAIR_REQUIRED':'SOURCE_BATCH_REGION_OWNERSHIP_REQUIRED');
                 compiledIds = ids;
                 const items = sourceSelection(index, work, ids, true), unread = items.filter(i => work.items[i.id]!.status === 'pending');
                 const pathItems = unread.filter(i => i.kind === 'path');
@@ -388,7 +396,8 @@ export async function runIndexedRegions(c: Context) {
             }
             const mark = owner.facts().operations.length, progress = sourceDigest(Object.entries(work.items).map(([id, s]) => [id, s.status, s.entity_ids, s.text ?? null, s.rotation ?? null]));
             await c.enter(region.status === 'repairing' ? 'correcting' : 'drawing');
-            const result = await c.model('使用中文。根据当前工作清单自主选择源图ID并实际绘制，不重新清点全图、不手抄坐标、不重放已确认项。先用list_layers核对CADER_SOURCE_GEOMETRY、CADER_SOURCE_TEXT，已有则复用，缺少时才create_layer；cader_apply_source_batch接受本区最多64个ID（仍受当前工具schema及单轮容量约束），程序复用原Patch预检/权限/预算和串行MCP，自动源复核、原生读回及视觉检查。若文字与路径跨度过大可拆批。源图不可辨项保持待确认，可继续其他accepted/pending项；不要重复提交同一uncertain集合。已提交但待验项用cader_review_cad_view交回受控检查；具体几何失败用本区局部移动/旋转/缩放patch，不删除重建全图。所有ID通过后调用cader_finish_drawing_unit；任务完整性由全图独立验收决定。' + JSON.stringify({ task: c.task, region: p.plan!.regions.find(r => r.id === region.id), worklist: sourceWorklistPage(index, work, tile), native_checks: { passed: region.checks?.filter(c => c.status === 'pass').length ?? 0, failures: region.checks?.filter(c => c.status !== 'pass').slice(0, 8) }, last_visual: { status: region.batches.at(-1)?.status, closeup_reports: region.batches.at(-1)?.review_history?.length ?? 0, scope: 'Primitive evidence only; full-region/global still pending' } }), { cadAction: true, image: c.sourcePath, imageView: { crop: { left: index.tiles[tile]!.view[0], top: index.tiles[tile]!.view[1], width: index.tiles[tile]!.view[2] - index.tiles[tile]!.view[0], height: index.tiles[tile]!.view[3] - index.tiles[tile]!.view[1] } }, maxImageViews: 2, onlyTools: [...names.filter(n => /__(?:refit_text|draw_polyline|draw_text|create_layer|move_entity|rotate_entity|scale_entity|get_entity|list_layers)$/.test(n)), 'cader_apply_cad_patch', 'cader_review_cad_view', 'cader_view_image', pageTool.name, finish.name], extraTools: [pageTool, finish], sourceBatch, beforeCadOperation: beforeCad, afterCadBatch: afterBatch, controlledReview: async () => {
+            const layerInstruction=['CADER_SOURCE_GEOMETRY','CADER_SOURCE_TEXT'].every(name=>knownLayers.has(name))?'程序的新鲜Native读回已确认两个CADER_SOURCE图层存在，请直接复用，不必重复list_layers；当前worklist已附推荐ID，信息足够时直接选择一组调用source batch。':'需要图层事实时先用list_layers核对CADER_SOURCE_GEOMETRY、CADER_SOURCE_TEXT，已有则复用，缺少时才create_layer。';
+            const result = await c.model(layerInstruction+'使用中文。根据当前工作清单自主选择源图ID并实际绘制，不重新清点全图、不手抄坐标、不重放已确认项。cader_apply_source_batch接受本区最多64个ID（仍受当前工具schema及单轮容量约束），程序复用原Patch预检/权限/预算和串行MCP，自动源复核、原生读回及视觉检查。若文字与路径跨度过大可拆批。源图不可辨项保持待确认，可继续其他accepted/pending项；不要重复提交同一uncertain集合。已提交但待验项用cader_review_cad_view交回受控检查；具体几何失败用本区局部移动/旋转/缩放patch，不删除重建全图。所有ID通过后调用cader_finish_drawing_unit；任务完整性由全图独立验收决定。' + JSON.stringify({ task: c.task, region: p.plan!.regions.find(r => r.id === region.id), worklist: sourceWorklistPage(index, work, tile), native_checks: { passed: region.checks?.filter(c => c.status === 'pass').length ?? 0, failures: region.checks?.filter(c => c.status !== 'pass').slice(0, 8) }, last_visual: { status: region.batches.at(-1)?.status, closeup_reports: region.batches.at(-1)?.review_history?.length ?? 0, scope: 'Primitive evidence only; full-region/global still pending' } }), { cadAction: true, image: c.sourcePath, imageView: { crop: { left: index.tiles[tile]!.view[0], top: index.tiles[tile]!.view[1], width: index.tiles[tile]!.view[2] - index.tiles[tile]!.view[0], height: index.tiles[tile]!.view[3] - index.tiles[tile]!.view[1] } }, maxImageViews: 2, onlyTools: [...names.filter(n => /__(?:refit_text|draw_polyline|draw_text|create_layer|move_entity|rotate_entity|scale_entity|get_entity|list_layers)$/.test(n)), 'cader_apply_cad_patch', 'cader_review_cad_view', 'cader_view_image', pageTool.name, finish.name], extraTools: [pageTool, finish], sourceBatch, beforeCadOperation: beforeCad, afterCadBatch: afterBatch, controlledReview: async () => {
                     await afterBatch();
                     const latest = region.batches.at(-1);
                     const review = latest?.review_history?.at(-1) ?? latest?.review;
@@ -398,6 +407,7 @@ export async function runIndexedRegions(c: Context) {
                 }, reviewEndsTurn: true, schedulerStepSlice: 12, completeDrawingUnit: finishRegion });
             if (owner.facts().frozen)
                 throw new Error('CAD_WRITE_FROZEN');
+            if(result.handoff?.code==='SOURCE_GAP_GROUP_METADATA_REPAIR_REQUIRED')throw Error(result.handoff.code);
             if (['verified', 'partial_verified'].includes((region as ProgressiveRegion).status))
                 break;
             const now = sourceDigest(Object.entries(work.items).map(([id, s]) => [id, s.status, s.entity_ids, s.text ?? null, s.rotation ?? null]));

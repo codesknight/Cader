@@ -397,7 +397,7 @@ export async function createLiveRuntime(options: LiveOptions) {
                       assertToolArguments(sourceTool,args);const {ids,mode}=(args as {ids:string[];mode?:'create'|'refine-text-layout'});
                       let compiled:Awaited<ReturnType<typeof sourceBatch.compile>>;
                       try{compiled=await sourceBatch.compile(ids,String(exec.callId),patchLimit,mode);}
-                      catch(error){if(['SOURCE_RESIDUAL_HELPER_FAILED','SOURCE_HELPER_RESOURCE_EXHAUSTED','CHECKPOINT_PERSIST_FAILED'].includes((error as Error).message)){handoff={kind:'verification',code:(error as Error).message};exec.concludeTurn();}throw error;}
+                      catch(error){if(['SOURCE_RESIDUAL_HELPER_FAILED','SOURCE_HELPER_RESOURCE_EXHAUSTED','CHECKPOINT_PERSIST_FAILED','SOURCE_GAP_GROUP_METADATA_REPAIR_REQUIRED'].includes((error as Error).message)){handoff={kind:'verification',code:(error as Error).message};exec.concludeTurn();}throw error;}
                       sourcePatchRoots.set(String(exec.callId),{tool:sourceTool.name,arguments:args});
                       let failure:unknown;
                       try{await patch.execute(compiled,exec);}catch(error){failure=error;}
@@ -407,7 +407,7 @@ export async function createLiveRuntime(options: LiveOptions) {
                       // Nested leaves have already emitted their complete audit
                       // results. Do not copy every receipt/coordinate into the
                       // parent model history again after independent checks.
-                      if(mode==='refine-text-layout'){handoff={kind:'verification',code:'TEXT_LAYOUT_BATCH_OBSERVED'};exec.concludeTurn();}
+                      if(mode==='refine-text-layout'||request.reviewEndsTurn){handoff={kind:'verification',code:mode==='refine-text-layout'?'TEXT_LAYOUT_BATCH_OBSERVED':'SOURCE_BATCH_OBSERVED'};exec.concludeTurn();}
                       return JSON.stringify({ok:true,summary,no_replay:true,task_complete:false});
                     }};
                   agentCtx.tools.register(sourceTool,{when:()=>options.toolAvailable?.(sourceTool.name)??true});allowed.push(sourceTool.name);

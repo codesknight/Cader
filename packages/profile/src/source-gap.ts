@@ -2,11 +2,33 @@ import {readFile,writeFile,mkdir,stat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {parseReferenceIndex} from '@cader/dsh-adapter';
 import type {ReferenceIndex,createLiveRuntime,ImageView} from '@cader/dsh-adapter';
-import {assertSourceWorklist,sourceDigest,verifySourceCheckpoint,sourceWindowReviewScope,sourceBatchReviewAccepted} from './source-worklist.js';
+import {assertSourceWorklist,sourceDigest,verifySourceCheckpoint,sourceWindowReviewScope,sourceBatchReviewAccepted,sourceItemOwner} from './source-worklist.js';
 import type {SourceWorklist} from './source-worklist.js';
 import {scopedNativeWindowContainsTargets} from './cad-review-scope.js';
 type Runtime=Awaited<ReturnType<typeof createLiveRuntime>>;
 type Gaps=Awaited<ReturnType<Runtime['proposeSourceGaps']>>;
+
+/** Exclusive ownership is independent of the overlapping perception/grid.
+ * Never let glyph-group expansion add an ID belonging to another owner. */
+function groupGapItems(index:ReferenceIndex,items:ReferenceIndex['items']){
+ const buckets=new Map<string,number>(),salt=sourceDigest(items.map(i=>i.id)).slice(0,8);
+ return items.map(item=>{const key='t'+sourceItemOwner(index,item)+'_'+Math.floor(item.bounds[0]/512)+'_'+Math.floor(item.bounds[1]/512),n=buckets.get(key)??0;buckets.set(key,n+1);return {...item,group_id:'gap_'+key+'_'+Math.floor(n/32)+'_'+salt};});
+}
+const unexecuted=(s:SourceWorklist['items'][string])=>Boolean(s.gap_origin)&&['pending','accepted','uncertain'].includes(s.status)&&!s.entity_ids.length&&!s.operation_ids.length;
+export function pendingGapOwnershipNeedsRepair(index:ReferenceIndex,work:SourceWorklist){
+ const groups=new Map<string,{owners:Set<number>;count:number;pending:boolean}>();
+ for(const item of index.items){const state=work.items[item.id]!;if(!state.gap_origin)continue;const g=groups.get(item.group_id??'')??{owners:new Set<number>(),count:0,pending:false};g.owners.add(sourceItemOwner(index,item));g.count++;g.pending||=unexecuted(state);groups.set(item.group_id??'',g);}
+ return [...groups].some(([key,g])=>g.pending&&(!key||g.owners.size!==1||g.count>32));
+}
+export async function normalizePendingGapOwnership(index:ReferenceIndex,work:SourceWorklist,entities:Record<string,any>[],directory:string){
+ assertSourceWorklist(index,work);if(!pendingGapOwnershipNeedsRepair(index,work))return null;
+ if(work.active_batch||Object.values(work.items).some(s=>s.status==='unknown')||!verifySourceCheckpoint(index,work,entities).ok)throw Error('SOURCE_GAP_REGROUP_NATIVE_REQUIRED');
+ const pending=index.items.filter(i=>unexecuted(work.items[i.id]!)),grouped=new Map(groupGapItems(index,pending).map(i=>[i.id,i]));
+ const next=parseReferenceIndex({...index,engine:{...index.engine,source_gap_group_parent:{path:work.index_path,sha256:work.index_sha256}},items:index.items.map(i=>grouped.get(i.id)??i)},index.source),sha=sourceDigest(next),folder=join(directory,'source-index-group-migrations'),path=join(folder,sha+'.json');await mkdir(folder,{recursive:true});await writeFile(path,JSON.stringify(next),{flag:'wx'});
+ const migration={parent_index_sha256:work.index_sha256,index_sha256:sha,index_path:path,snapshot_sha256:sourceDigest(entities),changed_ids:pending.map(i=>i.id),cad_operations:0,quality_accepted:false};
+ for(const item of pending){const state=work.items[item.id]!;(state.history??=[]).push({reason:'unexecuted_gap_group_ownership_migration',prior_index_sha256:work.index_sha256,prior_group_id:item.group_id??null,source_evidence_sha256:sourceDigest(state.source_evidence??null)});state.status='pending';}
+ (work.gap_group_migrations??=[]).push(migration);work.index_path=path;work.index_sha256=sha;Object.assign(index,next);return migration;
+}
 
 export async function readFrozenSourceIndex(work:SourceWorklist,source:ReferenceIndex['source']){
  const info=await stat(work.index_path);if(!info.isFile()||info.size>32*1024*1024)throw Error('SOURCE_FROZEN_INDEX_SIZE_INVALID');
@@ -21,8 +43,7 @@ export async function extendSourceGapIndex(index:ReferenceIndex,work:SourceWorkl
  if(work.active_batch||Object.values(work.items).some(s=>!['committed','verified'].includes(s.status))||r.source_sha256!==index.source.sha256||r.snapshot_sha256!==hash||sourceDigest(r.document)!==sourceDigest(document)||r.quality_accepted!==false||r.semantics!=='not_verified'||!verifySourceCheckpoint(index,work,entities).ok)throw Error('SOURCE_GAP_EXTENSION_BINDING_INVALID');
  if(!r.proposals.length)return null;
  const oldIds=new Set(index.items.map(i=>i.id));if(r.proposals.some(i=>i.kind!=='path'||oldIds.has(i.id)))throw Error('SOURCE_GAP_NOT_ADDITIVE');
- const buckets=new Map<string,number>();
- const additions=r.proposals.map(item=>{const key=Math.floor(item.bounds[0]/512)+'_'+Math.floor(item.bounds[1]/512),n=buckets.get(key)??0;buckets.set(key,n+1);return {...item,group_id:'gap_'+key+'_'+Math.floor(n/32)};});
+ const additions=groupGapItems(index,r.proposals);
  const next=parseReferenceIndex({...index,engine:{...index.engine,source_gap_parent:{path:work.index_path,sha256:work.index_sha256},source_gap_evidence:{path:gaps.path,input_sha256:r.input_sha256,snapshot_sha256:hash}},items:[...index.items,...additions]},index.source);
  const sha=sourceDigest(next),folder=join(directory,'source-index-extensions'),path=join(folder,sha+'.json');await mkdir(folder,{recursive:true});await writeFile(path,JSON.stringify(next),{flag:'wx'});
  for(const item of additions)work.items[item.id]={status:'pending',entity_ids:[],operation_ids:[],gap_origin:{report_path:gaps.path,input_sha256:r.input_sha256,snapshot_sha256:hash}};

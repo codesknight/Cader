@@ -509,3 +509,7 @@ BUG139补充（机制缺口已确认并修复，真实分歧未决）：源窗�
 BUG140（confirmed，已实现修复、实机续绘待验）：真实原图浅色173斜杠被Otsu154生成器丢弃，残差复用同阈值漏检。独立背景对照发现11处长笔画及细残差，补浅色生成、独立残差、只追加未绘源项、Frozen Index续跑及scope明确的受控gap批次，不重画旧3620实体。真实Native上467候选仍pending，不能冒称已绘。
 
 BUG141（confirmed，修复纯回放通过、实机新回合待验）：每次恢复嵌入含history的完整旧state并保留history，指数增大至368272553字节。改为封存manifest/item/state/history哈希引用，不提高256MiB上限；使用真实fork回执及Native映射纯重建9438500字节、20代恢复测试通过。旧驱动finally再次读取失败导致writer退出，副本及回执保留且0unknown；新驱动需解析异常也保留backend。[记录](2026-11-29-pale-ink-and-bounded-history.md)。
+
+BUG142（confirmed，修复待新实机续跑）：gap格未包含独占owner，合法本区ID展开混入邻区。补owner+空间格组键及旧未执行组前置修复，不改Native已确认item/state。实际3641 Native投影上离线修复446 pending，0Native/模型调用，原文件不变。
+
+BUG143（confirmed交接缺口，修复组件通过）：自动批次读回/视觉后create模式未按reviewEndsTurn交接，主模型继续查询/诊断。补SOURCE_BATCH_OBSERVED及内部分组错误单步handoff，提供实际Native图层事实。真实DSH确定性fixture证明一次模型调用后返回Scheduler；尚未冒称新代码实机整图通过。见[证据](2026-11-29-gap-owner-and-handoff.md)。

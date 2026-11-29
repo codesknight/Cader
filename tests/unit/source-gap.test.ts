@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
-import {createSourceWorklist,sourceDigest,extendSourceGapIndex,readFrozenSourceIndex,reviewSourceGapBatch,runIndexedRegions,cadRequestDigest,sourceWorklistPage} from '@cader/profile';
+import {createSourceWorklist,sourceDigest,extendSourceGapIndex,readFrozenSourceIndex,reviewSourceGapBatch,runIndexedRegions,cadRequestDigest,sourceWorklistPage,expandSourceIds,pendingGapOwnershipNeedsRepair,normalizePendingGapOwnership,sourceItemOperation} from '@cader/profile';
 import {fixtureWindowEvidence} from './source-window-fixture.js';
 
 async function fixture(){
@@ -23,6 +23,27 @@ test('gap migration is add-only and hash-binds immutable parent/proposals withou
 });
 for(const fault of ['source','snapshot','document','unknown','active','native','overwrite']as const)test('gap migration rejects '+fault,async()=>{
  const f=await fixture();if(fault==='source')f.gaps.report.source_sha256='x';if(fault==='snapshot')f.gaps.report.snapshot_sha256='x';if(fault==='document')f.gaps.report.document={document_id:'other'};if(fault==='unknown')f.work.items.old!.status='unknown';if(fault==='active')f.work.active_batch={root_call_id:'pending',ids:['old'],operation_mark:1,arguments_sha256:[]};if(fault==='native')f.entities[0]!.constant_width=0;if(fault==='overwrite')f.gaps.report.proposals[0].id='old';await assert.rejects(extendSourceGapIndex(f.index,f.work,f.gaps,f.entities,{document_id:'owned'},f.directory),/SOURCE_GAP_/);
+});
+test('spatial groups remain inside exclusive source owners even when grid cells cross tile boundaries',async()=>{
+ const f=await fixture();f.gaps.report.proposals=[{...f.gaps.report.proposals[0],id:'left',bounds:[45,40,47,50],points:[[45,50],[47,40]]},{...f.gaps.report.proposals[0],id:'right',bounds:[55,40,57,50],points:[[55,50],[57,40]]}];
+ await extendSourceGapIndex(f.index,f.work,f.gaps,f.entities,{document_id:'owned'},f.directory);
+ assert.notEqual(f.index.items[1].group_id,f.index.items[2].group_id);assert.equal(pendingGapOwnershipNeedsRepair(f.index,f.work),false);
+ assert.deepEqual(expandSourceIds(f.index,f.work,['left']),['left']);assert.deepEqual(sourceWorklistPage(f.index,f.work,0).recommended_ids,['left']);
+});
+for(const committed of [false,true])test('legacy group repair changes only never-executed items and keeps Native prefix: '+committed,async()=>{
+ const f=await fixture();f.gaps.report.proposals=[{...f.gaps.report.proposals[0],id:'left',bounds:[45,40,47,50],points:[[45,50],[47,40]]},{...f.gaps.report.proposals[0],id:'right',bounds:[55,40,57,50],points:[[55,50],[57,40]]}];await extendSourceGapIndex(f.index,f.work,f.gaps,f.entities,{document_id:'owned'},f.directory);
+ f.index.items[1].group_id=f.index.items[2].group_id='legacy_cross_owner';f.work.index_sha256=sourceDigest(f.index);
+ if(committed){const s=f.work.items.left!;s.status='verified';s.entity_ids=[2];s.operation_ids=['known-write'];const a=sourceItemOperation(f.index,f.index.items[1],s).arguments as any;f.entities.push({object_id:2,type:'AcDb2dPolyline',coordinates:a.points.flat(),coordinate_dimension:3,constant_width:a.width,normal:[0,0,1],elevation:0,closed:a.closed,bulges:[0,0]});}
+ const oldState=sourceDigest(f.work.items.old),leftBefore=sourceDigest(f.index.items[1]),leftStateBefore=sourceDigest(f.work.items.left),nativeBefore=sourceDigest(f.entities);assert.equal(pendingGapOwnershipNeedsRepair(f.index,f.work),true);
+ const result=await normalizePendingGapOwnership(f.index,f.work,f.entities,f.directory);assert.ok(result);assert.equal(sourceDigest(f.entities),nativeBefore);assert.equal(sourceDigest(f.work.items.old),oldState);assert.equal(pendingGapOwnershipNeedsRepair(f.index,f.work),false);assert.deepEqual(expandSourceIds(f.index,f.work,['right']),['right']);
+ if(committed){assert.equal(sourceDigest(f.index.items[1]),leftBefore);assert.equal(sourceDigest(f.work.items.left),leftStateBefore);}else assert.deepEqual(expandSourceIds(f.index,f.work,['left']),['left']);
+ assert.equal(await normalizePendingGapOwnership(f.index,f.work,f.entities,f.directory),null);
+});
+test('Scheduler repairs legacy cross-owner metadata before asking MainAgent to compile a batch',async()=>{
+ const f=await fixture();f.gaps.report.proposals=[{...f.gaps.report.proposals[0],id:'left',bounds:[45,40,47,50],points:[[45,50],[47,40]]},{...f.gaps.report.proposals[0],id:'right',bounds:[55,40,57,50],points:[[55,50],[57,40]]}];await extendSourceGapIndex(f.index,f.work,f.gaps,f.entities,{document_id:'owned'},f.directory);f.index.items[1].group_id=f.index.items[2].group_id='legacy_cross_owner';f.work.index_sha256=sourceDigest(f.index);
+ const operations=[{operation_id:'fork',tool:'fork_checkpoint',outcome:'committed',restored_entity_ids:[1],execution_receipt:{native_acknowledged:true,result_document_id:'doc'}}],p:any={source_worklist:f.work,document:'owned',recovered_checkpoint:{original_task_id:'old'},regions:f.index.tiles.map((_:any,i:number)=>({id:'source_tile_'+i,status:'pending',entity_ids:[],batches:[],repairs:0})),plan:{regions:[{id:'source_tile_0'},{id:'source_tile_1'}]}};let models=0;
+ const c:any={index:f.index,progressive:p,sourcePath:'fixture',task:'generic source',owner:{runDirectory:f.directory,definitions:()=>[],facts:()=>({frozen:false,local_connection_id:'owner',native_target:{instance_id:'mcp',document_id:'doc'},scratch:'owned',operations})},runtime:{executionStop(){},setVerificationScope(){},async checkSourcePaths(_p:unknown,_i:unknown,items:any[]){return {path:'fixture',report:{checks:items.map(i=>({id:i.id,source_supported:true}))}};}},async observe(){return {entities:f.entities,document:'owned',scope:'full_document'};},async enter(){},async persist(){},async checkpoint(){},async assertSource(){},emit(){},onVisual(){},onEvidenceError(){},async model(_i:string,r:any){models++;assert.equal(pendingGapOwnershipNeedsRepair(f.index,f.work),false);assert.deepEqual(expandSourceIds(f.index,f.work,['left']),['left']);const compiled=await r.sourceBatch.compile(['left'],'fixture-call');assert.equal(compiled.operations.length,1);throw Error('FIXTURE_STOP_BEFORE_NATIVE');}};
+ await assert.rejects(runIndexedRegions(c),/FIXTURE_STOP_BEFORE_NATIVE/);assert.equal(models,1);assert.equal(operations.length,1);assert.equal(f.work.gap_group_migrations!.length,1);
 });
 test('many gap proposals form spatial groups of at most32; recommendations never mix groups',async()=>{const f=await fixture();f.gaps.report.proposals=Array.from({length:70},(_,i)=>({...f.gaps.report.proposals[0],id:'gap_'+i}));await extendSourceGapIndex(f.index,f.work,f.gaps,f.entities,{document_id:'owned'},f.directory);const groups=new Map<string,number>();for(const i of f.index.items.slice(1))groups.set(i.group_id,(groups.get(i.group_id)??0)+1);assert.deepEqual([...groups.values()],[32,32,6]);const page=sourceWorklistPage(f.index,f.work,0);assert.equal(page.recommended_ids.length,32);assert.equal(new Set(page.recommended_ids.map(id=>f.index.items.find((i:any)=>i.id===id).group_id)).size,1);});
 for(const verdict of ['pass','fail','uncertain']as const)test('local gap pattern preserves explicit subset scope and cannot pass '+verdict+' incorrectly',async()=>{
