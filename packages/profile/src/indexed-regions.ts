@@ -1,5 +1,5 @@
 import { sourceTypographyInputs, inkProof, prepareTextRefitBatch, typographyCandidates } from './source-typography.js';
-import {sourcePathCandidate,prepareSourcePathRefinement,sourcePathRepairContext,currentSourceRepairReports,effectiveSourcePath} from './source-path-refinement.js';
+import {sourcePathCandidate,prepareSourcePathRefinement,sourcePathRepairContext,currentSourceRepairReports,effectiveSourcePath,sourcePathRejectionKey} from './source-path-refinement.js';
 import type {SourcePathCandidate} from './source-path-refinement.js';
 import {reviewSourceWindowPairs,sourceWindowPairsAccepted} from './source-window-review.js';
 import {extendSourceGapIndex,reviewSourceGapBatch,sourceGapMayAwaitWindow,pendingGapOwnershipNeedsRepair,normalizePendingGapOwnership} from './source-gap.js';
@@ -261,6 +261,9 @@ export async function runIndexedRegions(c: Context) {
                     const item=itemMap.get(ids[0]!)!,target=sourcePathCandidate(index,item,path),assertReadOnly=readOnlyGuard();
                     if(capacity<(work.items[item.id]!.pending_path_revision?.created_entity_id?1:2))throw Error('SOURCE_PATH_REFINEMENT_PATCH_CAPACITY');
                     if(!work.items[item.id]!.pending_path_revision&&cadRequestDigest('draw_polyline',sourceItemOperation(index,item,work.items[item.id]!).arguments)===cadRequestDigest('draw_polyline',sourceItemOperation(index,target,{...work.items[item.id]!,path_revision:undefined}).arguments))throw Error(JSON.stringify({code:'SOURCE_PATH_REFINEMENT_UNCHANGED',dispatched:false,id:item.id,hint:'Select an evidence-backed actual change; unchanged geometry needs no new source review.'}));
+                    const rejectionKey=sourcePathRejectionKey(index,target),rejected=work.items[item.id]!.source_path_rejections?.find(r=>r.key===rejectionKey);
+                    if(!work.items[item.id]!.pending_path_revision&&rejected)throw Error(JSON.stringify({code:'SOURCE_PATH_REFINEMENT_PREVIOUSLY_REJECTED',dispatched:false,id:item.id,source_sha256:rejected.source_sha256,source_crop:rejected.source_crop,source_feedback:rejected.source_feedback,evidence_sha256:rejected.evidence_sha256,hint:'Same source pixels and numeric target were already rejected. Do not resample until clear. Change the proposal from actual evidence or select another path; CAD changes elsewhere do not resolve this refusal.'}));
+                    if(!work.items[item.id]!.pending_path_revision&&(work.items[item.id]!.source_path_rejections?.length??0)>=32)throw Error('SOURCE_PATH_REFINEMENT_REJECTION_LIMIT');
                     const snapshot=await c.observe();
                     let evidence:any={};
                     if(!work.items[item.id]!.pending_path_revision){
@@ -269,7 +272,11 @@ export async function runIndexedRegions(c: Context) {
                         const reading=await runtime.reviewIndexedSource(c.sourcePath,index,[target],c.task,c.signal,false,true);
                         evidence={support:support.report,reading};
                         c.emit({type:'source.path_refinement_reviewed',region:region.id,id:item.id,support_path:support.path,reading,quality_accepted:false});
-                        if(reading.items.some(row=>row.status!=='clear'))throw Error(JSON.stringify({code:'SOURCE_PATH_REFINEMENT_SOURCE_PROOF_REQUIRED',dispatched:false,id:item.id,source_sha256:index.source.sha256,source_crop:reading.view.crop,source_feedback:reading.items,coordinate_system:'original-pixels-top-left-y-down; review prose refers to source_crop',hint:'Use cader_view_image for source closeups. Correct the rejected shape from actual pixels or choose another supported path; this is not a CAD write failure.'}));
+                        if(reading.items.some(row=>row.status!=='clear')){
+                            (work.items[item.id]!.source_path_rejections??=[]).push({key:rejectionKey,contract:'source-path-rejection/1',source_sha256:index.source.sha256,target_sha256:sourceDigest(target),evidence_sha256:sourceDigest(evidence),source_crop:reading.view.crop,source_feedback:structuredClone(reading.items)});
+                            await c.persist();
+                            throw Error(JSON.stringify({code:'SOURCE_PATH_REFINEMENT_SOURCE_PROOF_REQUIRED',dispatched:false,id:item.id,source_sha256:index.source.sha256,source_crop:reading.view.crop,source_feedback:reading.items,coordinate_system:'original-pixels-top-left-y-down; review prose refers to source_crop',hint:'Use cader_view_image for source closeups. Correct the rejected shape from actual pixels or choose another supported path; this is not a CAD write failure.'}));
+                        }
                     }
                     assertReadOnly();await c.assertSource();const after=await c.observe();assertReadOnly();
                     if(sourceDigest(snapshot.entities)!==sourceDigest(after.entities))throw Error('SOURCE_PATH_REFINEMENT_NATIVE_CHANGED');

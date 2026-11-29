@@ -18,6 +18,16 @@ export interface SourcePathRevision {
   quality_accepted: false;
 }
 export type SourcePathCandidate = {points:[number,number][];closed:boolean;stroke_width:number};
+export interface SourcePathRejection {
+ key:string;contract:'source-path-rejection/1';source_sha256:string;target_sha256:string;
+ evidence_sha256:string;source_crop:unknown;source_feedback:unknown[];
+}
+/** CAD changes elsewhere cannot make an identical rejected source proposal new.
+ * A different source or target has its own key; old refusals remain evidence. */
+export function sourcePathRejectionKey(index:ReferenceIndex,target:Path){
+ const operation=sourceItemOperation(index,target,{status:'accepted',entity_ids:[],operation_ids:[]});
+ return sourceDigest({contract:'source-path-rejection/1',observation:'numeric-source-path-preview/1',source_sha256:index.source.sha256,id:target.id,operation});
+}
 
 /** Reuse only an actual, still-bound report as repair INPUT, never acceptance.
  * The caller separately verifies the retained PNG bytes through Runtime. */

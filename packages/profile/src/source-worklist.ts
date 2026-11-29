@@ -23,6 +23,7 @@ export type SourceState = {
     path_revision?: SourcePathRevision;
     pending_path_revision?: SourcePathRevision;
     path_revision_history?: SourcePathRevision[];
+    source_path_rejections?: import('./source-path-refinement.js').SourcePathRejection[];
     initial_typography?: SourceTextInkProof;
     typography?: SourceTextInkProof;
     typography_history?: SourceTextInkProof[];

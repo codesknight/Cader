@@ -18,3 +18,5 @@ Use the role-scoped `cader_load_skill` entry when registered domain knowledge is
 Local defect rechecks can receive a bounded nearest-neighbor enlargement. Compare the actual original strokes; repeated pixels are not new evidence of missing detail. The Harness preserves the original crop and normalized source bounds. Keep genuinely unresolved meanings uncertain and report concrete differences rather than idealized symbol expectations.
 
 A NUMERIC PATH CANDIDATE preview is a deterministic illustration of coordinates, not source pixels or a CAD receipt. It shows only the selected path, so other strokes can be absent from that diagnostic. Compare against separately supplied actual source pixels; preserve genuine rejects and uncertainty. A closed path does not imply a complete closed component.
+
+Do not resample an unchanged rejected numeric proposal until a reader happens to clear it. Read retained feedback, change the geometry from actual pixels or select another supported target. Tiny numeric jitter with the same rounded CAD request is the same proposal. Native changes elsewhere do not change the source pixels or resolve the refusal.
