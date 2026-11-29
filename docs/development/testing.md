@@ -523,3 +523,7 @@ REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonl
 2026-11-30 BUG154最终：Node24.9.0 pnpm typecheck通过，完整pnpm test 660/660通过、0skip，pnpm smoke通过（DSH组件fixture，非真实模型/CAD通过）。新增视觉/源额度失败码真实诊断，不再在CLI显示UNKNOWN。未修改Python，原Python58项结果保留。实际attempt33仍停在已保存待验边界，严格快照审查中。
 
 2026-11-30 BUG154实机跟进：d553f26两组CI通过；129531ms严格快照核对4086原Handle字段未变及1条已确认替代，4087源ID全部对应，0unknown，224受保护文件未变。正常结束旧专用writer/已保存CAD、0Save后，attempt34生产MCP fork恢复4087通过；保留round2、33047966token起点及128M总上限。实际新窗口scope已派发且458个旧视觉scope计数全保留，0unknown；完整绘图质量仍未通过。另做只读配对画幅诊断（非质量代理放行），见2026-11-30-evidence-budget.md。
+
+2026-11-30 BUG155–156 / #20：pnpm typecheck通过；最后一次已完成完整Node为666/666（0skip），candidate_ref及已确认prefix引用追加后最新完整回归执行中，最终结果随后追加。uv run --project cader-mcp ruff check、ruff format --check通过，pytest67/67，离线Python协议smoke3/3通过（既有Pydantic lifespan前向引用警告保留）。actual-source生产helper+合法SourcePathCandidate校验82→202点、400中心线像素0无支撑，0Native/模型调用；source-model/实际CAD新候选尚待验。旧原型368点超限和首helper失败反例未删。新helper失败fixture证明显式handoff后0CAD后续写入；配置4从累计3继续4，授权6显示并审计，非法13在审批前拒绝。真实attempt34保存4087/P1通过，双文档独立严格197797ms全字段相等、0unknown、33567813tokens、round3，质量仍未通过。
+
+2026-11-30 BUG155–156最终发布复验：pnpm typecheck通过，pnpm test668/668（0skip）、pnpm smoke通过；Python Ruff check/format-check、pytest67/67、离线协议smoke3/3通过。新增actual DSH候选ref选择依然触发独立SourceModel、未知ref/外区ID拒绝、已确认前缀ref只续一次删除；配置4保留累计3并进入4，授权6明确显示并落审计。真实原图生产helper候选支持与合法范围通过，0Native/模型；新模型/CAD候选回归仍待冷加载，未以668单测代替整图验收。

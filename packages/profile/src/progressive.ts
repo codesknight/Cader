@@ -29,7 +29,7 @@ export function canReuseValidatedObservation(token:{snapshot:unknown;mark:number
   const age=candidate&&typeof candidate==='object'?Date.now()-Date.parse((candidate as {observed_at?:string}).observed_at??''):NaN;
   return Boolean(token&&candidate&&typeof candidate==='object'&&(current.maxAgeMs===undefined||Number.isFinite(age)&&age>=0&&age<=current.maxAgeMs)&&(!(candidate as {scope?:string}).scope||(candidate as {scope?:string}).scope==='full_document')&&token.snapshot===candidate&&!current.frozen&&token.mark===current.mark&&token.connection===current.connection&&token.target===current.target&&(candidate as {document?:unknown}).document===current.document);
 }
-const taskStops=new Set(['SOURCE_RESIDUAL_HELPER_FAILED','SOURCE_HELPER_RESOURCE_EXHAUSTED','TASK_TOOL_BUDGET_EXCEEDED','TASK_CAD_BUDGET_EXCEEDED','TASK_TOKEN_BUDGET_EXCEEDED','MODEL_STEP_BUDGET_EXCEEDED','EXECUTION_ROUND_LIMIT','CANCELLED_OR_TIMEOUT','CONTINUATION_BINDING_CHANGED','TRUNCATION_RECOVERY_UNSAFE','CHECKPOINT_READBACK_FAILED','CHECKPOINT_PERSIST_FAILED','REFERENCE_CHANGED_RESELECT_REQUIRED','PROGRESSIVE_CHECKPOINT_CHANGED','PROGRESSIVE_LEDGER_CHANGED','QUOTA','HTTP_401','HTTP_403','AUTHENTICATION_ERROR','TRANSPORT','TIMEOUT','SERVER','RATE_LIMIT','AUTH','INVALID_REQUEST','PI_AI_ERROR','CONTEXT_WINDOW_EXCEEDED','EMPTY_RESPONSE']);
+const taskStops=new Set(['SOURCE_CURVE_REPORT_INVALID','SOURCE_RESIDUAL_HELPER_FAILED','SOURCE_HELPER_RESOURCE_EXHAUSTED','TASK_TOOL_BUDGET_EXCEEDED','TASK_CAD_BUDGET_EXCEEDED','TASK_TOKEN_BUDGET_EXCEEDED','MODEL_STEP_BUDGET_EXCEEDED','EXECUTION_ROUND_LIMIT','CANCELLED_OR_TIMEOUT','CONTINUATION_BINDING_CHANGED','TRUNCATION_RECOVERY_UNSAFE','CHECKPOINT_READBACK_FAILED','CHECKPOINT_PERSIST_FAILED','REFERENCE_CHANGED_RESELECT_REQUIRED','PROGRESSIVE_CHECKPOINT_CHANGED','PROGRESSIVE_LEDGER_CHANGED','QUOTA','HTTP_401','HTTP_403','AUTHENTICATION_ERROR','TRANSPORT','TIMEOUT','SERVER','RATE_LIMIT','AUTH','INVALID_REQUEST','PI_AI_ERROR','CONTEXT_WINDOW_EXCEEDED','EMPTY_RESPONSE']);
 const providerFailureCodes=new Set(['CANCELLED_OR_TIMEOUT','TRANSPORT','TIMEOUT','SERVER','RATE_LIMIT','AUTH','INVALID_REQUEST','PI_AI_ERROR','CONTEXT_WINDOW_EXCEEDED','EMPTY_RESPONSE','QUOTA','HTTP_401','HTTP_403','AUTHENTICATION_ERROR']);
 const inside=(point:number[],bounds:Box,tolerance=0.015)=>point.slice(0,2).every((p,i)=>p>=bounds[0][i]!-tolerance&&p<=bounds[1][i]!+tolerance);
 export function progressiveFrame(plan:ProgressivePlanData,image:{width:number;height:number}){
@@ -83,7 +83,7 @@ export function verifyProgressiveBatch(entities:Entity[],bounds:Box,prior:Entity
 /** Reuses DSH runtime, ExecutionSession authority/journal and existing native
  * readback/vision/file verifiers. This is a task scheduler, not an AgentLoop. */
 export async function runProgressiveTask(options:Options):Promise<Awaited<ReturnType<typeof runQualityTask>>>{
-  const {runtime,owner,task,signal}=options;let reference=options.referenceTask??options.resume?.reference_task??undefined,recoveryOrigin=options.resume?.recovery_origin;
+  const {runtime,owner,task,signal}=options;const maxRounds=runtime?.repairRoundLimit?.()??3;let reference=options.referenceTask??options.resume?.reference_task??undefined,recoveryOrigin=options.resume?.recovery_origin;
   const taskId=options.resume?.task_id??randomUUID(),requestHash=createHash('sha256').update(task).digest('hex');
   const outputPath=reference?.outputPath??(referencedPaths(task,'dwg').length?referenceOutput(owner.workspace,task,'drawing.png'):undefined);
   const image=reference?.image??{width:1000,height:1000};
@@ -107,7 +107,7 @@ export async function runProgressiveTask(options:Options):Promise<Awaited<Return
   const priorCaptures=options.resume?.visual_attempt_count??visualCalls.length,priorVisualModels=options.resume?.visual_model_call_count??0;
   const modelRuns:{phase:QualityPhase;status:string;text:string;tools:string[];error_code?:string;handoff?:unknown}[]=structuredClone(options.resume?.model_runs??[]),transitions:{phase:QualityPhase;at:string}[]=structuredClone(options.resume?.transitions??[]),checkpoints:unknown[]=structuredClone(options.resume?.checkpoints??[]);
   const progressive:ProgressiveState=structuredClone(options.resume?.progressive??{version:1,source_sha256:reference?.image.sha256??null,scope_sha256:requestHash,plan:null,plan_sha256:null,active_region:null,regions:[],connection:null,document:null,observed_sha256:null,confirmed_operation_ids:[],resume_count:0});
-  const state=()=>({version:1,recovery_origin:recoveryOrigin,task_id:taskId,phase,original_request:task,request_sha256:requestHash,plan,round,checks,visual,reviews:[],visual_calls:visualCalls,
+  const state=()=>({version:1,recovery_origin:recoveryOrigin,task_id:taskId,phase,original_request:task,request_sha256:requestHash,plan,round,repair_round_limit:maxRounds,checks,visual,reviews:[],visual_calls:visualCalls,
     visual_attempt_count:priorCaptures+(runtime?.reviewStats().capture_attempts??0),visual_model_call_count:priorVisualModels+(runtime?.reviewStats().model_calls??0),visual_error:visualError,
     transitions,failure,reference_task:reference??null,reference_observation:null,label_confirmations:[],unconfirmed_label_reviews:[],connection_confirmations:[],unconfirmed_connection_reviews:[],artifact,
     quality_accepted:accepted&&phase==='complete',model_runs:modelRuns,checkpoints,drawing_units:[],active_drawing_unit:null,active_planning_unit:null,planning_units:[],source_layout:null,source_frame:null,budget:resumeBudgetRestored?runtime?.budgetState():structuredClone(options.resume?.budget) as ReturnType<Runtime['budgetState']>|undefined,execution:owner.facts(),progressive});
@@ -164,7 +164,7 @@ export async function runProgressiveTask(options:Options):Promise<Awaited<Return
   const emitRegion=(r:ProgressiveRegion)=>options.emit({type:'task.region',region:r.id,status:r.status,failure:r.failure,entities:r.entity_ids.length,batches:r.batches.length});
   try{
     if(runtime&&options.resume?.budget&&runtime.restoreTaskBudget){runtime.restoreTaskBudget(options.resume.budget);resumeBudgetRestored=true;}
-    if(!Number.isSafeInteger(round)||round<0||round>3)throw Error('PROGRESSIVE_REPAIR_ROUND_CHECKPOINT_INVALID');
+    if(!Number.isSafeInteger(round)||round<0||round>maxRounds)throw Error('PROGRESSIVE_REPAIR_ROUND_CHECKPOINT_INVALID');
     if(options.resume?.recovery_origin&&reference){const staged=await stageCheckpointReference({...options.resume,reference_task:reference},owner.workspace);reference=staged.reference_task;recoveryOrigin=staged.recovery_origin;}
     if(!runtime)throw new Error('QUALITY_RUNTIME_REQUIRED');runtime.enableTaskBudget();await assertSource();
     if(options.resume){
@@ -209,7 +209,7 @@ export async function runProgressiveTask(options:Options):Promise<Awaited<Return
       if(!progressive.plan)throw new Error('PROGRESSIVE_PLAN_MISSING');
     }
     parseProgressivePlan(progressive.plan);const frame=progressiveFrame(progressive.plan,image);
-    if(!await owner.authorizeTask(taskId,plan,options.confirm,outputPath?{freshDrawing:true,outputPath}:undefined)){failure={stage:phase,code:'TASK_AUTHORIZATION_DENIED',source:'verification'};await enter('blocked');return state();}
+    if(!await owner.authorizeTask(taskId,plan,options.confirm,outputPath?{freshDrawing:true,outputPath}:undefined,maxRounds)){failure={stage:phase,code:'TASK_AUTHORIZATION_DENIED',source:'verification'};await enter('blocked');return state();}
     authorized=true;
     progressive.connection=owner.facts().local_connection_id;
     if(!progressive.document&&owner.taskScope(taskId).new_drawing_confirmed){progressive.document=owner.facts().scratch;await checkpoint('original_new_document_ACK_reconciled');}
@@ -465,10 +465,10 @@ export async function runProgressiveTask(options:Options):Promise<Awaited<Return
             // Permit construction to continue after a verified ACKed prefix;
             // actual failed batch reviews consume the bounded repair allowance.
             const after=await observe();if(same(current.entities,after.entities)&&owner.facts().operations.filter(op=>op.outcome==='committed').length===committedBefore){if(++idleSlices>=3)throw new Error('REGION_NO_PROGRESS');}else idleSlices=0;
-            if(region.batches.at(-1)&&region.batches.at(-1)!.status!=='pass'){const last=region.batches.at(-1)!;if(!last.checks.some(c=>c.status==='fail')&&(!last.review?.review_valid||last.review.structured?.verdict==='uncertain'))throw new Error('REGION_VISUAL_EVIDENCE_UNCERTAIN');if(region.repairs>=3)throw new Error('REGION_REPAIR_LIMIT');region.repairs++;round=Math.max(round,region.repairs);region.status='repairing';}
+            if(region.batches.at(-1)&&region.batches.at(-1)!.status!=='pass'){const last=region.batches.at(-1)!;if(!last.checks.some(c=>c.status==='fail')&&(!last.review?.review_valid||last.review.structured?.verdict==='uncertain'))throw new Error('REGION_VISUAL_EVIDENCE_UNCERTAIN');if(region.repairs>=maxRounds)throw new Error('REGION_REPAIR_LIMIT');region.repairs++;round=Math.max(round,region.repairs);region.status='repairing';}
             await checkpoint('batch_control_handoff');continue;
           }
-          if(!finished){try{await checkRegion();}catch(error){if(owner.facts().frozen||signal?.aborted)throw error;if(!region.checks?.some(c=>c.status==='fail')&&(!region.last_review?.review_valid||region.last_review.structured?.verdict==='uncertain'))throw new Error('REGION_VISUAL_EVIDENCE_UNCERTAIN');if(region.repairs>=3)throw new Error('REGION_REPAIR_LIMIT');region.repairs++;round=Math.max(round,region.repairs);region.status='repairing';await checkpoint('local_repair');}}
+          if(!finished){try{await checkRegion();}catch(error){if(owner.facts().frozen||signal?.aborted)throw error;if(!region.checks?.some(c=>c.status==='fail')&&(!region.last_review?.review_valid||region.last_review.structured?.verdict==='uncertain'))throw new Error('REGION_VISUAL_EVIDENCE_UNCERTAIN');if(region.repairs>=maxRounds)throw new Error('REGION_REPAIR_LIMIT');region.repairs++;round=Math.max(round,region.repairs);region.status='repairing';await checkpoint('local_repair');}}
         }
       }catch(error){
         if(owner.facts().frozen||signal?.aborted||taskStops.has((error as Error).message))throw error;

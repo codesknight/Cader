@@ -1,0 +1,94 @@
+import copy
+import hashlib
+import math
+
+import pytest
+
+from cader_mcp.source_curve_fit import curve_candidate, fit_paths
+
+np = pytest.importorskip("numpy")
+cv2 = pytest.importorskip("cv2")
+
+
+def fixture(tmp_path):
+    image = np.full((120, 120), 255, np.uint8)
+    cv2.circle(image, (60, 60), 28, 0, 1, cv2.LINE_AA)
+    path = tmp_path / "circle-source.png"
+    cv2.imwrite(str(path), image)
+    points = [
+        [60 + 28 * math.cos(i * math.pi / 6), 60 + 28 * math.sin(i * math.pi / 6)]
+        for i in range(12)
+    ]
+    item = {
+        "id": "known-source-path",
+        "kind": "path",
+        "points": points,
+        "closed": True,
+        "stroke_width": 1,
+    }
+    request = {
+        "source": {
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "width": 120,
+            "height": 120,
+        },
+        "items": [item],
+    }
+    return path, request
+
+
+def test_curved_proposal_preserves_original_vertices_and_input(tmp_path):
+    path, request = fixture(tmp_path)
+    prior = copy.deepcopy(request)
+    result = fit_paths(path, request)
+    assert request == prior
+    assert result["quality_accepted"] is False
+    assert result["semantics"] == "not_verified"
+    proposal = result["proposals"][0]
+    points = proposal["path"]["points"]
+    assert 12 < len(points) <= 256
+    assert all(point in points for point in prior["items"][0]["points"])
+    assert proposal["source_support"]["source_supported"]
+    assert proposal["source_support"]["unexplained_pixels"] == 0
+
+
+def test_no_source_curve_produces_no_authorized_edit(tmp_path):
+    path, request = fixture(tmp_path)
+    cv2.imwrite(str(path), np.full((120, 120), 255, np.uint8))
+    request["source"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    result = fit_paths(path, request)
+    assert result["proposals"] == []
+    assert result["unavailable"][0]["reason"] == "NO_BOUNDED_CANDIDATE"
+    assert not result["quality_accepted"]
+
+
+def test_source_hash_change_rejects_before_fitting(tmp_path):
+    path, request = fixture(tmp_path)
+    request["source"]["sha256"] = "f" * 64
+    with pytest.raises(ValueError, match="REFERENCE_CHANGED"):
+        fit_paths(path, request)
+
+
+@pytest.mark.parametrize("kind", ["outside", "point_limit", "nonfinite", "wide", "text"])
+def test_invalid_curve_inputs_are_bounded(tmp_path, kind):
+    path, request = fixture(tmp_path)
+    item = request["items"][0]
+    if kind == "outside":
+        item["points"][0] = [-1, 10]
+    if kind == "point_limit":
+        item["points"] *= 30
+    if kind == "nonfinite":
+        item["points"][0] = [math.nan, 10]
+    if kind == "wide":
+        item["stroke_width"] = 1000
+    if kind == "text":
+        item["kind"] = "text"
+    with pytest.raises(ValueError, match="SOURCE_CURVE_PATH_INVALID"):
+        fit_paths(path, request)
+
+
+def test_straight_endpoints_and_order_are_retained():
+    item = {"points": [[0, 0], [5, 0], [10, 0]], "closed": False}
+    candidate, curved = curve_candidate(item, [])
+    assert candidate == item
+    assert curved == 0

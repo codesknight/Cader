@@ -2,6 +2,7 @@ import type { AgentResult, PublicEvent } from '@cader/dsh-adapter';
 
 export type FailureSource = 'provider' | 'agent' | 'mcp' | 'configuration' | 'runtime' | 'verification' | 'usage';
 const hints: Record<string, string> = {
+  SOURCE_CURVE_REPORT_INVALID:'只读源拟合返回的ID、坐标或证据绑定不合法，已停止本阶段；保留原图和执行进度，不把辅助程序错误解释为源图不可辨。',
   SOURCE_HELPER_RESOURCE_EXHAUSTED:'本机源图辅助程序报告内存或启动资源不足，已停止新绘图和跨区重试；查看私有failure诊断，释放资源后在原连接上/quality resume。未把源图判为不可辨，未重放CAD操作。',
   SOURCE_RESIDUAL_HELPER_FAILED:'本机源图辅助程序失败，已暂停并保存退出码、stderr及输入哈希诊断；这不是CAD冻结或原图不清。修复本机辅助环境后再在原连接续跑。',
   SOURCE_VISUAL_REOBSERVATION_LIMIT:'同一原生写入边界的额外只读观察仍未确认全部图元，保留已确认实体和原始视觉报告；不新画、不重放、不宣称验收。',
@@ -16,7 +17,7 @@ const hints: Record<string, string> = {
   REGION_SOURCE_UNCERTAIN:'局部必要符号或连接仍不确定，不猜测绘图；保留源证据及已完成区域。',
   REGION_BOUNDARY_UNCERTAIN:'跨区边界连接未获得一致独立证据；不拼接猜测的网络。',
   REGION_ACCEPTANCE_PENDING:'当前区域的结构或视觉验收仍未通过；已交回Scheduler做局部修正。',
-  REGION_REPAIR_LIMIT:'该区域已达到三轮局部修正上限，保留现有图和缺陷，不宣称整图完成。',
+  REGION_REPAIR_LIMIT:'该区域已达到配置的局部修正上限（默认3轮），保留现有图和缺陷，不宣称整图完成。',
   REGION_VISUAL_EVIDENCE_UNCERTAIN:'局部视觉证据仍不可判读或报告无效，暂缓本区验收；没有已证实几何缺陷时不盲目改图、不消耗绘图修正轮次。',
   CAD_LOCAL_CAPTURE_UNSUPPORTED:'当前MCP未提供原生局部截图参数，本次窗口请求未派发；需要配套MCP，不以全图放大替代局部高清验收。',
   REGION_NO_PROGRESS:'本轮没有可核实进展，已停止重复请求并保留检查点。',

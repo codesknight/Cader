@@ -7,6 +7,14 @@ import {loadConfig,readReferenceImage} from '@cader/config';
 import {createLiveRuntime,defineTool,ExecutionBudget} from '@cader/dsh-adapter';
 import type {StreamChunk,PublicEvent} from '@cader/dsh-adapter';
 
+test('host correction limit defaults to3 and can be configured without changing cumulative budgets',async()=>{
+ const config=await loadConfig(process.cwd());assert.equal(config.runtime.max_correction_rounds,3);process.env.CADER_REPAIR_LIMIT_FIXTURE='offline-fixture';
+ for(const limit of [3,6]){
+  const runtime=await createLiveRuntime({...config,root:process.cwd(),runDirectory:resolve('.cader/tests/correction-limit-'+limit),runtime:{...config.runtime,max_correction_rounds:limit},profiles:config.profiles.map(p=>({...p,api_key_env:'CADER_REPAIR_LIMIT_FIXTURE'}))});
+  try{runtime.enableTaskBudget();const saved={...runtime.budgetState(),reported_tokens:12345,model_steps:2,started_at:new Date(Date.now()-1000).toISOString()};runtime.restoreTaskBudget(saved);assert.equal(runtime.repairRoundLimit(),limit);assert.equal(runtime.budgetState().reported_tokens,12345);assert.equal(runtime.budgetState().started_at,saved.started_at);}finally{await runtime.dispose();}
+ }
+});
+
 test('source-ID alias uses original Patch admission and queues IDs for fresh compilation instead of replaying compiled leaves',async()=>{
  const config=await loadConfig(process.cwd());process.env.CADER_INDEXED_FIXTURE='offline-fixture';config.profiles=config.profiles.map(p=>({...p,api_key_env:'CADER_INDEXED_FIXTURE'}));config.runtime={...config.runtime,max_tool_calls:8,validation_tool_reserve:1,max_cad_operations_per_round:4,max_task_tool_calls:40,max_cad_operations:30};
  const writes:number[]=[],compilations:string[][]=[],events:PublicEvent[]=[];let step=0,settled=0;

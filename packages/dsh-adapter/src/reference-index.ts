@@ -61,7 +61,7 @@ export interface ReferenceIndex {
 async function localSourceCheck(root: string, workspace: string, runDirectory: string, path: string, input: {
     source: ReferenceIndex['source'];
     [key: string]: unknown;
-}, signal: AbortSignal, mode: 'native' | 'paths' | 'gaps') {
+}, signal: AbortSignal, mode: 'native' | 'paths' | 'gaps' | 'fit-paths') {
     const source = await readReferenceImage(workspace, path);
     if (createHash('sha256').update(source.data).digest('hex') !== input.source.sha256)
         throw new Error('REFERENCE_CHANGED_RESELECT_REQUIRED');
@@ -70,7 +70,7 @@ async function localSourceCheck(root: string, workspace: string, runDirectory: s
     const native = join(directory, id + '-input.json'), output = join(directory, id + '-result.json'), raw = JSON.stringify(input);
     await writeFile(native, raw, { flag: 'wx' });
     const python = resolve(root, 'cader-mcp/.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-    await runSourceHelper({python,args:['-m','cader_mcp.source_residual',path,native,output,...mode==='paths'?['--path-support']:mode==='gaps'?['--propose-gaps']:[]],root,signal,diagnostic:join(directory,id+'-failure.json'),metadata:{mode,source_sha256:input.source.sha256,input_sha256:createHash('sha256').update(raw).digest('hex')}});
+    await runSourceHelper({python,args:['-m','cader_mcp.source_residual',path,native,output,...mode==='paths'?['--path-support']:mode==='gaps'?['--propose-gaps']:mode==='fit-paths'?['--fit-paths']:[]],root,signal,diagnostic:join(directory,id+'-failure.json'),metadata:{mode,source_sha256:input.source.sha256,input_sha256:createHash('sha256').update(raw).digest('hex')}});
     const report = JSON.parse(await readFile(output, 'utf8'));
     if (report.source_sha256 !== input.source.sha256 || report.input_sha256 !== createHash('sha256').update(raw).digest('hex') || report.quality_accepted !== false || report.semantics !== 'not_verified')
         throw new Error('SOURCE_RESIDUAL_REPORT_BINDING_INVALID');
@@ -98,6 +98,12 @@ export async function checkSourcePaths(root: string, workspace: string, runDirec
     if (report.method !== 'independent-source-raster-support/1' || !Array.isArray(report.checks) || report.checks.length !== items.length || new Set(report.checks.map((c: any) => c.id)).size !== items.length || report.checks.some((c: any) => !items.some(i => i.id === c.id) || typeof c.source_supported !== 'boolean' || !Number.isSafeInteger(c.unexplained_pixels)))
         throw new Error('SOURCE_SUPPORT_REPORT_BINDING_INVALID');
     return value;
+}
+export async function fitSourcePaths(root:string,workspace:string,runDirectory:string,path:string,index:ReferenceIndex,items:SourceItem[],signal:AbortSignal){
+    const value=await localSourceCheck(root,workspace,runDirectory,path,{source:index.source,items:items.map(i=>({...i,stroke_width:i.kind==='path'?i.stroke_width??1:undefined}))},signal,'fit-paths'),r=value.report;
+    const rows=[...r.proposals??[],...r.unavailable??[]];
+    if(r.method!=='source-curve-candidate/1'||!Array.isArray(r.proposals)||!Array.isArray(r.unavailable)||rows.length!==items.length||new Set(rows.map((row:any)=>row.id)).size!==items.length||rows.some((row:any)=>!items.some(i=>i.id===row.id))||r.proposals.some((row:any)=>!Array.isArray(row.path?.points)||row.path.points.length<3||row.path.points.length>256||row.path.points.some((p:any)=>!Array.isArray(p)||p.length!==2||p.some((v:unknown)=>typeof v!=='number'||!Number.isFinite(v)))||typeof row.path.closed!=='boolean'||!Number.isFinite(row.path.stroke_width)||row.source_support?.id!==row.id||row.source_support?.source_supported!==true))throw Error('SOURCE_CURVE_REPORT_INVALID');
+    return value as {path:string;report:{method:'source-curve-candidate/1';source_sha256:string;proposals:{id:string;path:{points:[number,number][];closed:boolean;stroke_width:number};source_support:unknown}[];unavailable:{id:string;reason:string}[];quality_accepted:false}};
 }
 export async function proposeSourceGaps(root:string,workspace:string,runDirectory:string,path:string,index:ReferenceIndex,input:Parameters<typeof compareSourceNative>[4],signal:AbortSignal){
  const value=await localSourceCheck(root,workspace,runDirectory,path,{...input,excluded_source_text_bounds:index.items.filter(i=>i.kind==='text').map(i=>i.bounds)},signal,'gaps'),r=value.report;

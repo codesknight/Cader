@@ -2,6 +2,8 @@
 
 Visual retry allowances follow the source, document and current Native evidence. Edited geometry requires fresh verification; unchanged evidence retains its retry limit across resumes. Cumulative task costs and deadlines remain in force, and local passes do not replace whole-sheet or DWG acceptance.
 
+`max_correction_rounds` in `configs/runtime.yaml` defaults to `3` and accepts an explicit `1..12`. Approval, task state and CLI output show the actual limit. Increasing it preserves consumed rounds, costs and the original clock, without releasing barriers or weakening acceptance. MainAgent cannot change this setting. During complex path repair, the dynamically offered `cader_fit_source_path` can supply local source-pixel curve candidates for the existing controlled refinement entry; this readonly tool grants neither write authority nor quality acceptance.
+
 
 **English** · [简体中文](README.zh-CN.md) · [Project home](../../README.md) · [Documentation](../README.md)
 

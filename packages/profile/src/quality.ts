@@ -29,6 +29,7 @@ export interface QualityResume {
   request_sha256: string;
   plan?: QualityPlan;
   round: number;
+  repair_round_limit?:number;
   visual_calls?: VisualCall[];
   reviews?: unknown[];
   visual_attempt_count?: number;
@@ -58,14 +59,14 @@ export function visualEvidenceSummary(value:unknown){
 
 /** Compact evidence for model steps and status queries. Saved evidence is
  * historical, never a fresh native revision or authority to resume writes. */
-export function qualityTaskContext(saved: { task_id: string; phase: string; original_request: string; round: number;
+export function qualityTaskContext(saved: { task_id: string; phase: string; original_request: string; round: number;repair_round_limit?:number;
   checks: CheckResult[]; failure?:{code:string;stage:string}|null;progressive?:import('./progressive.js').ProgressiveState|null; visual_calls?: VisualCall[]; reviews?: unknown[]; plan?: QualityPlan; visual_attempt_count?: number;visual_model_call_count?:number;visual_error?: string | null;artifact?:Partial<LocalArtifact>|null;execution?:{artifact?:Partial<LocalArtifact>|null} }) {
   const legacy = saved.reviews?.at(-1) as { image_evidence?: unknown; visual_report?: unknown } | undefined;
   const last = saved.visual_calls?.at(-1)?.review;
   const file=saved.artifact??saved.execution?.artifact;
   const clipped=Boolean((last?.evidence as {image_bounds?:{possible_clipping?:boolean}}|undefined)?.image_bounds?.possible_clipping);
   return { task_id: saved.task_id, phase: saved.phase, original_request: saved.original_request,
-    correction_round: saved.round, visual_call_count:saved.visual_model_call_count??Math.max(saved.visual_calls?.reduce((sum,call)=>sum+(call.review.attempts?.length??1),0)??0,saved.reviews?.filter(r=>Boolean((r as {image_evidence?:unknown}).image_evidence)).length??0),
+    correction_round: saved.round, correction_round_limit:saved.repair_round_limit??3,visual_call_count:saved.visual_model_call_count??Math.max(saved.visual_calls?.reduce((sum,call)=>sum+(call.review.attempts?.length??1),0)??0,saved.reviews?.filter(r=>Boolean((r as {image_evidence?:unknown}).image_evidence)).length??0),
     capture_attempt_count:saved.visual_attempt_count??Math.max(saved.visual_calls?.length??0,saved.reviews?.filter(r=>Boolean((r as {image_evidence?:unknown}).image_evidence)).length??0),
     visual_error: saved.visual_error ?? null,
     pending_reasons: [...new Set([...saved.checks.filter(c=>c.status!=='pass').map(c=>c.id),
@@ -238,6 +239,7 @@ export async function runQualityTask(options: {
   let visualError:string|null=null;
   let cachedReview: { key: string; review: VisualResult } | undefined;
   let candidateReview: { key: string; review: VisualResult } | undefined;
+  const maxRounds=options.runtime?.repairRoundLimit?.()??3;
   const checkpoints: unknown[] = [];
   const drawingUnits:{id:string;status:'active'|'checked_in';snapshot_sha256?:string}[]=[];
   let activeUnit:string|null=null;
@@ -277,7 +279,7 @@ export async function runQualityTask(options: {
   }[] = [];
   const hash = createHash('sha256').update(task).digest('hex');
   const taskId = options.resume?.task_id ?? randomUUID();
-  const state = () => ({ version: 1, recovery_origin:recoveryOrigin,progressive:null as import('./progressive.js').ProgressiveState|null,task_id: taskId, phase, original_request: task, request_sha256: hash, plan, round, checks, visual, reviews, visual_calls: visualCalls, visual_attempt_count:visualAttempts,
+  const state = () => ({ version: 1, recovery_origin:recoveryOrigin,progressive:null as import('./progressive.js').ProgressiveState|null,task_id: taskId, phase, original_request: task, request_sha256: hash, plan, round, repair_round_limit:maxRounds, checks, visual, reviews, visual_calls: visualCalls, visual_attempt_count:visualAttempts,
     visual_model_call_count:runtime?.reviewStats?priorModelCalls+runtime.reviewStats().model_calls:visualCalls.reduce((sum,call)=>sum+(call.review.attempts?.length??1),0),
     visual_error:visualError,transitions, failure,reference_task:referenceTask??null,reference_observation:referenceObservation,label_confirmations:labelConfirmations,unconfirmed_label_reviews:unconfirmedLabelReviews,connection_confirmations:connectionConfirmations,unconfirmed_connection_reviews:unconfirmedConnectionReviews,artifact,quality_accepted:accepted&&phase==='complete', model_runs: modelRuns, checkpoints,drawing_units:drawingUnits,active_drawing_unit:activeUnit,active_planning_unit:activePlanningUnit,planning_units:planningUnits,source_layout:sourceLayoutEvidence,source_frame:sourceFrameEvidence, budget:runtime?.budgetState?.(),execution: owner.facts() });
   const publish = () => { const facts=owner.facts();const context = {...qualityTaskContext(state()),
@@ -575,7 +577,7 @@ export async function runQualityTask(options: {
     if(options.resume) {
       plan = parseAcceptancePlan(options.resume.plan);
       round = options.resume.round;
-      if(hash !== options.resume.request_sha256 || !Number.isInteger(options.resume.round) || options.resume.round < 0 || options.resume.round > 3 || !owner.facts().local_connection_id || owner.facts().local_connection_id !== options.resume.execution.local_connection_id || owner.facts().scratch !== options.resume.execution.scratch) {
+      if(hash !== options.resume.request_sha256 || !Number.isInteger(options.resume.round) || options.resume.round < 0 || options.resume.round > maxRounds || !owner.facts().local_connection_id || owner.facts().local_connection_id !== options.resume.execution.local_connection_id || owner.facts().scratch !== options.resume.execution.scratch) {
         await enter('blocked');
         return state();
       }
@@ -627,7 +629,7 @@ export async function runQualityTask(options: {
     }
     if(options.root && plan.domain === 'electrical-schematic')
       guidance = await (await loadSkills(options.root)).read('electrical-quality', 'main');
-    if(!await owner.authorizeTask(taskId, plan, options.confirm,referenceTask)) {
+    if(!await owner.authorizeTask(taskId, plan, options.confirm,referenceTask,maxRounds)) {
       await enter('blocked');
       return state();
     }
@@ -698,7 +700,7 @@ export async function runQualityTask(options: {
         failure={stage:'drawing',code:'TASK_EXECUTION_REQUIRED',source:'verification'};await enter('blocked');return state();
       }
     }
-    for(round = options.resume?.round ?? 0;round <= 3;round++) {
+    for(round = options.resume?.round ?? 0;round <= maxRounds;round++) {
       signal?.throwIfAborted();
       if(owner.facts().frozen) {
         await enter('blocked');
@@ -766,7 +768,7 @@ export async function runQualityTask(options: {
       const nonActionableUncertainty = review?.structured?.verdict === 'uncertain' && !review.structured.defects.length && !checks.some(c => c.status === 'fail' && plan!.requirements.find(r => r.id === c.id)?.check !== 'visual');
       if(nonActionableUncertainty) checks.push({ id: 'visual_uncertainty', status: 'not_run', evidence: '必要视觉结论仍不确定；没有可定位缺陷，不做推测性修改，保留证据以便安全重验。' });
       if(sourceLabelsUncertain)checks.push({id:'source_labels_uncertain',status:'not_run',evidence:'原图局部复核后仍有必要文字不确定；已绘制结果只能保存为待验稿，不猜测SI单位或标注'});
-      if(sourcePartitionConflict || sourceLabelsUncertain || nonActionableUncertainty || clipped || !sourceBound || !unchanged || round === 3 || (plan.visual_required && (!review?.review_valid || !referencesValid))) {
+      if(sourcePartitionConflict || sourceLabelsUncertain || nonActionableUncertainty || clipped || !sourceBound || !unchanged || round === maxRounds || (plan.visual_required && (!review?.review_valid || !referencesValid))) {
         await enter('pending_verification');
         break;
       }

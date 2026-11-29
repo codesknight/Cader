@@ -6,6 +6,16 @@ import { ExecutionSession } from '@cader/profile';
 import { createToolRuntime, defineTool, invokeTool } from '@cader/dsh-adapter';
 import type { createMcpClient } from '@cader/dsh-adapter';
 
+test('task authorization discloses and audits the configured correction limit before drawing',async()=>{
+ const root=resolve('.cader/tests/correction-limit-authority');await mkdir(root,{recursive:true});const dir=await mkdtemp(join(root,'run-')),owner=new ExecutionSession(root,dir);owner.mode='ask';let prompts=0;
+ const plan:any={version:1,domain:'generic',wire_layer:'NONE',requirements:[],components:[],visual_required:true};
+ try{
+  assert.ok(await owner.authorizeTask('configured',plan,async prompt=>{prompts++;assert.match(prompt,/最多6轮修正/);return true;},undefined,6));
+  const log=(await readFile(join(dir,'execution.jsonl'),'utf8')).trim().split('\n').map(line=>JSON.parse(line));assert.equal(log.at(-1).repair_round_limit,6);
+  await assert.rejects(owner.authorizeTask('invalid',plan,async()=>{prompts++;return true;},undefined,13),/TASK_REPAIR_LIMIT_INVALID/);assert.equal(prompts,1);
+ }finally{await owner.dispose();}
+});
+
 test('targeted native snapshots query only exact IDs and cannot replace full-document cache or accept a mismatched ID',async()=>{
  await mkdir('.cader/tests',{recursive:true});const root=await mkdtemp(resolve('.cader/tests/target-snapshot-')),calls:string[]=[];let wrong=false;
  const names=['new_drawing','query_entities','get_entity','get_backend_status'];const definitions=names.map(name=>defineTool({name:'mcp__autocad__'+name,description:'Offline scope fixture',parameters:{},output:{schema:{type:'string'},render:(_a,v)=>[{type:'text',text:String(v)}]},async execute(){throw Error('Owner required');}}));
