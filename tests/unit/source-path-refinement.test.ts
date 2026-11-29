@@ -81,8 +81,15 @@ test('resume accounts for original creation retired by a subsequent acknowledged
 test('repair context is bounded and pending known prefix is prioritized on continuation',()=>{
   const f=fixture();f.index.items=Array.from({length:40},(_,i)=>({...f.item,id:'stroke_'+i}));const work=createSourceWorklist(f.index,'frozen');for(const s of Object.values(work.items))s.status='verified';
   assert.equal(sourcePathRepairContext(f.index,work,0,null).paths.length,16);
+  assert.equal(sourcePathRepairContext(f.index,work,0,null,0,['stroke_38']).paths[0]!.item.id,'stroke_38','Failed batch IDs precede other local paths');
   work.items.stroke_39!.pending_path_revision={target:f.index.items[39]} as any;
   const page=sourcePathRepairContext(f.index,work,0,null);assert.equal(page.paths[0]!.item.id,'stroke_39');assert.ok(page.paths.length<=16);
+});
+
+for(const fault of ['none','index','subset','native','document']as const)test('gap repair inspection uses its exact affected Native subset: '+fault,()=>{
+ const f=fixture(),subset=[f.native(1)],entities=[...subset,f.native(9)],report:any={review_valid:true,structured:{verdict:'fail'},evidence:{document:fault==='document'?'foreign':'owned',reference:{sha256:f.index.source.sha256},review_scope:{source_sha256:f.index.source.sha256,snapshot_hash:sourceDigest(subset),entity_ids:[],source_gap_batch:{index_sha256:fault==='index'?'bad':sourceDigest(f.index),entity_ids:fault==='subset'?[9]:[1]}},capture_receipt:{stage:'complete',restoration_verified:true,cleanup_verified:true,mutation_uncertain:false}}};
+ if(fault==='native')entities[0]!.constant_width++;
+ assert.equal(currentSourceRepairReports(f.index,'owned',entities,[report]).length,fault==='none'?1:0);assert.equal(report.structured.verdict,'fail');
 });
 
 test('repair selection continues past a defect with no owned path rather than spending an empty Agent turn',()=>{

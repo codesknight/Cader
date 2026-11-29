@@ -547,3 +547,5 @@ REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonl
 2026-11-30 BUG163：uv run --project cader-mcp ruff check cader-mcp、ruff format --check cader-mcp通过；pytest -q cader-mcp/tests 70/70；pnpm typecheck/test683/smoke通过；uv run --project cader-mcp cader-mcp smoke 3/3（既有Pydantic lifespan警告保留）。最初新增fixture格式检查失败，按Ruff格式化后全量通过。python -m cader_mcp.smoke仅导入模块不执行smoke，未计为测试；实际使用CLI入口验证。精确原2-point输入worker重跑返回unavailable，0paid/CADcalls；原连接新执行回合待验。
 
 2026-11-30 BUG164：pnpm typecheck、pnpm test 689/689（0skip）、pnpm smoke通过，定向task-failures12/12。测试具体源worker终止与先前阶段步骤错误、QUOTA保留、其它模型错误保留；初次nullable quality.failure类型未兼容已修正，原检查失败不抹除。私有bug164-tests.txt及smoke.txt。BUG163 CI46312441102/46312436956成功；原2point精确worker输入离线通过，原连接新pass未重新选择该ID，不宣称相同ID实机触发已验证。
+
+2026-11-30 BUG165/166 / Issue #20：pnpm typecheck通过；pnpm test 706/706、0skip；pnpm smoke通过（实际DSH组件、确定性provider与Native fixture，非真实模型/CAD整图）。68项定向检查通过后增加5项精确子集与优先级检查，完整706覆盖全部新用例。Python未变，沿用f4fd900的70/70及Ruff/Python smoke，不重复冒称新执行。真实attempt37已保存4091、0unknown、209062ms独立严格Native核对通过，视觉失败保留，新交接实机待冷加载。

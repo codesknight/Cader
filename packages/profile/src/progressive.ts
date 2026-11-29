@@ -47,11 +47,12 @@ export interface ProgressiveRegion {
   batches:{id:string;operation_ids:string[];entity_ids:number[];state_sha256:string;checks:CheckResult[];review?:Review;review_history?:Review[];status:'pass'|'fail'|'pending';recovered_by?:string;complete_window_resolution?:{bundle_sha256:string;scope_id:string;image_refs:string[];native_sha256:string;source_sha256:string;accepted:true}}[];
   text_layout_repair_requested?:boolean;
   source_path_repair_requested?:boolean;
+  source_path_repair_item_ids?:string[];
   source_path_repair_attempts?:number;
   source_path_group_state?:{evidence_sha256:string;round:number;cursor:number;attempted:number[];pass_attempts?:number};
   source_path_group_history?:{evidence_sha256:string;round:number;cursor:number;outcome:string}[];
   source_path_review_history?:unknown[];
-  source_path_pending_review?:import('./source-window-review.js').SourceWindowPairBundle;
+  source_path_pending_review?:import('./source-window-review.js').SourceWindowPairBundle|import('./source-gap.js').SourceBatchRepairInput;
   repairs:number;final_sha256?:string;last_review?:Review;checks?:CheckResult[];window_review?:import('./source-window-review.js').SourceWindowPairBundle;
   uncertainty_review?:{index:number;disposition:'local_required'|'cross_region'|'out_of_request';feature:'drawing_fidelity'|'physical_scale'|'source_entity_class'|'source_file_format';anchor_ids:string[];evidence:string}[];
 }

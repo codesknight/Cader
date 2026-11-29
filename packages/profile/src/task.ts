@@ -208,7 +208,7 @@ export async function runTask(root: string, input: { task: string; mcpPath?: str
       (quality?.plan?quality.checks.map(check=>`${check.status==='pass'?'✓':'×'} ${quality?.plan?.requirements.find(r=>r.id===check.id)?.description??check.id}：${check.evidence}`).join('\n'):'验收计划未建立，未允许绘图。')+
       `\n阶段：${quality?.phase??'pending_verification'}；截图尝试：${quality?.visual_attempt_count??0}；视觉模型请求：${quality?.visual_model_call_count??0}；修正轮次：${quality?.round??0}/${quality?.repair_round_limit??3}。详细证据：${join(directory,'quality.json')}`+
       (quality?.artifact?`\nDWG已生成并校验：${quality.artifact.path}${quality.phase==='complete'?'':'（待验稿，未通过全部质量条件）'}`:'') : result?.text ?? '', ...failure, cleanupError, runDirectory: directory };
-  if(quality?.failure&&quality.artifact)report.text+=`\nDWG已生成并校验：${quality.artifact.path}（待验稿，模型中断，未通过全部质量条件）`;
+  if(quality?.failure&&quality.artifact)report.text+=`\nDWG已生成并校验：${quality.artifact.path}（待验稿，未通过全部质量条件）`;
   const redact = (text: string) => cleanEnvironment(redactSecrets(text, config.profiles));
   BusinessOutcome.parse(report);
   await Promise.all([

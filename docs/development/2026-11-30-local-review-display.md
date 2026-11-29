@@ -64,3 +64,16 @@ The current owner remains held on its original connection. Its old worker proces
 The actual held37 manifest had SOURCE_RESIDUAL_HELPER_FAILED, but its CLI reply selected an earlier child invocation-step failure. Task reporting now supplies the terminal quality cause to existing agentFailure selection. Only concrete source-worker terminal causes supersede an earlier invocation-step/generic failure; real provider QUOTA and unrelated model failures remain intact. Successful complete independent acceptance still supersedes intermediate failures as before. This is diagnostic selection, not a quality-state or write-authority change. Typecheck,689Node tests and DSH smoke pass; current Node owner remains3d2de3a, so new reporting is pending cold loading.
 
 Worker-only correction f4fd900 passed both CI workflows. Original owner resumed with consumed11 rounds/reported41222248 intact, and later completed another create/delete ACK under round12. No original2point ID was chosen again in that new pass, so direct worker exact-input testing and resumed real execution are recorded separately. Raw pause0, its old manifest and failure artifacts remain unchanged. Saving and full-sheet acceptance are pending. The private monitor now reads the latest execution manifest rather than the first directory when the same owner starts a new pass.
+
+
+## BUG165/166：失败批次交回局部修正（Issue #20 / Milestone 3）
+
+实际 attempt37 已保存 4,091 实体，14 项操作全部 committed，0 unknown；累计报告 41,478,997 tokens、已用 12 轮。独立只读双文档检查耗时 209,062ms，源 DWG 哈希稳定、Saved=true、源账本 ID 精确覆盖；4,083 个未替换基线实体严格字段不变，8 个当前新增/替换实体独立符合已记录数值候选。以上只证明保存和 Native 对照，整图质量仍未通过。
+
+已证实 BUG166：新增残差批次的 Native 检查通过，但真实视觉报告为有效 fail，给出了局部 source_bounds；原 afterBatch 直接抛出 SOURCE_GAP_BATCH_VISUAL_PENDING，没有交回已有路径修正分支。粗块、接点外观不符来自实际视觉报告；具体是否由宽度或折线尖角渲染造成仍为待证假设。
+
+复用现有 Scheduler/SourcePath/Patch：仅当源图、索引、目标文档、批次 Native 前后、截图恢复/清理及局部定位证据均有效，失败批次进入 correcting。使用明确标为 quality_accepted=false 的独立修正输入契约，绝不把批次报告伪装为完整窗口通过。失败批次 ID 优先装配，已有原图坐标与数值提案入口负责修正；独立源批准、整批额度预检、权限、串行新建后删除、读回及重新视觉保持。修正待办存在时禁止普通 create 和继续发现残差；陈旧、未定位、uncertain 或截图异常继续安全暂停。全窗口/全局/最终 DWG 验收保持必需；历史失败批次保留或归档，不能改写为 pass。
+
+BUG165：已保存待验稿的输出不再无根据地宣称“模型中断”；SOURCE_GAP_BATCH_VISUAL_PENDING 有准确诊断建议。新代码需从上述已核对保存基线冷加载，原 Node owner 未热更新。下一受控开发回归显式允许最多 24 轮且保留已用 12 轮；默认仍为 3，128M 上限、原累计计数及原截止不变。
+
+新增测试区分真实失败和 fixture：合法局部失败交接、不可用/陈旧证据拒绝、准确 Native 子集检查复用、失败 ID 排序，以及交接后不能普通绘制。确定性测试不能冒充真实模型整图通过。原始报告、DWG、账本和保护证据仅留私有 .cader/runs/whole-sheet-20261127/attempt-37。

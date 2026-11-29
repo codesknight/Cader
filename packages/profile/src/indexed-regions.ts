@@ -60,7 +60,7 @@ export async function runIndexedRegions(c: Context) {
     // Observe missing SOURCE contrast before paying for another full-sheet
     // review. New proposals still traverse the existing source/Native/visual
     // batch gates and serial Patch executor. No old item is changed/replayed.
-    if(runtime.proposeSourceGaps&&p.document&&Object.values(work.items).every(s=>['committed','verified'].includes(s.status))&&(work.gap_discoveries?.length??0)<3){
+    if(runtime.proposeSourceGaps&&p.document&&!p.regions.some(r=>r.source_path_repair_requested)&&Object.values(work.items).every(s=>['committed','verified'].includes(s.status))&&(work.gap_discoveries?.length??0)<3){
         await c.assertSource();const before=await c.observe(),frontier=sourceDigest(owner.facts().operations);
         const gaps=await runtime.proposeSourceGaps(c.sourcePath,index,{source:index.source,entities:before.entities,snapshot_sha256:sourceDigest(before.entities),document:owner.facts().native_target,verified_text_entity_ids:index.items.filter(i=>i.kind==='text').flatMap(i=>work.items[i.id]!.entity_ids),annotation_bounds:((index.engine.annotation_blocks??[])as{bounds:[number,number,number,number]}[]).map(b=>b.bounds)},c.signal);
         if(gaps.report.proposals.length){
@@ -166,7 +166,12 @@ export async function runIndexedRegions(c: Context) {
                 const coverage={complete:valid,deferred_to_complete_window:deferred,mode:'source-gap-local-pattern-with-exact-native-targets',entity_ids:selectedIds,scope_id:observed.binding.id,not_individual_pixel_entity_mapping:true};
                 const batch:ProgressiveRegion['batches'][number]={id:region.id+'-gap-'+(region.batches.length+1),operation_ids:selected.flatMap(i=>work.items[i.id]!.operation_ids),entity_ids:selectedIds,state_sha256:sourceDigest(snapshot.entities),checks:[...checks,{id:'source_visual_target_coverage',status:valid?'pass':deferred?'not_run':'fail',evidence:JSON.stringify(coverage)}],status:valid?'pass':deferred?'pending':'fail',review:observed.review};region.batches.push(batch);
                 for(const item of selected){const state=work.items[item.id]!;state.native_checks=checks.filter(c=>c.id==='source_'+item.id);state.visual_evidence={kind:'source-gap-local-pattern',scope_id:observed.binding.id,image_ref:observed.review.image_ref,report_sha256:sourceDigest(observed.review),native_target_ids:state.entity_ids,full_source_still_pending:true};if(valid){state.status='verified';delete state.visual_deferred;}else if(deferred)state.visual_deferred={reason:'gap_pattern_uncertain',source_sha256:index.source.sha256,source_item_sha256:sourceDigest(item),index_sha256:work.index_sha256,document:p.document!,entity_ids_sha256:sourceDigest(state.entity_ids),scope_id:observed.binding.id,review_sha256:sourceDigest(observed.review),accepted:false};}
-                if(valid||deferred)delete work.pending_review_ids;await c.checkpoint('source_gap_batch_observed',after);c.emit({type:'task.batch_verified',region:region.id,batch:batch.id,status:batch.status});if(!valid&&!deferred)throw Error('SOURCE_GAP_BATCH_VISUAL_PENDING');if(deferred)c.emit({type:'task.source_gap_visual_deferred',region:region.id,batch:batch.id,entity_ids:selectedIds,accepted:false,next:'NEW complete source/CAD window, full Native bracket and all final gates required'});region.status='drawing';await c.enter('drawing');return;
+                if(valid||deferred)delete work.pending_review_ids;await c.checkpoint('source_gap_batch_observed',after);c.emit({type:'task.batch_verified',region:region.id,batch:batch.id,status:batch.status});if(!valid&&!deferred){
+                    const repair=nativeValid?observed.repairInput(targets):null;
+                    if(!repair)throw Error('SOURCE_GAP_BATCH_VISUAL_PENDING');
+                    region.source_path_repair_requested=true;region.source_path_repair_item_ids=selected.map(i=>i.id);region.source_path_pending_review=repair;region.status='blocked';region.failure='SOURCE_GAP_BATCH_REPAIR_PENDING';delete work.pending_review_ids;
+                    await c.persist();c.emit({type:'task.source_review_handoff',reason:'SOURCE_GAP_BATCH_REPAIR_PENDING',region:region.id,source_ids:repair.item_ids,quality_accepted:false});await c.enter('correcting');return;
+                }if(deferred)c.emit({type:'task.source_gap_visual_deferred',region:region.id,batch:batch.id,entity_ids:selectedIds,accepted:false,next:'NEW complete source/CAD window, full Native bracket and all final gates required'});region.status='drawing';await c.enter('drawing');return;
             }
             if (!entities.length)
                 throw new Error('SOURCE_BATCH_NATIVE_ENTITIES_MISSING');
@@ -257,6 +262,7 @@ export async function runIndexedRegions(c: Context) {
                 await c.assertSource();
                 if (ids.some(id => !localIds.has(id)))
                     throw new Error('SOURCE_BATCH_REGION_OWNERSHIP_REQUIRED');
+                if(region.source_path_repair_requested&&mode!=='refine-source-path')throw Error('SOURCE_LOCAL_REPAIR_REQUIRED');
                 if(mode==='refine-source-path'){
                     if(ids.length!==1||!path||!sourceBatch.canRefinePath||!region.source_path_repair_requested)throw Error('SOURCE_PATH_REFINEMENT_NOT_SCHEDULED');
                     const item=itemMap.get(ids[0]!)!,target=sourcePathCandidate(index,item,path),assertReadOnly=readOnlyGuard();
@@ -407,7 +413,7 @@ export async function runIndexedRegions(c: Context) {
             if(continuingPrefix||newPass||!sameEvidence)region.source_path_group_state={evidence_sha256:repairEvidence,round:c.textRepairCycle??0,cursor:!continuingPrefix&&sameEvidence?previousGroup!.cursor:0,attempted:!continuingPrefix&&sameEvidence?[...previousGroup!.attempted]:[],pass_attempts:0};
             const group=region.source_path_group_state!,mark=owner.facts().operations.length;
             if(!continuingPrefix&&newPass)region.source_path_repair_attempts=(region.source_path_repair_attempts??0)+1;await c.persist();
-            const repair=sourcePathRepairContext(index,work,tile,region.source_path_pending_review??region.window_review,group.cursor);
+            const repair=sourcePathRepairContext(index,work,tile,region.source_path_pending_review??region.window_review,group.cursor,region.source_path_repair_item_ids);
             const pending_candidates=repair.paths.filter(row=>row.pending_path_revision).map(row=>{
                 const target=row.pending_path_revision!,path={points:target.points,closed:target.closed,stroke_width:target.stroke_width??1},state_sha256=curveState(row.item.id),candidate_ref=sourceDigest({id:row.item.id,state_sha256,path});
                 curveCandidates.set(candidate_ref,{id:row.item.id,path:structuredClone(path),state_sha256});return {id:row.item.id,candidate_ref,scope:'Existing admitted target; only finish the verified known prefix, no new create or source approval'};
@@ -464,7 +470,7 @@ export async function runIndexedRegions(c: Context) {
             await c.checkpoint('source_path_refinement_observed');
             // A partial known prefix cannot be admitted as complete geometry.
             if(local.some(i=>work.items[i.id]!.pending_path_revision)){region.source_path_repair_requested=true;region.status='blocked';region.failure='SOURCE_PATH_REFINEMENT_PREFIX_PENDING';await c.persist();return;}
-            delete region.source_path_pending_review;
+            delete region.source_path_pending_review;delete region.source_path_repair_item_ids;
         }
         if(region.text_layout_repair_requested){
             if(!refitTool||repairCycle>=maxRounds){region.status='blocked';region.failure='SOURCE_TEXT_LAYOUT_REPAIR_UNAVAILABLE';continue;}
@@ -509,7 +515,7 @@ export async function runIndexedRegions(c: Context) {
                 rounds[key] = used + 1;
                 c.emit({type:'task.source_observation_resume',region:region.id,round:used+1,pending_entities:waiting.flatMap(i=>work.items[i.id]!.entity_ids),cad_replayed:false});
                 await c.persist();
-                try { await afterBatch(); }
+                try { await afterBatch();if(region.source_path_repair_requested)return runIndexedRegions(c); }
                 catch (error) { if (!(error instanceof Error) || error.message !== 'SOURCE_BATCH_VISUAL_PENDING') throw error; region.status = 'repairing'; await c.persist(); }
                 continue;
             }
@@ -528,6 +534,7 @@ export async function runIndexedRegions(c: Context) {
             if (owner.facts().frozen)
                 throw new Error('CAD_WRITE_FROZEN');
             if(result.handoff?.code==='SOURCE_GAP_GROUP_METADATA_REPAIR_REQUIRED')throw Error(result.handoff.code);
+            if(region.source_path_repair_requested)return runIndexedRegions(c);
             if (['verified', 'partial_verified'].includes((region as ProgressiveRegion).status))
                 break;
             const now = sourceDigest(Object.entries(work.items).map(([id, s]) => [id, s.status, s.entity_ids, s.text ?? null, s.rotation ?? null]));

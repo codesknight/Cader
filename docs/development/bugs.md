@@ -552,3 +552,7 @@ BUG143（confirmed交接缺口，修复组件通过）：自动批次读回/视�
 2026-11-30 BUG163 / #20（confirmed，修复精确原输入离线通过、原连接续跑待验）：37对2顶点路径调用只读曲线worker，首次验证>=3抛SOURCE_CURVE_PATH_INVALID，被映射成SOURCE_RESIDUAL_HELPER_FAILED并阻断检查点保存，0unknown。合法2顶点现返回unavailable/INSUFFICIENT_CURVE_VERTICES；单顶点/越界/无穷/超长仍拒绝。精确原失败输入SHA8704af...f8c3重跑正常、无候选、不授予通过；70Python测试/683Node/typecheck/smoke通过。原失败、未保存图及owner保留。
 
 2026-11-30 BUG164 / #20（confirmed展示优先级，修复组件通过）：37 quality.json记录终止原因SOURCE_RESIDUAL_HELPER_FAILED，CLI却选择较早子模型的INVOCATION_MODEL_STEP_BUDGET_EXCEEDED。agentFailure接收终止quality cause，仅在具体worker终止原因与次要阶段额度/泛化失败冲突时优先worker；真实provider QUOTA及其它模型错误保留，成功独立验收的原行为不变。689tests/typecheck/smoke通过；当前旧Node owner未热载入。
+
+### BUG-165 / BUG-166（2026-11-30，Issue #20）
+
+BUG165：保存待验稿的失败说明误称模型中断，已修正分类和说明。BUG166：真实残差批次 Native 通过、视觉有效局部 fail 后直接暂停，未路由现有 SourcePath 修正。代码修复为有证据的受控局部交接，旧失败不改写通过；冷加载真实回归待执行，原图仍未验收。证据与假设边界见 [记录](2026-11-30-local-review-display.md)。

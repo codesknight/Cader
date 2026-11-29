@@ -6,6 +6,11 @@ import {assertSourceWorklist,sourceDigest,verifySourceCheckpoint,sourceWindowRev
 import type {SourceWorklist} from './source-worklist.js';
 import {scopedNativeWindowContainsTargets} from './cad-review-scope.js';
 type Runtime=Awaited<ReturnType<typeof createLiveRuntime>>;
+export interface SourceBatchRepairInput {
+ contract:'cader-source-batch-repair-input/1';quality_accepted:false;
+ source_sha256:string;source_index_sha256:string;native_snapshot_sha256:string;item_ids:string[];
+ parts:{scope:Omit<ReturnType<typeof sourceWindowReviewScope>['binding'],'mode'>&{mode:string};review:Awaited<ReturnType<Runtime['reviewCadView']>>}[];
+}
 type Gaps=Awaited<ReturnType<Runtime['proposeSourceGaps']>>;
 
 /** Pending evidence is never a visual pass. Only a NEW complete paired source
@@ -70,6 +75,11 @@ export async function reviewSourceGapBatch(options:{runtime:Runtime;index:Refere
  const binding={...typed,id:sourceDigest(typed)};options.runtime.setVerificationScope('source-gap-batch:'+binding.id);
  const review=await options.runtime.reviewCadView(JSON.stringify({review_scope:binding,entity_snapshot:[],requirements:[{id:'indexed_gap_batch_fidelity',description:'只核对本批source_targets新增笔画对实际局部图案的影响：补充内容与源图协调，无明显错位、粗点、伪线或其它可见破坏。邻近未提交的细小残差不属于本批缺陷；整图源覆盖与所有文字/连接在后续强制完整窗口验收。不能声称逐微点像素/实体对应。'}],original_request:options.task,note:'Exact Native geometry and independent source-pixel support of EVERY submitted entity are separately checked. Image A also contains unsubmitted source remnants: their absence is not this batch requirement. Assess the admitted changes as a local rendered pattern; full-source fidelity remains mandatory after all groups exist.'}),options.signal,options.sourcePath,undefined,scoped.view);
  const current=(after:Record<string,any>[])=>{const e=review.evidence as any;return review.review_valid===true&&e.reference?.sha256===index.source.sha256&&e.document===options.document&&sourceDigest(entities)===sourceDigest(after)&&sourceDigest(e.review_scope)===sourceDigest(binding)&&/^[a-f0-9]{64}$/.test(e.sha256??'')&&Math.max(e.width??0,e.height??0)>=2048&&e.capture_receipt?.stage==='complete'&&e.capture_receipt?.restoration_verified===true&&e.capture_receipt?.cleanup_verified===true&&e.capture_receipt?.mutation_uncertain===false&&scopedNativeWindowContainsTargets(e);};
- return {review,binding,accepted:(after:Record<string,any>[])=>current(after)&&sourceBatchReviewAccepted(review,index.source.sha256,options.document,sourceDigest(entities),sourceDigest(after),'indexed_gap_batch_fidelity'),
+ const repairInput=(after:Record<string,any>[]):SourceBatchRepairInput|null=>{
+  const located=review.structured?.defects.some(d=>{const b=d.source_bounds;return b&&b.length===2&&b.every(p=>p.length===2&&p.every(n=>Number.isFinite(n)&&n>=0&&n<=1))&&b[0][0]<b[1][0]&&b[0][1]<b[1][1];});
+  if(!current(after)||review.structured?.verdict!=='fail'||!located)return null;
+  return {contract:'cader-source-batch-repair-input/1',quality_accepted:false,source_sha256:index.source.sha256,source_index_sha256:sourceDigest(index),native_snapshot_sha256:sourceDigest(after),item_ids:items.map(i=>i.id),parts:[{scope:binding,review}]};
+ };
+ return {review,binding,repairInput,accepted:(after:Record<string,any>[])=>current(after)&&sourceBatchReviewAccepted(review,index.source.sha256,options.document,sourceDigest(entities),sourceDigest(after),'indexed_gap_batch_fidelity'),
   canDefer:(after:Record<string,any>[])=>current(after)&&review.structured?.verdict==='uncertain'&&Array.isArray(review.structured.defects)&&review.structured.defects.length===0&&Boolean(review.structured.uncertainties?.length)&&review.structured.checklist.length===1&&review.structured.checklist[0]?.requirement_id==='indexed_gap_batch_fidelity'&&review.structured.checklist[0].status==='uncertain'};
 }

@@ -7,6 +7,10 @@ import { createLiveRuntime, LlmError, defineTool } from '@cader/dsh-adapter';
 import type { StreamChunk } from '@cader/dsh-adapter';
 import { runTask, runLiveSmoke, describeFailure, failureFromError,agentFailure } from '@cader/profile';
 
+test('a failed source gap batch reports pending visual quality rather than UNKNOWN or CAD outcome uncertainty',()=>{
+ const result=describeFailure('SOURCE_GAP_BATCH_VISUAL_PENDING','verification');assert.equal(result.errorCode,'SOURCE_GAP_BATCH_VISUAL_PENDING');assert.equal(result.source,'verification');assert.match(result.hint,/已确认操作不重放/);assert.match(result.hint,/保存校验不等于整图质量通过/);
+});
+
 for(const cause of ['SOURCE_RESIDUAL_HELPER_FAILED','SOURCE_HELPER_RESOURCE_EXHAUSTED'])for(const secondary of ['INVOCATION_MODEL_STEP_BUDGET_EXCEEDED','AGENT_FAILED'])test('terminal source worker cause supersedes an earlier secondary reader result: '+cause+'/'+secondary,()=>{
  const runs:any[]=[{id:'main',status:'succeeded'},{id:'earlier-reader',status:'failed',errorCode:secondary}];
  const result=agentFailure(runs,[],'main',{code:cause,source:'verification'});assert.equal(result!.errorCode,cause);assert.equal(result!.source,'verification');

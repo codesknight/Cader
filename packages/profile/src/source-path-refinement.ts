@@ -37,7 +37,9 @@ export function currentSourceRepairReports(index:ReferenceIndex,document:string,
   const e=r?.evidence,s=e?.review_scope,c=e?.capture_receipt;
   if(!r?.review_valid||e.document!==document||s?.source_sha256!==index.source.sha256||c?.stage!=='complete'||c.restoration_verified!==true||c.cleanup_verified!==true||c.mutation_uncertain!==false)return false;
   if(e.reference?.sha256!==index.source.sha256&&!(s.evidence_mode==='cad-render-only'&&s.source_verification?.source_sha256===index.source.sha256))return false;
-  const ids=s.entity_ids??[];
+  const gap=s.source_gap_batch;
+  if(gap&&(gap.index_sha256!==sourceDigest(index)||!Array.isArray(gap.entity_ids)||!gap.entity_ids.length))return false;
+  const ids=gap?gap.entity_ids:s.entity_ids??[];
   if(!Array.isArray(ids)||ids.some((id:unknown)=>!Number.isSafeInteger(id)||!entities.some(row=>row.object_id===id)))return false;
   return s.snapshot_hash===full||ids.length>0&&s.snapshot_hash===sourceDigest(entities.filter(row=>ids.includes(row.object_id)));
  });
@@ -45,7 +47,7 @@ export function currentSourceRepairReports(index:ReferenceIndex,document:string,
 
 /** Bound repair context to an actual reported source crop. A path's large
  * bounding box alone is not evidence that its segments intersect the defect. */
-export function sourcePathRepairContext(index:ReferenceIndex,work:SourceWorklist,tile:number,bundle:any,cursor=0){
+export function sourcePathRepairContext(index:ReferenceIndex,work:SourceWorklist,tile:number,bundle:any,cursor=0,preferredIds:readonly string[]=[]){
   const view=index.tiles[tile]!.view;
   let crop={left:view[0],top:view[1],width:view[2]-view[0],height:view[3]-view[1]},defect:unknown=null;
   const crops:{crop:typeof crop;defect:unknown}[]=[];
@@ -65,7 +67,7 @@ export function sourcePathRepairContext(index:ReferenceIndex,work:SourceWorklist
     let lo=0,hi=1;const delta=[q[0]-p[0],q[1]-p[1]],min=[crop.left,crop.top],max=[crop.left+crop.width,crop.top+crop.height];
     for(let axis=0;axis<2;axis++){const d=delta[axis]!,a=p[axis]!;if(d===0){if(a<min[axis]!||a>max[axis]!)return false;continue;}const t=[(min[axis]!-a)/d,(max[axis]!-a)/d].sort((a,b)=>a-b);lo=Math.max(lo,t[0]!);hi=Math.min(hi,t[1]!);if(lo>hi)return false;}return true;
   };
-  const local=index.items.filter((i):i is Path=>i.kind==='path'&&sourceItemOwner(index,i)===tile&&i.points.length<=256&&Boolean(work.items[i.id])&&['committed','verified'].includes(work.items[i.id]!.status)).sort((a,b)=>Number(Boolean(work.items[b.id]!.pending_path_revision))-Number(Boolean(work.items[a.id]!.pending_path_revision)));
+  const local=index.items.filter((i):i is Path=>i.kind==='path'&&sourceItemOwner(index,i)===tile&&i.points.length<=256&&Boolean(work.items[i.id])&&['committed','verified'].includes(work.items[i.id]!.status)).sort((a,b)=>Number(Boolean(work.items[b.id]!.pending_path_revision))-Number(Boolean(work.items[a.id]!.pending_path_revision))||Number(preferredIds.includes(b.id))-Number(preferredIds.includes(a.id)));
   const select=()=>local.filter(i=>{
     const path=work.items[i.id]!.pending_path_revision?.target??work.items[i.id]!.path_revision?.target??i;
     const xy=path.closed?[...path.points,path.points[0]!]:path.points;
