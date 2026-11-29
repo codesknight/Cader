@@ -4,6 +4,7 @@ import type {SourcePathCandidate} from './source-path-refinement.js';
 import {reviewSourceWindowPairs,sourceWindowPairsAccepted} from './source-window-review.js';
 import {extendSourceGapIndex,reviewSourceGapBatch,sourceGapMayAwaitWindow,pendingGapOwnershipNeedsRepair,normalizePendingGapOwnership} from './source-gap.js';
 import type {SourceWindowPairBundle} from './source-window-review.js';
+import {sourceItemView} from '@cader/dsh-adapter';
 import type { ReferenceIndex, SourceItem, ToolDefinition, createLiveRuntime } from '@cader/dsh-adapter';
 import type { ProgressiveState, ProgressiveRegion } from './progressive.js';
 import type { ExecutionSession } from './execution.js';
@@ -263,17 +264,21 @@ export async function runIndexedRegions(c: Context) {
                     if(!work.items[item.id]!.pending_path_revision&&cadRequestDigest('draw_polyline',sourceItemOperation(index,item,work.items[item.id]!).arguments)===cadRequestDigest('draw_polyline',sourceItemOperation(index,target,{...work.items[item.id]!,path_revision:undefined}).arguments))throw Error(JSON.stringify({code:'SOURCE_PATH_REFINEMENT_UNCHANGED',dispatched:false,id:item.id,hint:'Select an evidence-backed actual change; unchanged geometry needs no new source review.'}));
                     const rejectionKey=sourcePathRejectionKey(index,target),rejected=work.items[item.id]!.source_path_rejections?.find(r=>r.key===rejectionKey);
                     if(!work.items[item.id]!.pending_path_revision&&rejected)throw Error(JSON.stringify({code:'SOURCE_PATH_REFINEMENT_PREVIOUSLY_REJECTED',dispatched:false,id:item.id,source_sha256:rejected.source_sha256,source_crop:rejected.source_crop,source_feedback:rejected.source_feedback,evidence_sha256:rejected.evidence_sha256,hint:'Same source pixels and numeric target were already rejected. Do not resample until clear. Change the proposal from actual evidence or select another path; CAD changes elsewhere do not resolve this refusal.'}));
-                    if(!work.items[item.id]!.pending_path_revision&&(work.items[item.id]!.source_path_rejections?.length??0)>=32)throw Error('SOURCE_PATH_REFINEMENT_REJECTION_LIMIT');
                     const snapshot=await c.observe();
                     let evidence:any={};
                     if(!work.items[item.id]!.pending_path_revision){
                         const support=await runtime.checkSourcePaths(c.sourcePath,index,[target],c.signal);
                         if(support.report.checks.some((check:any)=>check.source_supported!==true))throw Error(JSON.stringify({code:'SOURCE_PATH_REFINEMENT_SOURCE_PROOF_REQUIRED',dispatched:false,id:item.id,source_sha256:index.source.sha256,source_feedback:support.report.checks,coordinate_system:'original-pixels-top-left-y-down',hint:'Inspect actual source pixels; do not repeat unsupported geometry or infer a connection.'}));
-                        const reading=await runtime.reviewIndexedSource(c.sourcePath,index,[target],c.task,c.signal,false,true);
+                        if(!verifySourceCheckpoint(index,work,snapshot.entities).ok)throw Error('SOURCE_PATH_REFINEMENT_NATIVE_PRECONDITION');
+                        const crop=sourceItemView(index,[target]).crop;
+                        const contextItems=index.items.filter(i=>i.kind==='path'&&i.id!==item.id&&['committed','verified'].includes(work.items[i.id]!.status)).map(i=>effectiveSourcePath(index,i as Extract<SourceItem,{kind:'path'}>,work.items[i.id]!)).filter(i=>Math.min(...i.points.map(p=>p[0]))<=crop.left+crop.width&&Math.max(...i.points.map(p=>p[0]))>=crop.left&&Math.min(...i.points.map(p=>p[1]))<=crop.top+crop.height&&Math.max(...i.points.map(p=>p[1]))>=crop.top);
+                        const contextAllowed=contextItems.length<=256&&contextItems.reduce((n,i)=>n+i.points.length,0)<=16384;
+                        if(!contextAllowed)c.emit({type:'source.path_context_unavailable',id:item.id,reason:'Bounded numeric context exceeds limit; target-only diagnostic retained',quality_accepted:false});
+                        const reading=await runtime.reviewIndexedSource(c.sourcePath,index,[target],c.task,c.signal,false,true,contextAllowed?{items:contextItems,snapshot_sha256:sourceDigest(snapshot.entities)}:undefined);
                         evidence={support:support.report,reading};
                         c.emit({type:'source.path_refinement_reviewed',region:region.id,id:item.id,support_path:support.path,reading,quality_accepted:false});
                         if(reading.items.some(row=>row.status!=='clear')){
-                            (work.items[item.id]!.source_path_rejections??=[]).push({key:rejectionKey,contract:'source-path-rejection/1',source_sha256:index.source.sha256,target_sha256:sourceDigest(target),evidence_sha256:sourceDigest(evidence),source_crop:reading.view.crop,source_feedback:structuredClone(reading.items)});
+                            (work.items[item.id]!.source_path_rejections??=[]).push({key:rejectionKey,contract:'source-path-rejection/1',observation_contract:'numeric-source-path-review/3',source_sha256:index.source.sha256,target_sha256:sourceDigest(target),evidence_sha256:sourceDigest(evidence),source_crop:reading.view.crop,source_feedback:structuredClone(reading.items)});
                             await c.persist();
                             throw Error(JSON.stringify({code:'SOURCE_PATH_REFINEMENT_SOURCE_PROOF_REQUIRED',dispatched:false,id:item.id,source_sha256:index.source.sha256,source_crop:reading.view.crop,source_feedback:reading.items,coordinate_system:'original-pixels-top-left-y-down; review prose refers to source_crop',hint:'Use cader_view_image for source closeups. Correct the rejected shape from actual pixels or choose another supported path; this is not a CAD write failure.'}));
                         }
