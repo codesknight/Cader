@@ -84,3 +84,9 @@ test('repair context is bounded and pending known prefix is prioritized on conti
   work.items.stroke_39!.pending_path_revision={target:f.index.items[39]} as any;
   const page=sourcePathRepairContext(f.index,work,0,null);assert.equal(page.paths[0]!.item.id,'stroke_39');assert.ok(page.paths.length<=16);
 });
+
+test('repair selection continues past a defect with no owned path rather than spending an empty Agent turn',()=>{
+ const f=fixture(),part={scope:{view:{sourceView:{crop:{left:0,top:0,width:100,height:100}}}},review:{review_valid:true,structured:{verdict:'fail',defects:[{marker:'no-local-target',source_bounds:[[0,.8],[.1,.9]]},{marker:'local-target',source_bounds:[[.42,.42],[.66,.66]]}]}}};
+ const page=sourcePathRepairContext(f.index,f.work,0,{parts:[part]});assert.equal((page.defect as any).marker,'local-target');assert.deepEqual(page.paths.map(p=>p.item.id),['stroke']);
+ const empty=sourcePathRepairContext(f.index,f.work,0,{parts:[{...part,review:{...part.review,structured:{...part.review.structured,defects:[part.review.structured.defects[0]]}}}]});assert.equal(empty.paths.length,0);
+});

@@ -25,3 +25,5 @@ The first component setup requested a legacy layer operation through execution/1
 Live attempt31 still runs previously loaded code and is paused at32,008,370 reported tokens. No post-stop paid request or new grant was issued. The saved4087 draft is NOT accepted:7 windows verified,17 blocked,5 partial and6 awaiting review. An earlier call with missing usage remains separate unknown billing evidence. Node code cannot safely hot-load. A reviewed new saved-checkpoint fork and additional paid allowance are necessary for real-model large-sheet regression. Original DWG/snapshot/ledger/barriers and unrelated unsaved windows remain protected.
 
 修正轮次跟进：受控路径批次成功后允许同一Main回合继续选择其它局部路径；一轮包含多个失败区域，不能把一条笔画误算成一轮。每批仍独立预检/读回/视觉；失败马上交接。final-round已确认创建前缀可只续删除，不额外消耗修正轮次。同步注册的progressive-drawing主文档和验证资源，限定新模式不改变create模式的禁止重放规则。新增真实DSH确定性多路径同轮、第三轮前缀续跑测试，完整639/639通过；未增加付费请求，整图仍待验。
+
+离线路由复核：实际17个失败窗口初版只取首缺陷，6区无本地可写路径。改为遍历当前实际失败报告中的合法源框，选择本区有实际线段交集的目标；完全无目标时不启动付费修正回合。17/17现均有候选，最多16项，最大上下文11371bytes，0模型/CAD调用。第一版离线报告保留，不能把候选可用当作缺陷已修复。新增选取后续合法缺陷、无目标不调用模型的回归，完整641/641通过。

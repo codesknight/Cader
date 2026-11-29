@@ -564,7 +564,11 @@ export async function runIndexedRegions(c: Context) {
     // The same MainAgent chooses the local replacement; Scheduler merely opens
     // a bounded repair opportunity. Failed evidence can never complete a task.
     if(typeof runtime.checkSourcePaths==='function'&&typeof runtime.reviewIndexedSource==='function'&&names.some(n=>n.endsWith('__delete_entity'))){
-        const failed=p.regions.filter(r=>r.status==='blocked'&&r.failure==='SOURCE_FULL_REGION_VISUAL_PENDING'&&(r.source_path_repair_attempts??0)<3&&(c.textRepairCycle??0)<3&&index.items.some(i=>i.kind==='path'&&sourceItemOwner(index,i)===Number(r.id.replace('source_tile_',''))));
+        const failed=p.regions.filter(r=>r.status==='blocked'&&r.failure==='SOURCE_FULL_REGION_VISUAL_PENDING'&&(r.source_path_repair_attempts??0)<3&&(c.textRepairCycle??0)<3).filter(region=>{
+            const page=sourcePathRepairContext(index,work,Number(region.id.replace('source_tile_','')),region.window_review);
+            if(page.paths.length)return true;
+            c.emit({type:'task.source_review_handoff',reason:'SOURCE_PATH_REFINEMENT_NO_LOCAL_TARGET',region:region.id,quality_accepted:false});return false;
+        });
         if(failed.length){
             for(const region of failed){region.source_path_repair_requested=true;region.source_path_pending_review=structuredClone(region.window_review);}
             await c.persist();return runIndexedRegions(c);

@@ -125,3 +125,12 @@ test('unchanged failed source evidence cannot consume another automatic review, 
  c.runtime={...c.runtime};await runIndexedRegions(c);assert.equal(reviews,2,'Explicit new Runtime may re-observe without pretending the old report passed');
  assert.notEqual(f.regions[0]!.status,'verified');assert.equal(f.facts.operations.length,0);
 });
+
+test('a failed window without an owned editable path stays blocked without a paid correction turn',async()=>{
+ const f=fixture(1);let models=0,helpers=0;const c=context(f,async()=>({entities:structuredClone(f.entities),document:'owned'}),async q=>{
+  const r=report(q,'fail');Object.assign(r.structured,{defects:[{type:'outside editable target',source_bounds:[[0,.8],[.1,.9]]}]});return r;
+ });
+ Object.assign(c.runtime,{checkSourcePaths:async()=>{helpers++;throw Error('No candidate');},reviewIndexedSource:async()=>{helpers++;throw Error('No candidate');}});
+ c.owner.definitions=()=>[{name:'mcp__autocad__delete_entity'}] as any;c.model=async()=>{models++;throw Error('No correction target');};
+ await runIndexedRegions(c);assert.equal(models,0);assert.equal(helpers,0);assert.equal(f.regions[0]!.status,'blocked');assert.equal(f.regions[0]!.failure,'SOURCE_FULL_REGION_VISUAL_PENDING');
+});

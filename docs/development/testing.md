@@ -511,3 +511,5 @@ REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonl
 2026-11-30 / #20 / BUG151：`pnpm typecheck`通过；完整`pnpm test`637/637通过、0skip；`pnpm smoke`通过（DSH组件fixture）。新增单元及真实DSH确定性模型集成覆盖整批容量/source失败在付费前拒绝、直删绕过、完整窗口失败自动路由、已确认半批只续删除、unknown/参数/Native前缀变化拒绝、幂等回执、原图坐标裁片与segment交集、16项上下文限额。初次known-prefix测试重复使用call ID导致重复leaf拒绝，修正fixture为新的逻辑调用ID；初次直删测试暴露no-progress后仍扫窗口，程序补明确交回并保留失败。原图分数笔画真实AutoCAD组件，生产编译/回执核对/Native读回/截图/保存成功，旧索引不变，0付费调用；独立源批准为显式fixture，不是完整真实Agent回归。第一组件层操作不支持execution/1，not_dispatched原回执和空文档保留，新文档改走现有legacy层入口并单列日志；未重试unknown。私有证据`path-refinement-native-component-v2`，原4087待验图和全部历史证据未动。Python代码无新增修改；此前58项Python检查结果保留。
 
 2026-11-30 / #20 / BUG151跟进：`pnpm typecheck`和完整639/639测试通过（0skip）。同轮两条受控路径均检查且只消耗最后一轮，第三轮已确认前缀只续删除不消耗新轮，均由真实DSH确定性fixture验证。较早637/637记录保留为此前版本结果；真实付费整图仍未复验。
+
+2026-11-30 / #20 / BUG151路由补充：`pnpm typecheck`通过；完整641/641 Node测试通过、0skip。真实旧失败17窗口离线装配初版6区无首缺陷可修路径，修复为继续查找实际报告后续缺陷，17/17都有有界候选，最大11371bytes、0API/CAD。无目标fixture证明0Main调用且保持blocked。新代码的真实模型整图验收仍未执行，不能把可装配候选视作质量通过。

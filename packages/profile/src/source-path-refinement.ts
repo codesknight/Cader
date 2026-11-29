@@ -24,27 +24,31 @@ export type SourcePathCandidate = {points:[number,number][];closed:boolean;strok
 export function sourcePathRepairContext(index:ReferenceIndex,work:SourceWorklist,tile:number,bundle:any){
   const view=index.tiles[tile]!.view;
   let crop={left:view[0],top:view[1],width:view[2]-view[0],height:view[3]-view[1]},defect:unknown=null;
+  const crops:{crop:typeof crop;defect:unknown}[]=[];
   const pending=index.items.find(i=>work.items[i.id]?.pending_path_revision&&sourceItemOwner(index,i)===tile);
   if(pending){const [x,y,a,b]=pending.bounds;crop={left:Math.max(view[0],x-8),top:Math.max(view[1],y-8),width:Math.min(view[2],a+8)-Math.max(view[0],x-8),height:Math.min(view[3],b+8)-Math.max(view[1],y-8)};}
   for(const part of pending?[]:bundle?.parts??[]){
     const reports=[...(part.local_reviews??[]).map((r:any)=>({scope:r.scope,review:r.review})),{scope:part.scope,review:part.review}];
-    const hit=reports.find((r:any)=>r.review?.review_valid&&r.review.structured?.verdict==='fail'&&r.review.structured.defects?.some((d:any)=>Array.isArray(d.source_bounds)&&d.source_bounds.length===2));
-    if(!hit)continue;
-    const d=hit.review.structured.defects.find((d:any)=>Array.isArray(d.source_bounds)&&d.source_bounds.length===2),b=d.source_bounds,c=hit.scope?.view?.sourceView?.crop;
+    for(const hit of reports.filter((r:any)=>r.review?.review_valid&&r.review.structured?.verdict==='fail'))for(const d of hit.review.structured.defects??[]){
+    const b=d?.source_bounds,c=hit.scope?.view?.sourceView?.crop;
+    if(!Array.isArray(b)||b.length!==2)continue;
     if(!c||b.some((p:any)=>!Array.isArray(p)||p.length!==2||p.some((n:any)=>!Number.isFinite(n)||n<0||n>1))||b[0][0]>=b[1][0]||b[0][1]>=b[1][1])continue;
     const x=Math.max(view[0],Math.floor(c.left+b[0][0]*c.width)-8),y=Math.max(view[1],Math.floor(c.top+b[0][1]*c.height)-8),a=Math.min(view[2],Math.ceil(c.left+b[1][0]*c.width)+8),z=Math.min(view[3],Math.ceil(c.top+b[1][1]*c.height)+8);
-    if(a>x&&z>y){crop={left:x,top:y,width:a-x,height:z-y};defect=d;break;}
+    if(a>x&&z>y)crops.push({crop:{left:x,top:y,width:a-x,height:z-y},defect:d});
+    }
   }
   const intersects=(p:[number,number],q:[number,number])=>{
     let lo=0,hi=1;const delta=[q[0]-p[0],q[1]-p[1]],min=[crop.left,crop.top],max=[crop.left+crop.width,crop.top+crop.height];
     for(let axis=0;axis<2;axis++){const d=delta[axis]!,a=p[axis]!;if(d===0){if(a<min[axis]!||a>max[axis]!)return false;continue;}const t=[(min[axis]!-a)/d,(max[axis]!-a)/d].sort((a,b)=>a-b);lo=Math.max(lo,t[0]!);hi=Math.min(hi,t[1]!);if(lo>hi)return false;}return true;
   };
   const local=index.items.filter((i):i is Path=>i.kind==='path'&&sourceItemOwner(index,i)===tile&&i.points.length<=256&&Boolean(work.items[i.id])&&['committed','verified'].includes(work.items[i.id]!.status)).sort((a,b)=>Number(Boolean(work.items[b.id]!.pending_path_revision))-Number(Boolean(work.items[a.id]!.pending_path_revision)));
-  const paths=local.filter(i=>{
+  const select=()=>local.filter(i=>{
     const path=work.items[i.id]!.pending_path_revision?.target??work.items[i.id]!.path_revision?.target??i;
     const xy=path.closed?[...path.points,path.points[0]!]:path.points;
     return xy.slice(1).some((p,j)=>intersects(xy[j]!,p));
   }).slice(0,16).map(item=>({item,current_revision:work.items[item.id]!.path_revision?.target,pending_path_revision:work.items[item.id]!.pending_path_revision?.target,entity_ids:work.items[item.id]!.entity_ids}));
+  if(crops.length){crop=crops[0]!.crop;defect=crops[0]!.defect;for(const option of crops){crop=option.crop;defect=option.defect;if(select().length)break;}}
+  const paths=select();
   return {crop,defect,paths,coordinate_system:'original image pixels, top-left origin, y down',scope:'At most16 local hypotheses, not a complete census or acceptance'};
 }
 
