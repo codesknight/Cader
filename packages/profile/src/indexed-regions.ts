@@ -1,4 +1,6 @@
 import { sourceTypographyInputs, inkProof, prepareTextRefitBatch, typographyCandidates } from './source-typography.js';
+import {sourcePathCandidate,prepareSourcePathRefinement,sourcePathRepairContext} from './source-path-refinement.js';
+import type {SourcePathCandidate} from './source-path-refinement.js';
 import {reviewSourceWindowPairs,sourceWindowPairsAccepted} from './source-window-review.js';
 import {extendSourceGapIndex,reviewSourceGapBatch,sourceGapMayAwaitWindow,pendingGapOwnershipNeedsRepair,normalizePendingGapOwnership} from './source-gap.js';
 import type {SourceWindowPairBundle} from './source-window-review.js';
@@ -46,6 +48,7 @@ const unresolvedWindowEpochs = new WeakMap<object, Set<string>>();
 
 export async function runIndexedRegions(c: Context) {
     const { index, progressive: p, runtime, owner } = c, work = p.source_worklist!;
+    if(Object.values(work.items).some(s=>s.status==='unknown'&&(s.pending_path_revision||s.path_revision)))throw Error('SOURCE_PATH_REFINEMENT_UNKNOWN');
     if(pendingGapOwnershipNeedsRepair(index,work)){
         await c.assertSource();if(owner.facts().frozen)throw Error('CAD_WRITE_FROZEN');const before=await c.observe(),frontier=sourceDigest(owner.facts().operations);
         const migration=await normalizePendingGapOwnership(index,work,before.entities,owner.runDirectory);
@@ -83,8 +86,8 @@ export async function runIndexedRegions(c: Context) {
     const recovered = Boolean(p.recovered_checkpoint && restoredFork);
     const restoredIds = new Set(restoredFork?.restored_entity_ids ?? []);
     const knownLayers=new Set<string>();
-    if(recovered&&c.observeRecentFull){const snapshot=await c.observeRecentFull();if(!verifySourceCheckpoint(index,work,snapshot.entities).ok)throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');for(const entity of snapshot.entities)if(typeof entity.layer==='string')knownLayers.add(entity.layer);}
-    const canAwaitWindow = (item: SourceItem) => { const state = work.items[item.id]!; return sourceGapMayAwaitWindow(index,work,item,p.document!) || state.status === 'verified' || state.status === 'committed' && (!state.typography?.operation_id || state.typography.restored_by===restoredFork?.operation_id) && state.entity_ids.length > 0 && state.entity_ids.every(id => restoredIds.has(id)); };
+    if(recovered&&c.observeRecentFull&&!Object.values(work.items).some(s=>s.pending_path_revision)){const snapshot=await c.observeRecentFull();if(!verifySourceCheckpoint(index,work,snapshot.entities).ok)throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');for(const entity of snapshot.entities)if(typeof entity.layer==='string')knownLayers.add(entity.layer);}
+    const canAwaitWindow = (item: SourceItem) => { const state = work.items[item.id]!; if(state.pending_path_revision||state.path_revision&&state.status!=='verified')return false;return sourceGapMayAwaitWindow(index,work,item,p.document!) || state.status === 'verified' || state.status === 'committed' && !state.path_revision && (!state.typography?.operation_id || state.typography.restored_by===restoredFork?.operation_id) && state.entity_ids.length > 0 && state.entity_ids.every(id => restoredIds.has(id)); };
     const refitTool = names.find(name=>name.endsWith('__refit_text'));
     const repairCycle = c.textRepairCycle ?? 0;
     if(runtime.inspectSourceTypography && repairCycle < 3) {
@@ -106,14 +109,15 @@ export async function runIndexedRegions(c: Context) {
         const stopped = runtime.executionStop();
         if (stopped)
             throw new Error(stopped);
-        if (region.status === 'verified' || region.status === 'partial_verified')
+        if (index.items.some(i=>sourceItemOwner(index,i)===Number(region.id.replace('source_tile_',''))&&work.items[i.id]!.pending_path_revision))region.source_path_repair_requested=true;
+        if (!region.source_path_repair_requested&&(region.status === 'verified' || region.status === 'partial_verified'))
             continue;
         p.active_region = region.id;
         region.status = 'drawing';
         region.failure = null;
         await c.persist();
         const tile = Number(region.id.replace('source_tile_', '')), local = index.items.filter(i => sourceItemOwner(index, i) === tile), localIds = new Set(local.map(i => i.id));
-        if ((recovered||local.some(i=>sourceGapMayAwaitWindow(index,work,i,p.document!))) && !region.text_layout_repair_requested && local.every(canAwaitWindow)) {
+        if ((recovered||local.some(i=>sourceGapMayAwaitWindow(index,work,i,p.document!))) && !region.text_layout_repair_requested && !region.source_path_repair_requested && local.every(canAwaitWindow)) {
             try { restoredObservation?.guard(); } catch { restoredObservation = undefined; }
             if (!restoredObservation) {
                 const snapshot = await c.observe(), guard = readOnlyGuard();
@@ -243,10 +247,29 @@ export async function runIndexedRegions(c: Context) {
         const finish: ToolDefinition = { name: 'cader_finish_drawing_unit', description: 'Request complete verification of all source IDs in the CURRENT region. Missing IDs cannot pass, and this cannot complete the entire drawing.', parameters: { type: 'object', properties: { unit_id: { const: region.id, type: 'string' } }, required: ['unit_id'], additionalProperties: false }, output: { schema: { type: 'string' }, render: (_a, v) => [{ type: 'text', text: String(v) }] }, async execute(_args, exec) { await finishRegion(); exec.concludeTurn(); return JSON.stringify({ region: region.id, primitive_verified: true, full_region_review: 'pending until all source primitives exist', task_complete: false }); } };
         const sourceBatch = {
             canRefineText:Boolean(refitTool && runtime.inspectSourceTypography),
-            async compile(ids: string[], callId: string, capacity = 64, mode: 'create'|'refine-text-layout' = 'create') {
+            canRefinePath:Boolean(typeof runtime.checkSourcePaths==='function'&&typeof runtime.reviewIndexedSource==='function'&&names.some(n=>n.endsWith('__delete_entity'))),
+            async compile(ids: string[], callId: string, capacity = 64, mode: 'create'|'refine-text-layout'|'refine-source-path' = 'create',path?:SourcePathCandidate) {
                 await c.assertSource();
                 if (ids.some(id => !localIds.has(id)))
                     throw new Error('SOURCE_BATCH_REGION_OWNERSHIP_REQUIRED');
+                if(mode==='refine-source-path'){
+                    if(ids.length!==1||!path||!sourceBatch.canRefinePath||!region.source_path_repair_requested)throw Error('SOURCE_PATH_REFINEMENT_NOT_SCHEDULED');
+                    const item=itemMap.get(ids[0]!)!,target=sourcePathCandidate(index,item,path),assertReadOnly=readOnlyGuard();
+                    if(capacity<(work.items[item.id]!.pending_path_revision?.created_entity_id?1:2))throw Error('SOURCE_PATH_REFINEMENT_PATCH_CAPACITY');
+                    const snapshot=await c.observe();
+                    let evidence:any={};
+                    if(!work.items[item.id]!.pending_path_revision){
+                        const support=await runtime.checkSourcePaths(c.sourcePath,index,[target],c.signal);
+                        if(support.report.checks.some((check:any)=>check.source_supported!==true))throw Error('SOURCE_PATH_REFINEMENT_SOURCE_PROOF_REQUIRED');
+                        const reading=await runtime.reviewIndexedSource(c.sourcePath,index,[target],c.task,c.signal);
+                        evidence={support:support.report,reading};
+                        c.emit({type:'source.path_refinement_reviewed',region:region.id,id:item.id,support_path:support.path,reading,quality_accepted:false});
+                    }
+                    assertReadOnly();await c.assertSource();const after=await c.observe();assertReadOnly();
+                    if(sourceDigest(snapshot.entities)!==sourceDigest(after.entities))throw Error('SOURCE_PATH_REFINEMENT_NATIVE_CHANGED');
+                    const compiled=prepareSourcePathRefinement(index,work,item.id,target,evidence,after.entities,callId,owner.facts().operations.length,capacity);
+                    compiledIds=ids;await c.persist();await c.enter('correcting');return compiled;
+                }
                 if(mode==='refine-text-layout'){
                     if(!refitTool)throw Error('SOURCE_TEXT_REFIT_BACKEND_UNAVAILABLE');
                     if(ids.length>capacity)throw Error('SOURCE_TEXT_REFIT_BATCH_CAPACITY');
@@ -324,6 +347,10 @@ export async function runIndexedRegions(c: Context) {
         const beforeCad = async (name: string, args: unknown) => {
             await c.assertSource();
             const tool = name.split('__').at(-1)!, a = args as Record<string, unknown>;
+            if(work.active_batch?.mode==='refine-source-path'){
+                if(!work.active_batch.path_operations?.some(op=>cadRequestDigest(op.tool,op.arguments)===cadRequestDigest(name,args as Record<string,unknown>)))throw Error('SOURCE_PATH_REFINEMENT_LEAF_NOT_BOUND');
+                return;
+            }
             if (tool === 'create_layer' && ['CADER_SOURCE_GEOMETRY', 'CADER_SOURCE_TEXT'].includes(String(a.name)))
                 return;
             if (['draw_polyline', 'draw_text'].includes(tool)) {
@@ -352,6 +379,22 @@ export async function runIndexedRegions(c: Context) {
             }
             throw new Error('SOURCE_REGION_WRITE_NOT_AUTHORIZED');
         };
+        if(region.source_path_repair_requested){
+            if(!sourceBatch.canRefinePath||(c.textRepairCycle??0)>=3||(region.source_path_repair_attempts??0)>=3){region.status='blocked';region.failure='SOURCE_PATH_REFINEMENT_LIMIT_OR_UNAVAILABLE';await c.persist();continue;}
+            const mark=owner.facts().operations.length;region.source_path_repair_attempts=(region.source_path_repair_attempts??0)+1;await c.persist();
+            const repair=sourcePathRepairContext(index,work,tile,region.window_review);
+            await c.enter('correcting');
+            await c.model('使用中文。完整原图/CAD窗口验证未通过。仅对当前区实际可见错误做局部路径修正，不新增全图清点。可以调用cader_apply_source_batch，mode=refine-source-path，ids只能一个已确认path ID，path提供原图像素坐标（左上原点、y向下）的points、closed、stroke_width。范围只许原目标边界外4像素内。程序独立核对源墨迹和外观后复用整批预算/权限/串行Patch；新建替代路径后才删除本任务旧路径。pending_path_revision存在时必须使用同一target，仅续未完成删除，不能重建。不能把细灰抗锯齿间隙猜成连接，不能用整图重建或文字语义臆测替代观察；无法安全修复就保留失败。工具自动读回和视觉检查；完整35窗口/全局/DWG验收仍必须重做。'+JSON.stringify({region:region.id,...repair}),{cadAction:true,image:c.sourcePath,imageView:{crop:repair.crop},onlyTools:[...names.filter(n=>/__(?:draw_polyline|delete_entity)$/.test(n)),'cader_apply_source_batch','cader_apply_cad_patch'],sourceBatch,beforeCadOperation:beforeCad,afterCadBatch:afterBatch,schedulerStepSlice:8});
+            await sync();if(owner.facts().frozen)throw Error('CAD_WRITE_FROZEN');
+            region.source_path_repair_requested=false;
+            if(owner.facts().operations.length===mark){region.status='blocked';region.failure='SOURCE_PATH_REFINEMENT_NO_PROGRESS';await c.persist();continue;}
+            c.textRepairCycle=(c.textRepairCycle??0)+1;c.onRepairRound?.(c.textRepairCycle);
+            const retiredIds=new Set(Object.values(work.items).flatMap(s=>s.path_revision?[s.path_revision.prior.entity_id]:[]));
+            for(const other of p.regions){(other.source_path_review_history??=[]).push({window:other.window_review,last_review:other.last_review,final_sha256:other.final_sha256,retired_batches:other.batches.filter(b=>b.entity_ids.some(id=>retiredIds.has(id))),reason:'native_path_revision_invalidates_whole_snapshot',quality_accepted:false});other.batches=other.batches.filter(b=>!b.entity_ids.some(id=>retiredIds.has(id)));other.status='awaiting_region_review';delete other.final_sha256;delete other.window_review;}
+            await c.checkpoint('source_path_refinement_observed');
+            // A partial known prefix cannot be admitted as complete geometry.
+            if(local.some(i=>work.items[i.id]!.pending_path_revision)){region.source_path_repair_requested=true;region.status='blocked';region.failure='SOURCE_PATH_REFINEMENT_PREFIX_PENDING';await c.persist();return;}
+        }
         if(region.text_layout_repair_requested){
             if(!refitTool||repairCycle>=3){region.status='blocked';region.failure='SOURCE_TEXT_LAYOUT_REPAIR_UNAVAILABLE';continue;}
             await c.enter('correcting');
@@ -441,6 +484,7 @@ export async function runIndexedRegions(c: Context) {
     }
     p.active_region = null;
     if(p.regions.some(r=>['SOURCE_TEXT_LAYOUT_NO_PROGRESS','SOURCE_TEXT_LAYOUT_REPAIR_UNAVAILABLE'].includes(r.failure??'')))return;
+    if(p.regions.some(r=>['SOURCE_PATH_REFINEMENT_NO_PROGRESS','SOURCE_PATH_REFINEMENT_LIMIT_OR_UNAVAILABLE','SOURCE_PATH_REFINEMENT_PREFIX_PENDING'].includes(r.failure??'')))return;
     // No primitive-only checkpoint can release complete coverage. Every source
     // window is independently compared AFTER all source IDs have native proof.
     if (!index.items.every(item => work.items[item.id]!.status === 'verified' || canAwaitWindow(item)))
@@ -449,7 +493,7 @@ export async function runIndexedRegions(c: Context) {
     const pendingRegions = p.regions.filter(r => r.status !== 'verified');
     // At most eight read-only full-window reviews share a real native bracket.
     // No region is accepted until a fresh full post-query confirms the bracket.
-    for (let offset = 0; offset < pendingRegions.length; offset += 8) {
+    completeWindowSweep: for (let offset = 0; offset < pendingRegions.length; offset += 8) {
         await c.assertSource();
         const before = await readFull(), hash = sourceDigest(before.entities), assertReadOnly = readOnlyGuard();
         if (completeNativeRequired && !verifySourceCheckpoint(index, work, before.entities).ok) throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');
@@ -463,7 +507,7 @@ export async function runIndexedRegions(c: Context) {
                 p.active_region=null;
                 c.emit({type:'task.source_review_handoff',reason:'SOURCE_WINDOW_UNCHANGED_REFINEMENT_REQUIRED',region:region.id,quality_accepted:false,reused_unaccepted_evidence:true});
                 await c.checkpoint('indexed_failed_window_unchanged',before);
-                return;
+                break completeWindowSweep;
             }
             await c.enter('vision');
             const bundle=await reviewSourceWindowPairs({runtime,index,tile,entities:before.entities,document:p.document!,snapshot:hash,sourcePath:c.sourcePath,task:c.task,signal:c.signal,onReview:async(review,part,pending)=>{c.onVisual(review,hash);assertReadOnly();region.last_review=review;region.window_review=structuredClone(pending);c.emit({type:'task.window_pair_reviewed',region:region.id,part,verdict:review.structured?.verdict,task_complete:false});await c.persist();}});
@@ -507,9 +551,18 @@ export async function runIndexedRegions(c: Context) {
         }
     }
     p.active_region = null;
-    if(refitTool&&runtime.inspectSourceTypography&&repairCycle<3&&p.regions.some(r=>r.status==='blocked')){
+    const currentCycle=c.textRepairCycle??repairCycle;
+    if(refitTool&&runtime.inspectSourceTypography&&currentCycle<3&&p.regions.some(r=>r.status==='blocked')){
         const candidates=index.items.filter(i=>i.kind==='text'&&p.regions.some(r=>r.status==='blocked'&&r.id==='source_tile_'+sourceItemOwner(index,i)));
-        if(candidates.length){const report=await runtime.inspectSourceTypography(c.sourcePath,index.source.sha256,sourceTypographyInputs(candidates.slice(0,128),work),c.signal);if(typographyCandidates(index,work,report).length){c.onRepairRound?.(repairCycle+1);return runIndexedRegions({...c,textRepairCycle:repairCycle+1});}}
+        if(candidates.length){const report=await runtime.inspectSourceTypography(c.sourcePath,index.source.sha256,sourceTypographyInputs(candidates.slice(0,128),work),c.signal);if(typographyCandidates(index,work,report).length){c.onRepairRound?.(currentCycle+1);return runIndexedRegions({...c,textRepairCycle:currentCycle+1});}}
+    }
+    // The same MainAgent chooses the local replacement; Scheduler merely opens
+    // a bounded repair opportunity. Failed evidence can never complete a task.
+    if(typeof runtime.checkSourcePaths==='function'&&typeof runtime.reviewIndexedSource==='function'&&names.some(n=>n.endsWith('__delete_entity'))){
+        const failed=p.regions.find(r=>r.status==='blocked'&&r.failure==='SOURCE_FULL_REGION_VISUAL_PENDING'&&(r.source_path_repair_attempts??0)<3&&(c.textRepairCycle??0)<3);
+        if(failed&&index.items.some(i=>i.kind==='path'&&sourceItemOwner(index,i)===Number(failed.id.replace('source_tile_','')))){
+            failed.source_path_repair_requested=true;await c.persist();return runIndexedRegions(c);
+        }
     }
     async function readFull() { return c.observe(); }
 }

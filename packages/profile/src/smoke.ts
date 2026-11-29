@@ -103,4 +103,5 @@ export {canReuseValidatedObservation} from './progressive.js';
 
 export {sourceTextBounds,sourceTextRefitOperation} from './source-worklist.js';
 export {sourceTypographyInputs,inkProof,prepareTextRefitBatch,typographyCandidates} from './source-typography.js';
+export {sourcePathCandidate,prepareSourcePathRefinement,reconcileSourcePathRefinement,sourcePathRepairContext} from './source-path-refinement.js';
 export{normalizeLegacyVisionTimeout}from'./interrupted-source-resume.js';

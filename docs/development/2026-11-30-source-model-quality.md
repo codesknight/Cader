@@ -33,3 +33,7 @@ Within one Runtime an unchanged failed Native/source/owner/request epoch cannot 
 A safe source-hypothesis revision must preserve the original image/request and immutable prior index while replacing only bounded owned geometry through existing controlled Patch execution. Source-only proposals and independent checks must precede writes; text/formulas need semantic layout rather than guessed joins. Old Native IDs, source hypotheses, delete/create outcomes and unknown states must remain auditable. No blanket index edit, original-file overwrite or unchecked bridge generation is authorized by these diagnostics. Repeated paid sweeps are not a substitute for implementing that execution path.
 
 The two Python modules are readonly research evidence used by the real component diagnostics, not newly shipped Agent tools. The actual whole-sheet task is still pending, with the original owner/backend retained and no budget extension beyond32M approved.
+
+## Follow-up: bounded execution entry
+
+The single-path revision entry is now implemented and verified by637 Node tests plus an actual original-stroke Native component with explicitly deterministic source approval. It preserves the immutable index and supports delete-only continuation of a known create prefix. It does not implement semantic formula layout or certify full-source fidelity. See [implementation and remaining limits](2026-11-30-local-source-path-refinement.md). No paid-model whole-sheet rerun has occurred; the original32M stop and unaccepted draft remain unchanged.

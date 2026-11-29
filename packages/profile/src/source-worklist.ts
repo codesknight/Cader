@@ -5,6 +5,8 @@ import type { CadOperationRecord } from './execution.js';
 import type { CheckResult } from './quality.js';
 import { cadRequestDigest } from './cad-arguments.js';
 import { scopedNativeWindowContainsTargets, progressiveReviewScope } from './cad-review-scope.js';
+import {effectiveSourcePath,reconcileSourcePathRefinement} from './source-path-refinement.js';
+import type {SourcePathRevision} from './source-path-refinement.js';
 export { cadRequestDigest } from './cad-arguments.js';
 type Entity = Record<string, any>;
 export interface SourceTextInkProof { source_sha256: string; method: 'isolated-ocr-ink-bounds/1'; proposal: SourceInkProposal; report_sha256: string; operation_id?: string; restored_by?: string }
@@ -18,6 +20,9 @@ export type SourceState = {
     native_checks?: CheckResult[];
     visual_evidence?: unknown;
     history?: unknown[];
+    path_revision?: SourcePathRevision;
+    pending_path_revision?: SourcePathRevision;
+    path_revision_history?: SourcePathRevision[];
     initial_typography?: SourceTextInkProof;
     typography?: SourceTextInkProof;
     typography_history?: SourceTextInkProof[];
@@ -36,7 +41,8 @@ export interface SourceWorklist {
         ids: string[];
         operation_mark: number;
         arguments_sha256: string[];
-        mode?: 'create' | 'refine-text-layout';
+        mode?: 'create' | 'refine-text-layout' | 'refine-source-path';
+        path_operations?: {tool:string;arguments:Record<string,unknown>}[];
         typography_proofs?: Record<string, SourceTextInkProof>;
     } | null;
     pending_review_ids?: string[];
@@ -77,9 +83,14 @@ export function reconcileKnownSourceCheckpoint(index:ReferenceIndex,work:SourceW
     const confirmed=operations.filter(o=>o.outcome==='committed');
     if(new Set(confirmed.map(o=>o.operation_id)).size!==confirmed.length||new Set(previous).size!==previous.length||previous.length>=confirmed.length||!previous.every((id,i)=>confirmed[i]?.operation_id===id))throw new Error('SOURCE_RESUME_LEDGER_NOT_PREFIX');
     const suffix=confirmed.slice(previous.length);
+    const revisions=Object.values(work.items).flatMap(s=>[s.path_revision,...s.path_revision_history??[]].filter((r):r is SourcePathRevision=>Boolean(r)));
     for(const op of suffix){
         const name=op.tool.split('__').at(-1);
         if(name==='save_drawing'&&!op.created_entity_ids?.length)continue;
+        const revised=revisions.flatMap(r=>r.operations).filter(o=>o.operation_id===op.operation_id);
+        if(revised.length){if(revised.length!==1||revised[0]!.tool.split('__').at(-1)!==name||revised[0]!.request_arguments_sha256!==op.request_arguments_sha256)throw Error('SOURCE_RESUME_PATH_REVISION_BINDING_INVALID');continue;}
+        const retired=revisions.filter(r=>r.complete&&r.prior.state.operation_ids.includes(op.operation_id)&&name==='draw_polyline'&&sourceDigest(op.created_entity_ids)===sourceDigest([r.prior.entity_id]));
+        if(retired.length){if(retired.length!==1||op.request_arguments_sha256!==cadRequestDigest(name!,sourceItemOperation(index,retired[0]!.prior.item,retired[0]!.prior.state).arguments))throw Error('SOURCE_RESUME_RETIRED_CREATE_BINDING_INVALID');continue;}
         if (name === 'refit_text') {
             const candidates = index.items.filter(i => work.items[i.id]!.operation_ids.includes(op.operation_id));
             if (candidates.length !== 1) throw Error('SOURCE_RESUME_OPERATION_UNBOUND');
@@ -300,8 +311,10 @@ export function sourceTextRefitOperation(index: ReferenceIndex, item: SourceItem
 }
 export function sourceItemOperation(index: ReferenceIndex, item: SourceItem, state: SourceState) {
     const scale = 1000 / index.source.width, point = ([x, y]: number[]) => [Number((x! * scale).toFixed(6)), Number(((index.source.height - y!) * scale).toFixed(6)), 0];
-    if (item.kind === 'path')
-        return { tool: 'mcp__autocad__draw_polyline', arguments: { points: item.points.map(point), closed: item.closed, layer: 'CADER_SOURCE_GEOMETRY', width: Number(((item.stroke_width ?? 1) * scale).toFixed(6)) } };
+    if (item.kind === 'path') {
+        const path=effectiveSourcePath(index,item,state);
+        return { tool: 'mcp__autocad__draw_polyline', arguments: { points: path.points.map(point), closed: path.closed, layer: 'CADER_SOURCE_GEOMETRY', width: Number(((path.stroke_width ?? 1) * scale).toFixed(6)) } };
+    }
     const [x, y, a, b] = sourceTextBounds(index, item, state), rotation = state.rotation ?? (item.bounds[2] - item.bounds[0] >= item.bounds[3] - item.bounds[1] ? 0 : 90), box = [x * scale, (index.source.height - b) * scale, a * scale, (index.source.height - y) * scale].map(v => Number(v.toFixed(6)));
     return { tool: 'mcp__autocad__draw_text', arguments: { position_x: box[0], position_y: box[1], position_z: 0, text: state.text ?? item.text, height: Math.max(.001, Math.min(a - x, b - y) * scale), rotation, layer: 'CADER_SOURCE_TEXT', fit_box: box } };
 }
@@ -311,6 +324,7 @@ export function reconcileSourceBatch(work: SourceWorklist, operations: CadOperat
     const batch = work.active_batch;
     if (!batch)
         return;
+    if(batch.mode==='refine-source-path'){reconcileSourcePathRefinement(work,operations);return;}
     for (const [i, id] of batch.ids.entries()) {
         const state = work.items[id]!, op = operations.find(o => o.tool_call_id === `${batch.root_call_id}:patch:${i}`);
         if (!op)
