@@ -538,3 +538,5 @@ BUG143（confirmed交接缺口，修复组件通过）：自动批次读回/视�
 2026-11-30 BUG152 / #20（confirmed，执行装配修复组件通过，真实续跑待复验）：实际Main自主提案被源工人正确拒绝，但只收到通用码；修正回合缺少局部看图/受控评审入口，Main停止并要求可自主获取的裁片。补具体源反馈/裁片、观察工具与小图nearest显示、未变化提案付费前拒绝；有效失败报告允许作为重新规划输入，失效证据和写后自动验证失败仍交接。实际attempt32保存4087/P1verified/0geometry edits/0unknown，32534569tokens；新严格130750ms对照原获准4087全部字段（除跨进程ObjectID）一致，原失败完整保留。[记录](2026-11-30-local-source-path-refinement.md)。
 
 2026-11-30 BUG153 / #20（confirmed，修复组件通过；当前aefe169进程未热载入）：实际检查点round=1，经runProgressiveTask进入后显示round=0；budget32534569及128M原计时正确，但修正计数被函数初始化清零。改为恢复resume.round，拒绝非整数/负数/超限值；新增预算及预检失败也保留round=3、4种无效值在授权和模型前拒绝的测试。657/657/typecheck通过，未修改当前运行的旧原始记录或丢弃旧计数；本轮最终验收需结合历史轮次核对，不能把旧尝试隐藏为新额度。
+
+2026-11-30 BUG158 / #20（confirmed输入缺口，误判因果待验证）：实际17张微小源局部未放大。程序补受控最近邻显示及一致scope绑定；原像素、WCS及全部独立验收保留。最初确定性fixture断言image.request失败，因为拦截llm/stream不会走真实provider图片读取；改为准确检验实际DSH attachment尺寸/逆映射，不冒称付费输入实测。真实当前owner未热载入，新版实机待验。[记录](2026-11-30-local-review-display.md)。

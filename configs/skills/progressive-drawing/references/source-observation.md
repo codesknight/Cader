@@ -14,3 +14,5 @@ For a bounded draft, independently inspect the same candidate subset against act
 
 
 Use the role-scoped `cader_load_skill` entry when registered domain knowledge is needed; it grants no CAD or Shell tools. Domain knowledge may name a visible feature, but must not replace its pixels with a familiar standard symbol or infer hidden connections. Prefer stable whole symbol bodies over an arbitrary inventory of strokes; keep annotations and table cells separate from device terminals. A table/frame region can have zero devices. Unknown function, physical scale or input CAD encoding is different from an unreadable required mark. Inspect the actual local count/readability before reporting uncertainty; a bounded draft of a few easy border strokes does not exhaust reconstruction of a dense region.
+
+Local defect rechecks can receive a bounded nearest-neighbor enlargement. Compare the actual original strokes; repeated pixels are not new evidence of missing detail. The Harness preserves the original crop and normalized source bounds. Keep genuinely unresolved meanings uncertain and report concrete differences rather than idealized symbol expectations.

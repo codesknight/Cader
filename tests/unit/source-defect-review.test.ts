@@ -15,6 +15,15 @@ test('defect source crop converts exactly once through parent pixel edges and de
  assert.deepEqual(local.view.world_window,[197.5,252.5,402.5,360]);
  assert.equal(local.binding.source_window.parent_scope_id,parent.id);
  assert.equal(local.view.details,undefined);
+ assert.equal(local.view.sourceView.display_scale,3);
+ assert.deepEqual(local.binding.view,local.view);
+});
+test('tiny defect display enlargement is bounded and preserves source/WCS pixel edges',()=>{
+ const parent=sourceWindowPairScopes(index,0,entities,'owned','state').parts[0]!.binding;
+ const local=sourceDefectScope(index,0,entities,'owned','state',parent,[[0.2,0.3],[0.21,0.31]],0);
+ assert.equal(local.view.sourceView.display_scale,8);
+ assert.deepEqual(local.view.sourceView.crop,{left:316,top:240,width:24,height:17});
+ assert.deepEqual(local.binding.view,local.view);
 });
 for(const box of [null,[[0,0],[0,1]],[[0,0],[2,1]],[[0,0],[NaN,1]],[[0,0],[1,Infinity]]])test('defect crop rejects invalid coordinates '+JSON.stringify(box),()=>{const parent=sourceWindowPairScopes(index,0,entities,'owned','state').parts[0]!.binding;assert.throws(()=>sourceDefectScope(index,0,entities,'owned','state',parent,box,0),/SOURCE_DEFECT_BOUNDS_INVALID/);});
 test('visual schema rejects reversed boxes even when optional for non-window reviews',()=>{assert.throws(()=>parseVisualReport({verdict:'fail',defects:[{...defect,source_bounds:[[0.7,0.2],[0.4,0.3]]}],checklist:[],uncertainties:[]}));});

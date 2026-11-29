@@ -529,3 +529,5 @@ REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonl
 2026-11-30 BUG155–156最终发布复验：pnpm typecheck通过，pnpm test668/668（0skip）、pnpm smoke通过；Python Ruff check/format-check、pytest67/67、离线协议smoke3/3通过。新增actual DSH候选ref选择依然触发独立SourceModel、未知ref/外区ID拒绝、已确认前缀ref只续一次删除；配置4保留累计3并进入4，授权6明确显示并落审计。真实原图生产helper候选支持与合法范围通过，0Native/模型；新模型/CAD候选回归仍待冷加载，未以668单测代替整图验收。
 
 2026-11-30 BUG157 / #20：pnpm typecheck、pnpm test671/671（0skip）、pnpm smoke通过。实际DSH fixture证明首组无候选转第二组同一最终轮、4组无候选后下一轮续第五组而不重复、Main选择host预备ref仍触发独立SourceModel。五组fixture首版有可选state类型及首ID拼写问题，已修正并保留失败记录；未归因产品。实际当前报告只读scan得到4个候选，0模型/CAD；首独立scan错误导入未导出helper发生在任何调用前，修正后使用封存状态。新实机调度未运行；旧attempt35 round4、34166726tokens、0几何修改/unknown，源图质量仍未通过。Python产品未新增变更，上一67/67与Ruff/协议smoke结果保留。
+
+2026-11-30 BUG158 / #20：pnpm typecheck通过；定向21/21；pnpm test 672/672、0skip；pnpm smoke通过（actual DSH component，非真实模型/CAD）。私有bug158-tests.txt、bug158-smoke.txt、bug158-original-small-inputs35.json。最初2项测试对被fixture绕过的provider读取事件作错误假设，已改为实际DSH附件断言并复验；真实attempt36仍为旧6c307c7，未宣称新版实机通过。

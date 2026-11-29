@@ -22,9 +22,13 @@ export function sourceDefectScope(index:ReferenceIndex,tile:number,entities:Reco
  if(right-left<2||bottom-top<2)throw Error('SOURCE_DEFECT_CROP_TOO_SMALL');
  const tiles=index.tiles.map((t,j)=>j===tile?{...t,view:[left,top,right,bottom]as[number,number,number,number]}:t);
  const local=sourceWindowReviewScope({...index,tiles},tile,entities,document,snapshot,false);
+ // Enlarge original pixels for display only. Crop edges and WCS stay fixed;
+ // prepareImageView records the inverse scale and never invents source detail.
+ const display_scale=Math.min(8,Math.max(1,Math.ceil(768/Math.max(right-left,bottom-top))));
+ const view={...local.view,sourceView:{...local.view.sourceView,display_scale}};
  const {id:_id,...body}=local.binding;
- const binding={...body,region:parent.region+':defect:'+defect,source_window:{...body.source_window,parent_scope_id:parent.id,defect_index:defect,source_bounds:box}};
- return {...local,binding:{...binding,id:sourceDigest(binding)}};
+ const binding={...body,view,region:parent.region+':defect:'+defect,source_window:{...body.source_window,parent_scope_id:parent.id,defect_index:defect,source_bounds:box}};
+ return {...local,view,binding:{...binding,id:sourceDigest(binding)}};
 }
 
 /** Each model sees exactly ONE source/CAD pair. The caller owns the fresh
