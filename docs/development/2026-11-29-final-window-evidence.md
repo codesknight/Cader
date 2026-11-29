@@ -23,4 +23,4 @@ BUG139保持打开：需要把争议逐项绑定到源高清局部、实际Nativ
 
 私有证据位于`.cader/runs/whole-sheet-20261127/`的`attempt-26`、`single-pair-reassessment26`、`glyph-render-diagnostic`及对应保存文件；不向Git提交私有图像、图纸或完整模型响应。测试边界：生产代码909ee74已有540项测试、typecheck、DSH组件smoke和两组远程CI通过；本次仅补实际运行结论，无新增产品行为。
 
-本次文档收尾再运行Node24.9.0下`pnpm typecheck`与`pnpm test`，540/540通过，`git diff --check`通过。原224项保护文件再次逐一SHA-256核对，224/224未变。attempt26额外严格只读Native快照核对已启动，报告未生成前不计作通过；此前P1保存文件重开验证是独立已完成条件，二者不混称。
+本次文档收尾再运行Node24.9.0下`pnpm typecheck`与`pnpm test`，540/540通过，`git diff --check`通过。原224项保护文件再次逐一SHA-256核对，224/224未变。attempt26额外严格只读Native快照核对完成（227063ms）：快照通过严格字段校验，3620/3620实体ID与当前源账本集合一致，Saved=true，保存文件与质量manifest哈希未变，0unknown、原backend保留。这是完整快照采集及ID集合核对，不声称全部语义或像素通过；此前P1保存文件重开验证是另一项独立已完成条件。
