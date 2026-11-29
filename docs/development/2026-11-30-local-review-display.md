@@ -50,3 +50,11 @@ Tests exercise uncertain-path geometry, both literal and path branches, context 
 ## Controlled regression allowance
 
 The explicit correction setting now accepts1..24 while keeping default3 and consistent schema/runtime/task-approval validation. The next reviewed development continuation can use the improved assembly beyond the currently consumed passes; all cumulative rounds, reported tokens and original clock remain. Current37 is still capped at12. Existing128M and the original deadline bound the work; no additional paid/time permission or quality pass is implied. Tests cover3/6/12/24, reject25 and retain12 consumed passes even when preflight fails. Initial extended fixture omitted its configured getter and correctly failed validation; fixed fixture plus all683 tests/typecheck/smoke pass. Source defects and new real effectiveness remain pending.
+
+## Two-point worker classification (BUG163)
+
+Actual37 paused at round11/reported41222248 with9 committed mutations,0unknown and no saved artifact. A scoped readonly fit request chose a legitimate two-vertex path; the worker raised SOURCE_CURVE_PATH_INVALID and was classified as a worker failure. The CLI also displayed an invocation-step failure, while quality.json retained SOURCE_RESIDUAL_HELPER_FAILED; that error-precedence mismatch remains separately pending.
+
+The process-per-call readonly worker now validates two-point inputs as valid but unavailable (INSUFFICIENT_CURVE_VERTICES), preserving source-hash checks and strict invalid-input rejection. Both ordinary and coincident endpoints are tested. Exact original input SHA8704af6d9251b87e926e894148ede7ef8bfd2d7c74bd74f9a6e748498074f8c3 now returns no proposal/false acceptance without CAD/model calls. Ruff checks,70Python tests,683Node tests/typecheck and both DSH/offline-protocol smoke pass.
+
+The current owner remains held on its original connection. Its old worker process exited, every mutation is terminal known and no budget operation is pending. A compatible worker-only update is recorded at this safe Scheduler pause; the next process-per-call worker can load it without replacing the running Node modules, resetting counters or creating a new Native owner. The Node owner is still3d2de3a; new Harness context/refusal changes need a later reviewed cold continuation. No saved-checkpoint or final quality pass is claimed yet.

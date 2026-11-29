@@ -69,7 +69,21 @@ def test_source_hash_change_rejects_before_fitting(tmp_path):
         fit_paths(path, request)
 
 
-@pytest.mark.parametrize("kind", ["outside", "point_limit", "nonfinite", "wide", "text"])
+@pytest.mark.parametrize("coincident", [False, True])
+def test_valid_two_point_path_is_unavailable_not_a_worker_failure(tmp_path, coincident):
+    path, request = fixture(tmp_path)
+    item = request["items"][0]
+    item["closed"] = False
+    item["points"] = [[60, 32], [60, 32] if coincident else [62, 32]]
+    before = path.read_bytes()
+    result = fit_paths(path, request)
+    assert result["proposals"] == []
+    assert result["unavailable"] == [{"id": item["id"], "reason": "INSUFFICIENT_CURVE_VERTICES"}]
+    assert result["quality_accepted"] is False
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("kind", ["outside", "point_limit", "nonfinite", "wide", "text", "single"])
 def test_invalid_curve_inputs_are_bounded(tmp_path, kind):
     path, request = fixture(tmp_path)
     item = request["items"][0]
@@ -83,6 +97,8 @@ def test_invalid_curve_inputs_are_bounded(tmp_path, kind):
         item["stroke_width"] = 1000
     if kind == "text":
         item["kind"] = "text"
+    if kind == "single":
+        item["points"] = [[60, 32]]
     with pytest.raises(ValueError, match="SOURCE_CURVE_PATH_INVALID"):
         fit_paths(path, request)
 

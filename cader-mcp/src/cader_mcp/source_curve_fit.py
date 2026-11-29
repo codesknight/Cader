@@ -65,7 +65,7 @@ def fit_paths(image_path, request):
         points = item.get("points", [])
         if (
             item.get("kind") != "path"
-            or not 3 <= len(points) <= 256
+            or not 2 <= len(points) <= 256
             or not isinstance(item.get("closed"), bool)
             or any(
                 len(point) != 2
@@ -86,7 +86,10 @@ def fit_paths(image_path, request):
     proposals, unavailable = [], []
     for item in items:
         points = np.asarray(item["points"], dtype=float)
-        if len(points) < 3 or len(points) > 256:
+        if len(points) < 3:
+            unavailable.append({"id": item["id"], "reason": "INSUFFICIENT_CURVE_VERTICES"})
+            continue
+        if len(points) > 256:
             unavailable.append({"id": item["id"], "reason": "POINT_LIMIT"})
             continue
         left, top = np.floor(points.min(axis=0)).astype(int) - 4
