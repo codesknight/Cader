@@ -408,7 +408,7 @@ export async function createLiveRuntime(options: LiveOptions) {
                       // Nested leaves have already emitted their complete audit
                       // results. Do not copy every receipt/coordinate into the
                       // parent model history again after independent checks.
-                      if(mode==='refine-text-layout'||mode==='refine-source-path'||request.reviewEndsTurn){handoff={kind:'verification',code:mode==='refine-text-layout'?'TEXT_LAYOUT_BATCH_OBSERVED':mode==='refine-source-path'?'SOURCE_PATH_BATCH_OBSERVED':'SOURCE_BATCH_OBSERVED'};exec.concludeTurn();}
+                      if(mode==='refine-text-layout'||request.reviewEndsTurn){handoff={kind:'verification',code:mode==='refine-text-layout'?'TEXT_LAYOUT_BATCH_OBSERVED':'SOURCE_BATCH_OBSERVED'};exec.concludeTurn();}
                       return JSON.stringify({ok:true,summary,no_replay:true,task_complete:false});
                     }};
                   agentCtx.tools.register(sourceTool,{when:()=>options.toolAvailable?.(sourceTool.name)??true});allowed.push(sourceTool.name);

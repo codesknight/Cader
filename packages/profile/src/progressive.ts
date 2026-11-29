@@ -49,6 +49,7 @@ export interface ProgressiveRegion {
   source_path_repair_requested?:boolean;
   source_path_repair_attempts?:number;
   source_path_review_history?:unknown[];
+  source_path_pending_review?:import('./source-window-review.js').SourceWindowPairBundle;
   repairs:number;final_sha256?:string;last_review?:Review;checks?:CheckResult[];window_review?:import('./source-window-review.js').SourceWindowPairBundle;
   uncertainty_review?:{index:number;disposition:'local_required'|'cross_region'|'out_of_request';feature:'drawing_fidelity'|'physical_scale'|'source_entity_class'|'source_file_format';anchor_ids:string[];evidence:string}[];
 }

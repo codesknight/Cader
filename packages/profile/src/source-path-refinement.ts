@@ -14,6 +14,7 @@ export interface SourcePathRevision {
   created_entity_id?: number;
   operations: {operation_id:string;tool:string;request_arguments_sha256:string}[];
   complete: boolean;
+  repair_round?:number;
   quality_accepted: false;
 }
 export type SourcePathCandidate = {points:[number,number][];closed:boolean;stroke_width:number};
