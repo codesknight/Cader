@@ -92,7 +92,7 @@ export async function createLiveRuntime(options: LiveOptions) {
   const emit = (event: PublicEvent) => options.onEvent?.({ at: new Date().toISOString(), ...event });
   let steps = 0, calls = 0, delegations = 0, visualReviews = 0, visualModelCalls = 0, sourceReviewReservations=0;
   const correctionRoundLimit=options.runtime.max_correction_rounds??3;
-  if(!Number.isSafeInteger(correctionRoundLimit)||correctionRoundLimit<1||correctionRoundLimit>24)throw Error('REPAIR_ROUND_LIMIT_INVALID');
+  if(!Number.isSafeInteger(correctionRoundLimit)||correctionRoundLimit<1||correctionRoundLimit>64)throw Error('REPAIR_ROUND_LIMIT_INVALID');
   // Existing bounded stages: initial2 + components1 + nets2 + label inventory1
   // + first-pass batches(32/4) + one retry per label. Not Agent delegation.
   const sourceReviewLimit=2+1+2+1+Math.ceil(32/4)+32+2;

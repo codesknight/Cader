@@ -559,3 +559,5 @@ REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonl
 2026-11-30 BUG169最终离线复验：pnpm typecheck、pnpm test（757/757，0skip）、pnpm smoke全部通过。包含实际DSH组件+确定性源/Native的10项成组Harness分支、7项source-only独立读取分支、28项事务/账本用例及2项pending-group fork拒绝。原始源码和真实执行轨迹仍在私有attempt39；新组功能尚未实机加载，不标真实AutoCAD或full-app-profile通过。Python未改，不重复宣称新执行。详见2026-11-30-source-label-revision.md。
 
 BUG170最终离线验证：`pnpm typecheck`、`pnpm test`（762/762，0失败、0跳过）、`pnpm smoke`通过。覆盖冻结缺陷清单、原游标迁移、到达轮次上限后只续本轮剩余组、两组文字逐批检查及首批失败停止后组。证据保存在私有 `whole-sheet-20261127/bug170-*`；这些是组件/确定性模型/DSH Harness 测试，不代表真实原图验收。运行中的attempt39仍加载旧版，待安全保存与严格Native核对后冷加载；128M累计预算、原截止时间及已用轮次保持。
+
+受控回归计数复验：首次全量761/762，旧授权边界fixture仍以25为非法值，按新64上限修正为65，并实际检查64轮审批文字/审计。随后`pnpm typecheck`、`pnpm test`762/762、`pnpm smoke`通过；默认3、累计轮次/成本/原起点不变。真实39未热更，新调度尚待真实冷加载，不能以此宣称原图通过。

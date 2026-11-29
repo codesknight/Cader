@@ -10,9 +10,9 @@ test('task authorization discloses and audits the configured correction limit be
  const root=resolve('.cader/tests/correction-limit-authority');await mkdir(root,{recursive:true});const dir=await mkdtemp(join(root,'run-')),owner=new ExecutionSession(root,dir);owner.mode='ask';let prompts=0;
  const plan:any={version:1,domain:'generic',wire_layer:'NONE',requirements:[],components:[],visual_required:true};
  try{
-  assert.ok(await owner.authorizeTask('configured',plan,async prompt=>{prompts++;assert.match(prompt,/最多6轮修正/);return true;},undefined,6));
-  const log=(await readFile(join(dir,'execution.jsonl'),'utf8')).trim().split('\n').map(line=>JSON.parse(line));assert.equal(log.at(-1).repair_round_limit,6);
-  await assert.rejects(owner.authorizeTask('invalid',plan,async()=>{prompts++;return true;},undefined,25),/TASK_REPAIR_LIMIT_INVALID/);assert.equal(prompts,1);
+  assert.ok(await owner.authorizeTask('configured',plan,async prompt=>{prompts++;assert.match(prompt,/最多64轮修正/);return true;},undefined,64));
+  const log=(await readFile(join(dir,'execution.jsonl'),'utf8')).trim().split('\n').map(line=>JSON.parse(line));assert.equal(log.at(-1).repair_round_limit,64);
+  await assert.rejects(owner.authorizeTask('invalid',plan,async()=>{prompts++;return true;},undefined,65),/TASK_REPAIR_LIMIT_INVALID/);assert.equal(prompts,1);
  }finally{await owner.dispose();}
 });
 

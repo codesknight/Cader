@@ -60,7 +60,7 @@ export class ExecutionSession {
   private taskEntities = new Map<string,{connection:string|null;target:string|null;created:Set<number>;startMark:number;newOperation?:string;freshRequired:boolean}>();
   async authorizeTask(id: string, plan: QualityPlan, confirm?: Approval, controls?:{freshDrawing:boolean;outputPath:string},repairRoundLimit=3) {
     if(this.mode==='read-only'||this.frozen)return false;
-    if(!Number.isSafeInteger(repairRoundLimit)||repairRoundLimit<1||repairRoundLimit>24)throw Error('TASK_REPAIR_LIMIT_INVALID');
+    if(!Number.isSafeInteger(repairRoundLimit)||repairRoundLimit<1||repairRoundLimit>64)throw Error('TASK_REPAIR_LIMIT_INVALID');
     const prior=this.taskEntities.get(id);
     if(prior&&(prior.connection!==this.localConnectionId||prior.target!==this.scratch))return false;
     if(this.mode==='ask'&&!await confirm?.(this.clean(`CAD 任务级授权\n目标：${prior?.newOperation?'继续本任务已确认工作图 '+this.scratch:controls?'本任务必须新建工作图':this.scratch??'本连接新建工作图'}\n${JSON.stringify(plan)}\n允许：本任务创建图层、绘图、本任务新建实体的局部移动/缩放/删除和视图检查，含最多${repairRoundLimit}轮修正；保存后可只读重开本任务已登记DWG验收，不接管验收图。${controls?`按请求生成DWG：${controls.outputPath}（覆盖他人/已改动文件另行审批）。`:'保存仍按原策略审批。'}删除其他实体、覆盖及Shell仍按原策略审批。`),this.workspace))return false;
