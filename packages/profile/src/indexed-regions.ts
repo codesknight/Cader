@@ -417,7 +417,7 @@ export async function runIndexedRegions(c: Context) {
             await c.assertSource(); assertReadOnly(); p.active_region = region.id;
             const tile = Number(region.id.replace('source_tile_', ''));
             const scoped = sourceWindowReviewScope(index, tile, before.entities, p.document!, hash);
-            const requirements = [{ id: 'indexed_region_fidelity', description: '完整核对原图A与CAD图B的配对区域：所有可见符号、线条、标注字形/文字及小数点、线宽、布局和窗口内连接一致，无遗漏或新增。两侧窗口具有同一原图像素边界，跨窗口实体在两侧同时截断是预期取景，不是缺陷；全图及跨区连接仍须单独验收。不得把先前图元通过当成本区域已经通过。' }];
+            const requirements = [{ id: 'indexed_region_fidelity', description: '完整核对原图A与CAD图B的配对区域：所有可见符号、线条、标注字形/文字及小数点、线宽、布局和窗口内连接一致，无遗漏或新增。提供高清配对分区时逐对检查，其并集覆盖完整窗口；用实际高清证据核对粗图的断线、缺符号或字形疑点，不按粗图缩放伪影猜测修复，不得用原生读回代替视觉。两侧窗口具有同一原图像素边界，跨窗口实体在两侧同时截断是预期取景，不是缺陷；全图及跨区连接仍须单独验收。不得把先前图元通过当成本区域已经通过。' }];
             await c.enter('vision');
             runtime.setVerificationScope('source-region-full:' + region.id);
             const review = await runtime.reviewCadView(JSON.stringify({ review_scope: scoped.binding, requirements, original_request: c.task, entity_snapshot: [], native_snapshot_summary: scoped.binding.native_window_catalog, verification_scope: 'complete-source-window', note: 'All source items have now been drawn. Evaluate every visible source detail within the exact paired window, including source content with no matching native entity. This is a full paired-image window review, not a census of individual Native IDs. checked_entity_ids and defect entity_ids must be empty; describe actual visible differences by location within the paired image. Full Native identity/geometry is independently retained and verified by Harness.' }), c.signal, c.sourcePath, undefined, scoped.view);

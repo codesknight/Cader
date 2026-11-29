@@ -13,6 +13,16 @@ async function* tool(name:string,args:unknown,n:number):AsyncGenerator<StreamChu
   yield {type:'block-start',index:0,blockType:'tool-call'};yield {type:'tool-call-delta',index:0,id,name,argumentsDelta:text};yield {type:'block-end',index:0,block:{type:'tool-call',id,name,arguments:text}};yield {type:'finish',reason:{kind:'tool-calls'}};
 }
 
+test('actual DSH sends complete source window plus two real-capture fixture pairs without per-ID claims',async()=>{
+ const config=await loadConfig(process.cwd());process.env.CADER_WINDOW_HD_FIXTURE='offline-fixture';config.profiles=config.profiles.map(p=>({...p,api_key_env:'CADER_WINDOW_HD_FIXTURE'}));
+ const image=resolve('benchmark/fixtures/vision-calibration.png'),bytes=await readFile(image),width=bytes.readUInt32BE(16),height=bytes.readUInt32BE(20),sha=createHash('sha256').update(bytes).digest('hex'),mid=Math.floor(height/2);let captures=0;
+ const events:PublicEvent[]=[],requests:unknown[]=[];
+ const runtime=await createLiveRuntime({...config,root:process.cwd(),runDirectory:resolve('.cader/tests/full-window-hd'),profiles:config.profiles,onEvent:e=>events.push(e),captureCadView:async(_signal,request)=>{captures++;requests.push(request);return {path:image,evidence:{source:'Synthetic Native capture fixture; not real CAD',document:'fixture.dwg',sha256:sha}};}});
+ const view={world_window:[0,0,100,100]as[number,number,number,number],min_long_edge:2048,sourceView:{crop:{left:0,top:0,width,height}},details:[{entity_ids:[],request:{world_window:[0,50,100,100]as[number,number,number,number],min_long_edge:2048},sourceView:{crop:{left:0,top:0,width,height:mid}}},{entity_ids:[],request:{world_window:[0,0,100,50]as[number,number,number,number],min_long_edge:2048},sourceView:{crop:{left:0,top:mid,width,height:height-mid}}}]};
+ runtime.ctx.on('llm/stream',async function*(request):AsyncGenerator<StreamChunk>{assert.match(JSON.stringify(request.messages),/bound source-window partition/);assert.doesNotMatch(JSON.stringify(request.messages),/ONLY target entity IDs \[\]/);yield* tool('cader_submit_visual_report',{scope_id:'hd-fixture',checked_entity_ids:[],verdict:'pass',defects:[],checklist:[{requirement_id:'indexed_region_fidelity',status:'pass',evidence:'Synthetic paired pixels'}],uncertainties:[]},1);});
+ try{const report=await runtime.reviewCadView(JSON.stringify({review_scope:{id:'hd-fixture',mode:'source-window',geometry_only:false,entity_ids:[]},entity_snapshot:[],requirements:[{id:'indexed_region_fidelity'}]}),undefined,image,undefined,view);assert.equal(report.review_valid,true);assert.equal(captures,3);assert.equal(requests.length,3);assert.equal(events.filter(e=>e.type==='image.attached').length,6);assert.equal((report.evidence as any).local_details.length,2);assert.equal(await runtime.isCadReviewCurrent(report),true);}finally{await runtime.dispose();}
+});
+
 test('scoped label OCR freezes location on both passes, clips details, and converts BASE coordinates once',async()=>{
   const config=await loadConfig(process.cwd());process.env.CADER_SCOPE_FIXTURE='offline-fixture';config.profiles=config.profiles.map(p=>({...p,api_key_env:'CADER_SCOPE_FIXTURE'}));
   const events:PublicEvent[]=[];let steps=0,ocr=0,checkingMain=false;

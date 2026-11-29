@@ -21,7 +21,22 @@ export function scopedNativeWindowContainsTargets(evidence:unknown):boolean{
     if(!image||!Number.isInteger(image.width)||!Number.isInteger(image.height)||image.width<=0||image.height<=0||!crop||!scope.source_sha256)return false;
     const expected=[crop.left*1000/image.width,(image.height-crop.top-crop.height)*1000/image.width,(crop.left+crop.width)*1000/image.width,(image.height-crop.top)*1000/image.width];
     if(crop.left<0||crop.top<0||crop.width<=0||crop.height<=0||crop.left+crop.width>image.width||crop.top+crop.height>image.height||window.some((v:number,i:number)=>Math.abs(v-expected[i]!)>1e-7))return false;
-    if(scope.native_window_catalog)return !scope.geometry_only&&scope.targets.length===0&&scope.entity_ids.length===0&&Number.isSafeInteger(scope.native_window_catalog.count)&&scope.native_window_catalog.count>=0&&/^[a-f0-9]{64}$/.test(scope.native_window_catalog.sha256??'');
+    if(scope.native_window_catalog){
+      const partition=scope.source_window.detail_partition;
+      if(partition){
+        if(!['x','y'].includes(partition.axis)||partition.overlap_pixels!==16||partition.count!==2||scope.view.details?.length!==2||e.local_details?.length!==2)return false;
+        const {left:x,top:y,width:w,height:h}=crop,split=Math.floor((partition.axis==='x'?2*x+w:2*y+h)/2);
+        const boxes=partition.axis==='x'?[[x,y,Math.min(x+w,split+16),y+h],[Math.max(x,split-16),y,x+w,y+h]]:[[x,y,x+w,Math.min(y+h,split+16)],[x,Math.max(y,split-16),x+w,y+h]];
+        for(let i=0;i<2;i++){
+          const [l,t,r,b]=boxes[i]!,descriptor=scope.view.details[i],detail=e.local_details[i],dc={left:l,top:t,width:r!-l!,height:b!-t!};
+          const world=[l!*1000/image.width,(image.height-b!)*1000/image.width,r!*1000/image.width,(image.height-t!)*1000/image.width];
+          const matches=(v:unknown)=>Array.isArray(v)&&v.length===4&&v.every((n,j)=>Number.isFinite(n)&&Math.abs(n-world[j]!)<1e-7);
+          const native=detail?.evidence;
+          if(JSON.stringify(descriptor?.sourceView)!==JSON.stringify({crop:dc})||JSON.stringify(detail?.sourceView)!==JSON.stringify({crop:dc})||descriptor?.entity_ids?.length!==0||detail?.entity_ids?.length!==0||!matches(descriptor?.request?.world_window)||!matches(native?.view_request?.world_window)||!matches(native?.view_evidence?.world_window)||native?.view_evidence?.configuration_verified!==true||native?.view_evidence?.projection!=='WCS_XY_TOP'||native?.document!==e.document||!(/^[a-f0-9]{64}$/).test(native?.sha256??'')||Math.max(native?.width??0,native?.height??0)<2048||native?.capture_receipt?.stage!=='complete'||native?.capture_receipt?.cleanup_verified!==true||native?.capture_receipt?.restoration_verified!==true||native?.capture_receipt?.mutation_uncertain!==false)return false;
+        }
+      }
+      return !scope.geometry_only&&scope.targets.length===0&&scope.entity_ids.length===0&&Number.isSafeInteger(scope.native_window_catalog.count)&&scope.native_window_catalog.count>=0&&/^[a-f0-9]{64}$/.test(scope.native_window_catalog.sha256??'');
+    }
     return scope.targets.every((target:any)=>{const box=target.native_geometry?.bounding_box;return scope.entity_ids.includes(target.entity_id)&&target.native_geometry?.object_id===target.entity_id&&Array.isArray(box?.min)&&Array.isArray(box?.max)&&[...box.min.slice(0,2),...box.max.slice(0,2)].every(Number.isFinite)&&box.max[0]>=window[0]&&box.max[1]>=window[1]&&box.min[0]<=window[2]&&box.min[1]<=window[3];});
   }
   if(!scope.targets.length||scope.entity_ids.length!==scope.targets.length||new Set(scope.entity_ids).size!==scope.targets.length||new Set(scope.targets.map((t:any)=>t.entity_id)).size!==scope.targets.length)return false;

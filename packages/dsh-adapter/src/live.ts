@@ -756,8 +756,9 @@ export async function createLiveRuntime(options: LiveOptions) {
         }
         for(const detail of request.sourceDetails?.slice(0,4)??[]){content.push({type:'text',text:detail.label});const {attachment,audit}=await attachView(detail.path,detail.view,id);content.push({type:'text',text:'Image coordinate evidence: '+JSON.stringify(viewCoordinates(audit,request.observationFrame,request.observationViewAware))});content.push({type:'image',attachment});}
         for(const detail of request.cadDetails??[]){
-          if(detail.sourcePath&&detail.sourceView){content.push({type:'text',text:'Paired ORIGINAL detail for target entity IDs '+JSON.stringify(detail.entity_ids)});const {attachment,audit}=await attachView(detail.sourcePath,detail.sourceView,id);content.push({type:'text',text:JSON.stringify(viewCoordinates(audit))},{type:'image',attachment});}
-          content.push({type:'text',text:'Paired NATIVE CAD detail for ONLY target entity IDs '+JSON.stringify(detail.entity_ids)+'; real window plot, not an interpolated enlargement. '+JSON.stringify(detail.evidence)});const {attachment}=await attachView(detail.path,{},id);content.push({type:'image',attachment});
+          const targetLabel=detail.entity_ids.length?'target entity IDs '+JSON.stringify(detail.entity_ids):'the bound source-window partition; no individual entity pixel identity claim';
+          if(detail.sourcePath&&detail.sourceView){content.push({type:'text',text:'Paired ORIGINAL detail for '+targetLabel});const {attachment,audit}=await attachView(detail.sourcePath,detail.sourceView,id);content.push({type:'text',text:JSON.stringify(viewCoordinates(audit))},{type:'image',attachment});}
+          content.push({type:'text',text:'Paired NATIVE CAD detail for '+targetLabel+'; real window plot, not an interpolated enlargement. '+JSON.stringify(detail.evidence)});const {attachment}=await attachView(detail.path,{},id);content.push({type:'image',attachment});
         }
         emit({ type: 'agent.started', agentId: id, role: profile.role, parentId: request.parent?.id });
         handle.agent.followup(createUserMessage({ content, source: { kind: 'user' } }));
