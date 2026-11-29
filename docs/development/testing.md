@@ -541,3 +541,5 @@ REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonl
 2026-11-30 BUG160 / #20：pnpm typecheck、pnpm test 678/678（0skip）、pnpm smoke通过；定向22个Harness场景通过，包括精确重复/舍入等价抖动只源读1次/0写，改动提案合法通过，以及跨fork保留拒绝。初次retry fixture未改动二次几何导致失败，已更正并完整复验；私有bug160-final-tests.txt/bug160-smoke.txt。当前37未热加载该缓存，实机仍待。文档提交54ca228两组CI46308219144/46308215409通过。
 
 2026-11-30 BUG161/162 / #20：pnpm typecheck、pnpm test 681/681（0skip）、pnpm smoke通过；定向37/37。新增路径tight几何、context完整规范/哈希/跨界路径/快照变更/非法上下文与reject保留；初次无效tuple fixture触发TypeScript错误，显式tuple修正后完整复验。私有bug161-162-tests.txt/smoke.txt。BUG160提交0f97db4两组CI46309480054/46309474547成功。当前37未加载新装配，整图仍未通过。
+
+2026-11-30 受控修正设置：pnpm typecheck、pnpm test 683/683、pnpm smoke通过；定向53/53覆盖3/6/12/24、拒绝25、已用12即使预检失败也不归零、原用量/起点保留。私有correction24-tests.txt及smoke.txt。现有真实37仍上限12，未声称24实机通过。0c2182e两组CI46310561985/46310557455成功。

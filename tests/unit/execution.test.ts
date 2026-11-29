@@ -12,7 +12,7 @@ test('task authorization discloses and audits the configured correction limit be
  try{
   assert.ok(await owner.authorizeTask('configured',plan,async prompt=>{prompts++;assert.match(prompt,/最多6轮修正/);return true;},undefined,6));
   const log=(await readFile(join(dir,'execution.jsonl'),'utf8')).trim().split('\n').map(line=>JSON.parse(line));assert.equal(log.at(-1).repair_round_limit,6);
-  await assert.rejects(owner.authorizeTask('invalid',plan,async()=>{prompts++;return true;},undefined,13),/TASK_REPAIR_LIMIT_INVALID/);assert.equal(prompts,1);
+  await assert.rejects(owner.authorizeTask('invalid',plan,async()=>{prompts++;return true;},undefined,25),/TASK_REPAIR_LIMIT_INVALID/);assert.equal(prompts,1);
  }finally{await owner.dispose();}
 });
 
