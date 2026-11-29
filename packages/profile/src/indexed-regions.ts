@@ -89,7 +89,7 @@ export async function runIndexedRegions(c: Context) {
     const restoredIds = new Set(restoredFork?.restored_entity_ids ?? []);
     const knownLayers=new Set<string>();
     if(recovered&&c.observeRecentFull&&!Object.values(work.items).some(s=>s.pending_path_revision)){const snapshot=await c.observeRecentFull();if(!verifySourceCheckpoint(index,work,snapshot.entities).ok)throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');for(const entity of snapshot.entities)if(typeof entity.layer==='string')knownLayers.add(entity.layer);}
-    const canAwaitWindow = (item: SourceItem) => { const state = work.items[item.id]!; if(state.pending_path_revision||state.path_revision&&state.status!=='verified')return false;return sourceGapMayAwaitWindow(index,work,item,p.document!) || state.status === 'verified' || state.status === 'committed' && !state.path_revision && (!state.typography?.operation_id || state.typography.restored_by===restoredFork?.operation_id) && state.entity_ids.length > 0 && state.entity_ids.every(id => restoredIds.has(id)); };
+    const canAwaitWindow = (item: SourceItem) => { const state = work.items[item.id]!; if(state.pending_path_revision||state.path_revision&&state.status!=='verified'||state.status!=='verified'&&work.pending_review_ids?.includes(item.id))return false;return sourceGapMayAwaitWindow(index,work,item,p.document!) || state.status === 'verified' || state.status === 'committed' && !state.path_revision && (!state.typography?.operation_id || state.typography.restored_by===restoredFork?.operation_id) && state.entity_ids.length > 0 && state.entity_ids.every(id => restoredIds.has(id)); };
     const refitTool = names.find(name=>name.endsWith('__refit_text'));
     const repairCycle = c.textRepairCycle ?? 0,maxRounds=runtime.repairRoundLimit?.()??3;
     if(runtime.inspectSourceTypography && repairCycle < maxRounds) {
@@ -143,10 +143,13 @@ export async function runIndexedRegions(c: Context) {
         const afterBatch = async () => {
             await sync();
             const active = work.active_batch;
-            const scope = sourceBatchSelection(local.filter(i=>!canAwaitWindow(i)), work, active?.ids ?? work.pending_review_ids), selected = scope.items;
+            const candidates=local.filter(i=>!canAwaitWindow(i)),queued=work.pending_review_ids?.filter(id=>candidates.some(i=>i.id===id));
+            const scope = sourceBatchSelection(candidates, work, active?.ids ?? (queued?.length?queued:undefined)), selected = scope.items;
             if (!selected.length)
                 return;
-            work.pending_review_ids = selected.map(i=>i.id);
+            const selectedSourceIds=new Set(selected.map(i=>i.id));
+            work.pending_review_ids = [...new Set([...(work.pending_review_ids??[]),...selectedSourceIds])];
+            const clearSelectedReview=()=>{const remaining=work.pending_review_ids?.filter(id=>!selectedSourceIds.has(id));if(remaining?.length)work.pending_review_ids=remaining;else delete work.pending_review_ids;};
             const selectedIds = selected.flatMap(i => work.items[i.id]!.entity_ids);
             const readTargets = () => c.observeTargets ? c.observeTargets(selectedIds) : read();
             const snapshot = await readTargets(), assertReadOnly = readOnlyGuard();
@@ -166,10 +169,10 @@ export async function runIndexedRegions(c: Context) {
                 const coverage={complete:valid,deferred_to_complete_window:deferred,mode:'source-gap-local-pattern-with-exact-native-targets',entity_ids:selectedIds,scope_id:observed.binding.id,not_individual_pixel_entity_mapping:true};
                 const batch:ProgressiveRegion['batches'][number]={id:region.id+'-gap-'+(region.batches.length+1),operation_ids:selected.flatMap(i=>work.items[i.id]!.operation_ids),entity_ids:selectedIds,state_sha256:sourceDigest(snapshot.entities),checks:[...checks,{id:'source_visual_target_coverage',status:valid?'pass':deferred?'not_run':'fail',evidence:JSON.stringify(coverage)}],status:valid?'pass':deferred?'pending':'fail',review:observed.review};region.batches.push(batch);
                 for(const item of selected){const state=work.items[item.id]!;state.native_checks=checks.filter(c=>c.id==='source_'+item.id);state.visual_evidence={kind:'source-gap-local-pattern',scope_id:observed.binding.id,image_ref:observed.review.image_ref,report_sha256:sourceDigest(observed.review),native_target_ids:state.entity_ids,full_source_still_pending:true};if(valid){state.status='verified';delete state.visual_deferred;}else if(deferred)state.visual_deferred={reason:'gap_pattern_uncertain',source_sha256:index.source.sha256,source_item_sha256:sourceDigest(item),index_sha256:work.index_sha256,document:p.document!,entity_ids_sha256:sourceDigest(state.entity_ids),scope_id:observed.binding.id,review_sha256:sourceDigest(observed.review),accepted:false};}
-                if(valid||deferred)delete work.pending_review_ids;await c.checkpoint('source_gap_batch_observed',after);c.emit({type:'task.batch_verified',region:region.id,batch:batch.id,status:batch.status});if(!valid&&!deferred){
+                if(valid||deferred)clearSelectedReview();await c.checkpoint('source_gap_batch_observed',after);c.emit({type:'task.batch_verified',region:region.id,batch:batch.id,status:batch.status});if(!valid&&!deferred){
                     const repair=nativeValid?observed.repairInput(targets):null;
                     if(!repair)throw Error('SOURCE_GAP_BATCH_VISUAL_PENDING');
-                    region.source_path_repair_requested=true;region.source_path_repair_item_ids=selected.map(i=>i.id);region.source_path_pending_review=repair;region.status='blocked';region.failure='SOURCE_GAP_BATCH_REPAIR_PENDING';delete work.pending_review_ids;
+                    region.source_path_repair_requested=true;region.source_path_repair_item_ids=selected.map(i=>i.id);region.source_path_pending_review=repair;region.status='blocked';region.failure='SOURCE_GAP_BATCH_REPAIR_PENDING';clearSelectedReview();
                     await c.persist();c.emit({type:'task.source_review_handoff',reason:'SOURCE_GAP_BATCH_REPAIR_PENDING',region:region.id,source_ids:repair.item_ids,quality_accepted:false});await c.enter('correcting');return;
                 }if(deferred)c.emit({type:'task.source_gap_visual_deferred',region:region.id,batch:batch.id,entity_ids:selectedIds,accepted:false,next:'NEW complete source/CAD window, full Native bracket and all final gates required'});region.status='drawing';await c.enter('drawing');return;
             }
@@ -212,7 +215,7 @@ export async function runIndexedRegions(c: Context) {
             region.entity_ids = [...new Set(local.flatMap(i => work.items[i.id]!.entity_ids))];
             await c.checkpoint('indexed_batch_observed', after);
             const valid = coverage.complete;
-            if(valid)delete work.pending_review_ids;
+            if(valid)clearSelectedReview();
             batch.status = valid ? 'pass' : 'fail';
             for (const item of selected) {
                 const state = work.items[item.id]!;
@@ -505,7 +508,8 @@ export async function runIndexedRegions(c: Context) {
             // Finish a bounded read-only observation before giving the Agent
             // another drawing turn. A missing closeup is not a CAD defect.
             if (waiting.length && (region.checks?.length ? region.checks.every(c => c.status === 'pass') : Boolean(p.recovered_checkpoint)) && waiting.every(i => work.items[i.id]!.native_checks?.length && work.items[i.id]!.native_checks!.every(c => c.status === 'pass'))) {
-                const key = region.id + ':' + owner.facts().operations.length+(p.recovered_checkpoint?':'+sourceDigest(work.pending_review_ids??waiting.slice(0,64).map(i=>i.id)):'');
+                const queued=work.pending_review_ids?.filter(id=>waiting.some(i=>i.id===id));
+                const key = region.id + ':' + owner.facts().operations.length+(p.recovered_checkpoint?':'+sourceDigest(queued?.length?queued:waiting.slice(0,64).map(i=>i.id)):'');
                 const rounds = work.observation_rounds ??= {}, used = rounds[key] ?? 0;
                 if (!Number.isSafeInteger(used) || used < 0) throw new Error('SOURCE_OBSERVATION_CHECKPOINT_INVALID');
                 if (used >= 2) {

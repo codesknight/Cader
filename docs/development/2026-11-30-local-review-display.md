@@ -77,3 +77,10 @@ Worker-only correction f4fd900 passed both CI workflows. Original owner resumed 
 BUG165：已保存待验稿的输出不再无根据地宣称“模型中断”；SOURCE_GAP_BATCH_VISUAL_PENDING 有准确诊断建议。新代码需从上述已核对保存基线冷加载，原 Node owner 未热更新。下一受控开发回归显式允许最多 24 轮且保留已用 12 轮；默认仍为 3，128M 上限、原累计计数及原截止不变。
 
 新增测试区分真实失败和 fixture：合法局部失败交接、不可用/陈旧证据拒绝、准确 Native 子集检查复用、失败 ID 排序，以及交接后不能普通绘制。确定性测试不能冒充真实模型整图通过。原始报告、DWG、账本和保护证据仅留私有 .cader/runs/whole-sheet-20261127/attempt-37。
+
+
+## BUG167：恢复后待验队列与跳过批次规则冲突
+
+1465b5c两组CI通过。真实attempt38生产fork恢复4091成功、0unknown、预算/轮次保留；尚未付费调用模型，也无图元修改。随后source_tile_9在两次空afterBatch后报SOURCE_VISUAL_REOBSERVATION_LIMIT。证实：恢复实体的canAwaitWindow排除了仍有明确pending_review_ids的残差，而当前区域另有修订路径不能跳过；afterBatch仍只按全局残差ID选取，从候选集中选到0项，耗尽只读观察次数。
+
+修复不增额度：明确待检ID不能因恢复而跳过；pending队列按当前owner区域与eligible项选择，别区队列不能挡住本区可检查项；本批通过或交接只清除本批ID，保留其它区域待办。观察次数键只绑定本区实际待验集合。仍最多两次同一frontier观察，未知写入不恢复、旧视觉不沿用。新增fixture重现fork+先前路径修订+待验gap组合，以及跨owner队列不丢失；新鲜fail进入既有修正分支，0 Native新增。首个fixture漏装恢复时存在的native_checks，修正fixture后定向70/70通过，未修改真实旧报告。attempt38旧进程不能热载入，需完成保存和严格核对后受控冷恢复。

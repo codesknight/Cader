@@ -549,3 +549,5 @@ REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonl
 2026-11-30 BUG164：pnpm typecheck、pnpm test 689/689（0skip）、pnpm smoke通过，定向task-failures12/12。测试具体源worker终止与先前阶段步骤错误、QUOTA保留、其它模型错误保留；初次nullable quality.failure类型未兼容已修正，原检查失败不抹除。私有bug164-tests.txt及smoke.txt。BUG163 CI46312441102/46312436956成功；原2point精确worker输入离线通过，原连接新pass未重新选择该ID，不宣称相同ID实机触发已验证。
 
 2026-11-30 BUG165/166 / Issue #20：pnpm typecheck通过；pnpm test 706/706、0skip；pnpm smoke通过（实际DSH组件、确定性provider与Native fixture，非真实模型/CAD整图）。68项定向检查通过后增加5项精确子集与优先级检查，完整706覆盖全部新用例。Python未变，沿用f4fd900的70/70及Ruff/Python smoke，不重复冒称新执行。真实attempt37已保存4091、0unknown、209062ms独立严格Native核对通过，视觉失败保留，新交接实机待冷加载。
+
+2026-11-30 BUG167：pnpm typecheck、pnpm test（708/708、0skip）、pnpm smoke全部通过。定向70/70包含fork+路径修订+显式待验gap，以及跨owner队列保留；无新增Python产品变更。真实38生产fork和保存/P1通过4091，0unknown，41478997tokens不变，随后严格双文档核对进行中；0真实视觉调用，不能称局部修正或整图验收通过。

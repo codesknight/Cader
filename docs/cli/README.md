@@ -856,3 +856,5 @@ A valid two-vertex source path has no curve-fitting candidate: `cader_fit_source
 When a concrete source-worker failure terminates a quality task, the terminal report prioritizes that cause over an earlier child-reader invocation-step/generic failure. Provider quota failures and unrelated model errors retain their own diagnostics. This changes reporting only; quality acceptance and CAD recovery rules stay enforced.
 
 For complex reference redraws, a valid, localized failure in a newly added residual batch routes to the existing controlled path repair. Ordinary drawing pauses while repair is pending; incomplete or stale evidence still blocks. Independent source approval, permissions, serial Patch execution and renewed verification remain required. Failed evidence is retained, and a batch result never substitutes for whole-sheet acceptance. Saved drafts remain explicitly unaccepted.
+
+Checkpoint recovery retains explicit pending batch checks. A queue for another region cannot hide local checks, and completing one batch removes only its own pending IDs. Recovery never inherits old visual acceptance or replays acknowledged geometry.
