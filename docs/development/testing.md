@@ -521,3 +521,5 @@ REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonl
 2026-11-30 BUG154 / #20：新增真实DSH确定性模型跨Native证据epoch/预算恢复反例，定向5/5通过；首次完整658/658通过。补齐视觉/源额度失败码后最终完整测试与smoke运行中，最终结果随后追加。attempt33实际Main路径修订已通过生产MCP、Native及批次检查，4087待验稿保存/P1验证、0unknown、33047966累计tokens；严格Native采集中，不标整图通过。见2026-11-30-evidence-budget.md。
 
 2026-11-30 BUG154最终：Node24.9.0 pnpm typecheck通过，完整pnpm test 660/660通过、0skip，pnpm smoke通过（DSH组件fixture，非真实模型/CAD通过）。新增视觉/源额度失败码真实诊断，不再在CLI显示UNKNOWN。未修改Python，原Python58项结果保留。实际attempt33仍停在已保存待验边界，严格快照审查中。
+
+2026-11-30 BUG154实机跟进：d553f26两组CI通过；129531ms严格快照核对4086原Handle字段未变及1条已确认替代，4087源ID全部对应，0unknown，224受保护文件未变。正常结束旧专用writer/已保存CAD、0Save后，attempt34生产MCP fork恢复4087通过；保留round2、33047966token起点及128M总上限。实际新窗口scope已派发且458个旧视觉scope计数全保留，0unknown；完整绘图质量仍未通过。另做只读配对画幅诊断（非质量代理放行），见2026-11-30-evidence-budget.md。
