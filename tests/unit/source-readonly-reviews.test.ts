@@ -1,3 +1,4 @@
+import {fixtureWindowEvidence} from './source-window-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSourceWorklist,runIndexedRegions,sourceItemOperation,verifySourceCheckpoint} from '@cader/profile';
@@ -14,7 +15,7 @@ function fixture(tiles=2){
 }
 function report(question:string,status='pass'){
  const q=JSON.parse(question),scope=q.review_scope,ids=scope.entity_ids;
- return {review_valid:true,image_ref:'fixture-view',evidence:{reference:scope.evidence_mode==='cad-render-only'?null:{sha256:scope.source_sha256},document:'owned',review_scope:scope},structured:{verdict:status,checklist:[{requirement_id:q.requirements[0].id,status}]},scope_report:{scope_id:scope.id,checked_entity_ids:ids,geometry_checks:ids.map((entity_id:number)=>({entity_id,check:'primitive_visibility',status,evidence:'fixture observation'}))}};
+ return {review_valid:true,image_ref:'fixture-view',evidence:{reference:scope.evidence_mode==='cad-render-only'?null:{sha256:scope.source_sha256},document:'owned',review_scope:scope,...fixtureWindowEvidence(scope)},structured:{verdict:status,checklist:[{requirement_id:q.requirements[0].id,status}]},scope_report:{scope_id:scope.id,checked_entity_ids:ids,geometry_checks:ids.map((entity_id:number)=>({entity_id,check:'primitive_visibility',status,evidence:'fixture observation'}))}};
 }
 function context(f:ReturnType<typeof fixture>,observe:()=>Promise<any>,review:(q:string)=>Promise<any>){
  return {runtime:{executionStop:()=>null,setVerificationScope:()=>{},isCadReviewCurrent:async()=>false,reviewCadView:review} as any,owner:{definitions:()=>[],facts:()=>f.facts} as any,progressive:f.state,index:f.index,sourcePath:'fixture',task:'fixture',model:async():Promise<any>=>{throw Error('No writer is allowed in this fixture');},enter:async()=>{},persist:async()=>{},checkpoint:async()=>{},assertSource:async()=>{},observe,emit:()=>{},onEvidenceError:(_error:unknown)=>{},onVisual:()=>{}};

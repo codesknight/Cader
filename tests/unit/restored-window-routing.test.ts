@@ -1,3 +1,4 @@
+import {fixtureWindowEvidence} from './source-window-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runIndexedRegions, createSourceWorklist, sourceItemOperation } from '@cader/profile';
@@ -15,7 +16,7 @@ function fixture(options: { changedBefore?: boolean; changedAfter?: boolean; unc
   const p:any={recovered_checkpoint:{original_task_id:'old',original_manifest_sha256:'b'.repeat(64)},regions,plan:{regions:regions.map((r:any)=>({id:r.id}))},source_worklist:work,document:'owned'};
   const observed:{reads:number;models:number;questions:any[]}={reads:0,models:0,questions:[]};
   const facts=()=>({frozen:false,local_connection_id:'owner',scratch:'owned',native_target:{instance_id:'mcp',document_id:'doc'},operations:[{operation_id:'fork',tool:'fork_checkpoint',outcome:'committed',restored_entity_ids:entities.filter((_:any,i:number)=>!options.newCommitted||i>0).map((e:any)=>e.object_id),...(options.noReceipt?{}:{execution_receipt:{native_acknowledged:true,result_document_id:'doc'}})}]});
-  const c:any={index,progressive:p,owner:{facts,definitions:()=>[]},task:'generic original drawing',sourcePath:'fixture',runtime:{executionStop(){},setVerificationScope(){},async reviewCadView(question:string){const q=JSON.parse(question);observed.questions.push(q);return {review_valid:true,image_ref:'new-current-image',evidence:{reference:{sha256:index.source.sha256},document:'owned',review_scope:q.review_scope},structured:{verdict:options.uncertain?'uncertain':'pass',checklist:[{requirement_id:'indexed_region_fidelity',status:options.uncertain?'uncertain':'pass'}]}};}},
+  const c:any={index,progressive:p,owner:{facts,definitions:()=>[]},task:'generic original drawing',sourcePath:'fixture',runtime:{executionStop(){},setVerificationScope(){},async reviewCadView(question:string){const q=JSON.parse(question);observed.questions.push(q);return {review_valid:true,image_ref:'new-current-image',evidence:{reference:{sha256:index.source.sha256},document:'owned',review_scope:q.review_scope,...fixtureWindowEvidence(q.review_scope)},structured:{verdict:options.uncertain?'uncertain':'pass',checklist:[{requirement_id:'indexed_region_fidelity',status:options.uncertain?'uncertain':'pass'}]}};}},
     async model(){observed.models++;throw Error('MODEL_REQUESTED_'+p.active_region);},async observe(){observed.reads++;const rows=structuredClone(entities);if(options.changedBefore||options.changedAfter&&observed.reads===3)rows[0].constant_width=0;return {entities:rows,document:'owned',scope:'full_document'};},async observeTargets(){throw Error('PER_PRIMITIVE_CENSUS_NOT_EXPECTED');},async enter(){},async persist(){},async checkpoint(){},async assertSource(){},emit(){},onVisual(){}};
   return {c,p,work,observed};
 }
@@ -24,7 +25,7 @@ test('reviewed restore of 201 tiny paths requires NEW full-window comparison ins
   const {c,p,work,observed}=fixture();await runIndexedRegions(c);
   assert.equal(observed.models,0);assert.equal(observed.questions.length,1);assert.equal(observed.reads,3);
   assert.equal(observed.questions[0].review_scope.mode,'source-window');assert.equal(observed.questions[0].review_scope.geometry_only,false);
-  assert.equal(p.regions[0].status,'verified');assert.ok(Object.values(work.items).every(s=>s.status==='verified'&&(s.visual_evidence as any)?.image_ref==='new-current-image'));
+  assert.equal(p.regions[0].status,'verified');assert.ok(Object.values(work.items).every(s=>s.status==='verified'&&(s.visual_evidence as any)?.pair_image_refs?.[0]==='new-current-image'));
 });
 for(const options of [{uncertain:true},{changedAfter:true}])test('restored Native readiness never certifies an uncertain/stale fresh window: '+JSON.stringify(options),async()=>{
   const {c,p,work}=fixture(options);await runIndexedRegions(c);

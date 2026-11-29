@@ -144,7 +144,7 @@ export function sourceRenderScope(scoped: ReturnType<typeof sourceGroupReviewSco
 /** Full source coverage is reviewed only after all primitives exist. The crop
  * is an exact pixel-edge window shared by source and native plotting; crossing
  * entities are intentionally cropped on BOTH sides, never silently omitted. */
-export function sourceWindowReviewScope(index: ReferenceIndex, tile: number, entities: Entity[], document: unknown, snapshot: string) {
+export function sourceWindowReviewScope(index: ReferenceIndex, tile: number, entities: Entity[], document: unknown, snapshot: string, includeDetails = true) {
     const [x, y, a, b] = index.tiles[tile]!.view, s = 1000 / index.source.width, h = index.source.height;
     const window: [
         number,
@@ -154,7 +154,7 @@ export function sourceWindowReviewScope(index: ReferenceIndex, tile: number, ent
     ] = [x * s, (h - b) * s, a * s, (h - y) * s];
     const targets = entities.filter(e => e.bounding_box && e.bounding_box.max[0] >= window[0] && e.bounding_box.min[0] <= window[2] && e.bounding_box.max[1] >= window[1] && e.bounding_box.min[1] <= window[3]).map(e => ({ object_id: e.object_id, type: e.type, bounding_box: e.bounding_box, ...typeof e.text_string === 'string' ? { text_string: e.text_string } : {} }));
     const base = progressiveReviewScope({ region: 'source_tile_' + tile, mode: 'source-window', document, snapshot_hash: snapshot, source_sha256: index.source.sha256, entities: [], bounds: [[window[0], window[1]], [window[2], window[3]]], image: index.source, source_bounds: [[0, 0], [1, 1]], toSource: p => [p[0]! / 1000, 1 - p[1]! / s / h] });
-    const detailPartition = Math.max(a-x,b-y)>768 && targets.length ? {axis:(a-x>2*(b-y)?'x':'y') as 'x'|'y',overlap_pixels:16,count:2} : null;
+    const detailPartition = includeDetails && Math.max(a-x,b-y)>768 && targets.length ? {axis:(a-x>2*(b-y)?'x':'y') as 'x'|'y',overlap_pixels:16,count:2} : null;
     const split = detailPartition?.axis==='x' ? Math.floor((x+a)/2) : Math.floor((y+b)/2);
     const detailBoxes = !detailPartition ? [] : detailPartition.axis==='x' ? [[x,y,Math.min(a,split+16),b],[Math.max(x,split-16),y,a,b]] : [[x,y,a,Math.min(b,split+16)],[x,Math.max(y,split-16),a,b]];
     const details = detailBoxes.map(([left,top,right,bottom])=>({entity_ids:[] as number[],sourceView:{crop:{left:left!,top:top!,width:right!-left!,height:bottom!-top!}},request:{world_window:[left!*s,(h-bottom!)*s,right!*s,(h-top!)*s] as [number,number,number,number],min_long_edge:2048}}));

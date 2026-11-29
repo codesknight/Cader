@@ -1,4 +1,6 @@
 import { sourceTypographyInputs, inkProof, prepareTextRefitBatch, typographyCandidates } from './source-typography.js';
+import {reviewSourceWindowPairs,sourceWindowPairsAccepted} from './source-window-review.js';
+import type {SourceWindowPairBundle} from './source-window-review.js';
 import type { ReferenceIndex, SourceItem, ToolDefinition, createLiveRuntime } from '@cader/dsh-adapter';
 import type { ProgressiveState, ProgressiveRegion } from './progressive.js';
 import type { ExecutionSession } from './execution.js';
@@ -412,24 +414,20 @@ export async function runIndexedRegions(c: Context) {
         await c.assertSource();
         const before = await readFull(), hash = sourceDigest(before.entities), assertReadOnly = readOnlyGuard();
         if (recovered && !verifySourceCheckpoint(index, work, before.entities).ok) throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');
-        const observed: {region: ProgressiveRegion; review: Review}[] = [];
+        const observed: {region: ProgressiveRegion; bundle: SourceWindowPairBundle}[] = [];
         for (const region of pendingRegions.slice(offset, offset + 8)) {
             await c.assertSource(); assertReadOnly(); p.active_region = region.id;
             const tile = Number(region.id.replace('source_tile_', ''));
-            const scoped = sourceWindowReviewScope(index, tile, before.entities, p.document!, hash);
-            const requirements = [{ id: 'indexed_region_fidelity', description: '完整核对原图A与CAD图B的配对区域：所有可见符号、线条、标注字形/文字及小数点、线宽、布局和窗口内连接一致，无遗漏或新增。提供高清配对分区时逐对检查，其并集覆盖完整窗口；用实际高清证据核对粗图的断线、缺符号或字形疑点，不按粗图缩放伪影猜测修复，不得用原生读回代替视觉。两侧窗口具有同一原图像素边界，跨窗口实体在两侧同时截断是预期取景，不是缺陷；全图及跨区连接仍须单独验收。不得把先前图元通过当成本区域已经通过。' }];
             await c.enter('vision');
-            runtime.setVerificationScope('source-region-full:' + region.id);
-            const review = await runtime.reviewCadView(JSON.stringify({ review_scope: scoped.binding, requirements, original_request: c.task, entity_snapshot: [], native_snapshot_summary: scoped.binding.native_window_catalog, verification_scope: 'complete-source-window', note: 'All source items have now been drawn. Evaluate every visible source detail within the exact paired window, including source content with no matching native entity. This is a full paired-image window review, not a census of individual Native IDs. checked_entity_ids and defect entity_ids must be empty; describe actual visible differences by location within the paired image. Full Native identity/geometry is independently retained and verified by Harness.' }), c.signal, c.sourcePath, undefined, scoped.view);
-            c.onVisual(review, hash);
-            assertReadOnly(); observed.push({region, review});
-            region.last_review = review; region.status = 'partial_verified';
+            const bundle=await reviewSourceWindowPairs({runtime,index,tile,entities:before.entities,document:p.document!,snapshot:hash,sourcePath:c.sourcePath,task:c.task,signal:c.signal,onReview:async(review,part,pending)=>{c.onVisual(review,hash);assertReadOnly();region.last_review=review;region.window_review=structuredClone(pending);c.emit({type:'task.window_pair_reviewed',region:region.id,part,verdict:review.structured?.verdict,task_complete:false});await c.persist();}});
+            assertReadOnly(); observed.push({region, bundle});
+            region.window_review=bundle;region.status = 'partial_verified';
             await c.persist();
         }
         const after = await readFull(); assertReadOnly();
-        for (const {region, review} of observed) {
-            const valid = sourceBatchReviewAccepted(review, index.source.sha256, p.document!, hash, sourceDigest(after.entities), 'indexed_region_fidelity');
-            region.last_review = review;
+        for (const {region, bundle} of observed) {
+            const tile=Number(region.id.replace('source_tile_',''));
+            const valid=sourceWindowPairsAccepted(bundle,index,tile,before.entities,p.document!,hash,sourceDigest(after.entities));
             region.status = valid ? 'verified' : 'blocked';
             region.failure = valid ? null : 'SOURCE_FULL_REGION_VISUAL_PENDING';
             if (valid && recovered) for (const item of index.items.filter(i => sourceItemOwner(index, i) === Number(region.id.replace('source_tile_', '')))) {
@@ -437,7 +435,7 @@ export async function runIndexedRegions(c: Context) {
                 state.native_checks = verifySourceItem(index, item, state, after.entities);
                 if (state.native_checks.some(check => check.status !== 'pass')) throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');
                 state.status = 'verified';
-                state.visual_evidence = { scope: 'NEW complete source-window and fresh Native bracket; no historical visual pass reused', image_ref: review.image_ref, scope_id: (review.evidence as any)?.review_scope?.id, report_sha256: sourceDigest(review.structured) };
+                state.visual_evidence = { scope: 'NEW independent source/CAD pairs covering complete source-window and fresh Native bracket; no historical visual pass reused', pair_image_refs:bundle.parts.map(p=>p.review.image_ref), scope_id: bundle.parent_scope.id, bundle_sha256:sourceDigest(bundle) };
             }
             // Ownership checkpoints are independent of overlapping review windows.
             region.final_sha256 = sourceDigest(after.entities.filter(e => region.entity_ids.includes(e.object_id)));

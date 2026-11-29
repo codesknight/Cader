@@ -499,3 +499,5 @@ BUG135（confirmed，修复待真实CAD回归）：OCR留白框被当成文字�
 BUG136（confirmed，协同修复复验中）：正常退出原writer后PID被Chrome复用，恢复PID-only检查拒绝。attempt24确切not_dispatched、无claim/native、0unknown。MCP增加本地审核原executable路径，有限查询句柄取真实映像+samefile，只接受不同映像证明原owner已退出；相同映像/无字段/无法查询继续拒绝，复制前后双检。实际Node→Chrome原生身份核验及38 checkpoint、全365/34skipped通过；不终止Chrome或篡改原PID，原图完整恢复/视觉验收仍待通过。
 
 BUG137（confirmed能力缺口，修复待实机复验）：完整源窗口仅总览且Native目录精简后不再有目标驱动局部图；粗图报告与细线可见性存在分歧，未证明都是误判。补全窗口覆盖的两个真实高清配对分区及强制证据检查，保留全部验收条件/粗图失败；实际DSH6图装配和错配反例通过。原始图真实高清复验待执行。见[记录](2026-11-29-source-window-hd.md)。
+
+BUG138（confirmed矛盾，修复待真实单对复核）：6张图同次评审中，至少一项缺失断言与相应真实截图可见内容矛盾，不能假定其余失败均误判。改为每模型调用一对图、程序检查两分区真实报告合取及覆盖，保留Native/源图/文件门禁与旧失败。已补真实DSH合成图装配和拒绝反例，待留存真实图像单对复核。见[记录](2026-11-29-independent-window-pairs.md)。

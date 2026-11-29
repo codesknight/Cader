@@ -1,3 +1,4 @@
+import {fixtureWindowEvidence} from './source-window-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseReferenceIndex, sourceItemView, observedArguments } from '@cader/dsh-adapter';
@@ -147,7 +148,7 @@ test('Scheduler cannot promote primitive checkpoints without every full source-w
  const entities=[{object_id:1,type:'AcDbText',text_string:'fixture',bounding_box:{min:[250,200,0],max:[550,300,0]}}];
  const regions=v.tiles.map((_,i)=>({id:'source_tile_'+i,status:'partial_verified',failure:null,entity_ids:[1],batches:[],repairs:0}));
  const p:any={document:'owned',source_worklist:work,regions,plan:{regions:regions.map(r=>({id:r.id}))}};const questions:any[]=[];let modelCalls=0;
- const runtime:any={executionStop:()=>null,setVerificationScope:()=>{},async reviewCadView(question:string){const q=JSON.parse(question);questions.push(q);return {review_valid:true,image_ref:'fixture',evidence:{reference:{sha256:v.source.sha256},document:'owned',review_scope:q.review_scope},structured:{verdict:questions.length===1?'uncertain':'pass',checklist:[{requirement_id:'indexed_region_fidelity',status:questions.length===1?'uncertain':'pass'}]}};}};
+ const runtime:any={executionStop:()=>null,setVerificationScope:()=>{},async reviewCadView(question:string){const q=JSON.parse(question);questions.push(q);return {review_valid:true,image_ref:'fixture',evidence:{reference:{sha256:v.source.sha256},document:'owned',review_scope:q.review_scope,...fixtureWindowEvidence(q.review_scope)},structured:{verdict:questions.length===1?'uncertain':'pass',checklist:[{requirement_id:'indexed_region_fidelity',status:questions.length===1?'uncertain':'pass'}]}};}};
  await runIndexedRegions({runtime,owner:{definitions:()=>[],facts:()=>({native_target:{document_id:'identity'}})} as any,progressive:p,index:v,sourcePath:'fixture',task:'fixture',model:async()=>{modelCalls++;throw new Error('Unexpected model');},enter:async()=>{},persist:async()=>{},checkpoint:async()=>{},assertSource:async()=>{},observe:async()=>({entities,document:'owned',document_revision:null,observed_at:'fixture',scope:'full_document'}),emit:()=>{},onEvidenceError:()=>{},onVisual:()=>{}});
  assert.equal(questions.length,2);assert.equal(modelCalls,0);assert.equal(regions[0]!.status,'blocked');assert.equal(regions[1]!.status,'verified');assert.equal(regions[0]!.failure,'SOURCE_FULL_REGION_VISUAL_PENDING');assert.ok(questions.every(q=>q.review_scope.mode==='source-window'&&!q.review_scope.geometry_only));assert.ok(!regions.every(r=>r.status==='verified'));
 });
