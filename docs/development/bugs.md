@@ -495,3 +495,5 @@ BUG133（confirmed，MCP协同修复）：已退出原writer的PROCESS_QUERY_INF
 BUG134（confirmed，修复待真实视觉回归）：完整配对窗口包含571实体时，236185字节Native目标目录重复进入视觉上下文并消耗预算。改为窗口级目录count/hash与完整Native前后快照，实际投影1098字节；不宣称逐ID像素观察，不减少源图窗口内容。组件测试通过，真实新视觉待验。[记录](2026-11-29-source-typography.md)。
 
 BUG135（confirmed，修复待真实CAD回归）：OCR留白框被当成文字墨迹框进行fit，真实原图文字偏大/重叠。新增固定源墨迹检查、受控refine-text-layout批次及MCP refit_text，保留原文/ID/历史，unknown不重放；修复后重新Native/视觉/整图门禁。源118框本地检查clear不等于CAD通过。[记录](2026-11-29-source-typography.md)。
+
+BUG136（confirmed，协同修复复验中）：正常退出原writer后PID被Chrome复用，恢复PID-only检查拒绝。attempt24确切not_dispatched、无claim/native、0unknown。MCP增加本地审核原executable路径，有限查询句柄取真实映像+samefile，只接受不同映像证明原owner已退出；相同映像/无字段/无法查询继续拒绝，复制前后双检。实际Node→Chrome原生身份核验及38 checkpoint、全365/34skipped通过；不终止Chrome或篡改原PID，原图完整恢复/视觉验收仍待通过。

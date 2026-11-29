@@ -477,3 +477,5 @@ REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonl
 2026-11-29 / #20 / BUG133：协同MCP checkpoint30 tests、全347 passed/34 skipped及两项远程CI通过；最低查询权限读取真实已退出writer38636 exit0，仍拒绝当前运行PID。attempt22独立65531ms完整3619项Native比对批准基线一致，Saved=false窗口保留；这不等于新视觉验收。当前attempt23真实回归未完成。
 
 2026-11-29 BUG134/135 / #20：Node24.9.0 `pnpm typecheck`、`pnpm test` 521/521、`pnpm smoke`通过（真实DSH、模型/Native为确定性fixture，未测完整真实app）。`uv run --project cader-mcp ruff check cader-mcp`、`ruff format --check cader-mcp`、`pytest -q cader-mcp/tests`通过（36 passed）；原图helper CLI118/118隔离墨迹clear为源图本地检查，不是CAD验收。协同MCP `python -m pytest -q` 357 passed/34 skipped，含内存MCP协议回执关联。整图真实文字修复与新完整窗口未运行；旧attempt23有真实失败，保存3620实体，0unknown，20M cap触发。见[测试边界与证据](2026-11-29-source-typography.md)。
+
+2026-11-29 BUG136：协同MCP `python -m pytest -q tests/test_checkpoint.py` 38 passed；全量365 passed/34 skipped。真实本机有限权限查询确认原Node45716 PID复用为Chrome；这是进程身份验证，不是CAD验收。attempt24恢复在Native派发前拒绝，0模型tokens/0Native/无claim。新同授权恢复25正在运行；此前Cader02e1233的完整typecheck/521 tests/DSH组件smoke及两组CI通过。
