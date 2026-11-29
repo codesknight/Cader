@@ -564,3 +564,5 @@ BUG165：保存待验稿的失败说明误称模型中断，已修正分类和�
 ### BUG-168（2026-11-30，Issue #20）
 
 真实39原子Patch预算拒绝正确0写入，但编译保存pending目标后临时候选引用状态失效；队列续跑报SOURCE_CURVE_CANDIDATE_STALE_OR_UNKNOWN/CONTINUATION_OPERATION_FAILED。已修复为队列保存解析后的精确提案，仍重新compile/核验Native和已确认前缀；定向20/20，完整复验进行中。原失败、保存文件与0unknown记录保留，旧owner通过新Runtime续已准未派发项，不冒称加载新Node代码。
+
+BUG167补充：路径替换reconcile原先直接把待验队列覆盖为本路径，已改为去重合并并测试幂等，710/710通过；与afterBatch只清本批的规则一致。实际新版冷加载验证待执行。

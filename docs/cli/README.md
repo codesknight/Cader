@@ -860,3 +860,5 @@ For complex reference redraws, a valid, localized failure in a newly added resid
 Checkpoint recovery retains explicit pending batch checks. A queue for another region cannot hide local checks, and completing one batch removes only its own pending IDs. Recovery never inherits old visual acceptance or replays acknowledged geometry.
 
 When a numeric path candidate reaches atomic batch budget rollover, continuation retains its exact resolved proposal instead of relying on an ephemeral candidate_ref. The next round recompiles through source, Native and known-prefix checks; acknowledged operations remain non-replayable.
+
+Path-replacement receipt reconciliation also merges pending checks, preserving other acknowledged source items that still require review.

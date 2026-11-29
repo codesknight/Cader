@@ -176,6 +176,6 @@ export function reconcileSourcePathRefinement(work:SourceWorklist,operations:Cad
     (s.history??=[]).push({reason:'source_path_hypothesis_revised',prior_native_checks:s.native_checks,prior_visual:s.visual_evidence,old_entity_id:r.prior.entity_id,new_entity_id:r.created_entity_id,evidence_sha256:r.evidence_sha256,quality_accepted:false});
     delete s.native_checks;delete s.visual_evidence;delete s.visual_deferred;
     s.source_evidence={kind:'independent-revised-source-path',source_sha256:r.source_sha256,parent_index_sha256:r.parent_index_sha256,target_sha256:r.target_sha256,evidence_sha256:r.evidence_sha256,semantic_pending:true,quality_accepted:false};
-    work.pending_review_ids=[batch.ids[0]!];
+    work.pending_review_ids=[...new Set([...(work.pending_review_ids??[]),batch.ids[0]!])];
   }
 }

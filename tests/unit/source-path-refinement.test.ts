@@ -31,6 +31,12 @@ test('known create prefix resumes only old-ID deletion; never recreates confirme
   const deletion=f.ack(0,'delete',[],[1]);reconcileSourceBatch(f.work,[create,deletion]);assert.deepEqual(f.s.entity_ids,[2]);assert.equal(f.s.status,'committed');
 });
 
+test('reconciling a path replacement adds its pending review without discarding another queued source item',()=>{
+ const f=fixture(),other={...f.item,id:'other'};f.index.items.push(other);f.work.items.other={status:'committed',entity_ids:[9],operation_ids:['other-original']};f.work.index_sha256=sourceDigest(f.index);f.work.pending_review_ids=['other'];
+ f.prepare([f.native(1),f.native(9)]);const operations=[f.ack(0,'new',[2]),f.ack(1,'delete',[],[1])];reconcileSourceBatch(f.work,operations);reconcileSourceBatch(f.work,operations);
+ assert.deepEqual(f.work.pending_review_ids,['other','stroke']);assert.deepEqual(f.work.items.other.entity_ids,[9]);assert.deepEqual(f.s.entity_ids,[2]);
+});
+
 for(const defect of ['native','foreign_entity','source','unsupported','uncertain','capacity','unchanged','outside','nan','width','already_unknown'] as const)test('entire path patch rejects '+defect+' before source/Native mutation',()=>{
   const f=fixture(),entities=[f.native(1)];let capacity=2;
   if(defect==='native')entities[0]!.coordinates[0]++;

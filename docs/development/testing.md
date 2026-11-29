@@ -553,3 +553,5 @@ REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonl
 2026-11-30 BUG167：pnpm typecheck、pnpm test（708/708、0skip）、pnpm smoke全部通过。定向70/70包含fork+路径修订+显式待验gap，以及跨owner队列保留；无新增Python产品变更。真实38生产fork和保存/P1通过4091，0unknown，41478997tokens不变，随后严格双文档核对进行中；0真实视觉调用，不能称局部修正或整图验收通过。
 
 2026-11-30 BUG168：pnpm typecheck通过，pnpm test 709/709、0skip，pnpm smoke通过；实际DSH预算交接定向20/20，新例验证候选值持久于预算队列而不重解失效引用，原1234 fixture token不归零。产品Python未变。真实39旧Node1d236a4保留，same-owner普通续跑待准未派发目标；新BUG168 Node尚未实机加载，不能用fixture标为整图通过。
+
+2026-11-30 BUG167对账跟进：pnpm typecheck、pnpm test（710/710、0skip）、pnpm smoke通过；SourcePath定向35/35。新用例在真实对账函数中确认另一个合法源ID的待办不被替换提交覆盖。旧39真实Native续跑已完成第三次创建/删除，0unknown，不代表加载新代码。

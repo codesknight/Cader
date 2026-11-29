@@ -101,3 +101,5 @@ round14遇到BUG168：sourceBatch.compile已保存经独立源批准的pending�
 独立只读裁片对照确认部分标注被离散路径化，出现缺笔与粘连；这不是可直接豁免的视觉误报。现有路径修订和原生TEXT布局修订可复用，但尚无将多个已提交字形路径原子迁移为原生TEXT、同时保留源ID/恢复账本/验收关联的成组入口。不能偷偷删除旧ID、伪造一对一映射或把多条线替换成一个文字后仍宣称旧Native检查通过。
 
 Autodesk的[Vectorizing Raster Text](https://help.autodesk.com/cloudhelp/2022/ENU/AutoCAD-RasterDesign/files/GUID-4936CADD-DA2D-4C39-AA88-D1B0C891D871.htm)明确采用文字识别并转换为TEXT/MTEXT；[Converting Raster Entities to Vector](https://help.autodesk.com/cloudhelp/2023/ENU/AutoCAD-RasterDesign/files/GUID-907A2991-A772-4134-A6C4-AFF74F6A138D.htm)将几何向量化与文字识别分开。由此推断，逐碎笔画修补不能代替有独立OCR、边界与来源关系的文字表示；成组表示迁移仍是需要设计/测试的新能力，本次未实现、未授权外部软件安装、也未借此放宽现有验收。
+
+BUG167对账跟进：审查SourcePath完成分支又发现pending_review_ids直接赋单元素，可能丢其它待办；改为去重合并，当前批次观察仍只清本批。新增真实SourceWorklist+回执fixture覆盖幂等reconcile和其它源ID保留，定向35/35；不冒称旧owner已热载入。
