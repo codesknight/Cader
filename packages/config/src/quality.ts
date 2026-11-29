@@ -1,10 +1,12 @@
 import { z } from 'zod';
 const Text = z.string().min(1).max(800);
+const ReviewBox=z.tuple([z.tuple([z.number().min(0).max(1),z.number().min(0).max(1)]),z.tuple([z.number().min(0).max(1),z.number().min(0).max(1)])]).refine(([a,b])=>a[0]<b[0]&&a[1]<b[1],'Positive normalized source bounds required');
 export const VisualReport = z.object({
   verdict: z.enum(['pass', 'fail', 'uncertain']),
   defects: z.array(z.object({
     type: Text, severity: z.enum(['minor', 'major', 'critical']),
-    location: Text, evidence: Text, suggestion: Text, entity_ids: z.array(z.number().int().positive()).max(20)
+    location: Text, evidence: Text, suggestion: Text, entity_ids: z.array(z.number().int().positive()).max(20),
+    source_bounds: ReviewBox.optional()
   }).strict()).max(8),
   checklist: z.array(z.object({ requirement_id: z.string().max(64), status: z.enum(['pass', 'fail', 'uncertain']), evidence: Text }).strict()).max(32),
   uncertainties: z.array(Text).max(8)

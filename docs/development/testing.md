@@ -483,3 +483,5 @@ REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonl
 2026-11-29 BUG137 / #20：Node24.9.0 `pnpm typecheck`、`pnpm test`532/532、`pnpm smoke`通过。包含真实DSH装配的6张配对图片（确定性模型/Native capture fixture），分区覆盖及缺图、坐标、旋转、文档、恢复、分辨率反例。原始attempt25真实模型+CAD：118次refit全部确认/批次视觉通过，完整窗口7通过28待验；P1保存/重开及独立严格Native3620、Saved=true通过，整图未通过。生产source_residual读取实际P1 Native：0missing/extra/annotation_missing/unsupported，非实际渲染验收。MCP源码无新增变更，365/34skipped及两组CI此前通过；高清真实模型/CAD回归待执行。
 
 2026-11-29 BUG138 / #20：Node24.9.0 `pnpm typecheck`、`pnpm test`540/540及`pnpm smoke`通过。含实际DSH两次独立模型调用，每次精确2张图片（合成PNG/确定性模型和Native回调，不代表真实CAD）。Schema/覆盖/Native/source/document/uncertain/分辨率拒绝反例通过。真实attempt26使用启动时d74ff0a版本，完整35窗口高清评审13通过22未通过；新代码未热注入旧owner。909ee74独立留存真实图像模型复核已执行（reassess-single-pair26.mjs），两个分区仍未通过，36236新增tokens纳入预算；未修改原始失败。probe-glyph-path-rendering.py真实AutoCAD组件实验完成，19路径与60同边trails渲染差56像素，非Agent完整任务通过。[结论](2026-11-29-final-window-evidence.md)。
+
+2026-11-29 BUG139 / #20：Node24.9.0 pnpm typecheck、pnpm test（557/557）及pnpm smoke通过。新增结构化缺陷框和源框到WCS一次变换、原失败保留、所有局部与完整图合取、错框/错文档/丢证据/变更截图拒绝；实际DSH两图装配及local→复用原图再评（合成图片/确定性模型和capture），不是实际CAD。新实机回归待执行。详见[实现](2026-11-29-local-defect-reconciliation.md)。
