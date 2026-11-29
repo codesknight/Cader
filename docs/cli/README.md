@@ -1,5 +1,7 @@
 # Cader CLI User Guide
 
+Visual retry allowances follow the source, document and current Native evidence. Edited geometry requires fresh verification; unchanged evidence retains its retry limit across resumes. Cumulative task costs and deadlines remain in force, and local passes do not replace whole-sheet or DWG acceptance.
+
 
 **English** · [简体中文](README.zh-CN.md) · [Project home](../../README.md) · [Documentation](../README.md)
 

@@ -61,6 +61,8 @@ const hints: Record<string, string> = {
   USAGE_ERROR: 'Check --help. exec accepts a task; live-smoke accepts --task only with --quality. Unknown options and empty values are rejected.',
   MODEL_STEP_BUDGET_EXCEEDED: '任务模型步骤达到总上限；质量任务已停止新操作并保留进度，续轮不会绕过总限额。',
   TOOL_BUDGET_EXCEEDED: '当前普通执行回合已达工具上限；质量任务使用检查点自动续轮，任务总限额仍然有效。',
+  VISUAL_REVIEW_BUDGET_EXCEEDED: '当前证据范围的视觉重试额度已耗尽，保留待验状态和进度；相同证据不会因续跑重置额度。核查失败报告及范围绑定，图元修改后必须使用新的Native证据重新验证。任务累计成本和时限仍有效。',
+  SOURCE_REVIEW_BUDGET_EXCEEDED: '当前源证据范围的分析额度已耗尽，保留未完成条件；核查源报告与范围绑定，不反复清点或重放CAD操作。任务累计成本和时限仍有效。',
   TASK_TOOL_BUDGET_EXCEEDED: '任务总工具预算已达上限，进度已保留；单轮续期不会重置总预算，尚未通过验收。',
   TASK_CAD_BUDGET_EXCEEDED: '任务总CAD操作预算已达上限，进度已保留；不会重放已确认操作。',
   TASK_TOKEN_BUDGET_EXCEEDED: '任务累计模型token用量达到配置上限，已停止新请求；进度待核验。这是用量限制，不是服务商余额判断。',

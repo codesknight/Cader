@@ -7,6 +7,10 @@ import { createLiveRuntime, LlmError, defineTool } from '@cader/dsh-adapter';
 import type { StreamChunk } from '@cader/dsh-adapter';
 import { runTask, runLiveSmoke, describeFailure, failureFromError } from '@cader/profile';
 
+for(const code of ['VISUAL_REVIEW_BUDGET_EXCEEDED','SOURCE_REVIEW_BUDGET_EXCEEDED'])test('verification scope exhaustion retains its actual diagnostic: '+code,()=>{
+ const result=describeFailure(code,'verification');assert.equal(result.errorCode,code);assert.equal(result.source,'verification');assert.match(result.hint,/证据范围/);assert.match(result.hint,/累计成本和时限/);
+});
+
 test('task and smoke propagate actual DSH QUOTA to terminal and saved verification without secrets', async () => {
   const prior = process.env.CADER_PROVIDER_FIXTURE;
   const secret = 'sk-quotafixture-private';

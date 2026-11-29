@@ -19,6 +19,29 @@ function png(w:number,h:number){
  const raw=Buffer.alloc((w+1)*h,255);for(let y=0;y<h;y++)raw[y*(w+1)]=0;
  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',header),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);
 }
+test('actual DSH full-window retry caps follow evidence epochs and survive resume',async()=>{
+ const root=process.cwd(),dir=resolve('.cader/tests/source-window-epoch-budget');await mkdir(dir,{recursive:true});
+ const image=join(dir,'source.png');await writeFile(image,png(2048,2048));
+ const sha=createHash('sha256').update(await readFile(image)).digest('hex'),config=await loadConfig(root);
+ process.env.CADER_PAIR_EPOCH_FIXTURE='offline-fixture';let captures=0,models=0;
+ const makeRuntime=()=>createLiveRuntime({...config,root,runDirectory:dir,runtime:{...config.runtime,max_visual_reviews_per_turn:1},profiles:config.profiles.map(p=>({...p,api_key_env:'CADER_PAIR_EPOCH_FIXTURE'})),captureCadView:async(_s,view)=>{captures++;return {path:image,evidence:{document:'owned',...fixtureWindowEvidence({view}),sha256:sha}};}});
+ const index:any={source:{sha256:sha,width:2048,height:2048},tiles:[{owner:[0,0,2048,2048],view:[0,0,2048,2048]}]},entities=[{object_id:1,bounding_box:{min:[0,0,0],max:[1000,1000,0]}}];
+ const attach=(runtime:Awaited<ReturnType<typeof makeRuntime>>)=>runtime.ctx.on('llm/stream',async function*(request):AsyncGenerator<StreamChunk>{
+  models++;const schema:any=request.tools!.find(t=>t.name==='cader_submit_visual_report')!.parameters,id=('epoch-'+models)as any;
+  const args=JSON.stringify({scope_id:schema.properties.scope_id.const,checked_entity_ids:[],verdict:'pass',defects:[],checklist:[{requirement_id:'indexed_region_fidelity',status:'pass',evidence:'deterministic fixture'}],uncertainties:[]});
+  yield{type:'block-start',index:0,blockType:'tool-call'};yield{type:'tool-call-delta',index:0,id,name:'cader_submit_visual_report',argumentsDelta:args};yield{type:'block-end',index:0,block:{type:'tool-call',id,name:'cader_submit_visual_report',arguments:args}};yield{type:'finish',reason:{kind:'tool-calls'}};
+ });
+ const run=(runtime:Awaited<ReturnType<typeof makeRuntime>>,snapshot:string)=>reviewSourceWindowPairs({runtime,index,tile:0,entities,document:'owned',snapshot,sourcePath:image,task:'generic source fidelity'});
+ let runtime=await makeRuntime();attach(runtime);
+ try{
+  runtime.enableTaskBudget();const first=await run(runtime,'native-before-repair');assert.ok(sourceWindowPairsAccepted(first,index,0,entities,'owned','native-before-repair','native-before-repair'));
+  const second=await run(runtime,'native-after-repair');assert.ok(sourceWindowPairsAccepted(second,index,0,entities,'owned','native-after-repair','native-after-repair'));assert.equal(captures,4);assert.equal(models,4);
+  const saved=runtime.budgetState(),counts=saved.verification_scopes.visual;assert.equal(counts.length,4);assert.ok(counts.every(([,n])=>n===1));
+  await runtime.dispose();runtime=await makeRuntime();attach(runtime);runtime.enableTaskBudget();runtime.restoreTaskBudget(saved);
+  await assert.rejects(run(runtime,'native-after-repair'),/VISUAL_REVIEW_BUDGET_EXCEEDED/);assert.equal(captures,4);assert.equal(models,4);
+  assert.equal(runtime.budgetState().started_at,saved.started_at);assert.equal(runtime.budgetState().reported_tokens,saved.reported_tokens);
+ }finally{await runtime.dispose();}
+});
 for(const mode of ['pass','resolved','local-fail','gap-batch']as const)test('actual DSH source pair and local reconciliation: '+mode,async()=>{
  const root=process.cwd(),dir=resolve('.cader/tests/source-window-independent-pairs-'+mode);await mkdir(dir,{recursive:true});const image=join(dir,'source-fixture.png');await writeFile(image,png(2048,2048));const sha=createHash('sha256').update(await readFile(image)).digest('hex');
  const config=await loadConfig(root);process.env.CADER_PAIR_RUNTIME_FIXTURE='offline-fixture';let captures=0,models=0,attachments=0;

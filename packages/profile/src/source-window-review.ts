@@ -46,7 +46,10 @@ export async function reviewSourceWindowPairs(options:{runtime:Pick<Runtime,'set
  const {parent,parts}=sourceWindowPairScopes(options.index,options.tile,options.entities,options.document,options.snapshot);
  const result:SourceWindowPairBundle={contract:'cader-source-window-pairs/1',parent_scope:parent.binding,parts:[],provenance:'Harness conjunction of independent real model reports; no synthesized model verdict or screenshot'};
  for(let i=0;i<parts.length;i++){
-  const part=parts[i]!;options.runtime.setVerificationScope('source-region-full:'+parent.binding.region+':pair:'+i);
+  // A corrected Native epoch needs fresh evidence. Reusing a region/index key
+  // spends its old retry allowance even when the actual drawing has changed.
+  // The stable evidence binding preserves same-epoch limits across resumes.
+  const part=parts[i]!;options.runtime.setVerificationScope('source-region-full:'+part.binding.id);
   const requirements=[{id:'indexed_region_fidelity',description:'核对当前原图A与CAD图B全部可见内容：符号含义、文字/数值/小数点、必要线宽、相对布局和窗口内连接一致，无遗漏或新增。允许未指定的字体、抗锯齿和源像素矢量近似差异，不能以近似为由豁免文字错误、缺线、错误连接或不可读内容。同窗边界的共同截断是预期取景，跨窗完整性及全图连接另验。每项缺陷提供本次Image A局部0..1的source_bounds。'}];
   const question={review_scope:part.binding,requirements,original_request:options.task,entity_snapshot:[],native_snapshot_summary:part.binding.native_window_catalog,verification_scope:'independent-source-window-pair',note:'Only this single A/B pair is supplied. Inspect every visible source detail, including content without matching Native geometry. checked_entity_ids and defect entity_ids must be empty. No individual pixel/entity mapping is claimed; every other part must independently pass before the whole window can pass.'};
   const review=await options.runtime.reviewCadView(JSON.stringify(question),options.signal,options.sourcePath,undefined,part.view);
