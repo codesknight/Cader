@@ -4,6 +4,7 @@ import type { SourceState, SourceWorklist } from './source-worklist.js';
 import { assertSourceWorklist, cadRequestDigest, sourceDigest, sourceItemOperation, verifySourceItem,verifySourceCheckpoint,sourceItemOwner } from './source-worklist.js';
 
 type Path = Extract<SourceItem, {kind:'path'}>;
+export interface SourceRepairGroupScope {key:string;crop:{left:number;top:number;width:number;height:number};defect:unknown;source_ids:string[]}
 export interface SourcePathRevision {
   source_sha256: string;
   parent_index_sha256: string;
@@ -47,7 +48,7 @@ export function currentSourceRepairReports(index:ReferenceIndex,document:string,
 
 /** Bound repair context to an actual reported source crop. A path's large
  * bounding box alone is not evidence that its segments intersect the defect. */
-export function sourcePathRepairContext(index:ReferenceIndex,work:SourceWorklist,tile:number,bundle:any,cursor=0,preferredIds:readonly string[]=[]){
+export function sourcePathRepairContext(index:ReferenceIndex,work:SourceWorklist,tile:number,bundle:any,cursor=0,preferredIds:readonly string[]=[],frozenGroups?:SourceRepairGroupScope[]){
   const view=index.tiles[tile]!.view;
   let crop={left:view[0],top:view[1],width:view[2]-view[0],height:view[3]-view[1]},defect:unknown=null;
   const crops:{crop:typeof crop;defect:unknown}[]=[];
@@ -73,17 +74,21 @@ export function sourcePathRepairContext(index:ReferenceIndex,work:SourceWorklist
     const xy=path.closed?[...path.points,path.points[0]!]:path.points;
     return xy.slice(1).some((p,j)=>intersects(xy[j]!,p));
   }).slice(0,16).map(item=>({item,current_revision:work.items[item.id]!.path_revision?.target,pending_path_revision:work.items[item.id]!.pending_path_revision?.target,entity_ids:work.items[item.id]!.entity_ids}));
-  const groups:{crop:typeof crop;defect:unknown;paths:ReturnType<typeof select>}[]=[],seen=new Set<string>();
-  for(const option of crops){
+  const groups:{key:string;crop:typeof crop;defect:unknown;paths:ReturnType<typeof select>;source_ids:string[]}[]=[],seen=new Set<string>();
+  if(frozenGroups){
+    if(!frozenGroups.length||frozenGroups.length>64||new Set(frozenGroups.map(g=>g.key)).size!==frozenGroups.length)throw Error('SOURCE_REPAIR_GROUP_CHECKPOINT_INVALID');
+    for(const g of frozenGroups){const b=g.crop;if(!Array.isArray(g.source_ids)||g.source_ids.length>16||g.source_ids.some(id=>!/^\w{1,64}$/.test(id))||g.key!==sourceDigest(g.source_ids)||new Set(g.source_ids).size!==g.source_ids.length||![b.left,b.top,b.width,b.height].every(Number.isFinite)||b.left<view[0]||b.top<view[1]||b.width<=0||b.height<=0||b.left+b.width>view[2]||b.top+b.height>view[3])throw Error('SOURCE_REPAIR_GROUP_CHECKPOINT_INVALID');crop=b;groups.push({...g,paths:select().filter(p=>g.source_ids.includes(p.item.id))});}
+  }
+  for(const option of frozenGroups?[]:crops){
     crop=option.crop;defect=option.defect;const paths=select(),key=sourceDigest(paths.map(p=>p.item.id));
-    if(paths.length&&!seen.has(key)){seen.add(key);groups.push({crop,defect,paths});}
+    if(paths.length&&!seen.has(key)){seen.add(key);groups.push({key,crop,defect,paths,source_ids:paths.map(p=>p.item.id)});}
     if(groups.length>=64)break;
   }
-  if(!groups.length)groups.push({crop,defect,paths:select()});
+  if(!groups.length){const paths=select();groups.push({key:sourceDigest(paths.map(p=>p.item.id)),crop,defect,paths,source_ids:paths.map(p=>p.item.id)});}
   if(!Number.isSafeInteger(cursor)||cursor<0||cursor>=groups.length)throw Error('SOURCE_REPAIR_GROUP_CURSOR_INVALID');
   const chosen=groups[cursor]!;
-  const alternatives=groups.map((g,i)=>({cursor:i,path_count:g.paths.length,score:Math.max(0,...g.paths.filter(p=>p.item.points.length>=8&&Math.max(p.item.bounds[2]-p.item.bounds[0],p.item.bounds[3]-p.item.bounds[1])<=503).map(p=>Math.min(p.item.bounds[2]-p.item.bounds[0],p.item.bounds[3]-p.item.bounds[1])))})).filter(g=>g.cursor!==cursor).sort((a,b)=>b.score-a.score||a.cursor-b.cursor);
-  return {...chosen,cursor,group_count:groups.length,alternatives,coordinate_system:'original image pixels, top-left origin, y down',scope:'At most16 local hypotheses per group, at most64 distinct reported groups; ordering hints are not source approval or acceptance'};
+  const alternatives=groups.map((g,i)=>({cursor:i,key:g.key,path_count:g.paths.length,score:Math.max(0,...g.paths.filter(p=>p.item.points.length>=8&&Math.max(p.item.bounds[2]-p.item.bounds[0],p.item.bounds[3]-p.item.bounds[1])<=503).map(p=>Math.min(p.item.bounds[2]-p.item.bounds[0],p.item.bounds[3]-p.item.bounds[1])))})).filter(g=>g.cursor!==cursor).sort((a,b)=>b.score-a.score||a.cursor-b.cursor);
+  return {...chosen,cursor,group_scopes:groups.map(({key,crop,defect,source_ids})=>({key,crop,defect,source_ids})),group_count:groups.length,alternatives,coordinate_system:'original image pixels, top-left origin, y down',scope:'At most16 local hypotheses per group, at most64 distinct reported groups; ordering hints are not source approval or acceptance'};
 }
 
 /** A local hypothesis can change; the original index and its Native history

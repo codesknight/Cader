@@ -104,6 +104,14 @@ test('repair selection continues past a defect with no owned path rather than sp
  const empty=sourcePathRepairContext(f.index,f.work,0,{parts:[{...part,review:{...part.review,structured:{...part.review.structured,defects:[part.review.structured.defects[0]]}}}]});assert.equal(empty.paths.length,0);
 });
 
+test('frozen report groups retain cursor identity after a label retires source paths',()=>{
+ const f=fixture();f.index.items=[{...f.item,id:'left',bounds:[10,10,15,15],points:[[10,10],[15,15]]},{...f.item,id:'right',bounds:[70,70,75,75],points:[[70,70],[75,75]]}];const work=createSourceWorklist(f.index,'original');for(const [i,s]of Object.values(work.items).entries())Object.assign(s,{status:'verified',entity_ids:[i+1],operation_ids:['known-'+i]});
+ const bundle={parts:[{scope:{view:{sourceView:{crop:{left:0,top:0,width:100,height:100}}}},review:{review_valid:true,structured:{verdict:'fail',defects:[{source_bounds:[[.08,.08],[.17,.17]]},{source_bounds:[[.68,.68],[.77,.77]]}]}}}]},first=sourcePathRepairContext(f.index,work,0,bundle),groups=first.group_scopes,sha=sourceDigest(groups);assert.equal(groups.length,2);
+ f.index.items=f.index.items.filter((i:any)=>i.id!=='left');delete work.items.left;work.index_sha256=sourceDigest(f.index);
+ const next=sourcePathRepairContext(f.index,work,0,bundle,1,[],groups),retired=sourcePathRepairContext(f.index,work,0,bundle,0,[],groups);assert.deepEqual(next.paths.map(p=>p.item.id),['right']);assert.equal(next.cursor,1);assert.equal(next.key,groups[1]!.key);assert.equal(retired.paths.length,0);assert.equal(sourceDigest(groups),sha);
+ const changed=structuredClone(groups);changed[1]!.source_ids=['left'];assert.throws(()=>sourcePathRepairContext(f.index,work,0,bundle,1,[],changed),/SOURCE_REPAIR_GROUP_CHECKPOINT_INVALID/);
+});
+
 for(const fault of ['none','native','document','source','restore','cleanup','unknown_capture','foreign_id']as const)test('repair observations reuse only current bound Native/source/capture evidence: '+fault,()=>{
  const f=fixture(),entities=[f.native(1)],report:any={review_valid:true,structured:{verdict:'fail'},evidence:{document:'owned',reference:{sha256:f.index.source.sha256},review_scope:{source_sha256:f.index.source.sha256,snapshot_hash:sourceDigest(entities),entity_ids:[1]},capture_receipt:{stage:'complete',restoration_verified:true,cleanup_verified:true,mutation_uncertain:false}}};
  if(fault==='native')entities[0]!.coordinates[0]++;if(fault==='document')report.evidence.document='foreign';if(fault==='source')report.evidence.reference.sha256='b'.repeat(64);if(fault==='restore')report.evidence.capture_receipt.restoration_verified=false;if(fault==='cleanup')report.evidence.capture_receipt.cleanup_verified=false;if(fault==='unknown_capture')report.evidence.capture_receipt.mutation_uncertain=true;if(fault==='foreign_id')report.evidence.review_scope.entity_ids=[9];

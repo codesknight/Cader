@@ -50,7 +50,7 @@ export interface ProgressiveRegion {
   source_path_repair_item_ids?:string[];
   source_label_migrated?:boolean;
   source_path_repair_attempts?:number;
-  source_path_group_state?:{evidence_sha256:string;round:number;cursor:number;attempted:number[];pass_attempts?:number};
+  source_path_group_state?:{evidence_sha256:string;round:number;cursor:number;attempted:number[];pass_attempts?:number;groups?:import('./source-path-refinement.js').SourceRepairGroupScope[];native_progress?:number};
   source_path_group_history?:{evidence_sha256:string;round:number;cursor:number;outcome:string}[];
   source_path_review_history?:unknown[];
   source_path_pending_review?:import('./source-window-review.js').SourceWindowPairBundle|import('./source-gap.js').SourceBatchRepairInput;

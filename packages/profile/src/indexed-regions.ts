@@ -20,6 +20,7 @@ interface Context {
     runtime: Runtime;
     textRepairCycle?: number;
     pathRepairPassActive?:boolean;
+    verifyPendingOnly?:boolean;
     onRepairRound?: (round:number)=>void;
     owner: ExecutionSession;
     progressive: ProgressiveState;
@@ -75,7 +76,7 @@ export async function runIndexedRegions(c: Context) {
     // Observe missing SOURCE contrast before paying for another full-sheet
     // review. New proposals still traverse the existing source/Native/visual
     // batch gates and serial Patch executor. No old item is changed/replayed.
-    if(runtime.proposeSourceGaps&&p.document&&!work.pending_source_label&&!p.regions.some(r=>r.source_path_repair_requested)&&Object.values(work.items).every(s=>['committed','verified'].includes(s.status))&&(work.gap_discoveries?.length??0)<3){
+    if(!c.verifyPendingOnly&&runtime.proposeSourceGaps&&p.document&&!work.pending_source_label&&!p.regions.some(r=>r.source_path_repair_requested)&&Object.values(work.items).every(s=>['committed','verified'].includes(s.status))&&(work.gap_discoveries?.length??0)<3){
         await c.assertSource();const before=await c.observe(),frontier=sourceDigest(owner.facts().operations);
         const gaps=await runtime.proposeSourceGaps(c.sourcePath,index,{source:index.source,entities:before.entities,snapshot_sha256:sourceDigest(before.entities),document:owner.facts().native_target,verified_text_entity_ids:index.items.filter(i=>i.kind==='text').flatMap(i=>work.items[i.id]!.entity_ids),annotation_bounds:((index.engine.annotation_blocks??[])as{bounds:[number,number,number,number]}[]).map(b=>b.bounds)},c.signal);
         if(gaps.report.proposals.length){
@@ -107,7 +108,7 @@ export async function runIndexedRegions(c: Context) {
     const canAwaitWindow = (item: SourceItem) => { const state = work.items[item.id]!; if(work.pending_source_label?.proposal.ids.includes(item.id)||state.pending_path_revision||state.path_revision&&state.status!=='verified'||state.status!=='verified'&&work.pending_review_ids?.includes(item.id))return false;return sourceGapMayAwaitWindow(index,work,item,p.document!) || state.status === 'verified' || state.status === 'committed' && !state.path_revision && (!state.typography?.operation_id || state.typography.restored_by===restoredFork?.operation_id) && state.entity_ids.length > 0 && state.entity_ids.every(id => restoredIds.has(id)); };
     const refitTool = names.find(name=>name.endsWith('__refit_text'));
     const repairCycle = c.textRepairCycle ?? 0,maxRounds=runtime.repairRoundLimit?.()??3;
-    if(runtime.inspectSourceTypography && repairCycle < maxRounds) {
+    if(!c.verifyPendingOnly&&runtime.inspectSourceTypography && repairCycle < maxRounds) {
         const knownText=index.items.filter(i=>i.kind==='text'&&['committed','verified'].includes(work.items[i.id]!.status));
         for(let offset=0;offset<knownText.length;offset+=128){
             await c.assertSource();
@@ -126,6 +127,15 @@ export async function runIndexedRegions(c: Context) {
         const stopped = runtime.executionStop();
         if (stopped)
             throw new Error(stopped);
+        const legacyGroup=region.source_path_group_state,legacyReport=region.source_path_pending_review??region.window_review;
+        if(!c.verifyPendingOnly&&legacyReport&&legacyGroup&&!legacyGroup.groups&&legacyGroup.round===(c.textRepairCycle??0)&&legacyGroup.evidence_sha256===sourceDigest(legacyReport)){
+            const legacy=sourcePathRepairContext(index,work,Number(region.id.replace('source_tile_','')),legacyReport,0,region.source_path_repair_item_ids);
+            if(legacyGroup.attempted.every(i=>Number.isSafeInteger(i)&&i>=0&&i<legacy.group_scopes.length)){
+                legacyGroup.groups=legacy.group_scopes;
+                const next=[{cursor:0,path_count:legacy.paths.length},...legacy.alternatives].find(g=>g.path_count>0&&!legacyGroup.attempted.includes(g.cursor));
+                if(next){legacyGroup.cursor=next.cursor;region.source_path_repair_requested=true;region.source_path_pending_review=legacyReport;await c.persist();c.emit({type:'task.source_group_legacy_queue_restored',region:region.id,round_retained:legacyGroup.round,attempted_groups:legacyGroup.attempted.length,next_cursor:next.cursor,quality_accepted:false});}
+            }
+        }
         if (index.items.some(i=>sourceItemOwner(index,i)===Number(region.id.replace('source_tile_',''))&&work.items[i.id]!.pending_path_revision))region.source_path_repair_requested=true;
         if (!region.source_path_repair_requested&&(region.status === 'verified' || region.status === 'partial_verified'))
             continue;
@@ -297,7 +307,7 @@ export async function runIndexedRegions(c: Context) {
                     const guard=readOnlyGuard();let before:Snapshot,evidence=work.pending_source_label?.evidence,ink=work.pending_source_label?.target_state.initial_typography;
                     if(!work.pending_source_label){
                         const candidate=sourceLabelCandidate(index,work,label);
-                        const crop=sourcePathRepairContext(index,work,tile,region.source_path_pending_review??region.window_review,region.source_path_group_state?.cursor??0).crop;
+                        const crop=sourcePathRepairContext(index,work,tile,region.source_path_pending_review??region.window_review,region.source_path_group_state?.cursor??0,[],region.source_path_group_state?.groups).crop;
                         if(label.bounds[0]<crop.left||label.bounds[1]<crop.top||label.bounds[2]>crop.left+crop.width||label.bounds[3]>crop.top+crop.height)throw Error('SOURCE_LABEL_OUTSIDE_REPAIR_SCOPE');
                         const key=sourceDigest({contract:'source-label-observation/1',source:index.source.sha256,ids:[...label.ids].sort(),bounds:label.bounds.map(n=>Number(n.toFixed(3))),text:label.text,rotation:label.rotation}),rejected=work.source_label_rejections?.find(r=>r.key===key);
                         if(rejected)throw Error(JSON.stringify({code:'SOURCE_LABEL_PREVIOUSLY_REJECTED',dispatched:false,source_sha256:index.source.sha256,source_feedback:rejected.evidence.attempts,hint:'Same source/proposal was already refused. Inspect feedback and change the proposal; do not resample until readers agree.'}));
@@ -460,16 +470,18 @@ export async function runIndexedRegions(c: Context) {
             }
             throw new Error('SOURCE_REGION_WRITE_NOT_AUTHORIZED');
         };
-        if(region.source_path_repair_requested){
+        if(region.source_path_repair_requested&&!c.verifyPendingOnly){
             const continuingPrefix=Boolean(work.pending_source_label?.repair_round===(c.textRepairCycle??0))||local.some(i=>{const pending=work.items[i.id]!.pending_path_revision;return pending&&pending.repair_round===(c.textRepairCycle??0);});
+            const savedPass=region.source_path_group_state;
+            if(savedPass?.groups?.length&&savedPass.round===(c.textRepairCycle??0)&&savedPass.evidence_sha256===sourceDigest(region.source_path_pending_review??region.window_review??null)&&savedPass.groups.some((_,i)=>!savedPass.attempted.includes(i)))c.pathRepairPassActive=true;
             const samePass=c.pathRepairPassActive&&region.source_path_group_state?.round===(c.textRepairCycle??0);
             if(!sourceBatch.canRefinePath||!continuingPrefix&&(!c.pathRepairPassActive&&(c.textRepairCycle??0)>=maxRounds||!samePass&&(region.source_path_repair_attempts??0)>=maxRounds)){region.status='blocked';region.failure='SOURCE_PATH_REFINEMENT_LIMIT_OR_UNAVAILABLE';await c.persist();continue;}
             if(!c.pathRepairPassActive){if(!continuingPrefix){c.textRepairCycle=(c.textRepairCycle??0)+1;c.onRepairRound?.(c.textRepairCycle);}c.pathRepairPassActive=true;}
-            const repairEvidence=sourceDigest(region.source_path_pending_review??region.window_review??null),previousGroup=region.source_path_group_state,newPass=previousGroup?.round!==(c.textRepairCycle??0),sameEvidence=previousGroup?.evidence_sha256===repairEvidence;
-            if(continuingPrefix||newPass||!sameEvidence)region.source_path_group_state={evidence_sha256:repairEvidence,round:c.textRepairCycle??0,cursor:!continuingPrefix&&sameEvidence?previousGroup!.cursor:0,attempted:!continuingPrefix&&sameEvidence?[...previousGroup!.attempted]:[],pass_attempts:0};
+            const repairReport=region.source_path_pending_review??region.window_review,repairEvidence=sourceDigest(repairReport??null),previousGroup=region.source_path_group_state,newPass=previousGroup?.round!==(c.textRepairCycle??0),sameEvidence=previousGroup?.evidence_sha256===repairEvidence;
+            if(continuingPrefix||newPass||!sameEvidence)region.source_path_group_state={evidence_sha256:repairEvidence,round:c.textRepairCycle??0,cursor:!continuingPrefix&&sameEvidence?previousGroup!.cursor:0,attempted:sameEvidence?[...previousGroup!.attempted]:[],pass_attempts:0,...sameEvidence?{groups:previousGroup?.groups,native_progress:previousGroup?.native_progress}:{} };
             const group=region.source_path_group_state!,mark=owner.facts().operations.length;
             if(!continuingPrefix&&newPass)region.source_path_repair_attempts=(region.source_path_repair_attempts??0)+1;await c.persist();
-            const repair=sourcePathRepairContext(index,work,tile,region.source_path_pending_review??region.window_review,group.cursor,region.source_path_repair_item_ids);
+            const {group_scopes,...repair}=sourcePathRepairContext(index,work,tile,repairReport,group.cursor,region.source_path_repair_item_ids,group.groups);group.groups??=group_scopes;group.native_progress??=0;await c.persist();
             const pending_candidates=repair.paths.filter(row=>row.pending_path_revision).map(row=>{
                 const target=row.pending_path_revision!,path={points:target.points,closed:target.closed,stroke_width:target.stroke_width??1},state_sha256=curveState(row.item.id),candidate_ref=sourceDigest({id:row.item.id,state_sha256,path});
                 curveCandidates.set(candidate_ref,{id:row.item.id,path:structuredClone(path),state_sha256});return {id:row.item.id,candidate_ref,scope:'Existing admitted target; only finish the verified known prefix, no new create or source approval'};
@@ -519,21 +531,27 @@ export async function runIndexedRegions(c: Context) {
             if(preparable.length){try{prepared_candidates=await prepareCurveCandidates(preparable,'harness-preparation');}catch(error){c.onEvidenceError(error);throw error;}}
             await c.model((sourceBatch.canRefineLabel?'若实际缺陷是由碎片路径描出的文字，可先用cader_source_label_group指定原图像素文字框，取得完整owned路径组，再调用cader_apply_source_batch的refine-source-label模式，ids必须用返回完整组，label提供bounds/text/rotation；程序两次独立读原图并确认所有待删除路径都只属于该标签后，才串行新建原生TEXT再删除旧组。含导线/符号/其它标签或字面值不确定会拒绝；不能靠猜测改字。pending_label_proposal存在时只续同一提案，不能另选组。'+JSON.stringify({pending_label_proposal:work.pending_source_label?.proposal}):'')+'使用中文。完整原图/CAD窗口验证未通过。仅对当前区实际可见错误做局部路径修正，不新增全图清点。可以调用cader_apply_source_batch，mode=refine-source-path，ids只能一个已确认path ID，path提供原图像素坐标（左上原点、y向下）的points、closed、stroke_width。范围只许原目标边界外4像素内。程序独立核对源墨迹和外观后复用整批预算/权限/串行Patch；新建替代路径后才删除本任务旧路径。pending_path_revision存在时必须使用同一target，仅续未完成删除，不能重建。如提供cader_fit_source_path，可先调用它取得源像素支持的数值曲线候选，使用返回的candidate_ref提交refine-source-path，不手抄完整点列；候选不是批准，仍需自主选择并提交现有refine-source-path入口，全部源/Native/视觉检查不变。可以用cader_view_image自主查看原图局部；显示放大只是已有像素复制，不增加源信息。cader_review_cad_view复用绑定当前Native的实际评审作为修正输入，不授予通过。源门拒绝会返回具体source_feedback和source_crop；先读取反馈、局部观察并修正假设，不因一次未派发拒绝就等待用户提供本来可自主查看的裁片。不能把细灰抗锯齿间隙猜成连接，不能用整图重建或文字语义臆测替代观察；无法安全修复就保留失败。工具自动读回和视觉检查；prepared_candidates是本组源像素的只读数值候选，可自主选择其candidate_ref提交，仍须独立源复核；本组方法不可用不代表整图不可辨，Scheduler可继续其它实际缺陷组。本轮可继续选择其它有证据路径，每批仍独立检查；预算交接交由Scheduler。全部源窗口/全局/DWG验收仍必须重做。'+JSON.stringify({region:region.id,...repair,pending_candidates,prepared_candidates}),{cadAction:true,image:c.sourcePath,imageView:{crop:repair.crop,display_scale:Math.min(8,Math.max(1,Math.ceil(768/Math.max(repair.crop.width,repair.crop.height))))},maxImageViews:3,onlyTools:[...names.filter(n=>/__(?:draw_polyline|draw_text|delete_entity)$/.test(n)),'cader_apply_source_batch','cader_apply_cad_patch','cader_view_image','cader_review_cad_view',...fitTool?[fitTool.name]:[],...labelGroupTool?[labelGroupTool.name]:[]],extraTools:[...fitTool?[fitTool]:[],...labelGroupTool?[labelGroupTool]:[]],sourceBatch,beforeCadOperation:beforeCad,afterCadBatch:afterBatch,controlledReview:inspectRepair,reviewPurpose:'repair-observation',schedulerStepSlice:8});
             await sync();if(owner.facts().frozen)throw Error('CAD_WRITE_FROZEN');
-            if(region.source_label_migrated){delete region.source_label_migrated;c.pathRepairPassActive=false;return runIndexedRegions(c);}
+            const labelMigrated=Boolean(region.source_label_migrated);delete region.source_label_migrated;
             if(work.pending_source_label){region.source_path_repair_requested=true;region.status='blocked';region.failure='SOURCE_LABEL_PREFIX_PENDING';await c.persist();return;}
-            region.source_path_repair_requested=false;
-            (region.source_path_group_history??=[]).push({evidence_sha256:repairEvidence,round:group.round,cursor:group.cursor,outcome:owner.facts().operations.length===mark?'no_native_progress':'native_prefix_changed'});
-            if(!group.attempted.includes(group.cursor))group.attempted.push(group.cursor);
-            group.pass_attempts=(group.pass_attempts??0)+1;
-            if(owner.facts().operations.length===mark){
-                await c.assertSource();const stopped=runtime.executionStop();if(stopped)throw Error(stopped);
-                const next=repair.alternatives.find(option=>!group.attempted.includes(option.cursor));
-                if(next&&((group.pass_attempts??0)<4||(c.textRepairCycle??0)<maxRounds)){
-                    const nextPass=(group.pass_attempts??0)>=4;group.cursor=next.cursor;region.source_path_repair_requested=true;region.status='blocked';region.failure='SOURCE_REPAIR_GROUP_PENDING';if(nextPass)c.pathRepairPassActive=false;
-                    await c.persist();c.emit({type:'task.source_review_handoff',reason:nextPass?'SOURCE_REPAIR_GROUP_SLICE_NEXT_PASS':'SOURCE_REPAIR_GROUP_UNAVAILABLE_NEXT',region:region.id,next_cursor:next.cursor,used_groups:group.attempted.length,round:group.round,quality_accepted:false});return runIndexedRegions(c);
-                }
-                region.status='blocked';region.failure='SOURCE_PATH_REFINEMENT_NO_PROGRESS';await c.persist();continue;
+            if(!labelMigrated&&local.some(i=>work.items[i.id]!.pending_path_revision)){region.source_path_repair_requested=true;region.status='blocked';region.failure='SOURCE_PATH_REFINEMENT_PREFIX_PENDING';await c.persist();return;}
+            if(labelMigrated){
+                await runIndexedRegions({...c,verifyPendingOnly:true});
+                if(work.pending_review_ids?.some(id=>work.items[id]?.status==='committed')){region.status='blocked';region.failure='SOURCE_LABEL_BATCH_VISUAL_PENDING';await c.persist();return;}
             }
+            region.source_path_repair_requested=false;
+            const changed=owner.facts().operations.slice(mark).some(op=>op.outcome==='committed');
+            (region.source_path_group_history??=[]).push({evidence_sha256:repairEvidence,round:group.round,cursor:group.cursor,outcome:changed?'native_prefix_changed':'no_native_progress'});
+            if(!group.attempted.includes(group.cursor))group.attempted.push(group.cursor);
+            group.pass_attempts=(group.pass_attempts??0)+1;if(changed)group.native_progress=(group.native_progress??0)+1;
+            await c.assertSource();const stopped=runtime.executionStop();if(stopped)throw Error(stopped);
+            const remaining=sourcePathRepairContext(index,work,tile,repairReport,group.cursor,region.source_path_repair_item_ids,group.groups);
+            const next=remaining.alternatives.find(option=>option.path_count>0&&!group.attempted.includes(option.cursor));
+            if(next){
+                group.cursor=next.cursor;region.source_path_group_state=group;region.source_path_pending_review=repairReport;region.source_path_repair_requested=true;region.status='blocked';region.failure='SOURCE_REPAIR_GROUP_PENDING';
+                await c.persist();c.emit({type:'task.source_review_handoff',reason:changed?'SOURCE_REPAIRED_GROUP_NEXT':'SOURCE_REPAIR_GROUP_UNAVAILABLE_NEXT',region:region.id,next_cursor:next.cursor,used_groups:group.attempted.length,round:group.round,quality_accepted:false});return runIndexedRegions(c);
+            }
+            if(labelMigrated){delete region.source_path_pending_review;delete region.source_path_repair_item_ids;await c.persist();return runIndexedRegions(c);}
+            if(!changed&&!(group.native_progress??0)){region.status='blocked';region.failure='SOURCE_PATH_REFINEMENT_NO_PROGRESS';await c.persist();continue;}
             const retiredIds=new Set(Object.values(work.items).flatMap(s=>s.path_revision?[s.path_revision.prior.entity_id]:[]));
             for(const other of p.regions){(other.source_path_review_history??=[]).push({window:other.window_review,last_review:other.last_review,final_sha256:other.final_sha256,retired_batches:other.batches.filter(b=>b.entity_ids.some(id=>retiredIds.has(id))),reason:'native_path_revision_invalidates_whole_snapshot',quality_accepted:false});other.batches=other.batches.filter(b=>!b.entity_ids.some(id=>retiredIds.has(id)));other.status='awaiting_region_review';delete other.final_sha256;delete other.window_review;}
             await c.checkpoint('source_path_refinement_observed');
@@ -541,7 +559,7 @@ export async function runIndexedRegions(c: Context) {
             if(local.some(i=>work.items[i.id]!.pending_path_revision)){region.source_path_repair_requested=true;region.status='blocked';region.failure='SOURCE_PATH_REFINEMENT_PREFIX_PENDING';await c.persist();return;}
             delete region.source_path_pending_review;delete region.source_path_repair_item_ids;
         }
-        if(region.text_layout_repair_requested){
+        if(region.text_layout_repair_requested&&!c.verifyPendingOnly){
             if(!refitTool||repairCycle>=maxRounds){region.status='blocked';region.failure='SOURCE_TEXT_LAYOUT_REPAIR_UNAVAILABLE';continue;}
             await c.enter('correcting');
             const report=await runtime.inspectSourceTypography(c.sourcePath,index.source.sha256,sourceTypographyInputs(local,work),c.signal),candidates=typographyCandidates(index,work,report);
@@ -589,6 +607,7 @@ export async function runIndexedRegions(c: Context) {
                 catch (error) { if (!(error instanceof Error) || error.message !== 'SOURCE_BATCH_VISUAL_PENDING') throw error; region.status = 'repairing'; await c.persist(); }
                 continue;
             }
+            if(c.verifyPendingOnly){region.status='blocked';region.failure='SOURCE_LABEL_NEW_BATCH_VERIFICATION_REQUIRED';await c.persist();break;}
             const mark = owner.facts().operations.length, progress = sourceDigest(Object.entries(work.items).map(([id, s]) => [id, s.status, s.entity_ids, s.text ?? null, s.rotation ?? null]));
             await c.enter(region.status === 'repairing' ? 'correcting' : 'drawing');
             const schedulerState = { pending_creation: local.filter(i => ['accepted', 'pending'].includes(work.items[i.id]!.status)).length, awaiting_complete_window: local.filter(i => sourceGapMayAwaitWindow(index, work, i, p.document!)).length, committed_needing_batch_review: local.filter(i => work.items[i.id]!.status === 'committed' && !canAwaitWindow(i)).length, full_region_accepted: false, next: 'Choose a remaining source group when available. Deferred complete-window evidence is NOT a missing batch review; Scheduler owns its later full-window release.' };
@@ -631,6 +650,7 @@ export async function runIndexedRegions(c: Context) {
         c.emit({ type: 'task.region', region: region.id, status: region.status, failure: region.failure, entities: region.entity_ids.length, batches: region.batches.length });
     }
     p.active_region = null;
+    if(c.verifyPendingOnly)return;
     c.pathRepairPassActive=false;
     if(p.regions.some(r=>['SOURCE_TEXT_LAYOUT_NO_PROGRESS','SOURCE_TEXT_LAYOUT_REPAIR_UNAVAILABLE'].includes(r.failure??'')))return;
     if(p.regions.some(r=>['SOURCE_PATH_REFINEMENT_NO_PROGRESS','SOURCE_PATH_REFINEMENT_LIMIT_OR_UNAVAILABLE','SOURCE_PATH_REFINEMENT_PREFIX_PENDING'].includes(r.failure??'')))return;
