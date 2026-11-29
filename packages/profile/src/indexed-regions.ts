@@ -266,7 +266,7 @@ export async function runIndexedRegions(c: Context) {
                     if(!work.items[item.id]!.pending_path_revision){
                         const support=await runtime.checkSourcePaths(c.sourcePath,index,[target],c.signal);
                         if(support.report.checks.some((check:any)=>check.source_supported!==true))throw Error(JSON.stringify({code:'SOURCE_PATH_REFINEMENT_SOURCE_PROOF_REQUIRED',dispatched:false,id:item.id,source_sha256:index.source.sha256,source_feedback:support.report.checks,coordinate_system:'original-pixels-top-left-y-down',hint:'Inspect actual source pixels; do not repeat unsupported geometry or infer a connection.'}));
-                        const reading=await runtime.reviewIndexedSource(c.sourcePath,index,[target],c.task,c.signal);
+                        const reading=await runtime.reviewIndexedSource(c.sourcePath,index,[target],c.task,c.signal,false,true);
                         evidence={support:support.report,reading};
                         c.emit({type:'source.path_refinement_reviewed',region:region.id,id:item.id,support_path:support.path,reading,quality_accepted:false});
                         if(reading.items.some(row=>row.status!=='clear'))throw Error(JSON.stringify({code:'SOURCE_PATH_REFINEMENT_SOURCE_PROOF_REQUIRED',dispatched:false,id:item.id,source_sha256:index.source.sha256,source_crop:reading.view.crop,source_feedback:reading.items,coordinate_system:'original-pixels-top-left-y-down; review prose refers to source_crop',hint:'Use cader_view_image for source closeups. Correct the rejected shape from actual pixels or choose another supported path; this is not a CAD write failure.'}));

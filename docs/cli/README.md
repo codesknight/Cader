@@ -844,3 +844,5 @@ Repair turns expose `cader_view_image` and controlled `cader_review_cad_view`. S
 Resume and reviewed checkpoint recovery retain cumulative correction rounds. Invalid round records outside integer0..3 reject before reacquiring authority or calling a model; usage and original failures remain evidence.
 
 Local defect rechecks now enlarge the original source pixels by an integer nearest-neighbor scale (up to8x, targeting a768px long edge). The crop, WCS window and normalized defect coordinates remain unchanged; the scale is included in the scope hash and inverse image mapping. This adds display pixels, not source information or an acceptance exemption. Existing running owners require a reviewed cold continuation to load the change.
+
+Controlled source-path refinements also supply an explicitly labeled numeric candidate preview. It illustrates the proposed coordinates in the original crop, never a source image or a CAD screenshot. Its hash and specification are retained; independent source rejection still prevents any drawing dispatch. Full Native and visual acceptance remain separate.

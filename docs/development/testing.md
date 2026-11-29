@@ -531,3 +531,7 @@ REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonl
 2026-11-30 BUG157 / #20：pnpm typecheck、pnpm test671/671（0skip）、pnpm smoke通过。实际DSH fixture证明首组无候选转第二组同一最终轮、4组无候选后下一轮续第五组而不重复、Main选择host预备ref仍触发独立SourceModel。五组fixture首版有可选state类型及首ID拼写问题，已修正并保留失败记录；未归因产品。实际当前报告只读scan得到4个候选，0模型/CAD；首独立scan错误导入未导出helper发生在任何调用前，修正后使用封存状态。新实机调度未运行；旧attempt35 round4、34166726tokens、0几何修改/unknown，源图质量仍未通过。Python产品未新增变更，上一67/67与Ruff/协议smoke结果保留。
 
 2026-11-30 BUG158 / #20：pnpm typecheck通过；定向21/21；pnpm test 672/672、0skip；pnpm smoke通过（actual DSH component，非真实模型/CAD）。私有bug158-tests.txt、bug158-smoke.txt、bug158-original-small-inputs35.json。最初2项测试对被fixture绕过的provider读取事件作错误假设，已改为实际DSH附件断言并复验；真实attempt36仍为旧6c307c7，未宣称新版实机通过。
+
+2026-11-30 BUG158 f2e8064：两组CI46305549755/46305544898成功。BUG159新定向32/32及typecheck通过；其中数值预览3个fixture保留clear/reject及原图不变，非付费模型或CAD质量实测。
+
+2026-11-30 BUG159：pnpm test 675/675、0skip，pnpm typecheck及pnpm smoke通过；私有bug159-tests.txt/bug159-smoke.txt。实际原图attempt36已有1个经独立源批准的受控路径替换、3个已确认操作（含恢复）、0unknown，整图仍未验收；当前owner未加载数值预览，不能据此宣称新诊断实机通过。

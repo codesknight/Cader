@@ -59,3 +59,5 @@ export { modelExecutionState, modelExecutionControlResult } from './execution-co
 
 export {parseSourceTypography} from './source-typography.js';
 export type {SourceInkProposal,SourceTypographyReport} from './source-typography.js';
+
+export {sourcePathPreview} from './source-path-preview.js';

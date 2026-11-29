@@ -540,3 +540,5 @@ BUG143（confirmed交接缺口，修复组件通过）：自动批次读回/视�
 2026-11-30 BUG153 / #20（confirmed，修复组件通过；当前aefe169进程未热载入）：实际检查点round=1，经runProgressiveTask进入后显示round=0；budget32534569及128M原计时正确，但修正计数被函数初始化清零。改为恢复resume.round，拒绝非整数/负数/超限值；新增预算及预检失败也保留round=3、4种无效值在授权和模型前拒绝的测试。657/657/typecheck通过，未修改当前运行的旧原始记录或丢弃旧计数；本轮最终验收需结合历史轮次核对，不能把旧尝试隐藏为新额度。
 
 2026-11-30 BUG158 / #20（confirmed输入缺口，误判因果待验证）：实际17张微小源局部未放大。程序补受控最近邻显示及一致scope绑定；原像素、WCS及全部独立验收保留。最初确定性fixture断言image.request失败，因为拦截llm/stream不会走真实provider图片读取；改为准确检验实际DSH attachment尺寸/逆映射，不冒称付费输入实测。真实当前owner未热载入，新版实机待验。[记录](2026-11-30-local-review-display.md)。
+
+2026-11-30 BUG159 / #20（confirmed装配缺口，质量效果待实机）：长点列源复核缺候选可视图。仅refine-source-path增加明确非原图/非CAD的数值预览，内容地址及原裁片/源SHA绑定；不替代源墨迹、Native或视觉，不放宽clear/reject。当前attempt36前两候选源拒绝、后续一处替换确认，未把拒绝认定为误判。[记录](2026-11-30-local-review-display.md)。
