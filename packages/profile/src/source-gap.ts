@@ -8,6 +8,13 @@ import {scopedNativeWindowContainsTargets} from './cad-review-scope.js';
 type Runtime=Awaited<ReturnType<typeof createLiveRuntime>>;
 type Gaps=Awaited<ReturnType<Runtime['proposeSourceGaps']>>;
 
+/** Pending evidence is never a visual pass. Only a NEW complete paired source
+ * window can release these items; Native/source checks stay mandatory. */
+export function sourceGapMayAwaitWindow(index:ReferenceIndex,work:SourceWorklist,item:ReferenceIndex['items'][number],document:string){
+ const s=work.items[item.id]!,d=s.visual_deferred,e=s.source_evidence as any;
+ return Boolean(s.status==='committed'&&s.gap_origin&&s.entity_ids.length&&s.operation_ids.length&&d?.accepted===false&&d.reason==='gap_pattern_uncertain'&&d.source_sha256===index.source.sha256&&d.source_item_sha256===sourceDigest(item)&&/^[a-f0-9]{64}$/.test(d.index_sha256)&&d.document===document&&d.entity_ids_sha256===sourceDigest(s.entity_ids)&&e?.kind==='independent-raster-source-support'&&e.source_sha256===index.source.sha256&&e.check?.source_supported===true&&s.native_checks?.length&&s.native_checks.every(c=>c.status==='pass'));
+}
+
 /** Exclusive ownership is independent of the overlapping perception/grid.
  * Never let glyph-group expansion add an ID belonging to another owner. */
 function groupGapItems(index:ReferenceIndex,items:ReferenceIndex['items']){
@@ -62,5 +69,7 @@ export async function reviewSourceGapBatch(options:{runtime:Runtime;index:Refere
  const typed={...body,mode:'source-gap-batch',pending_source_attributes:['complete_source_coverage','complete_source_fidelity','global_topology'],source_gap_batch:{...body.source_gap_batch,source_targets:items.map(i=>({id:i.id,bounds:[[(i.bounds[0]-x)/(a-x),(i.bounds[1]-y)/(b-y)],[(i.bounds[2]-x)/(a-x),(i.bounds[3]-y)/(b-y)]]}))}};
  const binding={...typed,id:sourceDigest(typed)};options.runtime.setVerificationScope('source-gap-batch:'+binding.id);
  const review=await options.runtime.reviewCadView(JSON.stringify({review_scope:binding,entity_snapshot:[],requirements:[{id:'indexed_gap_batch_fidelity',description:'只核对本批source_targets新增笔画对实际局部图案的影响：补充内容与源图协调，无明显错位、粗点、伪线或其它可见破坏。邻近未提交的细小残差不属于本批缺陷；整图源覆盖与所有文字/连接在后续强制完整窗口验收。不能声称逐微点像素/实体对应。'}],original_request:options.task,note:'Exact Native geometry and independent source-pixel support of EVERY submitted entity are separately checked. Image A also contains unsubmitted source remnants: their absence is not this batch requirement. Assess the admitted changes as a local rendered pattern; full-source fidelity remains mandatory after all groups exist.'}),options.signal,options.sourcePath,undefined,scoped.view);
- return {review,binding,accepted:(after:Record<string,any>[])=>{const e=review.evidence as any;return sourceDigest(e.review_scope)===sourceDigest(binding)&&/^[a-f0-9]{64}$/.test(e.sha256??'')&&Math.max(e.width??0,e.height??0)>=2048&&e.capture_receipt?.stage==='complete'&&e.capture_receipt?.restoration_verified===true&&e.capture_receipt?.cleanup_verified===true&&e.capture_receipt?.mutation_uncertain===false&&scopedNativeWindowContainsTargets(e)&&sourceBatchReviewAccepted(review,index.source.sha256,options.document,sourceDigest(entities),sourceDigest(after),'indexed_gap_batch_fidelity');}};
+ const current=(after:Record<string,any>[])=>{const e=review.evidence as any;return review.review_valid===true&&e.reference?.sha256===index.source.sha256&&e.document===options.document&&sourceDigest(entities)===sourceDigest(after)&&sourceDigest(e.review_scope)===sourceDigest(binding)&&/^[a-f0-9]{64}$/.test(e.sha256??'')&&Math.max(e.width??0,e.height??0)>=2048&&e.capture_receipt?.stage==='complete'&&e.capture_receipt?.restoration_verified===true&&e.capture_receipt?.cleanup_verified===true&&e.capture_receipt?.mutation_uncertain===false&&scopedNativeWindowContainsTargets(e);};
+ return {review,binding,accepted:(after:Record<string,any>[])=>current(after)&&sourceBatchReviewAccepted(review,index.source.sha256,options.document,sourceDigest(entities),sourceDigest(after),'indexed_gap_batch_fidelity'),
+  canDefer:(after:Record<string,any>[])=>current(after)&&review.structured?.verdict==='uncertain'&&Array.isArray(review.structured.defects)&&review.structured.defects.length===0&&Boolean(review.structured.uncertainties?.length)&&review.structured.checklist.length===1&&review.structured.checklist[0]?.requirement_id==='indexed_gap_batch_fidelity'&&review.structured.checklist[0].status==='uncertain'};
 }

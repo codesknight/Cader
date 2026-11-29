@@ -2,7 +2,7 @@ import { createToolRuntime, defineTool, invokeTool } from '@cader/dsh-adapter';
 import * as policy from '@cader/cad-policy';
 export {sourceWindowPairScopes,sourceDefectScope,reviewSourceWindowPairs,sourceWindowPairsAccepted} from './source-window-review.js';
 export type {SourceWindowPairBundle} from './source-window-review.js';
-export {extendSourceGapIndex,readFrozenSourceIndex,reviewSourceGapBatch,pendingGapOwnershipNeedsRepair,normalizePendingGapOwnership} from './source-gap.js';
+export {extendSourceGapIndex,readFrozenSourceIndex,reviewSourceGapBatch,pendingGapOwnershipNeedsRepair,normalizePendingGapOwnership,sourceGapMayAwaitWindow} from './source-gap.js';
 export { runLiveSmoke } from './live-smoke.js';
 export { runTask } from './task.js';
 export { InteractiveSession, SLASH_COMMANDS } from './interactive.js';

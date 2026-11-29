@@ -23,6 +23,7 @@ export type SourceState = {
     typography_history?: SourceTextInkProof[];
     pending_typography?: SourceTextInkProof;
     gap_origin?: {report_path:string;input_sha256:string;snapshot_sha256:string};
+    visual_deferred?: {reason:'gap_pattern_uncertain';source_sha256:string;source_item_sha256:string;index_sha256:string;document:string;entity_ids_sha256:string;scope_id:string;review_sha256:string;accepted:false};
 };
 export interface SourceWorklist {
     version: 1;
@@ -424,7 +425,7 @@ export function sourceWorklistSummary(index: ReferenceIndex, work: SourceWorklis
         if (state.status !== 'verified')
             tile.pending++;
     }
-    return { source_sha256: index.source.sha256, index_sha256: work.index_sha256, total: index.items.length, counts, all_verified: index.items.length > 0 && index.items.every(i => work.items[i.id]!.status === 'verified'), semantics: 'requires final independent source/CAD comparison', tiles };
+    return { source_sha256: index.source.sha256, index_sha256: work.index_sha256, total: index.items.length, counts, awaiting_complete_window: Object.values(work.items).filter(s=>s.status==='committed'&&s.visual_deferred?.accepted===false).length, all_verified: index.items.length > 0 && index.items.every(i => work.items[i.id]!.status === 'verified'), semantics: 'requires final independent source/CAD comparison', tiles };
 }
 export function sourceWorklistPage(index: ReferenceIndex, work: SourceWorklist, region: number, cursor = 0) {
     const held = (i: SourceItem) => ['uncertain', 'unknown'].includes(work.items[i.id]!.status);
@@ -450,5 +451,5 @@ export function sourceWorklistPage(index: ReferenceIndex, work: SourceWorklist, 
         if (width <= 800 && height <= 800)
             recommended.push(...group);
     }
-    return { summary: sourceWorklistSummary(index, work), region: 'source_tile_' + region, cursor, next_cursor: cursor + page.length < items.length ? cursor + page.length : null, recommended_ids: recommended.map(i => i.id), recommendation: 'Spatially bounded proposal, Agent may choose a different subset/order; no geometry has been dispatched.', items: page.map(i => ({ id: i.id, kind: i.kind, bounds: i.bounds, group_id: i.group_id ?? null, status: work.items[i.id]!.status, entity_ids: work.items[i.id]!.entity_ids, ...(i.kind === 'text' ? { text: i.text, score: i.score, alternatives: i.alternatives } : { vertices: i.points.length, pixel_length: i.pixel_length }) })), notice: 'Stable source hypotheses, not completed CAD. Agent selects IDs. Confirmed and unknown items must never be replayed.' };
+    return { summary: sourceWorklistSummary(index, work), region: 'source_tile_' + region, cursor, next_cursor: cursor + page.length < items.length ? cursor + page.length : null, recommended_ids: recommended.map(i => i.id), recommendation: 'Spatially bounded proposal, Agent may choose a different subset/order; no geometry has been dispatched.', items: page.map(i => ({ id: i.id, kind: i.kind, bounds: i.bounds, group_id: i.group_id ?? null, status: work.items[i.id]!.status, entity_ids: work.items[i.id]!.entity_ids, ...(work.items[i.id]!.visual_deferred?{visual_state:{status:'pending_complete_window',accepted:false,reason:work.items[i.id]!.visual_deferred!.reason,scope_id:work.items[i.id]!.visual_deferred!.scope_id}}:{}), ...(i.kind === 'text' ? { text: i.text, score: i.score, alternatives: i.alternatives } : { vertices: i.points.length, pixel_length: i.pixel_length }) })), notice: 'Stable source hypotheses, not completed CAD. Agent selects IDs. Confirmed and unknown items must never be replayed. pending_complete_window is Native-confirmed but visually UNVERIFIED: Harness requires NEW complete source/CAD windows. Continue other pending/accepted items; do not replay committed gaps or repeat identical local views.' };
 }

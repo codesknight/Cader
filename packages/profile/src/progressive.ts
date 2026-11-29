@@ -44,7 +44,7 @@ export interface ProgressiveRegion {
   verification_errors?:{stage:string;error:string;at:string}[];
   source_history?:{source?:Observation;draft_source?:ProgressiveRegion['draft_source'];plan?:QualityPlan;failure:string|null}[];
   source?:Observation;plan?:QualityPlan;entity_ids:number[];boundary_links:{anchor:string;net:string;certainty:'clear'|'uncertain';evidence:string}[];
-  batches:{id:string;operation_ids:string[];entity_ids:number[];state_sha256:string;checks:CheckResult[];review?:Review;review_history?:Review[];status:'pass'|'fail'|'pending';recovered_by?:string}[];
+  batches:{id:string;operation_ids:string[];entity_ids:number[];state_sha256:string;checks:CheckResult[];review?:Review;review_history?:Review[];status:'pass'|'fail'|'pending';recovered_by?:string;complete_window_resolution?:{bundle_sha256:string;scope_id:string;image_refs:string[];native_sha256:string;source_sha256:string;accepted:true}}[];
   text_layout_repair_requested?:boolean;
   repairs:number;final_sha256?:string;last_review?:Review;checks?:CheckResult[];window_review?:import('./source-window-review.js').SourceWindowPairBundle;
   uncertainty_review?:{index:number;disposition:'local_required'|'cross_region'|'out_of_request';feature:'drawing_fidelity'|'physical_scale'|'source_entity_class'|'source_file_format';anchor_ids:string[];evidence:string}[];

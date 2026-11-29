@@ -1,6 +1,6 @@
 import { sourceTypographyInputs, inkProof, prepareTextRefitBatch, typographyCandidates } from './source-typography.js';
 import {reviewSourceWindowPairs,sourceWindowPairsAccepted} from './source-window-review.js';
-import {extendSourceGapIndex,reviewSourceGapBatch,pendingGapOwnershipNeedsRepair,normalizePendingGapOwnership} from './source-gap.js';
+import {extendSourceGapIndex,reviewSourceGapBatch,sourceGapMayAwaitWindow,pendingGapOwnershipNeedsRepair,normalizePendingGapOwnership} from './source-gap.js';
 import type {SourceWindowPairBundle} from './source-window-review.js';
 import type { ReferenceIndex, SourceItem, ToolDefinition, createLiveRuntime } from '@cader/dsh-adapter';
 import type { ProgressiveState, ProgressiveRegion } from './progressive.js';
@@ -80,7 +80,7 @@ export async function runIndexedRegions(c: Context) {
     const restoredIds = new Set(restoredFork?.restored_entity_ids ?? []);
     const knownLayers=new Set<string>();
     if(recovered&&c.observeRecentFull){const snapshot=await c.observeRecentFull();if(!verifySourceCheckpoint(index,work,snapshot.entities).ok)throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');for(const entity of snapshot.entities)if(typeof entity.layer==='string')knownLayers.add(entity.layer);}
-    const canAwaitWindow = (item: SourceItem) => { const state = work.items[item.id]!; return state.status === 'verified' || state.status === 'committed' && (!state.typography?.operation_id || state.typography.restored_by===restoredFork?.operation_id) && state.entity_ids.length > 0 && state.entity_ids.every(id => restoredIds.has(id)); };
+    const canAwaitWindow = (item: SourceItem) => { const state = work.items[item.id]!; return sourceGapMayAwaitWindow(index,work,item,p.document!) || state.status === 'verified' || state.status === 'committed' && (!state.typography?.operation_id || state.typography.restored_by===restoredFork?.operation_id) && state.entity_ids.length > 0 && state.entity_ids.every(id => restoredIds.has(id)); };
     const refitTool = names.find(name=>name.endsWith('__refit_text'));
     const repairCycle = c.textRepairCycle ?? 0;
     if(runtime.inspectSourceTypography && repairCycle < 3) {
@@ -109,7 +109,7 @@ export async function runIndexedRegions(c: Context) {
         region.failure = null;
         await c.persist();
         const tile = Number(region.id.replace('source_tile_', '')), local = index.items.filter(i => sourceItemOwner(index, i) === tile), localIds = new Set(local.map(i => i.id));
-        if (recovered && !region.text_layout_repair_requested && local.every(canAwaitWindow)) {
+        if ((recovered||local.some(i=>sourceGapMayAwaitWindow(index,work,i,p.document!))) && !region.text_layout_repair_requested && local.every(canAwaitWindow)) {
             try { restoredObservation?.guard(); } catch { restoredObservation = undefined; }
             if (!restoredObservation) {
                 const snapshot = await c.observe(), guard = readOnlyGuard();
@@ -133,7 +133,7 @@ export async function runIndexedRegions(c: Context) {
         const afterBatch = async () => {
             await sync();
             const active = work.active_batch;
-            const scope = sourceBatchSelection(local.filter(i=>!recovered||!canAwaitWindow(i)||!work.items[i.id]!.entity_ids.every(id=>restoredIds.has(id))), work, active?.ids ?? work.pending_review_ids), selected = scope.items;
+            const scope = sourceBatchSelection(local.filter(i=>!canAwaitWindow(i)), work, active?.ids ?? work.pending_review_ids), selected = scope.items;
             if (!selected.length)
                 return;
             work.pending_review_ids = selected.map(i=>i.id);
@@ -151,11 +151,12 @@ export async function runIndexedRegions(c: Context) {
             const entities = snapshot.entities.filter(e => selected.some(i => work.items[i.id]!.entity_ids.includes(e.object_id)));
             if(selected.every(i=>Boolean(work.items[i.id]!.gap_origin))){
                 const observed=await reviewSourceGapBatch({runtime,index,items:selected,entities,document:p.document!,sourcePath:c.sourcePath,task:c.task,signal:c.signal});assertReadOnly();c.onVisual(observed.review,sourceDigest(snapshot.entities));
-                const after=await readTargets();assertReadOnly();const valid=observed.accepted(after.entities.filter(e=>selectedIds.includes(e.object_id)))&&selected.every(i=>verifySourceItem(index,i,work.items[i.id]!,after.entities).every(c=>c.status==='pass'));
-                const coverage={complete:valid,mode:'source-gap-local-pattern-with-exact-native-targets',entity_ids:selectedIds,scope_id:observed.binding.id,not_individual_pixel_entity_mapping:true};
-                const batch:ProgressiveRegion['batches'][number]={id:region.id+'-gap-'+(region.batches.length+1),operation_ids:selected.flatMap(i=>work.items[i.id]!.operation_ids),entity_ids:selectedIds,state_sha256:sourceDigest(snapshot.entities),checks:[...checks,{id:'source_visual_target_coverage',status:valid?'pass':'fail',evidence:JSON.stringify(coverage)}],status:valid?'pass':'fail',review:observed.review};region.batches.push(batch);
-                for(const item of selected){const state=work.items[item.id]!;state.native_checks=checks.filter(c=>c.id==='source_'+item.id);state.visual_evidence={kind:'source-gap-local-pattern',scope_id:observed.binding.id,image_ref:observed.review.image_ref,report_sha256:sourceDigest(observed.review),native_target_ids:state.entity_ids,full_source_still_pending:true};if(valid)state.status='verified';}
-                if(valid)delete work.pending_review_ids;await c.checkpoint('source_gap_batch_observed',after);c.emit({type:'task.batch_verified',region:region.id,batch:batch.id,status:batch.status});if(!valid)throw Error('SOURCE_GAP_BATCH_VISUAL_PENDING');await c.enter('drawing');return;
+                const after=await readTargets();assertReadOnly();const targets=after.entities.filter(e=>selectedIds.includes(e.object_id)),nativeValid=selected.every(i=>verifySourceItem(index,i,work.items[i.id]!,after.entities).every(c=>c.status==='pass'));
+                const valid=nativeValid&&observed.accepted(targets),deferred=!valid&&nativeValid&&observed.canDefer(targets);
+                const coverage={complete:valid,deferred_to_complete_window:deferred,mode:'source-gap-local-pattern-with-exact-native-targets',entity_ids:selectedIds,scope_id:observed.binding.id,not_individual_pixel_entity_mapping:true};
+                const batch:ProgressiveRegion['batches'][number]={id:region.id+'-gap-'+(region.batches.length+1),operation_ids:selected.flatMap(i=>work.items[i.id]!.operation_ids),entity_ids:selectedIds,state_sha256:sourceDigest(snapshot.entities),checks:[...checks,{id:'source_visual_target_coverage',status:valid?'pass':deferred?'not_run':'fail',evidence:JSON.stringify(coverage)}],status:valid?'pass':deferred?'pending':'fail',review:observed.review};region.batches.push(batch);
+                for(const item of selected){const state=work.items[item.id]!;state.native_checks=checks.filter(c=>c.id==='source_'+item.id);state.visual_evidence={kind:'source-gap-local-pattern',scope_id:observed.binding.id,image_ref:observed.review.image_ref,report_sha256:sourceDigest(observed.review),native_target_ids:state.entity_ids,full_source_still_pending:true};if(valid){state.status='verified';delete state.visual_deferred;}else if(deferred)state.visual_deferred={reason:'gap_pattern_uncertain',source_sha256:index.source.sha256,source_item_sha256:sourceDigest(item),index_sha256:work.index_sha256,document:p.document!,entity_ids_sha256:sourceDigest(state.entity_ids),scope_id:observed.binding.id,review_sha256:sourceDigest(observed.review),accepted:false};}
+                if(valid||deferred)delete work.pending_review_ids;await c.checkpoint('source_gap_batch_observed',after);c.emit({type:'task.batch_verified',region:region.id,batch:batch.id,status:batch.status});if(!valid&&!deferred)throw Error('SOURCE_GAP_BATCH_VISUAL_PENDING');if(deferred)c.emit({type:'task.source_gap_visual_deferred',region:region.id,batch:batch.id,entity_ids:selectedIds,accepted:false,next:'NEW complete source/CAD window, full Native bracket and all final gates required'});region.status='drawing';await c.enter('drawing');return;
             }
             if (!entities.length)
                 throw new Error('SOURCE_BATCH_NATIVE_ENTITIES_MISSING');
@@ -215,7 +216,7 @@ export async function runIndexedRegions(c: Context) {
             await c.enter('drawing');
         };
         const finishRegion = async () => {
-            const remaining = local.filter(i => work.items[i.id]!.status !== 'verified'&&!(recovered&&canAwaitWindow(i)));
+            const remaining = local.filter(i => work.items[i.id]!.status !== 'verified'&&!(canAwaitWindow(i)));
             if (remaining.length)
                 throw new Error('SOURCE_REGION_HAS_PENDING_ITEMS: ' + JSON.stringify({ counts: sourceWorklistSummary(index, work).counts, remaining: remaining.slice(0, 32).map(i => ({ id: i.id, status: work.items[i.id]!.status, entity_ids: work.items[i.id]!.entity_ids })) }));
             const snapshot = c.observeRecentFull ? await c.observeRecentFull() : await read();
@@ -252,7 +253,7 @@ export async function runIndexedRegions(c: Context) {
                     const compiled=prepareTextRefitBatch(index,work,ids,report,snapshot.entities,callId,owner.facts().operations.length,refitTool);
                     compiledIds=ids;await c.persist();await c.enter('correcting');return compiled;
                 }
-                if (local.some(i => work.items[i.id]!.status === 'committed'&&!(recovered&&canAwaitWindow(i))))
+                if (local.some(i => work.items[i.id]!.status === 'committed'&&!(canAwaitWindow(i))))
                     throw new Error('SOURCE_COMMITTED_REVIEW_REQUIRED: Verify the confirmed pending batch before dispatching new geometry; never replay it.');
                 ids = expandSourceIds(index, work, ids, capacity);
                 const gapItems=ids.map(id=>itemMap.get(id)!);if(gapItems.some(i=>work.items[i.id]!.gap_origin)&&(!gapItems.every(i=>work.items[i.id]!.gap_origin)||new Set(gapItems.map(i=>i.group_id)).size!==1))throw Error('SOURCE_GAP_BATCH_ONE_SPATIAL_GROUP_REQUIRED: select one gap group; every group has at most32 IDs and uses a bounded local source/CAD check');
@@ -365,18 +366,18 @@ export async function runIndexedRegions(c: Context) {
             const stopped = runtime.executionStop();
             if (stopped)
                 throw new Error(stopped);
-            if(recovered&&local.every(canAwaitWindow)&&!local.every(i=>work.items[i.id]!.status==='verified')){region.entity_ids=local.flatMap(i=>work.items[i.id]!.entity_ids);region.status='awaiting_region_review';await c.persist();break;}
-            if (local.every(i => work.items[i.id]!.status === 'verified'||recovered&&canAwaitWindow(i))) {
+            if(local.every(canAwaitWindow)&&!local.every(i=>work.items[i.id]!.status==='verified')){region.entity_ids=local.flatMap(i=>work.items[i.id]!.entity_ids);region.status='awaiting_region_review';await c.persist();break;}
+            if (local.every(i => work.items[i.id]!.status === 'verified'||canAwaitWindow(i))) {
                 await finishRegion();
                 break;
             }
-            if (local.every(i => ['verified', 'uncertain', 'unknown'].includes(work.items[i.id]!.status)||recovered&&canAwaitWindow(i))) {
+            if (local.every(i => ['verified', 'uncertain', 'unknown'].includes(work.items[i.id]!.status)||canAwaitWindow(i))) {
                 region.status = 'blocked';
                 region.failure = 'SOURCE_ITEMS_REQUIRE_CLARIFICATION';
                 await c.persist();
                 break;
             }
-            const waiting = local.filter(i => work.items[i.id]!.status === 'committed'&&!(recovered&&canAwaitWindow(i)));
+            const waiting = local.filter(i => work.items[i.id]!.status === 'committed'&&!(canAwaitWindow(i)));
             // Finish a bounded read-only observation before giving the Agent
             // another drawing turn. A missing closeup is not a CAD defect.
             if (waiting.length && (region.checks?.length ? region.checks.every(c => c.status === 'pass') : Boolean(p.recovered_checkpoint)) && waiting.every(i => work.items[i.id]!.native_checks?.length && work.items[i.id]!.native_checks!.every(c => c.status === 'pass'))) {
@@ -437,15 +438,16 @@ export async function runIndexedRegions(c: Context) {
     if(p.regions.some(r=>['SOURCE_TEXT_LAYOUT_NO_PROGRESS','SOURCE_TEXT_LAYOUT_REPAIR_UNAVAILABLE'].includes(r.failure??'')))return;
     // No primitive-only checkpoint can release complete coverage. Every source
     // window is independently compared AFTER all source IDs have native proof.
-    if (!index.items.every(item => work.items[item.id]!.status === 'verified' || recovered && canAwaitWindow(item)))
+    if (!index.items.every(item => work.items[item.id]!.status === 'verified' || canAwaitWindow(item)))
         return;
+    const completeNativeRequired=recovered||index.items.some(i=>sourceGapMayAwaitWindow(index,work,i,p.document!));
     const pendingRegions = p.regions.filter(r => r.status !== 'verified');
     // At most eight read-only full-window reviews share a real native bracket.
     // No region is accepted until a fresh full post-query confirms the bracket.
     for (let offset = 0; offset < pendingRegions.length; offset += 8) {
         await c.assertSource();
         const before = await readFull(), hash = sourceDigest(before.entities), assertReadOnly = readOnlyGuard();
-        if (recovered && !verifySourceCheckpoint(index, work, before.entities).ok) throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');
+        if (completeNativeRequired && !verifySourceCheckpoint(index, work, before.entities).ok) throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');
         const observed: {region: ProgressiveRegion; bundle: SourceWindowPairBundle}[] = [];
         for (const region of pendingRegions.slice(offset, offset + 8)) {
             await c.assertSource(); assertReadOnly(); p.active_region = region.id;
@@ -462,12 +464,18 @@ export async function runIndexedRegions(c: Context) {
             const valid=sourceWindowPairsAccepted(bundle,index,tile,before.entities,p.document!,hash,sourceDigest(after.entities));
             region.status = valid ? 'verified' : 'blocked';
             region.failure = valid ? null : 'SOURCE_FULL_REGION_VISUAL_PENDING';
-            if (valid && recovered) for (const item of index.items.filter(i => sourceItemOwner(index, i) === Number(region.id.replace('source_tile_', '')))) {
+            if (valid && completeNativeRequired) for (const item of index.items.filter(i => sourceItemOwner(index, i) === Number(region.id.replace('source_tile_', '')))) {
                 const state = work.items[item.id]!;
                 state.native_checks = verifySourceItem(index, item, state, after.entities);
                 if (state.native_checks.some(check => check.status !== 'pass')) throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');
+                if(state.visual_deferred){(state.history??=[]).push({reason:'deferred_gap_resolved_by_complete_window',pending_evidence:state.visual_deferred,bundle_sha256:sourceDigest(bundle)});delete state.visual_deferred;}
                 state.status = 'verified';
                 state.visual_evidence = { scope: 'NEW independent source/CAD pairs covering complete source-window and fresh Native bracket; no historical visual pass reused', pair_image_refs:bundle.parts.map(p=>p.review.image_ref), scope_id: bundle.parent_scope.id, bundle_sha256:sourceDigest(bundle) };
+            }
+            if(valid)for(const batch of region.batches){
+                if(batch.status!=='pending'||!batch.checks.some(c=>c.id==='source_visual_target_coverage'&&c.status==='not_run'&&JSON.parse(c.evidence).deferred_to_complete_window===true))continue;
+                if(!batch.entity_ids.every(id=>region.entity_ids.includes(id)&&after.entities.some(e=>e.object_id===id)))throw Error('SOURCE_DEFERRED_WINDOW_TARGETS_MISSING');
+                batch.complete_window_resolution={bundle_sha256:sourceDigest(bundle),scope_id:bundle.parent_scope.id,image_refs:bundle.parts.map(p=>p.review.image_ref),native_sha256:hash,source_sha256:index.source.sha256,accepted:true};
             }
             // Ownership checkpoints are independent of overlapping review windows.
             region.final_sha256 = sourceDigest(after.entities.filter(e => region.entity_ids.includes(e.object_id)));
