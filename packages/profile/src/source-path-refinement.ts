@@ -35,7 +35,7 @@ export function currentSourceRepairReports(index:ReferenceIndex,document:string,
 
 /** Bound repair context to an actual reported source crop. A path's large
  * bounding box alone is not evidence that its segments intersect the defect. */
-export function sourcePathRepairContext(index:ReferenceIndex,work:SourceWorklist,tile:number,bundle:any){
+export function sourcePathRepairContext(index:ReferenceIndex,work:SourceWorklist,tile:number,bundle:any,cursor=0){
   const view=index.tiles[tile]!.view;
   let crop={left:view[0],top:view[1],width:view[2]-view[0],height:view[3]-view[1]},defect:unknown=null;
   const crops:{crop:typeof crop;defect:unknown}[]=[];
@@ -61,9 +61,17 @@ export function sourcePathRepairContext(index:ReferenceIndex,work:SourceWorklist
     const xy=path.closed?[...path.points,path.points[0]!]:path.points;
     return xy.slice(1).some((p,j)=>intersects(xy[j]!,p));
   }).slice(0,16).map(item=>({item,current_revision:work.items[item.id]!.path_revision?.target,pending_path_revision:work.items[item.id]!.pending_path_revision?.target,entity_ids:work.items[item.id]!.entity_ids}));
-  if(crops.length){crop=crops[0]!.crop;defect=crops[0]!.defect;for(const option of crops){crop=option.crop;defect=option.defect;if(select().length)break;}}
-  const paths=select();
-  return {crop,defect,paths,coordinate_system:'original image pixels, top-left origin, y down',scope:'At most16 local hypotheses, not a complete census or acceptance'};
+  const groups:{crop:typeof crop;defect:unknown;paths:ReturnType<typeof select>}[]=[],seen=new Set<string>();
+  for(const option of crops){
+    crop=option.crop;defect=option.defect;const paths=select(),key=sourceDigest(paths.map(p=>p.item.id));
+    if(paths.length&&!seen.has(key)){seen.add(key);groups.push({crop,defect,paths});}
+    if(groups.length>=64)break;
+  }
+  if(!groups.length)groups.push({crop,defect,paths:select()});
+  if(!Number.isSafeInteger(cursor)||cursor<0||cursor>=groups.length)throw Error('SOURCE_REPAIR_GROUP_CURSOR_INVALID');
+  const chosen=groups[cursor]!;
+  const alternatives=groups.map((g,i)=>({cursor:i,path_count:g.paths.length,score:Math.max(0,...g.paths.filter(p=>p.item.points.length>=8&&Math.max(p.item.bounds[2]-p.item.bounds[0],p.item.bounds[3]-p.item.bounds[1])<=503).map(p=>Math.min(p.item.bounds[2]-p.item.bounds[0],p.item.bounds[3]-p.item.bounds[1])))})).filter(g=>g.cursor!==cursor).sort((a,b)=>b.score-a.score||a.cursor-b.cursor);
+  return {...chosen,cursor,group_count:groups.length,alternatives,coordinate_system:'original image pixels, top-left origin, y down',scope:'At most16 local hypotheses per group, at most64 distinct reported groups; ordering hints are not source approval or acceptance'};
 }
 
 /** A local hypothesis can change; the original index and its Native history

@@ -4,6 +4,8 @@ Visual retry allowances follow the source, document and current Native evidence.
 
 `max_correction_rounds` in `configs/runtime.yaml` defaults to `3` and accepts an explicit `1..12`. Approval, task state and CLI output show the actual limit. Increasing it preserves consumed rounds, costs and the original clock, without releasing barriers or weakening acceptance. MainAgent cannot change this setting. During complex path repair, the dynamically offered `cader_fit_source_path` can supply local source-pixel curve candidates for the existing controlled refinement entry; this readonly tool grants neither write authority nor quality acceptance.
 
+If one reported defect group has no safe progress, Scheduler can offer another within the same correction pass. Up to4 groups share a pass; later passes retain attempted groups and the next cursor. The host can also prepare readonly numeric candidates for up to8 already scoped paths. Main still chooses operations and all source, Native and visual gates remain mandatory.
+
 
 **English** · [简体中文](README.zh-CN.md) · [Project home](../../README.md) · [Documentation](../README.md)
 

@@ -388,30 +388,34 @@ export async function runIndexedRegions(c: Context) {
         };
         if(region.source_path_repair_requested){
             const continuingPrefix=local.some(i=>{const pending=work.items[i.id]!.pending_path_revision;return pending&&pending.repair_round===(c.textRepairCycle??0);});
-            if(!sourceBatch.canRefinePath||!continuingPrefix&&(!c.pathRepairPassActive&&(c.textRepairCycle??0)>=maxRounds||(region.source_path_repair_attempts??0)>=maxRounds)){region.status='blocked';region.failure='SOURCE_PATH_REFINEMENT_LIMIT_OR_UNAVAILABLE';await c.persist();continue;}
+            const samePass=c.pathRepairPassActive&&region.source_path_group_state?.round===(c.textRepairCycle??0);
+            if(!sourceBatch.canRefinePath||!continuingPrefix&&(!c.pathRepairPassActive&&(c.textRepairCycle??0)>=maxRounds||!samePass&&(region.source_path_repair_attempts??0)>=maxRounds)){region.status='blocked';region.failure='SOURCE_PATH_REFINEMENT_LIMIT_OR_UNAVAILABLE';await c.persist();continue;}
             if(!c.pathRepairPassActive){if(!continuingPrefix){c.textRepairCycle=(c.textRepairCycle??0)+1;c.onRepairRound?.(c.textRepairCycle);}c.pathRepairPassActive=true;}
-            const mark=owner.facts().operations.length;if(!continuingPrefix)region.source_path_repair_attempts=(region.source_path_repair_attempts??0)+1;await c.persist();
-            const repair=sourcePathRepairContext(index,work,tile,region.source_path_pending_review??region.window_review);
+            const repairEvidence=sourceDigest(region.source_path_pending_review??region.window_review??null),previousGroup=region.source_path_group_state,newPass=previousGroup?.round!==(c.textRepairCycle??0),sameEvidence=previousGroup?.evidence_sha256===repairEvidence;
+            if(continuingPrefix||newPass||!sameEvidence)region.source_path_group_state={evidence_sha256:repairEvidence,round:c.textRepairCycle??0,cursor:!continuingPrefix&&sameEvidence?previousGroup!.cursor:0,attempted:!continuingPrefix&&sameEvidence?[...previousGroup!.attempted]:[],pass_attempts:0};
+            const group=region.source_path_group_state!,mark=owner.facts().operations.length;
+            if(!continuingPrefix&&newPass)region.source_path_repair_attempts=(region.source_path_repair_attempts??0)+1;await c.persist();
+            const repair=sourcePathRepairContext(index,work,tile,region.source_path_pending_review??region.window_review,group.cursor);
             const pending_candidates=repair.paths.filter(row=>row.pending_path_revision).map(row=>{
                 const target=row.pending_path_revision!,path={points:target.points,closed:target.closed,stroke_width:target.stroke_width??1},state_sha256=curveState(row.item.id),candidate_ref=sourceDigest({id:row.item.id,state_sha256,path});
                 curveCandidates.set(candidate_ref,{id:row.item.id,path:structuredClone(path),state_sha256});return {id:row.item.id,candidate_ref,scope:'Existing admitted target; only finish the verified known prefix, no new create or source approval'};
             });
+            const prepareCurveCandidates=async(ids:string[],origin:'agent-tool'|'harness-preparation')=>{
+                const rows=ids.map(id=>{const row=repair.paths.find(p=>p.item.id===id),state=work.items[id];if(!row||!state||state.pending_path_revision)throw Error('SOURCE_CURVE_SCOPE_INVALID');return {row,state};});
+                await c.assertSource();const assertReadOnly=readOnlyGuard(),items=rows.map(({row,state})=>effectiveSourcePath(index,row.item,state));
+                const result=await runtime.fitSourcePaths(c.sourcePath,index,items,c.signal);await c.assertSource();assertReadOnly();
+                for(const proposal of result.report.proposals){const row=rows.find(r=>r.row.item.id===proposal.id);if(!row)throw Error('SOURCE_CURVE_REPORT_INVALID');sourcePathCandidate(index,row.row.item,proposal.path);}
+                const proposals=result.report.proposals.map(proposal=>{const id=proposal.id,state_sha256=curveState(id),candidate_ref=sourceDigest({id,state_sha256,path:proposal.path});curveCandidates.set(candidate_ref,{id,path:structuredClone(proposal.path),state_sha256});return {id,candidate_ref,point_count:proposal.path.points.length,closed:proposal.path.closed,stroke_width:proposal.path.stroke_width,source_support:proposal.source_support};});
+                c.emit({type:'source.curve_candidate',origin,region:region.id,ids,source_sha256:index.source.sha256,report_path:result.path,report_sha256:sourceDigest(result.report),candidate_refs:proposals.map(p=>p.candidate_ref),candidates:proposals.length,quality_accepted:false});
+                return {...result.report,proposals,source_index_sha256:work.index_sha256,report_path:result.path,note:'Select candidate_ref through refine-source-path; host retains exact coordinates. No source-model or CAD acceptance granted.'};
+            };
             const fitTool:ToolDefinition|undefined=typeof runtime.fitSourcePaths==='function'&&repair.paths.some(p=>!p.pending_path_revision)?{
                 name:'cader_fit_source_path',description:'Read-only local source-pixel curve candidate for ONE offered path ID. Preserves original vertices/endpoints/order; bounded numeric help for curved outlines, not semantic reconstruction. Returns a proposed path or unavailable; never writes CAD or grants source/visual acceptance. Main may submit a chosen candidate through the existing refine-source-path tool.',
                 parameters:{type:'object',properties:{id:{type:'string',enum:repair.paths.filter(p=>!p.pending_path_revision).map(p=>p.item.id)}},required:['id'],additionalProperties:false},
                 output:{schema:{type:'string'},render:(_args,value)=>[{type:'text',text:String(value)}]},
                 async execute(args,exec){
-                    const id=(args as {id:string}).id,row=repair.paths.find(p=>p.item.id===id),state=work.items[id];
-                    if(!row||!state||state.pending_path_revision)throw Error('SOURCE_CURVE_SCOPE_INVALID');
-                    await c.assertSource();const assertReadOnly=readOnlyGuard(),item=effectiveSourcePath(index,row.item,state);
-                    let result:Awaited<ReturnType<Runtime['fitSourcePaths']>>;
-                    try{result=await runtime.fitSourcePaths(c.sourcePath,index,[item],c.signal);}
+                    try{return JSON.stringify(await prepareCurveCandidates([(args as {id:string}).id],'agent-tool'));}
                     catch(error){c.onEvidenceError(error);exec.concludeTurn();throw error;}
-                    await c.assertSource();assertReadOnly();
-                    for(const proposal of result.report.proposals)sourcePathCandidate(index,row.item,proposal.path);
-                    const proposals=result.report.proposals.map(proposal=>{const state_sha256=curveState(id),candidate_ref=sourceDigest({id,state_sha256,path:proposal.path});curveCandidates.set(candidate_ref,{id,path:structuredClone(proposal.path),state_sha256});return {id,candidate_ref,point_count:proposal.path.points.length,closed:proposal.path.closed,stroke_width:proposal.path.stroke_width,source_support:proposal.source_support};});
-                    c.emit({type:'source.curve_candidate',region:region.id,id,source_sha256:index.source.sha256,report_path:result.path,report_sha256:sourceDigest(result.report),candidate_refs:proposals.map(p=>p.candidate_ref),candidates:proposals.length,quality_accepted:false});
-                    return JSON.stringify({...result.report,proposals,source_index_sha256:work.index_sha256,report_path:result.path,note:'Select candidate_ref through refine-source-path; host retains exact coordinates. No source-model or CAD acceptance granted.'});
                 }
             }:undefined;
             const inspectRepair=async()=>{
@@ -425,10 +429,24 @@ export async function runIndexedRegions(c: Context) {
                 throw Error('SOURCE_REPAIR_INSPECTION_EVIDENCE_UNAVAILABLE');
             };
             await c.enter('correcting');
-            await c.model('使用中文。完整原图/CAD窗口验证未通过。仅对当前区实际可见错误做局部路径修正，不新增全图清点。可以调用cader_apply_source_batch，mode=refine-source-path，ids只能一个已确认path ID，path提供原图像素坐标（左上原点、y向下）的points、closed、stroke_width。范围只许原目标边界外4像素内。程序独立核对源墨迹和外观后复用整批预算/权限/串行Patch；新建替代路径后才删除本任务旧路径。pending_path_revision存在时必须使用同一target，仅续未完成删除，不能重建。如提供cader_fit_source_path，可先调用它取得源像素支持的数值曲线候选，使用返回的candidate_ref提交refine-source-path，不手抄完整点列；候选不是批准，仍需自主选择并提交现有refine-source-path入口，全部源/Native/视觉检查不变。可以用cader_view_image自主查看原图局部；显示放大只是已有像素复制，不增加源信息。cader_review_cad_view复用绑定当前Native的实际评审作为修正输入，不授予通过。源门拒绝会返回具体source_feedback和source_crop；先读取反馈、局部观察并修正假设，不因一次未派发拒绝就等待用户提供本来可自主查看的裁片。不能把细灰抗锯齿间隙猜成连接，不能用整图重建或文字语义臆测替代观察；无法安全修复就保留失败。工具自动读回和视觉检查；本轮可继续选择其它有证据路径，每批仍独立检查；预算交接交由Scheduler。全部源窗口/全局/DWG验收仍必须重做。'+JSON.stringify({region:region.id,...repair,pending_candidates}),{cadAction:true,image:c.sourcePath,imageView:{crop:repair.crop,display_scale:Math.min(8,Math.max(1,Math.ceil(768/Math.max(repair.crop.width,repair.crop.height))))},maxImageViews:3,onlyTools:[...names.filter(n=>/__(?:draw_polyline|delete_entity)$/.test(n)),'cader_apply_source_batch','cader_apply_cad_patch','cader_view_image','cader_review_cad_view',...fitTool?[fitTool.name]:[]],extraTools:fitTool?[fitTool]:undefined,sourceBatch,beforeCadOperation:beforeCad,afterCadBatch:afterBatch,controlledReview:inspectRepair,reviewPurpose:'repair-observation',schedulerStepSlice:8});
+            const preparable=fitTool?repair.paths.filter(p=>!p.pending_path_revision&&p.item.points.length>=8&&Math.min(p.item.bounds[2]-p.item.bounds[0],p.item.bounds[3]-p.item.bounds[1])>=8&&Math.max(p.item.bounds[2]-p.item.bounds[0],p.item.bounds[3]-p.item.bounds[1])<=503).sort((a,b)=>Math.min(b.item.bounds[2]-b.item.bounds[0],b.item.bounds[3]-b.item.bounds[1])-Math.min(a.item.bounds[2]-a.item.bounds[0],a.item.bounds[3]-a.item.bounds[1])).slice(0,8).map(p=>p.item.id):[];
+            let prepared_candidates:Awaited<ReturnType<typeof prepareCurveCandidates>>|null=null;
+            if(preparable.length){try{prepared_candidates=await prepareCurveCandidates(preparable,'harness-preparation');}catch(error){c.onEvidenceError(error);throw error;}}
+            await c.model('使用中文。完整原图/CAD窗口验证未通过。仅对当前区实际可见错误做局部路径修正，不新增全图清点。可以调用cader_apply_source_batch，mode=refine-source-path，ids只能一个已确认path ID，path提供原图像素坐标（左上原点、y向下）的points、closed、stroke_width。范围只许原目标边界外4像素内。程序独立核对源墨迹和外观后复用整批预算/权限/串行Patch；新建替代路径后才删除本任务旧路径。pending_path_revision存在时必须使用同一target，仅续未完成删除，不能重建。如提供cader_fit_source_path，可先调用它取得源像素支持的数值曲线候选，使用返回的candidate_ref提交refine-source-path，不手抄完整点列；候选不是批准，仍需自主选择并提交现有refine-source-path入口，全部源/Native/视觉检查不变。可以用cader_view_image自主查看原图局部；显示放大只是已有像素复制，不增加源信息。cader_review_cad_view复用绑定当前Native的实际评审作为修正输入，不授予通过。源门拒绝会返回具体source_feedback和source_crop；先读取反馈、局部观察并修正假设，不因一次未派发拒绝就等待用户提供本来可自主查看的裁片。不能把细灰抗锯齿间隙猜成连接，不能用整图重建或文字语义臆测替代观察；无法安全修复就保留失败。工具自动读回和视觉检查；prepared_candidates是本组源像素的只读数值候选，可自主选择其candidate_ref提交，仍须独立源复核；本组方法不可用不代表整图不可辨，Scheduler可继续其它实际缺陷组。本轮可继续选择其它有证据路径，每批仍独立检查；预算交接交由Scheduler。全部源窗口/全局/DWG验收仍必须重做。'+JSON.stringify({region:region.id,...repair,pending_candidates,prepared_candidates}),{cadAction:true,image:c.sourcePath,imageView:{crop:repair.crop,display_scale:Math.min(8,Math.max(1,Math.ceil(768/Math.max(repair.crop.width,repair.crop.height))))},maxImageViews:3,onlyTools:[...names.filter(n=>/__(?:draw_polyline|delete_entity)$/.test(n)),'cader_apply_source_batch','cader_apply_cad_patch','cader_view_image','cader_review_cad_view',...fitTool?[fitTool.name]:[]],extraTools:fitTool?[fitTool]:undefined,sourceBatch,beforeCadOperation:beforeCad,afterCadBatch:afterBatch,controlledReview:inspectRepair,reviewPurpose:'repair-observation',schedulerStepSlice:8});
             await sync();if(owner.facts().frozen)throw Error('CAD_WRITE_FROZEN');
             region.source_path_repair_requested=false;
-            if(owner.facts().operations.length===mark){region.status='blocked';region.failure='SOURCE_PATH_REFINEMENT_NO_PROGRESS';await c.persist();continue;}
+            (region.source_path_group_history??=[]).push({evidence_sha256:repairEvidence,round:group.round,cursor:group.cursor,outcome:owner.facts().operations.length===mark?'no_native_progress':'native_prefix_changed'});
+            if(!group.attempted.includes(group.cursor))group.attempted.push(group.cursor);
+            group.pass_attempts=(group.pass_attempts??0)+1;
+            if(owner.facts().operations.length===mark){
+                await c.assertSource();const stopped=runtime.executionStop();if(stopped)throw Error(stopped);
+                const next=repair.alternatives.find(option=>!group.attempted.includes(option.cursor));
+                if(next&&((group.pass_attempts??0)<4||(c.textRepairCycle??0)<maxRounds)){
+                    const nextPass=(group.pass_attempts??0)>=4;group.cursor=next.cursor;region.source_path_repair_requested=true;region.status='blocked';region.failure='SOURCE_REPAIR_GROUP_PENDING';if(nextPass)c.pathRepairPassActive=false;
+                    await c.persist();c.emit({type:'task.source_review_handoff',reason:nextPass?'SOURCE_REPAIR_GROUP_SLICE_NEXT_PASS':'SOURCE_REPAIR_GROUP_UNAVAILABLE_NEXT',region:region.id,next_cursor:next.cursor,used_groups:group.attempted.length,round:group.round,quality_accepted:false});return runIndexedRegions(c);
+                }
+                region.status='blocked';region.failure='SOURCE_PATH_REFINEMENT_NO_PROGRESS';await c.persist();continue;
+            }
             const retiredIds=new Set(Object.values(work.items).flatMap(s=>s.path_revision?[s.path_revision.prior.entity_id]:[]));
             for(const other of p.regions){(other.source_path_review_history??=[]).push({window:other.window_review,last_review:other.last_review,final_sha256:other.final_sha256,retired_batches:other.batches.filter(b=>b.entity_ids.some(id=>retiredIds.has(id))),reason:'native_path_revision_invalidates_whole_snapshot',quality_accepted:false});other.batches=other.batches.filter(b=>!b.entity_ids.some(id=>retiredIds.has(id)));other.status='awaiting_region_review';delete other.final_sha256;delete other.window_review;}
             await c.checkpoint('source_path_refinement_observed');

@@ -1,5 +1,7 @@
 # Bug 与排障记录
 
+2026-11-30 BUG157 / #20（confirmed路由缺口，组件修复通过、实机新调度待验）：attempt35真实Main已调用拟合工具，但首个小字形无候选后整区NO_PROGRESS，未触及其它当前报告组。只读复核发现后续组有4个受源支持的候选，0模型/CAD。新增最多64组的有界上下文、同轮最多4组后保留游标续下一轮、每组已限定最多8路径预备只读候选，Main仍选择ref并经过原SourceModel/Native/Patch/视觉。保留旧round4/34166726用量及全部源/Native证据，不以候选或闭合metadata判定图纸已通过。[记录](2026-11-30-repair-group-continuation.md)。
+
 2026-11-30 BUG155 / #20（confirmed提案缺口，组件修复通过、实机新候选待验）：attempt34 Main手填坐标两次未派发拒绝，不能把失败直接判为源图不可辨。新增限定原图/本区ID的只读曲线拟合和host-held candidate_ref，保留顶点/端点/顺序，仍需独立源模型、Native与串行Patch/视觉；实际失败路径82→202点、400中心线像素0无支撑，0模型/CAD调用。异常helper必须通过明确handoff交回Scheduler；最初concludeTurn后抛错未阻止后续模型步骤的反例保留，已修。原任务仍未通过。[记录](2026-11-30-source-curve-candidates.md)。
 
 2026-11-30 BUG156 / #20（confirmed硬编码限制，组件修复通过）：128M已批准而修正轮数仍固定3，无法显式调整有证据的新方法回归。新增max_correction_rounds默认3、范围1..12，审批/审计/状态/CLI一致展示，续跑保留旧round3而非清零；真实DSH fixture在配置4时从3继续4，预算/原起点保留。开发回归拟配置6且保留33567813用量/原截止，不代表放松验收或新增付费授权。[记录](2026-11-30-source-curve-candidates.md)。

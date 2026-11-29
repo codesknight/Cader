@@ -48,6 +48,8 @@ export interface ProgressiveRegion {
   text_layout_repair_requested?:boolean;
   source_path_repair_requested?:boolean;
   source_path_repair_attempts?:number;
+  source_path_group_state?:{evidence_sha256:string;round:number;cursor:number;attempted:number[];pass_attempts?:number};
+  source_path_group_history?:{evidence_sha256:string;round:number;cursor:number;outcome:string}[];
   source_path_review_history?:unknown[];
   source_path_pending_review?:import('./source-window-review.js').SourceWindowPairBundle;
   repairs:number;final_sha256?:string;last_review?:Review;checks?:CheckResult[];window_review?:import('./source-window-review.js').SourceWindowPairBundle;
