@@ -513,3 +513,4 @@ BUG141（confirmed，修复纯回放通过、实机新回合待验）：每次�
 BUG142（confirmed，修复待新实机续跑）：gap格未包含独占owner，合法本区ID展开混入邻区。补owner+空间格组键及旧未执行组前置修复，不改Native已确认item/state。实际3641 Native投影上离线修复446 pending，0Native/模型调用，原文件不变。
 
 BUG143（confirmed交接缺口，修复组件通过）：自动批次读回/视觉后create模式未按reviewEndsTurn交接，主模型继续查询/诊断。补SOURCE_BATCH_OBSERVED及内部分组错误单步handoff，提供实际Native图层事实。真实DSH确定性fixture证明一次模型调用后返回Scheduler；尚未冒称新代码实机整图通过。见[证据](2026-11-29-gap-owner-and-handoff.md)。
+2026-11-29 BUG144 / #20：真实gap局部图案评审要求逐个定位微点，并把已核对的局部WCS高清图误称全图，导致SOURCE_GAP_BATCH_VISUAL_PENDING。实际截图/回执反驳全图假设，Skill通用indexed-primitive要求与gap特定模式区分不足已确认；知识修订明确实际模式、单组选择及图像尺寸不等于取景范围，保留真实不足时uncertain和全部程序门禁。typecheck/579tests/smoke通过；实机新评审尚待完成，旧19项失败保留，不标整图修复通过。[记录](2026-11-29-gap-scope-skill.md)。
