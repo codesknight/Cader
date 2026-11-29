@@ -25,3 +25,11 @@ The tests cover both restored and ordinary indexed work: one real-source proposa
 Initial full-suite testing exposed four regressions from applying the restored/deferred preparation path to unrelated already-verified ordinary fixtures. The preparation and additional full-checkpoint requirement were narrowed to their actual restored/deferred scope; existing fresh Native brackets and ordinary completion behavior remain intact. Actual final commands/results are in testing.md.
 
 The old live process cannot safely receive this code update. It remains paused with its saved DWG and original backend. A new code-loaded recovery requires a fresh strict Native snapshot, preserved ledger and a new locally reviewed one-use MCP grant. No such additional recovery or final real-model/CAD pass is claimed by this document.
+
+## Actual continuation after the code change
+
+With explicit approval, attempt30 restored the saved3715 baseline using a new one-use grant and a20-minute checkpoint timeout chosen before dispatch from two measured303-second strict reads. The original deadline origin and24521344 consumed tokens were retained, with the28M cap unchanged and the approved23:00:48 deadline. At20:48 the actual model had added106 entities with0unknown. A real14-item uncertain/no-defect review produced `task.source_gap_visual_deferred`, `accepted:false`, and subsequent batches executed without replaying it. Three regions later awaited complete-window review. This proves the pending handoff only; no full-task acceptance or new DWG delivery is claimed.
+
+One historical review called unlocatable tiny marks major defects and questioned a legal zero-height path centerline bound. Subsequent controlled read-only review allowed pending continuation; the original report remains. The Skill resource further distinguishes observation failure from an observed mismatch, warns against inferring CAD pixel positions from source-normalized coordinates without a printer mapping, and explains centerline bounds. This does not force a verdict or relax any program gate. Actual crop/plot files and report history are retained privately. New resource loading remains auditable by skill hashes.
+
+Typecheck,596/596 tests and component smoke passed after the guidance update. These automated checks do not turn the still-running real drawing into a completed acceptance.

@@ -493,3 +493,5 @@ REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonl
 2026-11-29 BUG144 / #20：注册Skill的单gap组选择与局部图案/逐实体范围说明修订后，Node24.9.0 `pnpm typecheck`、`pnpm test`579/579、`pnpm smoke`通过；未新增镜像Prompt字符串测试。真实attempt29恢复3641通过，同连接克服一次TRANSPORT后新增23项，前4项批次Native/视觉通过，19项批次视觉待验；3664实体已保存/P1验证、0unknown。新Skill将通过现有Loader在下一次评审读入，旧失败不覆盖，不宣称修订后已实机通过。[范围及实际证据](2026-11-29-gap-scope-skill.md)。
 
 2026-11-29 BUG145 / #20：Node24.9.0 pnpm typecheck、pnpm test（596/596）、pnpm smoke通过。新增恢复/普通施工两套Harness fixture：局部uncertain不升级通过、完整窗口pass独立释放且保留原报告；完整窗口uncertain、Native变化、错source/document、截图恢复失败、具体缺陷及无效报告均不得释放；新fork清除旧owner待验标志。首轮4个普通路径回归已修正范围后全绿。真实旧进程保存3715实体/P1通过、0unknown、累计24521344tokens；新调度未加载至旧进程，严格快照与新回归待完成。见[门禁及证据](2026-11-29-gap-deferred-window.md)。
+
+2026-11-29 BUG144/145后续 / #20：uncertainty与可见缺陷、中心线框及不支持的像素映射说明修订后，Node24.9.0 pnpm typecheck、pnpm test596/596、pnpm smoke通过。attempt30真实3715恢复通过，20:48实际新增106、0unknown；真实14项uncertain保留accepted:false并继续后批，证明待验交接，未代表完整区域/全图通过。原失败、实际配对图、Skill加载hash及首次交接证据保留。
