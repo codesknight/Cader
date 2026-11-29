@@ -395,6 +395,32 @@ def refine_source_paths(paths, ink, labels):
     return result
 
 
+def source_ink(gray):
+    """Retain detached pale marks without widening every strong glyph edge.
+
+    Global Otsu alone loses meaningful low-contrast slashes/decimal marks.
+    Detached components with >=32 levels of source/background contrast are
+    proposals too, not noise to silently discard or semantic acceptance.
+    """
+    import cv2
+    import numpy as np
+
+    threshold, strong = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
+    background = float(np.median([gray[0, 0], gray[0, -1], gray[-1, 0], gray[-1, -1]]))
+    weak_level = max(threshold, background - 32)
+    weak = (gray <= weak_level).astype(np.uint8)
+    _, labels = cv2.connectedComponents(weak, 8)
+    strong_labels = np.unique(labels[strong > 0])
+    detached = (labels > 0) & ~np.isin(labels, strong_labels)
+    ink = np.maximum(strong, detached.astype(np.uint8) * 255)
+    return ink, {
+        "method": "strong-otsu-plus-detached-contrast/1",
+        "otsu_threshold": threshold,
+        "minimum_background_contrast": 32,
+        "detached_pale_pixels": int(detached.sum()),
+    }
+
+
 def build_index(path, *, use_ocr=True, edge=800):
     import cv2
     import numpy as np
@@ -409,7 +435,7 @@ def build_index(path, *, use_ocr=True, edge=800):
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     if np.median([gray[0, 0], gray[0, -1], gray[-1, 0], gray[-1, -1]]) < 128:
         gray = 255 - gray
-    _, ink = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
+    ink, ink_evidence = source_ink(gray)
     saturation = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)[:, :, 1]
     if np.mean(saturation > 64) > 0.1 or not 0.0001 < np.mean(ink > 0) < 0.4:
         raise ValueError("SOURCE_INDEX_REQUIRES_LINE_ART")
@@ -504,7 +530,8 @@ def build_index(path, *, use_ocr=True, edge=800):
         "engine": {
             "method": "local-ocr-skeleton-graph",
             "coordinate_system": "original-pixels-top-left-y-down",
-            "engine_version": 10,
+            "engine_version": 11,
+            "source_ink": ink_evidence,
             "annotation_blocks": blocks,
             "outlined_ocr_ids": [
                 label["id"] for label in ocr_proposals if not native_text_candidate(label, ink)

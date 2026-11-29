@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {resolve,join} from 'node:path';
 import {readReferenceImage} from '@cader/config';
 import {createSourceWorklist,sourceItemOperation,cadRequestDigest,sourceDigest,runProgressiveTask} from '@cader/profile';
 import type{ReferenceIndex}from'@cader/dsh-adapter';
@@ -9,8 +11,9 @@ for(const fault of ['none','connection','unknown','geometry'] as const)test('Har
  const task='复现测试参考图',imagePath='benchmark/fixtures/vision-calibration.png',image=await readReferenceImage(process.cwd(),imagePath),sha=createHash('sha256').update(image.data).digest('hex');
  // request_sha256 hashes the original string itself, rather than its JSON encoding.
  const requestHash=createHash('sha256').update(task).digest('hex');
- const index:ReferenceIndex={version:1,source:{sha256:sha,width:image.width,height:image.height},engine:{coordinate_system:'original-pixels-top-left-y-down'},tiles:[{owner:[0,0,image.width,image.height],view:[0,0,image.width,image.height]}],items:[{id:'path_a',kind:'path',status:'proposal',bounds:[10,20,20,20],points:[[10,20],[20,20]],closed:false,pixel_length:10,stroke_width:1}],coverage:{status:'not_verified'},semantics:'not_verified',quality_accepted:false};
- const work=createSourceWorklist(index,'fixture-index'),item=index.items[0]!,state=work.items.path_a!;state.status='committed';state.entity_ids=[1];state.operation_ids=['draw'];const op=sourceItemOperation(index,item,state),args=op.arguments as any;
+ const mid=Math.floor(image.width/2),index:ReferenceIndex={version:1,source:{sha256:sha,width:image.width,height:image.height},engine:{coordinate_system:'original-pixels-top-left-y-down'},tiles:[{owner:[0,0,mid,image.height],view:[0,0,image.width,image.height]},{owner:[mid,0,image.width,image.height],view:[0,0,image.width,image.height]}],items:[{id:'path_a',kind:'path',status:'proposal',bounds:[10,20,20,20],points:[[10,20],[20,20]],closed:false,pixel_length:10,stroke_width:1}],coverage:{status:'not_verified'},semantics:'not_verified',quality_accepted:false};
+ const dir=resolve('.cader/tests/source-resume-'+fault);await mkdir(dir,{recursive:true});const frozen=join(dir,'index.json');await writeFile(frozen,JSON.stringify(index));
+ const work=createSourceWorklist(index,frozen),item=index.items[0]!,state=work.items.path_a!;state.status='committed';state.entity_ids=[1];state.operation_ids=['draw'];const op=sourceItemOperation(index,item,state),args=op.arguments as any;
  const entities=[{object_id:1,type:'AcDb2dPolyline',coordinates:args.points.flat(),coordinate_dimension:3,closed:false,normal:[0,0,1],elevation:0,constant_width:fault==='geometry'?0:args.width,bulges:[0,0]}];
  const operations:any[]=[{operation_id:'new',tool:'new_drawing',outcome:'committed'},{operation_id:'draw',tool:'draw_polyline',outcome:fault==='unknown'?'unknown':'committed',created_entity_ids:[1],request_arguments_sha256:cadRequestDigest(op.tool,op.arguments)}];
  let reads=0,models=0,ended=0;const persisted:any[]=[];

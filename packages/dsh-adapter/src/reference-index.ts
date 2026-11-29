@@ -61,7 +61,7 @@ export interface ReferenceIndex {
 async function localSourceCheck(root: string, workspace: string, runDirectory: string, path: string, input: {
     source: ReferenceIndex['source'];
     [key: string]: unknown;
-}, signal: AbortSignal, mode: 'native' | 'paths') {
+}, signal: AbortSignal, mode: 'native' | 'paths' | 'gaps') {
     const source = await readReferenceImage(workspace, path);
     if (createHash('sha256').update(source.data).digest('hex') !== input.source.sha256)
         throw new Error('REFERENCE_CHANGED_RESELECT_REQUIRED');
@@ -70,7 +70,7 @@ async function localSourceCheck(root: string, workspace: string, runDirectory: s
     const native = join(directory, id + '-input.json'), output = join(directory, id + '-result.json'), raw = JSON.stringify(input);
     await writeFile(native, raw, { flag: 'wx' });
     const python = resolve(root, 'cader-mcp/.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-    await runSourceHelper({python,args:['-m','cader_mcp.source_residual',path,native,output,...mode==='paths'?['--path-support']:[]],root,signal,diagnostic:join(directory,id+'-failure.json'),metadata:{mode,source_sha256:input.source.sha256,input_sha256:createHash('sha256').update(raw).digest('hex')}});
+    await runSourceHelper({python,args:['-m','cader_mcp.source_residual',path,native,output,...mode==='paths'?['--path-support']:mode==='gaps'?['--propose-gaps']:[]],root,signal,diagnostic:join(directory,id+'-failure.json'),metadata:{mode,source_sha256:input.source.sha256,input_sha256:createHash('sha256').update(raw).digest('hex')}});
     const report = JSON.parse(await readFile(output, 'utf8'));
     if (report.source_sha256 !== input.source.sha256 || report.input_sha256 !== createHash('sha256').update(raw).digest('hex') || report.quality_accepted !== false || report.semantics !== 'not_verified')
         throw new Error('SOURCE_RESIDUAL_REPORT_BINDING_INVALID');
@@ -86,6 +86,7 @@ export async function compareSourceNative(root: string, workspace: string, runDi
     entities: Record<string, any>[];
     verified_text_entity_ids: number[];
     annotation_bounds?:PixelBox[];
+    verified_source_text_bounds?:{entity_id:number;bounds:PixelBox}[];
 }, signal: AbortSignal) {
     const value = await localSourceCheck(root, workspace, runDirectory, path, input, signal, 'native'), report = value.report;
     if (report.snapshot_sha256 !== input.snapshot_sha256 || JSON.stringify(report.document) !== JSON.stringify(input.document) || typeof report.geometry_residual_clear !== 'boolean' || !Array.isArray(report.missing) || !Array.isArray(report.extra))
@@ -97,6 +98,12 @@ export async function checkSourcePaths(root: string, workspace: string, runDirec
     if (report.method !== 'independent-source-raster-support/1' || !Array.isArray(report.checks) || report.checks.length !== items.length || new Set(report.checks.map((c: any) => c.id)).size !== items.length || report.checks.some((c: any) => !items.some(i => i.id === c.id) || typeof c.source_supported !== 'boolean' || !Number.isSafeInteger(c.unexplained_pixels)))
         throw new Error('SOURCE_SUPPORT_REPORT_BINDING_INVALID');
     return value;
+}
+export async function proposeSourceGaps(root:string,workspace:string,runDirectory:string,path:string,index:ReferenceIndex,input:Parameters<typeof compareSourceNative>[4],signal:AbortSignal){
+ const value=await localSourceCheck(root,workspace,runDirectory,path,{...input,excluded_source_text_bounds:index.items.filter(i=>i.kind==='text').map(i=>i.bounds)},signal,'gaps'),r=value.report;
+ if(r.method!=='independent-source-contrast-gaps/1'||r.snapshot_sha256!==input.snapshot_sha256||JSON.stringify(r.document)!==JSON.stringify(input.document)||!Array.isArray(r.proposals)||r.proposals.length>2048||!Number.isSafeInteger(r.remaining_proposals)||r.remaining_proposals<0)throw Error('SOURCE_GAP_REPORT_INVALID');
+ if(r.proposals.length)r.proposals=parseReferenceIndex({...index,items:r.proposals},index.source).items;
+ return value as {path:string;report:{source_sha256:string;snapshot_sha256:string;document:unknown;method:string;input_sha256:string;proposals:SourceItem[];remaining_proposals:number;quality_accepted:false;semantics:'not_verified'}};
 }
 export function parseReferenceIndex(value: unknown, source: {
     sha256: string;
@@ -147,7 +154,7 @@ export async function indexReferenceSource(root: string, workspace: string, path
     const python = resolve(root, 'cader-mcp/.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
     if (!await stat(python).catch(() => null))
         return { available: false as const, reason: 'SOURCE_INDEX_ENVIRONMENT_UNAVAILABLE' };
-    const directory = resolve(root, '.cader/cache/source-index/v10', fingerprint.sha256), cached = join(directory, 'index.json');
+    const directory = resolve(root, '.cader/cache/source-index/v11', fingerprint.sha256), cached = join(directory, 'index.json');
     try {
         const value = parseReferenceIndex(JSON.parse(await readFile(cached, 'utf8')), fingerprint);
         emit({ type: 'source.index_loaded', cached: true, source_sha256: fingerprint.sha256, items: value.items.length });

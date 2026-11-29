@@ -38,7 +38,7 @@ def raster_path(image, points, closed, width):
         cv2.polylines(image, [pixels], closed, 255, width, cv2.LINE_AA)
 
 
-def compare(image_path, native):
+def compare(image_path, native, *, missing_output=False):
     import cv2
     import numpy as np
 
@@ -53,7 +53,10 @@ def compare(image_path, native):
         raise ValueError("SOURCE_RESIDUAL_DIMENSIONS_INVALID")
     if np.median([image[0, 0], image[0, -1], image[-1, 0], image[-1, -1]]) < 128:
         image = 255 - image
-    _, ink = cv2.threshold(image, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
+    # Independent continuous-contrast coverage, NOT the generator's Otsu or
+    # connected-component selection. A pale but visible slash must be checked.
+    background = float(np.median([image[0, 0], image[0, -1], image[-1, 0], image[-1, -1]]))
+    ink = ((background - image.astype(np.float32)) >= 32).astype(np.uint8) * 255
     rendered, text_mask = np.zeros_like(ink), np.zeros_like(ink)
     scale = source["width"] / 1000
     unsupported = []
@@ -101,6 +104,30 @@ def compare(image_path, native):
             )
         else:
             unsupported.append(entity["object_id"])
+    # A separately source/literal/render-verified TEXT may use a different font
+    # or fit within the detector's whitespace. Exclude its bound SOURCE box,
+    # not just the CAD bbox, only for an explicitly verified real Native ID.
+    for row in native.get("verified_source_text_bounds", []):
+        if row["entity_id"] not in native["verified_text_entity_ids"] or not any(
+            e["object_id"] == row["entity_id"] and e["type"] == "AcDbText"
+            for e in native["entities"]
+        ):
+            raise ValueError("SOURCE_TEXT_MASK_UNVERIFIED_ID")
+        box = row["bounds"]
+        if (
+            len(box) != 4
+            or not all(isinstance(v, (int, float)) and np.isfinite(v) for v in box)
+            or not 0 <= box[0] < box[2] <= source["width"]
+            or not 0 <= box[1] < box[3] <= source["height"]
+        ):
+            raise ValueError("SOURCE_TEXT_MASK_BOUNDS_INVALID")
+        cv2.rectangle(
+            text_mask,
+            tuple(np.floor(box[:2]).astype(int)),
+            tuple(np.ceil(box[2:]).astype(int)),
+            255,
+            -1,
+        )
     # Two original pixels cover .65px simplification, antialiasing and integer
     # rasterization; they do not excuse a missing symbol, label or shifted line.
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
@@ -127,13 +154,15 @@ def compare(image_path, native):
     # the noise-size exception for unrepresented source pixels. Native TEXT is
     # excluded above only because literal and rendered readability are separate.
     critical_pixels = int(critical.sum())
-    return {
+    report = {
         "version": 1,
         "source_sha256": source["sha256"],
         "snapshot_sha256": native["snapshot_sha256"],
         "document": native["document"],
         "coordinate_system": "declared-native-WCS-to-original-pixels-no-registration",
         "tolerance_pixels": 2,
+        "source_ink_method": "independent-background-contrast/1",
+        "minimum_background_contrast": 32,
         "expected_ink_pixels": int(expected.sum()),
         "actual_ink_pixels": int(actual.sum()),
         "missing_pixels": int(missing.sum()),
@@ -142,6 +171,7 @@ def compare(image_path, native):
         "extra": extra_items,
         "unsupported_entity_ids": unsupported,
         "separately_verified_text_ids": native["verified_text_entity_ids"],
+        "separately_verified_source_text_bounds": native.get("verified_source_text_bounds", []),
         "annotation_missing_pixels": critical_pixels,
         "geometry_residual_clear": not unsupported
         and not missing_items
@@ -152,6 +182,45 @@ def compare(image_path, native):
         "limitations": (
             "Native raster comparison only; literal text, actual CAD rendering, "
             "full source coverage and global visual review remain required."
+        ),
+    }
+    return (report, missing) if missing_output else report
+
+
+def propose_gaps(image_path, native):
+    """Additive source-pixel proposals only. Never mutate or accept CAD."""
+    import cv2
+    import numpy as np
+
+    from .source_index import coherent_paths, skeleton_paths
+
+    report, missing = compare(image_path, native, missing_output=True)
+    if report["unsupported_entity_ids"]:
+        raise ValueError("SOURCE_GAPS_UNSUPPORTED_NATIVE")
+    mask = missing.astype(np.uint8) * 255
+    # Existing literal TEXT needs its own review/refit; do not draw over it.
+    for x, y, a, b in native.get("excluded_source_text_bounds", []):
+        cv2.rectangle(mask, (int(x), int(y)), (int(a), int(b)), 0, -1)
+    paths, _ = skeleton_paths(mask)
+    proposals = coherent_paths(paths)
+    total = len(proposals)
+    proposals = proposals[:2048]
+    for path in proposals:
+        path["representation"] = "unrepresented-source-contrast-proposal"
+    return {
+        "source_sha256": native["source"]["sha256"],
+        "snapshot_sha256": native["snapshot_sha256"],
+        "document": native["document"],
+        "method": "independent-source-contrast-gaps/1",
+        "native_residual": report,
+        "proposals": proposals,
+        "proposal_count": total,
+        "remaining_proposals": total - len(proposals),
+        "quality_accepted": False,
+        "semantics": "not_verified",
+        "scope": (
+            "Additive missing source ink outside existing TEXT boxes; "
+            "source, Native and visual gates remain mandatory"
         ),
     }
 
@@ -172,7 +241,8 @@ def path_support(image_path, request):
         raise ValueError("SOURCE_SUPPORT_DIMENSIONS_INVALID")
     if np.median([image[0, 0], image[0, -1], image[-1, 0], image[-1, -1]]) < 128:
         image = 255 - image
-    _, ink = cv2.threshold(image, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
+    background = float(np.median([image[0, 0], image[0, -1], image[-1, 0], image[-1, -1]]))
+    ink = ((background - image.astype(np.float32)) >= 32).astype(np.uint8) * 255
     supported = cv2.dilate(ink, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
     items = request["items"]
     if not items or len(items) > 32 or len({i["id"] for i in items}) != len(items):
@@ -229,11 +299,18 @@ def main():
     parser.add_argument("native", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--path-support", action="store_true")
+    parser.add_argument("--propose-gaps", action="store_true")
     args = parser.parse_args()
     raw = args.native.read_bytes()
     request = json.loads(raw)
+    if args.path_support and args.propose_gaps:
+        raise ValueError("SOURCE_RESIDUAL_MODE_CONFLICT")
     result = (
-        path_support(args.image, request) if args.path_support else compare(args.image, request)
+        path_support(args.image, request)
+        if args.path_support
+        else propose_gaps(args.image, request)
+        if args.propose_gaps
+        else compare(args.image, request)
     )
     result["input_sha256"] = hashlib.sha256(raw).hexdigest()
     with args.output.open("x", encoding="utf-8") as output:

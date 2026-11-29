@@ -13,10 +13,14 @@ const hash=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('h
 export function scopedNativeWindowContainsTargets(evidence:unknown):boolean{
   const e=evidence as any,scope=e?.review_scope,request=e?.view_request,proof=e?.view_evidence;
   const window=request?.world_window;
-  if(!scope||!['affected-batch','draft-subset','complete-region','source-window'].includes(scope.mode)||!proof?.configuration_verified||proof.projection!=='WCS_XY_TOP'||!Array.isArray(window)||window.length!==4||!window.every(Number.isFinite)||window[0]>=window[2]||window[1]>=window[3])return false;
+  if(!scope||!['affected-batch','draft-subset','complete-region','source-window','source-gap-batch'].includes(scope.mode)||!proof?.configuration_verified||proof.projection!=='WCS_XY_TOP'||!Array.isArray(window)||window.length!==4||!window.every(Number.isFinite)||window[0]>=window[2]||window[1]>=window[3])return false;
   for(const other of [scope.view?.world_window,proof.world_window])if(!Array.isArray(other)||other.length!==4||other.some((v:number,i:number)=>!Number.isFinite(v)||Math.abs(v-window[i])>1e-7))return false;
   if(!Array.isArray(scope.targets)||!Array.isArray(scope.entity_ids))return false;
-  if(scope.mode==='source-window'){
+  if(scope.mode==='source-window'||scope.mode==='source-gap-batch'){
+    if(scope.mode==='source-gap-batch'){
+      const g=scope.source_gap_batch;
+      if(!g||!Array.isArray(g.item_ids)||!g.item_ids.length||g.item_ids.length>32||new Set(g.item_ids).size!==g.item_ids.length||!Array.isArray(g.entity_ids)||g.entity_ids.length!==g.item_ids.length||new Set(g.entity_ids).size!==g.entity_ids.length||g.entity_ids.some((id:unknown)=>!Number.isSafeInteger(id)||(id as number)<=0)||!Array.isArray(g.source_targets)||g.source_targets.length!==g.item_ids.length||g.source_targets.some((t:any,i:number)=>t.id!==g.item_ids[i]||!Array.isArray(t.bounds)||t.bounds.length!==2||t.bounds.some((p:unknown)=>!Array.isArray(p)||p.length!==2||p.some(v=>!Number.isFinite(v)||v<0||v>1)))||!/^[a-f0-9]{64}$/.test(g.index_sha256??''))return false;
+    }
     const image=scope.source_window?.image,crop=scope.view?.sourceView?.crop;
     if(!image||!Number.isInteger(image.width)||!Number.isInteger(image.height)||image.width<=0||image.height<=0||!crop||!scope.source_sha256)return false;
     const expected=[crop.left*1000/image.width,(image.height-crop.top-crop.height)*1000/image.width,(crop.left+crop.width)*1000/image.width,(image.height-crop.top)*1000/image.width];

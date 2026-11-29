@@ -22,6 +22,7 @@ export type SourceState = {
     typography?: SourceTextInkProof;
     typography_history?: SourceTextInkProof[];
     pending_typography?: SourceTextInkProof;
+    gap_origin?: {report_path:string;input_sha256:string;snapshot_sha256:string};
 };
 export interface SourceWorklist {
     version: 1;
@@ -41,6 +42,7 @@ export interface SourceWorklist {
     rounds: number;
     observation_rounds?: Record<string, number>;
     residual_reviews: unknown[];
+    gap_discoveries?: {parent_index_sha256:string;index_sha256:string;index_path:string;report_path:string;source_sha256:string;snapshot_sha256:string;added_ids:string[];quality_accepted:false}[];
 }
 export const sourceDigest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 /** New source-only evidence may resolve an unexecuted label. Never silently
@@ -442,6 +444,7 @@ export function sourceWorklistPage(index: ReferenceIndex, work: SourceWorklist, 
         }
         if (item.kind !== recommended[0]!.kind)
             continue;
+        if((work.items[item.id]!.gap_origin||work.items[recommended[0]!.id]!.gap_origin)&&item.group_id!==recommended[0]!.group_id)continue;
         const all = [...recommended, ...group], width = Math.max(...all.map(i => i.bounds[2])) - Math.min(...all.map(i => i.bounds[0])), height = Math.max(...all.map(i => i.bounds[3])) - Math.min(...all.map(i => i.bounds[1]));
         if (width <= 800 && height <= 800)
             recommended.push(...group);

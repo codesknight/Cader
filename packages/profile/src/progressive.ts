@@ -1,5 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto';
 import{stageCheckpointReference}from'./checkpoint-resume.js';
+import {readFrozenSourceIndex} from './source-gap.js';
 import {readReferenceImage,parseAcceptancePlan,acceptancePlanSchema,parseProgressivePlan,progressivePlanSchema,rasterizeProgressivePlan,parseProgressivePartition,progressivePartitionSchema} from '@cader/config';
 import type {QualityPlan,ProgressivePlanData,ReferenceObservationData} from '@cader/config';
 import type {ToolDefinition,createLiveRuntime,ImageView} from '@cader/dsh-adapter';
@@ -162,8 +163,8 @@ export async function runProgressiveTask(options:Options):Promise<Awaited<Return
     if(options.resume){
       if(options.resume.request_sha256!==requestHash||progressive.scope_sha256!==requestHash||progressive.source_sha256!==(reference?.image.sha256??null)||(progressive.plan?progressive.plan_sha256!==digest(progressive.plan):progressive.plan_sha256!==null)||options.resume.execution.local_connection_id!==owner.facts().local_connection_id||options.resume.execution.scratch!==owner.facts().scratch)throw new Error('CONTINUATION_BINDING_CHANGED');
       if(progressive.document){const snapshot=await observe(),operations=owner.facts().operations,actual=operations.filter(op=>op.outcome==='committed').map(op=>op.operation_id);
-        if((progressive.observed_sha256!==digest(snapshot.entities)||!same(actual,progressive.confirmed_operation_ids))&&progressive.source_worklist&&reference&&providerFailureCodes.has(options.resume.failure?.code??'')&&runtime.indexReferenceSource){
-          const indexed=await runtime.indexReferenceSource(reference.image.path,signal);if(!indexed.available)throw new Error('SOURCE_RESUME_INDEX_UNAVAILABLE');sourceIndex=indexed.index;
+        if((progressive.observed_sha256!==digest(snapshot.entities)||!same(actual,progressive.confirmed_operation_ids))&&progressive.source_worklist&&reference&&providerFailureCodes.has(options.resume.failure?.code??'')){
+          sourceIndex=await readFrozenSourceIndex(progressive.source_worklist,reference.image);
           const proof=reconcileKnownSourceCheckpoint(sourceIndex,progressive.source_worklist,progressive.confirmed_operation_ids,operations,snapshot.entities);
           (progressive.resume_reconciliations??=[]).push({at:new Date().toISOString(),prior_observed_sha256:progressive.observed_sha256,proof});progressive.observed_sha256=proof.observed_sha256;progressive.confirmed_operation_ids=proof.confirmed_operation_ids;await persist();options.emit({type:'task.source_checkpoint_reconciled',proof});
         }
@@ -176,7 +177,7 @@ export async function runProgressiveTask(options:Options):Promise<Awaited<Return
     const supportsIndex=Boolean((poly?.parameters as any)?.properties?.width&&(text?.parameters as any)?.properties?.fit_box);
     const semanticTask=/(?:验证|校验|核对|检查|保证|计算|分析|验算|提取|输出|生成).{0,12}(?:网表|BOM|电气性能|短路电流|功能逻辑|拓扑|连通性|连接关系|电路功能)|\b(?:netlist|BOM|simulate|electrical analysis|verify connectivity)\b/i.test(task);
     if(reference&&runtime.indexReferenceSource&&(progressive.source_worklist||!progressive.plan&&image.width*image.height>=8000000&&!semanticTask&&supportsIndex)){
-      await enter('reference');const result=sourceIndex?{available:true as const,index:sourceIndex,path:progressive.source_worklist!.index_path}:await runtime.indexReferenceSource(reference.image.path,signal);
+      await enter('reference');const result=sourceIndex?{available:true as const,index:sourceIndex,path:progressive.source_worklist!.index_path}:progressive.source_worklist?{available:true as const,index:await readFrozenSourceIndex(progressive.source_worklist,reference.image),path:progressive.source_worklist.index_path}:await runtime.indexReferenceSource(reference.image.path,signal);
       if(result.available){sourceIndex=result.index;
         if(progressive.source_worklist)assertSourceWorklist(sourceIndex,progressive.source_worklist);
         else progressive.source_worklist=createSourceWorklist(sourceIndex,result.path);
@@ -477,7 +478,7 @@ export async function runProgressiveTask(options:Options):Promise<Awaited<Return
         const work=progressive.source_worklist,summary=sourceWorklistSummary(sourceIndex,work);
         if(!summary.all_verified)throw new Error('SOURCE_WORKLIST_INCOMPLETE');
         checks.push(verifySourceGraph(sourceIndex,work,snapshot.entities));
-        const residual=await runtime.compareSourceNative(reference!.image.path,{source:sourceIndex.source,annotation_bounds:((sourceIndex.engine.annotation_blocks??[]) as {bounds:[number,number,number,number]}[]).map(b=>b.bounds),snapshot_sha256:digest(snapshot.entities),document:owner.facts().native_target,entities:snapshot.entities,verified_text_entity_ids:sourceIndex.items.filter(i=>i.kind==='text').flatMap(i=>work.items[i.id]!.entity_ids)},signal);
+        const residual=await runtime.compareSourceNative(reference!.image.path,{source:sourceIndex.source,annotation_bounds:((sourceIndex.engine.annotation_blocks??[]) as {bounds:[number,number,number,number]}[]).map(b=>b.bounds),snapshot_sha256:digest(snapshot.entities),document:owner.facts().native_target,entities:snapshot.entities,verified_text_entity_ids:sourceIndex.items.filter(i=>i.kind==='text').flatMap(i=>work.items[i.id]!.entity_ids),verified_source_text_bounds:sourceIndex.items.filter(i=>i.kind==='text'&&work.items[i.id]!.status==='verified').flatMap(i=>work.items[i.id]!.entity_ids.map(entity_id=>({entity_id,bounds:i.bounds})))},signal);
         work.residual_reviews.push(residual);checks.push({id:'native_source_residual',status:residual.report.geometry_residual_clear?'pass':'fail',evidence:JSON.stringify(residual)});await persist();
       }
       checks.push(...progressive.regions.map(r=>({id:'region_current_'+r.id,status:digest(snapshot.entities.filter(e=>r.entity_ids.includes(e.object_id)))===r.final_sha256?'pass':'not_run',evidence:'Final native readback must match the verified regional checkpoint'} as CheckResult)));

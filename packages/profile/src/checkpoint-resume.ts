@@ -22,10 +22,13 @@ export function prepareCheckpointResume(original:any,input:{task_id:string;appro
  const q=structuredClone(original),work=q.progressive?.source_worklist;if(!work)fail('SOURCE_INDEX_REQUIRED');assertSourceWorklist(index,work);
  const byHandle=new Map(fork.mapping.map(r=>[r.handle,r])),byOld=new Map(input.bridge.unique_projection_candidates.map(r=>[r.legacy_object_id,r]));
  if(byOld.size!==fork.mapping.length||byOld.size!==input.bridge.unique_projection_candidates.length)fail('BRIDGE_NOT_BIJECTIVE');
- const used=new Set<number>();for(const state of Object.values(work.items)as any[]){
+ const used=new Set<number>();for(const [sourceItemId,state] of Object.entries(work.items)as [string,any][]){
   if(state.status==='unknown')fail('UNKNOWN_SOURCE_ITEM');if(!['verified','committed'].includes(state.status)){if(state.entity_ids.length||state.operation_ids.length)fail('UNEXECUTED_ITEM_HAS_NATIVE_HISTORY');continue;}
-  const historical=structuredClone(state);state.entity_ids=state.entity_ids.map((id:number)=>{const bridge=byOld.get(String(id)),row=bridge?byHandle.get(bridge.observed_handle):undefined;if(!bridge||!row||row.old_object_id!==bridge.observed_object_id||row.type!==bridge.type)fail('MAPPING_MISMATCH');const next=Number(row!.new_object_id);if(!Number.isSafeInteger(next)||next<=0||used.has(next))fail('MAPPING_AMBIGUOUS');used.add(next);return next;});
-  state.history=[...state.history??[],{reason:'reviewed_new_baseline',original_manifest_sha256:input.original_manifest_sha256,old_native_visual_state:historical}];state.operation_ids=[restore.operation_id];state.status='committed';if(state.typography)state.typography={...state.typography,restored_by:restore.operation_id};delete state.visual_evidence;
+  // The sealed original manifest retains the COMPLETE state and history.
+  // Embedding it in its own history doubles every prior generation per fork.
+  const historical={state_sha256:sourceDigest(state),history_sha256:sourceDigest(state.history??[]),entity_ids:[...state.entity_ids],operation_ids:[...state.operation_ids],status:state.status};
+  state.entity_ids=state.entity_ids.map((id:number)=>{const bridge=byOld.get(String(id)),row=bridge?byHandle.get(bridge.observed_handle):undefined;if(!bridge||!row||row.old_object_id!==bridge.observed_object_id||row.type!==bridge.type)fail('MAPPING_MISMATCH');const next=Number(row!.new_object_id);if(!Number.isSafeInteger(next)||next<=0||used.has(next))fail('MAPPING_AMBIGUOUS');used.add(next);return next;});
+  state.history=[{reason:'reviewed_new_baseline',original_manifest_sha256:input.original_manifest_sha256,source_item_id:sourceItemId,old_native_visual_state:historical,evidence_location:'Immutable original manifest source_worklist.items[source_item_id]; prior history is referenced, not discarded'}];state.operation_ids=[restore.operation_id];state.status='committed';if(state.typography)state.typography={...state.typography,restored_by:restore.operation_id};delete state.visual_evidence;
  }
  if(used.size!==fork.mapping.length||input.entities.length!==used.size||input.entities.some(e=>!used.has(e.object_id)))fail('NATIVE_SET_MISMATCH');
  const proof=verifySourceCheckpoint(index,work,input.entities);if(!proof.ok)fail('SOURCE_NATIVE_MISMATCH');

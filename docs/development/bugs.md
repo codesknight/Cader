@@ -505,3 +505,7 @@ BUG138（confirmed矛盾，单对机制已复核、整图未通过）：6张图�
 BUG139（待核实缺陷、未解决）：原始大图实际Native窗口与源图的视觉判定仍存在争议；不能仅按模型报告盲修或用代理残差0放行。真实19路径/60条同边集合trails组件实验仅56像素差异，不支持重复路径为主要失真根因。需补逐项源局部/Native像素/实体证据裁决，整图仍13/35窗口通过，22未通过。见[证据与假设边界](2026-11-29-final-window-evidence.md)。
 
 BUG139补充（机制缺口已确认并修复，真实分歧未决）：源窗口缺陷缺结构化定位，Scheduler不能自动取得对应局部证据。新增source_bounds及受控局部观察→一次原配对再评，程序强制初评/局部/完整图绑定和所有条件合取；557 tests/typecheck/DSH组件smoke通过。原图个别缺陷真假及新实机回归仍待验证，保持打开。[记录](2026-11-29-local-defect-reconciliation.md)。
+
+BUG140（confirmed，已实现修复、实机续绘待验）：真实原图浅色173斜杠被Otsu154生成器丢弃，残差复用同阈值漏检。独立背景对照发现11处长笔画及细残差，补浅色生成、独立残差、只追加未绘源项、Frozen Index续跑及scope明确的受控gap批次，不重画旧3620实体。真实Native上467候选仍pending，不能冒称已绘。
+
+BUG141（confirmed，修复纯回放通过、实机新回合待验）：每次恢复嵌入含history的完整旧state并保留history，指数增大至368272553字节。改为封存manifest/item/state/history哈希引用，不提高256MiB上限；使用真实fork回执及Native映射纯重建9438500字节、20代恢复测试通过。旧驱动finally再次读取失败导致writer退出，副本及回执保留且0unknown；新驱动需解析异常也保留backend。[记录](2026-11-29-pale-ink-and-bounded-history.md)。

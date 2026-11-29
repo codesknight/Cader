@@ -1,5 +1,6 @@
 import { sourceTypographyInputs, inkProof, prepareTextRefitBatch, typographyCandidates } from './source-typography.js';
 import {reviewSourceWindowPairs,sourceWindowPairsAccepted} from './source-window-review.js';
+import {extendSourceGapIndex,reviewSourceGapBatch} from './source-gap.js';
 import type {SourceWindowPairBundle} from './source-window-review.js';
 import type { ReferenceIndex, SourceItem, ToolDefinition, createLiveRuntime } from '@cader/dsh-adapter';
 import type { ProgressiveState, ProgressiveRegion } from './progressive.js';
@@ -41,6 +42,18 @@ interface Context {
  * sequence can bypass actual native and visual verification. */
 export async function runIndexedRegions(c: Context) {
     const { index, progressive: p, runtime, owner } = c, work = p.source_worklist!;
+    // Observe missing SOURCE contrast before paying for another full-sheet
+    // review. New proposals still traverse the existing source/Native/visual
+    // batch gates and serial Patch executor. No old item is changed/replayed.
+    if(runtime.proposeSourceGaps&&p.document&&Object.values(work.items).every(s=>['committed','verified'].includes(s.status))&&(work.gap_discoveries?.length??0)<3){
+        await c.assertSource();const before=await c.observe(),frontier=sourceDigest(owner.facts().operations);
+        const gaps=await runtime.proposeSourceGaps(c.sourcePath,index,{source:index.source,entities:before.entities,snapshot_sha256:sourceDigest(before.entities),document:owner.facts().native_target,verified_text_entity_ids:index.items.filter(i=>i.kind==='text').flatMap(i=>work.items[i.id]!.entity_ids),annotation_bounds:((index.engine.annotation_blocks??[])as{bounds:[number,number,number,number]}[]).map(b=>b.bounds)},c.signal);
+        if(gaps.report.proposals.length){
+            const after=await c.observe();await c.assertSource();if(owner.facts().frozen||sourceDigest(owner.facts().operations)!==frontier||sourceDigest(before.entities)!==sourceDigest(after.entities))throw Error('SOURCE_GAP_NATIVE_CHANGED');
+            const extension=await extendSourceGapIndex(index,work,gaps,after.entities,owner.facts().native_target,owner.runDirectory);
+            if(extension){for(const region of p.regions){region.status='pending';region.failure=null;delete region.last_review;delete region.window_review;delete region.final_sha256;}await c.persist();c.emit({type:'task.source_gap_candidates',...extension,quality_accepted:false});}
+        }
+    }
     const itemMap = new Map(index.items.map(i => [i.id, i]));
     const frame = { point: ([x, y]: number[]) => [x! * 1000, (1 - y!) * 1000 * index.source.height / index.source.width], toSource: ([x, y]: number[]) => [x! / 1000, 1 - y! * index.source.width / (1000 * index.source.height)] };
     if (!p.document) {
@@ -112,7 +125,7 @@ export async function runIndexedRegions(c: Context) {
         const afterBatch = async () => {
             await sync();
             const active = work.active_batch;
-            const scope = sourceBatchSelection(local, work, active?.ids ?? work.pending_review_ids), selected = scope.items;
+            const scope = sourceBatchSelection(local.filter(i=>!recovered||!canAwaitWindow(i)||!work.items[i.id]!.entity_ids.every(id=>restoredIds.has(id))), work, active?.ids ?? work.pending_review_ids), selected = scope.items;
             if (!selected.length)
                 return;
             work.pending_review_ids = selected.map(i=>i.id);
@@ -128,6 +141,14 @@ export async function runIndexedRegions(c: Context) {
                 throw new Error('SOURCE_BATCH_NATIVE_CHECK_FAILED');
             }
             const entities = snapshot.entities.filter(e => selected.some(i => work.items[i.id]!.entity_ids.includes(e.object_id)));
+            if(selected.every(i=>Boolean(work.items[i.id]!.gap_origin))){
+                const observed=await reviewSourceGapBatch({runtime,index,items:selected,entities,document:p.document!,sourcePath:c.sourcePath,task:c.task,signal:c.signal});assertReadOnly();c.onVisual(observed.review,sourceDigest(snapshot.entities));
+                const after=await readTargets();assertReadOnly();const valid=observed.accepted(after.entities.filter(e=>selectedIds.includes(e.object_id)))&&selected.every(i=>verifySourceItem(index,i,work.items[i.id]!,after.entities).every(c=>c.status==='pass'));
+                const coverage={complete:valid,mode:'source-gap-local-pattern-with-exact-native-targets',entity_ids:selectedIds,scope_id:observed.binding.id,not_individual_pixel_entity_mapping:true};
+                const batch:ProgressiveRegion['batches'][number]={id:region.id+'-gap-'+(region.batches.length+1),operation_ids:selected.flatMap(i=>work.items[i.id]!.operation_ids),entity_ids:selectedIds,state_sha256:sourceDigest(snapshot.entities),checks:[...checks,{id:'source_visual_target_coverage',status:valid?'pass':'fail',evidence:JSON.stringify(coverage)}],status:valid?'pass':'fail',review:observed.review};region.batches.push(batch);
+                for(const item of selected){const state=work.items[item.id]!;state.native_checks=checks.filter(c=>c.id==='source_'+item.id);state.visual_evidence={kind:'source-gap-local-pattern',scope_id:observed.binding.id,image_ref:observed.review.image_ref,report_sha256:sourceDigest(observed.review),native_target_ids:state.entity_ids,full_source_still_pending:true};if(valid)state.status='verified';}
+                if(valid)delete work.pending_review_ids;await c.checkpoint('source_gap_batch_observed',after);c.emit({type:'task.batch_verified',region:region.id,batch:batch.id,status:batch.status});if(!valid)throw Error('SOURCE_GAP_BATCH_VISUAL_PENDING');await c.enter('drawing');return;
+            }
             if (!entities.length)
                 throw new Error('SOURCE_BATCH_NATIVE_ENTITIES_MISSING');
             const scoped = sourceRenderScope(sourceGroupReviewScope({ region: region.id, mode: 'affected-batch', primitiveOnly: true, document: owner.facts().native_target, snapshot_hash: sourceDigest(snapshot.entities), source_sha256: index.source.sha256, entities, bounds: [[0, 0], [1000, 1000 * index.source.height / index.source.width]], image: index.source, source_bounds: [[0, 0], [1, 1]], toSource: frame.toSource }, selected, work), work.index_sha256, checks);
@@ -186,7 +207,7 @@ export async function runIndexedRegions(c: Context) {
             await c.enter('drawing');
         };
         const finishRegion = async () => {
-            const remaining = local.filter(i => work.items[i.id]!.status !== 'verified');
+            const remaining = local.filter(i => work.items[i.id]!.status !== 'verified'&&!(recovered&&canAwaitWindow(i)));
             if (remaining.length)
                 throw new Error('SOURCE_REGION_HAS_PENDING_ITEMS: ' + JSON.stringify({ counts: sourceWorklistSummary(index, work).counts, remaining: remaining.slice(0, 32).map(i => ({ id: i.id, status: work.items[i.id]!.status, entity_ids: work.items[i.id]!.entity_ids })) }));
             const snapshot = c.observeRecentFull ? await c.observeRecentFull() : await read();
@@ -223,9 +244,10 @@ export async function runIndexedRegions(c: Context) {
                     const compiled=prepareTextRefitBatch(index,work,ids,report,snapshot.entities,callId,owner.facts().operations.length,refitTool);
                     compiledIds=ids;await c.persist();await c.enter('correcting');return compiled;
                 }
-                if (local.some(i => work.items[i.id]!.status === 'committed'))
+                if (local.some(i => work.items[i.id]!.status === 'committed'&&!(recovered&&canAwaitWindow(i))))
                     throw new Error('SOURCE_COMMITTED_REVIEW_REQUIRED: Verify the confirmed pending batch before dispatching new geometry; never replay it.');
                 ids = expandSourceIds(index, work, ids, capacity);
+                const gapItems=ids.map(id=>itemMap.get(id)!);if(gapItems.some(i=>work.items[i.id]!.gap_origin)&&(!gapItems.every(i=>work.items[i.id]!.gap_origin)||new Set(gapItems.map(i=>i.group_id)).size!==1))throw Error('SOURCE_GAP_BATCH_ONE_SPATIAL_GROUP_REQUIRED: select one gap group; every group has at most32 IDs and uses a bounded local source/CAD check');
                 if (ids.some(id => !localIds.has(id)))
                     throw new Error('SOURCE_BATCH_REGION_OWNERSHIP_REQUIRED');
                 compiledIds = ids;
@@ -336,17 +358,17 @@ export async function runIndexedRegions(c: Context) {
             if (stopped)
                 throw new Error(stopped);
             if(recovered&&local.every(canAwaitWindow)&&!local.every(i=>work.items[i.id]!.status==='verified')){region.entity_ids=local.flatMap(i=>work.items[i.id]!.entity_ids);region.status='awaiting_region_review';await c.persist();break;}
-            if (local.every(i => work.items[i.id]!.status === 'verified')) {
+            if (local.every(i => work.items[i.id]!.status === 'verified'||recovered&&canAwaitWindow(i))) {
                 await finishRegion();
                 break;
             }
-            if (local.every(i => ['verified', 'uncertain', 'unknown'].includes(work.items[i.id]!.status))) {
+            if (local.every(i => ['verified', 'uncertain', 'unknown'].includes(work.items[i.id]!.status)||recovered&&canAwaitWindow(i))) {
                 region.status = 'blocked';
                 region.failure = 'SOURCE_ITEMS_REQUIRE_CLARIFICATION';
                 await c.persist();
                 break;
             }
-            const waiting = local.filter(i => work.items[i.id]!.status === 'committed');
+            const waiting = local.filter(i => work.items[i.id]!.status === 'committed'&&!(recovered&&canAwaitWindow(i)));
             // Finish a bounded read-only observation before giving the Agent
             // another drawing turn. A missing closeup is not a CAD defect.
             if (waiting.length && (region.checks?.length ? region.checks.every(c => c.status === 'pass') : Boolean(p.recovered_checkpoint)) && waiting.every(i => work.items[i.id]!.native_checks?.length && work.items[i.id]!.native_checks!.every(c => c.status === 'pass'))) {
