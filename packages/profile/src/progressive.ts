@@ -30,7 +30,7 @@ export function canReuseValidatedObservation(token:{snapshot:unknown;mark:number
   return Boolean(token&&candidate&&typeof candidate==='object'&&(current.maxAgeMs===undefined||Number.isFinite(age)&&age>=0&&age<=current.maxAgeMs)&&(!(candidate as {scope?:string}).scope||(candidate as {scope?:string}).scope==='full_document')&&token.snapshot===candidate&&!current.frozen&&token.mark===current.mark&&token.connection===current.connection&&token.target===current.target&&(candidate as {document?:unknown}).document===current.document);
 }
 const taskStops=new Set(['SOURCE_RESIDUAL_HELPER_FAILED','SOURCE_HELPER_RESOURCE_EXHAUSTED','TASK_TOOL_BUDGET_EXCEEDED','TASK_CAD_BUDGET_EXCEEDED','TASK_TOKEN_BUDGET_EXCEEDED','MODEL_STEP_BUDGET_EXCEEDED','EXECUTION_ROUND_LIMIT','CANCELLED_OR_TIMEOUT','CONTINUATION_BINDING_CHANGED','TRUNCATION_RECOVERY_UNSAFE','CHECKPOINT_READBACK_FAILED','CHECKPOINT_PERSIST_FAILED','REFERENCE_CHANGED_RESELECT_REQUIRED','PROGRESSIVE_CHECKPOINT_CHANGED','PROGRESSIVE_LEDGER_CHANGED','QUOTA','HTTP_401','HTTP_403','AUTHENTICATION_ERROR','TRANSPORT','TIMEOUT','SERVER','RATE_LIMIT','AUTH','INVALID_REQUEST','PI_AI_ERROR','CONTEXT_WINDOW_EXCEEDED','EMPTY_RESPONSE']);
-const providerFailureCodes=new Set(['TRANSPORT','TIMEOUT','SERVER','RATE_LIMIT','AUTH','INVALID_REQUEST','PI_AI_ERROR','CONTEXT_WINDOW_EXCEEDED','EMPTY_RESPONSE','QUOTA','HTTP_401','HTTP_403','AUTHENTICATION_ERROR']);
+const providerFailureCodes=new Set(['CANCELLED_OR_TIMEOUT','TRANSPORT','TIMEOUT','SERVER','RATE_LIMIT','AUTH','INVALID_REQUEST','PI_AI_ERROR','CONTEXT_WINDOW_EXCEEDED','EMPTY_RESPONSE','QUOTA','HTTP_401','HTTP_403','AUTHENTICATION_ERROR']);
 const inside=(point:number[],bounds:Box,tolerance=0.015)=>point.slice(0,2).every((p,i)=>p>=bounds[0][i]!-tolerance&&p<=bounds[1][i]!+tolerance);
 export function progressiveFrame(plan:ProgressivePlanData,image:{width:number;height:number}){
   const [a,b]=plan.content_bounds,scale=1000/(b[0]-a[0]);
@@ -86,6 +86,7 @@ export async function runProgressiveTask(options:Options):Promise<Awaited<Return
   const plan:QualityPlan={version:1,domain:'generic',components:[],visual_required:true,requirements:[
     {id:'fresh_document',check:'new_document',source_quote:task.slice(0,800),description:'本任务新建工作图，不接管旧图'},
     {id:'global_fidelity',check:'visual',source_quote:task.slice(0,800),description:'全部请求范围、外观和跨区连接完整复现；局部通过不能代替整体验收'}]};
+  let resumeBudgetRestored=!options.resume?.budget;
   let phase:QualityPhase='planning',round=0,accepted=false,authorized=false,persistFailed=false,failure:Awaited<ReturnType<typeof runQualityTask>>['failure']=null;
   let artifact:Awaited<ReturnType<typeof runQualityTask>>['artifact']=null;
   let checks:CheckResult[]=[],visual:Review|null=null;
@@ -105,7 +106,7 @@ export async function runProgressiveTask(options:Options):Promise<Awaited<Return
   const state=()=>({version:1,recovery_origin:recoveryOrigin,task_id:taskId,phase,original_request:task,request_sha256:requestHash,plan,round,checks,visual,reviews:[],visual_calls:visualCalls,
     visual_attempt_count:priorCaptures+(runtime?.reviewStats().capture_attempts??0),visual_model_call_count:priorVisualModels+(runtime?.reviewStats().model_calls??0),visual_error:visualError,
     transitions,failure,reference_task:reference??null,reference_observation:null,label_confirmations:[],unconfirmed_label_reviews:[],connection_confirmations:[],unconfirmed_connection_reviews:[],artifact,
-    quality_accepted:accepted&&phase==='complete',model_runs:modelRuns,checkpoints,drawing_units:[],active_drawing_unit:null,active_planning_unit:null,planning_units:[],source_layout:null,source_frame:null,budget:runtime?.budgetState(),execution:owner.facts(),progressive});
+    quality_accepted:accepted&&phase==='complete',model_runs:modelRuns,checkpoints,drawing_units:[],active_drawing_unit:null,active_planning_unit:null,planning_units:[],source_layout:null,source_frame:null,budget:resumeBudgetRestored?runtime?.budgetState():structuredClone(options.resume?.budget) as ReturnType<Runtime['budgetState']>|undefined,execution:owner.facts(),progressive});
   const persist=async()=>{try{options.onState?.(qualityTaskContext(state()));await options.persist(state());}catch(error){persistFailed=true;evidenceFailure='CHECKPOINT_PERSIST_FAILED';progressive.last_tool_error={tool:'Harness.checkpoint',message:JSON.stringify({code:'CHECKPOINT_PERSIST_FAILED',cause:(error as Error).cause??{message:(error as Error).message}}).slice(0,6000)};throw new Error('CHECKPOINT_PERSIST_FAILED',{cause:error});}};
   const enter=async(next:QualityPhase)=>{phase=next;transitions.push({phase,at:new Date().toISOString()});options.emit({type:'task.phase',phase,region:progressive.active_region,round});await persist();};
   const assertSource=async(readOnly=false)=>{signal?.throwIfAborted();if(persistFailed)throw new Error('CHECKPOINT_PERSIST_FAILED');if(evidenceFailure&&!(readOnly&&providerFailureCodes.has(evidenceFailure)))throw new Error(evidenceFailure);if(owner.facts().frozen)throw new Error('CAD_WRITE_FROZEN');
@@ -158,6 +159,7 @@ export async function runProgressiveTask(options:Options):Promise<Awaited<Return
   const crop=(bounds:Box):ImageView=>({crop:{left:Math.round(bounds[0][0]*image.width),top:Math.round(bounds[0][1]*image.height),width:Math.round(bounds[1][0]*image.width)-Math.round(bounds[0][0]*image.width),height:Math.round(bounds[1][1]*image.height)-Math.round(bounds[0][1]*image.height)}});
   const emitRegion=(r:ProgressiveRegion)=>options.emit({type:'task.region',region:r.id,status:r.status,failure:r.failure,entities:r.entity_ids.length,batches:r.batches.length});
   try{
+    if(runtime&&options.resume?.budget&&runtime.restoreTaskBudget){runtime.restoreTaskBudget(options.resume.budget);resumeBudgetRestored=true;}
     if(options.resume?.recovery_origin&&reference){const staged=await stageCheckpointReference({...options.resume,reference_task:reference},owner.workspace);reference=staged.reference_task;recoveryOrigin=staged.recovery_origin;}
     if(!runtime)throw new Error('QUALITY_RUNTIME_REQUIRED');runtime.enableTaskBudget();await assertSource();
     if(options.resume){
@@ -171,7 +173,7 @@ export async function runProgressiveTask(options:Options):Promise<Awaited<Return
         if(progressive.observed_sha256!==digest(snapshot.entities))throw new Error('PROGRESSIVE_CHECKPOINT_CHANGED');
         if(!same(actual,progressive.confirmed_operation_ids))throw new Error('PROGRESSIVE_LEDGER_CHANGED');}
       progressive.resume_count++;
-      if(options.resume.budget&&runtime.restoreTaskBudget)runtime.restoreTaskBudget(options.resume.budget);
+
     }
     const indexedTools=owner.definitions(options.confirm),poly=indexedTools.find(t=>t.name.endsWith('__draw_polyline')),text=indexedTools.find(t=>t.name.endsWith('__draw_text'));
     const supportsIndex=Boolean((poly?.parameters as any)?.properties?.width&&(text?.parameters as any)?.properties?.fit_box);
@@ -497,7 +499,7 @@ export async function runProgressiveTask(options:Options):Promise<Awaited<Return
   finally{
     try{
       if(authorized&&!persistFailed&&!signal?.aborted&&outputPath&&!owner.facts().frozen&&!['SOURCE_RESIDUAL_HELPER_FAILED','SOURCE_HELPER_RESOURCE_EXHAUSTED'].includes(failure?.code??'')&&owner.taskScope(taskId).geometry_confirmed){await enter('saving');artifact=await owner.saveTaskArtifact(taskId,outputPath,options.confirm,signal);await checkpoint('artifact_saved');options.emit({type:'artifact.verified',artifact,quality:accepted?'accepted':'pending'});}
-    }catch(error){accepted=false;failure={stage:'saving',code:(error as Error).message,source:'verification'};checks.push({id:'artifact_delivery',status:'not_run',evidence:failure.code});}
+    }catch(error){accepted=false;const code=(error as Error).message;if(artifact?.file_verification?.status==='verified'&&failure?.code===code){checks.push({id:'post_save_checkpoint',status:'not_run',evidence:'Artifact P1 verified; earlier failure echoed during checkpoint: '+code});}else{failure={stage:'saving',code,source:'verification'};checks.push({id:'artifact_delivery',status:'not_run',evidence:failure.code});}}
     if(authorized&&!persistFailed&&!signal?.aborted&&!owner.facts().frozen&&providerFailureCodes.has(failure?.code??'')){
       try{await checkpoint('provider_pause_checkpoint');}
       catch(error){checks.push({id:'provider_pause_checkpoint',status:'not_run',evidence:(error as Error).message});}

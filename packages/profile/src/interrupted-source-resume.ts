@@ -1,0 +1,9 @@
+import{sourceDigest}from'./source-worklist.js';
+/** Trusted host migration of a legacy CHILD timeout classification only.
+ * Never edits Native evidence, ledger, observation hashes or consumed budgets.
+ * The existing original-connection/source-prefix reconciliation still runs. */
+export function normalizeLegacyVisionTimeout(original:any,proof:{agent_id:string;started_at:string;ended_at:string;timeout_ms:number;task_signal_aborted:false;trace_sha256:string;manifest_sha256:string}){
+ const last=original.visual_calls?.at(-1)?.review,attempt=last?.attempts?.find((a:any)=>a.id===proof.agent_id),elapsed=Date.parse(proof.ended_at)-Date.parse(proof.started_at),budget=original.budget;
+ if(original.quality_accepted||original.execution?.frozen||original.execution?.operations?.some((o:any)=>['unknown','committed_observation_failed'].includes(o.outcome))||original.failure?.code!=='CANCELLED_OR_TIMEOUT'||last?.review_valid!==false||attempt?.status!=='cancelled'||!proof.agent_id.startsWith('cader-vision-')||proof.task_signal_aborted!==false||!Number.isSafeInteger(proof.timeout_ms)||proof.timeout_ms<1000||!Number.isFinite(elapsed)||elapsed<proof.timeout_ms||elapsed>proof.timeout_ms+10000||!/^[a-f0-9]{64}$/.test(proof.trace_sha256)||!/^[a-f0-9]{64}$/.test(proof.manifest_sha256)||!budget||!Number.isSafeInteger(budget.reported_tokens)||budget.reported_tokens<=0||Date.parse(proof.ended_at)>=Date.parse(budget.started_at)+budget.limits.task_duration_ms)throw Error('SOURCE_CHILD_TIMEOUT_PROOF_REQUIRED');
+ const next=structuredClone(original);next.failure={stage:'vision',code:'TIMEOUT',source:'model'};next.resume_input_normalization={kind:'legacy_child_vision_timeout_classification_only',original_manifest_sha256:proof.manifest_sha256,original_failure:original.failure,proof,original_budget_sha256:sourceDigest(budget),quality_accepted:false,observed_hash_unchanged:true,ledger_unchanged:true};return next;
+}

@@ -516,3 +516,5 @@ BUG143（confirmed交接缺口，修复组件通过）：自动批次读回/视�
 2026-11-29 BUG144 / #20：真实gap局部图案评审要求逐个定位微点，并把已核对的局部WCS高清图误称全图，导致SOURCE_GAP_BATCH_VISUAL_PENDING。实际截图/回执反驳全图假设，Skill通用indexed-primitive要求与gap特定模式区分不足已确认；知识修订明确实际模式、单组选择及图像尺寸不等于取景范围，保留真实不足时uncertain和全部程序门禁。typecheck/579tests/smoke通过；实机新评审尚待完成，旧19项失败保留，不标整图修复通过。[记录](2026-11-29-gap-scope-skill.md)。
 
 2026-11-29 BUG145 / #20：微点局部视觉uncertain与实际fail共用终止路径，重复观察后整任务停绘/保存；真实attempt29有完整Native/source支持但局部仅不确定，Skill修订不足以根治。程序新增严格证据绑定的待完整窗口复核状态，保留原uncertain/pending批次，允许其它受控施工；仅新完整窗口及全Native检查通过可另记resolution，真实缺陷/错源图/无效截图/Native变化拒绝。typecheck/596tests/smoke通过；真实新代码回归待执行，整图仍未通过。[边界](2026-11-29-gap-deferred-window.md)。
+
+2026-11-29 BUG146/147 / #20：真实120s子视觉超时后，未纳入provider证据暂停集导致只读artifact checkpoint失败并错误归因saving；后续Source预检在恢复预算前失败，写入0计数。Native0unknown、P1实际verified3919。代码先恢复并在恢复失败时保留旧budget；允许非全局取消的只读provider checkpoint，保留同源保存回声的首因；旧版可信子请求分类迁移仍必须进入严格原连接Source前缀对账。610tests/typecheck/smoke通过，真实续跑对账及整图待验。原26150303用量不重置，未知usage另记。[证据](2026-11-29-child-timeout-resume.md)。

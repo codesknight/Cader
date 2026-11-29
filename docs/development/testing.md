@@ -497,3 +497,5 @@ REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonl
 2026-11-29 BUG144/145后续 / #20：uncertainty与可见缺陷、中心线框及不支持的像素映射说明修订后，Node24.9.0 pnpm typecheck、pnpm test596/596、pnpm smoke通过。attempt30真实3715恢复通过，20:48实际新增106、0unknown；真实14项uncertain保留accepted:false并继续后批，证明待验交接，未代表完整区域/全图通过。原失败、实际配对图、Skill加载hash及首次交接证据保留。
 
 2026-11-29 / #20：主Skill明确复用当前Available清单、合法单组及Scheduler续轮职责后，pnpm typecheck、pnpm test596/596、pnpm smoke通过（Node24.9.0）。不写镜像Prompt字符串测试。真实运行仍继续，混组拒绝发生在Native派发前，旧调用用量完整保留；不以知识修订或局部通过代替整图验收。
+
+2026-11-29 BUG146/147 / #20：Node24.9.0 pnpm typecheck、pnpm test610/610、pnpm smoke通过。14项新增确定性测试验证子请求分类迁移不改变Native/账本/预算/观察hash，不允许全局取消、过早/总时限结束、unknown、冻结或错误证据；预检和预算恢复自身失败均不得把旧用量变0。真实attempt30视觉子请求120s取消后已保存/P1验证3919实体，0unknown，26150303已报告tokens另有未返回usage调用；旧进程输入迁移后的严格对账及后续实机验收待确认。[完整边界](2026-11-29-child-timeout-resume.md)。
