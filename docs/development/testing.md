@@ -545,3 +545,5 @@ REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonl
 2026-11-30 受控修正设置：pnpm typecheck、pnpm test 683/683、pnpm smoke通过；定向53/53覆盖3/6/12/24、拒绝25、已用12即使预检失败也不归零、原用量/起点保留。私有correction24-tests.txt及smoke.txt。现有真实37仍上限12，未声称24实机通过。0c2182e两组CI46310561985/46310557455成功。
 
 2026-11-30 BUG163：uv run --project cader-mcp ruff check cader-mcp、ruff format --check cader-mcp通过；pytest -q cader-mcp/tests 70/70；pnpm typecheck/test683/smoke通过；uv run --project cader-mcp cader-mcp smoke 3/3（既有Pydantic lifespan警告保留）。最初新增fixture格式检查失败，按Ruff格式化后全量通过。python -m cader_mcp.smoke仅导入模块不执行smoke，未计为测试；实际使用CLI入口验证。精确原2-point输入worker重跑返回unavailable，0paid/CADcalls；原连接新执行回合待验。
+
+2026-11-30 BUG164：pnpm typecheck、pnpm test 689/689（0skip）、pnpm smoke通过，定向task-failures12/12。测试具体源worker终止与先前阶段步骤错误、QUOTA保留、其它模型错误保留；初次nullable quality.failure类型未兼容已修正，原检查失败不抹除。私有bug164-tests.txt及smoke.txt。BUG163 CI46312441102/46312436956成功；原2point精确worker输入离线通过，原连接新pass未重新选择该ID，不宣称相同ID实机触发已验证。

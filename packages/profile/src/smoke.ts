@@ -8,7 +8,7 @@ export { runTask } from './task.js';
 export { InteractiveSession, SLASH_COMMANDS } from './interactive.js';
 export type { ChatReply, TaskRunner } from './interactive.js';
 export { SafeTextStream, terminalText } from './session-store.js';
-export { describeFailure, failureFromError } from './failure.js';
+export { describeFailure, failureFromError,agentFailure } from './failure.js';
 export { runControlledCad, reconcileControlledCad } from './controlled-run.js';
 export type { CadTransport } from './controlled-run.js';
 export { Plan, verifyEntities, contractSchemas, validateCadDto, CAD_DRAFT_REVISION, ManagedRequests, WorkingBinding, VerificationBinding, Status, Job } from './cad-contract.js';

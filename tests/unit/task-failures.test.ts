@@ -5,7 +5,20 @@ import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 import { createLiveRuntime, LlmError, defineTool } from '@cader/dsh-adapter';
 import type { StreamChunk } from '@cader/dsh-adapter';
-import { runTask, runLiveSmoke, describeFailure, failureFromError } from '@cader/profile';
+import { runTask, runLiveSmoke, describeFailure, failureFromError,agentFailure } from '@cader/profile';
+
+for(const cause of ['SOURCE_RESIDUAL_HELPER_FAILED','SOURCE_HELPER_RESOURCE_EXHAUSTED'])for(const secondary of ['INVOCATION_MODEL_STEP_BUDGET_EXCEEDED','AGENT_FAILED'])test('terminal source worker cause supersedes an earlier secondary reader result: '+cause+'/'+secondary,()=>{
+ const runs:any[]=[{id:'main',status:'succeeded'},{id:'earlier-reader',status:'failed',errorCode:secondary}];
+ const result=agentFailure(runs,[],'main',{code:cause,source:'verification'});assert.equal(result!.errorCode,cause);assert.equal(result!.source,'verification');
+});
+test('source worker precedence retains a real provider quota failure',()=>{
+ const runs:any[]=[{id:'main',status:'failed',errorCode:'QUOTA'}],events:any[]=[{type:'model.error',agentId:'main',code:'QUOTA'}];
+ assert.deepEqual(agentFailure(runs,events,'main',{code:'SOURCE_RESIDUAL_HELPER_FAILED',source:'verification'}),describeFailure('QUOTA','provider'));
+});
+test('source worker precedence does not hide unrelated model failures',()=>{
+ const runs:any[]=[{id:'main',status:'failed',errorCode:'INVOCATION_MODEL_STEP_BUDGET_EXCEEDED'}];
+ assert.equal(agentFailure(runs,[],'main',{code:'QUALITY_NOT_ACCEPTED',source:'verification'})!.errorCode,'INVOCATION_MODEL_STEP_BUDGET_EXCEEDED');
+});
 
 for(const code of ['VISUAL_REVIEW_BUDGET_EXCEEDED','SOURCE_REVIEW_BUDGET_EXCEEDED'])test('verification scope exhaustion retains its actual diagnostic: '+code,()=>{
  const result=describeFailure(code,'verification');assert.equal(result.errorCode,code);assert.equal(result.source,'verification');assert.match(result.hint,/证据范围/);assert.match(result.hint,/累计成本和时限/);

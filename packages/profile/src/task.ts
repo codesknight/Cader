@@ -161,7 +161,7 @@ export async function runTask(root: string, input: { task: string; mcpPath?: str
       // Successful independent acceptance supersedes intermediate model-stage
       // failures; keep those original failures in the trace, not as a false
       // terminal failure after every required quality condition has passed.
-      failure = quality?.quality_accepted&&quality.phase==='complete'?undefined:agentFailure(runtime.completed(), events, result?.id);
+      failure = quality?.quality_accepted&&quality.phase==='complete'?undefined:agentFailure(runtime.completed(), events, result?.id,quality?.failure);
       if((globalGateFallback||!failure||failure.errorCode==='AGENT_FAILED')&&quality?.failure)failure=describeFailure(quality.failure.code,quality.failure.source==='model'?'agent':'verification');
       }
     }

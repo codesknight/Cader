@@ -97,10 +97,14 @@ export function failureFromError(error: unknown, source: FailureSource = 'runtim
   return describeFailure(source === 'mcp' ? 'MCP_CONNECTION_FAILED' : 'RUNTIME_INIT_FAILED', source);
 }
 
-export function agentFailure(results: readonly AgentResult[], events: readonly PublicEvent[], mainId?: string) {
+export function agentFailure(results: readonly AgentResult[], events: readonly PublicEvent[], mainId?: string,terminalCause?:{code:string;source?:string}|null) {
   const main = results.find(result => result.id === mainId);
   const failed = main?.status !== 'succeeded' ? main : results.find(result => result.status !== 'succeeded'&&!result.recovered_by);
   if (!failed) return undefined;
   const provider = events.find(event => event.type === 'model.error' && event.agentId === failed.id);
-  return describeFailure(failed.errorCode ?? provider?.code ?? 'AGENT_FAILED', provider ? 'provider' : 'agent');
+  const selected=describeFailure(failed.errorCode ?? provider?.code ?? 'AGENT_FAILED', provider ? 'provider' : 'agent');
+  // A failed earlier bounded reader is not the cause of a later, concrete
+  // terminal worker failure. Preserve provider quota/auth/time failures.
+  if(terminalCause?.source==='verification'&&['SOURCE_RESIDUAL_HELPER_FAILED','SOURCE_HELPER_RESOURCE_EXHAUSTED'].includes(terminalCause.code)&&['INVOCATION_MODEL_STEP_BUDGET_EXCEEDED','AGENT_FAILED'].includes(selected.errorCode))return describeFailure(terminalCause.code,'verification');
+  return selected;
 }

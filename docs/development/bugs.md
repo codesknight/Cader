@@ -550,3 +550,5 @@ BUG143（confirmed交接缺口，修复组件通过）：自动批次读回/视�
 2026-11-30 BUG162 / #20（confirmed上下文装配缺口，部分误拒因果仍待验）：单路径数值图缺其它图元背景，实际出现候选circles OK却因单路径不含全符号线条而reject的报告。新诊断先核对完整Native/source匹配，再将邻近其它源路径灰显、候选红显，明确全部为数值示意非原图/非CAD；256路径/16384点上限、越界路径原坐标裁切、完整输入JSON及PNG/SHA绑定，超限回退目标诊断并留因。仍允许reject，不豁免完整窗口验收。源观察契约升级/3保留旧拒绝；取消独立32拒绝上限、复用任务总预算，不自动淘汰。当前37未热加载，实机效果待验。
 
 2026-11-30 BUG163 / #20（confirmed，修复精确原输入离线通过、原连接续跑待验）：37对2顶点路径调用只读曲线worker，首次验证>=3抛SOURCE_CURVE_PATH_INVALID，被映射成SOURCE_RESIDUAL_HELPER_FAILED并阻断检查点保存，0unknown。合法2顶点现返回unavailable/INSUFFICIENT_CURVE_VERTICES；单顶点/越界/无穷/超长仍拒绝。精确原失败输入SHA8704af...f8c3重跑正常、无候选、不授予通过；70Python测试/683Node/typecheck/smoke通过。原失败、未保存图及owner保留。
+
+2026-11-30 BUG164 / #20（confirmed展示优先级，修复组件通过）：37 quality.json记录终止原因SOURCE_RESIDUAL_HELPER_FAILED，CLI却选择较早子模型的INVOCATION_MODEL_STEP_BUDGET_EXCEEDED。agentFailure接收终止quality cause，仅在具体worker终止原因与次要阶段额度/泛化失败冲突时优先worker；真实provider QUOTA及其它模型错误保留，成功独立验收的原行为不变。689tests/typecheck/smoke通过；当前旧Node owner未热载入。
