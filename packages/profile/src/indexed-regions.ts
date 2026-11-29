@@ -1,5 +1,5 @@
 import { sourceTypographyInputs, inkProof, prepareTextRefitBatch, typographyCandidates } from './source-typography.js';
-import {sourcePathCandidate,prepareSourcePathRefinement,sourcePathRepairContext} from './source-path-refinement.js';
+import {sourcePathCandidate,prepareSourcePathRefinement,sourcePathRepairContext,currentSourceRepairReports} from './source-path-refinement.js';
 import type {SourcePathCandidate} from './source-path-refinement.js';
 import {reviewSourceWindowPairs,sourceWindowPairsAccepted} from './source-window-review.js';
 import {extendSourceGapIndex,reviewSourceGapBatch,sourceGapMayAwaitWindow,pendingGapOwnershipNeedsRepair,normalizePendingGapOwnership} from './source-gap.js';
@@ -257,14 +257,16 @@ export async function runIndexedRegions(c: Context) {
                     if(ids.length!==1||!path||!sourceBatch.canRefinePath||!region.source_path_repair_requested)throw Error('SOURCE_PATH_REFINEMENT_NOT_SCHEDULED');
                     const item=itemMap.get(ids[0]!)!,target=sourcePathCandidate(index,item,path),assertReadOnly=readOnlyGuard();
                     if(capacity<(work.items[item.id]!.pending_path_revision?.created_entity_id?1:2))throw Error('SOURCE_PATH_REFINEMENT_PATCH_CAPACITY');
+                    if(!work.items[item.id]!.pending_path_revision&&cadRequestDigest('draw_polyline',sourceItemOperation(index,item,work.items[item.id]!).arguments)===cadRequestDigest('draw_polyline',sourceItemOperation(index,target,{...work.items[item.id]!,path_revision:undefined}).arguments))throw Error(JSON.stringify({code:'SOURCE_PATH_REFINEMENT_UNCHANGED',dispatched:false,id:item.id,hint:'Select an evidence-backed actual change; unchanged geometry needs no new source review.'}));
                     const snapshot=await c.observe();
                     let evidence:any={};
                     if(!work.items[item.id]!.pending_path_revision){
                         const support=await runtime.checkSourcePaths(c.sourcePath,index,[target],c.signal);
-                        if(support.report.checks.some((check:any)=>check.source_supported!==true))throw Error('SOURCE_PATH_REFINEMENT_SOURCE_PROOF_REQUIRED');
+                        if(support.report.checks.some((check:any)=>check.source_supported!==true))throw Error(JSON.stringify({code:'SOURCE_PATH_REFINEMENT_SOURCE_PROOF_REQUIRED',dispatched:false,id:item.id,source_sha256:index.source.sha256,source_feedback:support.report.checks,coordinate_system:'original-pixels-top-left-y-down',hint:'Inspect actual source pixels; do not repeat unsupported geometry or infer a connection.'}));
                         const reading=await runtime.reviewIndexedSource(c.sourcePath,index,[target],c.task,c.signal);
                         evidence={support:support.report,reading};
                         c.emit({type:'source.path_refinement_reviewed',region:region.id,id:item.id,support_path:support.path,reading,quality_accepted:false});
+                        if(reading.items.some(row=>row.status!=='clear'))throw Error(JSON.stringify({code:'SOURCE_PATH_REFINEMENT_SOURCE_PROOF_REQUIRED',dispatched:false,id:item.id,source_sha256:index.source.sha256,source_crop:reading.view.crop,source_feedback:reading.items,coordinate_system:'original-pixels-top-left-y-down; review prose refers to source_crop',hint:'Use cader_view_image for source closeups. Correct the rejected shape from actual pixels or choose another supported path; this is not a CAD write failure.'}));
                     }
                     assertReadOnly();await c.assertSource();const after=await c.observe();assertReadOnly();
                     if(sourceDigest(snapshot.entities)!==sourceDigest(after.entities))throw Error('SOURCE_PATH_REFINEMENT_NATIVE_CHANGED');
@@ -387,8 +389,18 @@ export async function runIndexedRegions(c: Context) {
             if(!c.pathRepairPassActive){if(!continuingPrefix){c.textRepairCycle=(c.textRepairCycle??0)+1;c.onRepairRound?.(c.textRepairCycle);}c.pathRepairPassActive=true;}
             const mark=owner.facts().operations.length;if(!continuingPrefix)region.source_path_repair_attempts=(region.source_path_repair_attempts??0)+1;await c.persist();
             const repair=sourcePathRepairContext(index,work,tile,region.source_path_pending_review??region.window_review);
+            const inspectRepair=async()=>{
+                await c.assertSource();const snapshot=await c.observe(),assertReadOnly=readOnlyGuard();
+                if(!verifySourceCheckpoint(index,work,snapshot.entities).ok)throw Error('SOURCE_REPAIR_INSPECTION_NATIVE_CHANGED');
+                const reports=[...region.batches.slice().reverse().flatMap(b=>[...b.review_history??[],b.review]),...region.window_review?.parts.flatMap(part=>[...part.local_reviews?.map(v=>v.review)??[],part.review])??[]];
+                for(const report of currentSourceRepairReports(index,p.document!,snapshot.entities,reports)){
+                    if(!await runtime.isCadReviewCurrent(report))continue;
+                    assertReadOnly();return {...report,inspection_only:true,quality_accepted:false,reused_for_replanning:true};
+                }
+                throw Error('SOURCE_REPAIR_INSPECTION_EVIDENCE_UNAVAILABLE');
+            };
             await c.enter('correcting');
-            await c.model('使用中文。完整原图/CAD窗口验证未通过。仅对当前区实际可见错误做局部路径修正，不新增全图清点。可以调用cader_apply_source_batch，mode=refine-source-path，ids只能一个已确认path ID，path提供原图像素坐标（左上原点、y向下）的points、closed、stroke_width。范围只许原目标边界外4像素内。程序独立核对源墨迹和外观后复用整批预算/权限/串行Patch；新建替代路径后才删除本任务旧路径。pending_path_revision存在时必须使用同一target，仅续未完成删除，不能重建。不能把细灰抗锯齿间隙猜成连接，不能用整图重建或文字语义臆测替代观察；无法安全修复就保留失败。工具自动读回和视觉检查；本轮可继续选择其它有证据路径，每批仍独立检查；预算交接交由Scheduler。全部源窗口/全局/DWG验收仍必须重做。'+JSON.stringify({region:region.id,...repair}),{cadAction:true,image:c.sourcePath,imageView:{crop:repair.crop},onlyTools:[...names.filter(n=>/__(?:draw_polyline|delete_entity)$/.test(n)),'cader_apply_source_batch','cader_apply_cad_patch'],sourceBatch,beforeCadOperation:beforeCad,afterCadBatch:afterBatch,schedulerStepSlice:8});
+            await c.model('使用中文。完整原图/CAD窗口验证未通过。仅对当前区实际可见错误做局部路径修正，不新增全图清点。可以调用cader_apply_source_batch，mode=refine-source-path，ids只能一个已确认path ID，path提供原图像素坐标（左上原点、y向下）的points、closed、stroke_width。范围只许原目标边界外4像素内。程序独立核对源墨迹和外观后复用整批预算/权限/串行Patch；新建替代路径后才删除本任务旧路径。pending_path_revision存在时必须使用同一target，仅续未完成删除，不能重建。可以用cader_view_image自主查看原图局部；显示放大只是已有像素复制，不增加源信息。cader_review_cad_view复用绑定当前Native的实际评审作为修正输入，不授予通过。源门拒绝会返回具体source_feedback和source_crop；先读取反馈、局部观察并修正假设，不因一次未派发拒绝就等待用户提供本来可自主查看的裁片。不能把细灰抗锯齿间隙猜成连接，不能用整图重建或文字语义臆测替代观察；无法安全修复就保留失败。工具自动读回和视觉检查；本轮可继续选择其它有证据路径，每批仍独立检查；预算交接交由Scheduler。全部源窗口/全局/DWG验收仍必须重做。'+JSON.stringify({region:region.id,...repair}),{cadAction:true,image:c.sourcePath,imageView:{crop:repair.crop,display_scale:Math.min(8,Math.max(1,Math.ceil(768/Math.max(repair.crop.width,repair.crop.height))))},maxImageViews:3,onlyTools:[...names.filter(n=>/__(?:draw_polyline|delete_entity)$/.test(n)),'cader_apply_source_batch','cader_apply_cad_patch','cader_view_image','cader_review_cad_view'],sourceBatch,beforeCadOperation:beforeCad,afterCadBatch:afterBatch,controlledReview:inspectRepair,reviewPurpose:'repair-observation',schedulerStepSlice:8});
             await sync();if(owner.facts().frozen)throw Error('CAD_WRITE_FROZEN');
             region.source_path_repair_requested=false;
             if(owner.facts().operations.length===mark){region.status='blocked';region.failure='SOURCE_PATH_REFINEMENT_NO_PROGRESS';await c.persist();continue;}

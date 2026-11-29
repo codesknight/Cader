@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSourceWorklist,sourceItemOperation,sourceDigest,sourcePathCandidate,prepareSourcePathRefinement,reconcileSourceBatch,verifySourceCheckpoint,reconcileKnownSourceCheckpoint,cadRequestDigest,sourcePathRepairContext} from '@cader/profile';
+import {createSourceWorklist,sourceItemOperation,sourceDigest,sourcePathCandidate,prepareSourcePathRefinement,reconcileSourceBatch,verifySourceCheckpoint,reconcileKnownSourceCheckpoint,cadRequestDigest,sourcePathRepairContext,currentSourceRepairReports} from '@cader/profile';
 
 function fixture(){
   const item:any={id:'stroke',kind:'path',status:'proposal',points:[[10,20],[70,20],[70,60]],closed:false,bounds:[10,20,70,60],stroke_width:1,pixel_length:100};
@@ -89,4 +89,10 @@ test('repair selection continues past a defect with no owned path rather than sp
  const f=fixture(),part={scope:{view:{sourceView:{crop:{left:0,top:0,width:100,height:100}}}},review:{review_valid:true,structured:{verdict:'fail',defects:[{marker:'no-local-target',source_bounds:[[0,.8],[.1,.9]]},{marker:'local-target',source_bounds:[[.42,.42],[.66,.66]]}]}}};
  const page=sourcePathRepairContext(f.index,f.work,0,{parts:[part]});assert.equal((page.defect as any).marker,'local-target');assert.deepEqual(page.paths.map(p=>p.item.id),['stroke']);
  const empty=sourcePathRepairContext(f.index,f.work,0,{parts:[{...part,review:{...part.review,structured:{...part.review.structured,defects:[part.review.structured.defects[0]]}}}]});assert.equal(empty.paths.length,0);
+});
+
+for(const fault of ['none','native','document','source','restore','cleanup','unknown_capture','foreign_id']as const)test('repair observations reuse only current bound Native/source/capture evidence: '+fault,()=>{
+ const f=fixture(),entities=[f.native(1)],report:any={review_valid:true,structured:{verdict:'fail'},evidence:{document:'owned',reference:{sha256:f.index.source.sha256},review_scope:{source_sha256:f.index.source.sha256,snapshot_hash:sourceDigest(entities),entity_ids:[1]},capture_receipt:{stage:'complete',restoration_verified:true,cleanup_verified:true,mutation_uncertain:false}}};
+ if(fault==='native')entities[0]!.coordinates[0]++;if(fault==='document')report.evidence.document='foreign';if(fault==='source')report.evidence.reference.sha256='b'.repeat(64);if(fault==='restore')report.evidence.capture_receipt.restoration_verified=false;if(fault==='cleanup')report.evidence.capture_receipt.cleanup_verified=false;if(fault==='unknown_capture')report.evidence.capture_receipt.mutation_uncertain=true;if(fault==='foreign_id')report.evidence.review_scope.entity_ids=[9];
+ const admitted=currentSourceRepairReports(f.index,'owned',entities,[report]);assert.equal(admitted.length,fault==='none'?1:0);assert.equal(report.structured.verdict,'fail','Inspection never changes a failed report into acceptance');
 });

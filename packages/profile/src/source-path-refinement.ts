@@ -19,6 +19,20 @@ export interface SourcePathRevision {
 }
 export type SourcePathCandidate = {points:[number,number][];closed:boolean;stroke_width:number};
 
+/** Reuse only an actual, still-bound report as repair INPUT, never acceptance.
+ * The caller separately verifies the retained PNG bytes through Runtime. */
+export function currentSourceRepairReports(index:ReferenceIndex,document:string,entities:Record<string,any>[],reports:any[]){
+ const full=sourceDigest(entities);
+ return reports.filter(r=>{
+  const e=r?.evidence,s=e?.review_scope,c=e?.capture_receipt;
+  if(!r?.review_valid||e.document!==document||s?.source_sha256!==index.source.sha256||c?.stage!=='complete'||c.restoration_verified!==true||c.cleanup_verified!==true||c.mutation_uncertain!==false)return false;
+  if(e.reference?.sha256!==index.source.sha256&&!(s.evidence_mode==='cad-render-only'&&s.source_verification?.source_sha256===index.source.sha256))return false;
+  const ids=s.entity_ids??[];
+  if(!Array.isArray(ids)||ids.some((id:unknown)=>!Number.isSafeInteger(id)||!entities.some(row=>row.object_id===id)))return false;
+  return s.snapshot_hash===full||ids.length>0&&s.snapshot_hash===sourceDigest(entities.filter(row=>ids.includes(row.object_id)));
+ });
+}
+
 /** Bound repair context to an actual reported source crop. A path's large
  * bounding box alone is not evidence that its segments intersect the defect. */
 export function sourcePathRepairContext(index:ReferenceIndex,work:SourceWorklist,tile:number,bundle:any){

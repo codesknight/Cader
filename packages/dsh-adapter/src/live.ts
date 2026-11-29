@@ -218,6 +218,7 @@ export async function createLiveRuntime(options: LiveOptions) {
       comparisonImage?: string;
       taskState?: () => unknown;
       controlledReview?: (question: string, signal?: AbortSignal) => Promise<unknown>;
+      reviewPurpose?:'verification'|'repair-observation';
       reviewEndsTurn?: boolean;
       harnessTask?: boolean;
       continuePending?: boolean;
@@ -419,7 +420,7 @@ export async function createLiveRuntime(options: LiveOptions) {
               const vision = options.profiles.find(value => value.role === 'vision' && value.input.includes('image'));
               if (vision) {
                 agentCtx.tools.register(defineTool({ name: 'cader_review_cad_view',
-                  description: 'Capture the actual current scratch CAD view and automatically send image bytes to the configured vision worker. No reference upload or DWG save needed. Returns evidence and defects; never authorizes edits.'+(request.controlledReview?' Harness freezes the current scope and reuses eligible results. Use cader_finish_drawing_unit for regional acceptance when offered; batch review cannot complete a region/task.':''),
+                  description: 'Capture the actual current scratch CAD view and automatically send image bytes to the configured vision worker. No reference upload or DWG save needed. Returns evidence and defects; never authorizes edits.'+(request.controlledReview?' Harness freezes the current scope and reuses eligible results. Use cader_finish_drawing_unit for regional acceptance when offered; batch review cannot complete a region/task.':'')+(request.reviewPurpose==='repair-observation'?' Current repair mode inspects bound existing evidence for replanning. A valid failed report describes defects to fix; it grants no acceptance. Invalid evidence still returns control to Scheduler.':''),
                   parameters: { question: { type: 'string', required: true, description: 'State user requirements and ask for structured defects with severity, location, evidence, suggestions and uncertainty.' } },
                   output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
                   isConcurrencySafe: () => false,
@@ -428,7 +429,7 @@ export async function createLiveRuntime(options: LiveOptions) {
                       const result = await (request.controlledReview
                         ? request.controlledReview(args.question, exec.signal)
                         : reviewCadView(args.question, exec.signal, agent));
-                      if(request.controlledReview&&(request.reviewEndsTurn||!(result as {review_valid?:boolean}).review_valid||(result as {structured?:{verdict?:string}}).structured?.verdict!=='pass')){handoff={kind:'verification',code:'VISUAL_REVIEW_SUBMITTED'};exec.concludeTurn();}
+                      if(request.controlledReview&&(request.reviewEndsTurn||!(result as {review_valid?:boolean}).review_valid||request.reviewPurpose!=='repair-observation'&&(result as {structured?:{verdict?:string}}).structured?.verdict!=='pass')){handoff={kind:'verification',code:'VISUAL_REVIEW_SUBMITTED'};exec.concludeTurn();}
                       return JSON.stringify(result);
                     } catch(error) {
                       if(!request.controlledReview)throw error;
@@ -517,7 +518,7 @@ export async function createLiveRuntime(options: LiveOptions) {
                     if(crop.width<1||crop.height<1)throw new Error('SOURCE_VIEW_EMPTY');
                   }
                   const result=await attachView(images.get(args.image_ref)!, { rotation: args.rotation as 0 | 90 | 180 | 270,
-                    crop }, id);
+                    crop,...request.reviewPurpose==='repair-observation'?{display_scale:Math.min(8,Math.max(1,Math.ceil(768/Math.max(crop.width,crop.height))))}:{} }, id);
                   const view_ref=sourceViewLimits?'LOOKUP_'+imageViews:undefined;
                   if(view_ref){request.registerObservationView?.(view_ref,crop);emit({type:'source.view_registered',agentId:id,view_ref,crop,source_sha256:result.audit.source_sha256});}
                   imageViews++;

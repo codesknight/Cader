@@ -526,3 +526,5 @@ BUG143（confirmed交接缺口，修复组件通过）：自动批次读回/视�
 2026-11-30 BUG150 / #20（confirmed，程序修复组件复验中）：完整窗口出现已确认失败仍付费扫其它窗口，同Runtime Native/source未变时可能再扫。新增失败/无效配对的Native后核对后交回修正、同运行时失败epoch去重；保留uncertain有界批次、显式新Runtime复核及全部验收，旧进程不热替换。见[记录](2026-11-30-source-model-quality.md)。
 
 2026-11-30 BUG151 / #20（confirmed，受控单路径入口组件通过，真实模型整图未复验）：原路径与生成索引一致时不能修改，导致视觉发现实际失真仍无合法局部替换入口。新增动态refine-source-path模式；独立源支持/视觉读取后复用两叶Patch创建替代再删本任务旧实体，精确绑定回执/参数，已确认创建半批仅续删除，unknown拒绝；原索引不变、旧记录归档、新Native/视觉及整图验收强制重做。637项Node测试、typecheck及smoke通过；原图实际Native组件（源批准明确fixture）通过，不冒充真实模型整图通过。BUG149公式语义与轮廓质量仍未解决。[记录](2026-11-30-local-source-path-refinement.md)。
+
+2026-11-30 BUG152 / #20（confirmed，执行装配修复组件通过，真实续跑待复验）：实际Main自主提案被源工人正确拒绝，但只收到通用码；修正回合缺少局部看图/受控评审入口，Main停止并要求可自主获取的裁片。补具体源反馈/裁片、观察工具与小图nearest显示、未变化提案付费前拒绝；有效失败报告允许作为重新规划输入，失效证据和写后自动验证失败仍交接。实际attempt32保存4087/P1verified/0geometry edits/0unknown，32534569tokens；新严格130750ms对照原获准4087全部字段（除跨进程ObjectID）一致，原失败完整保留。[记录](2026-11-30-local-source-path-refinement.md)。
