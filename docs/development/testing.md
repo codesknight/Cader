@@ -501,3 +501,5 @@ REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonl
 2026-11-29 BUG146/147 / #20：Node24.9.0 pnpm typecheck、pnpm test610/610、pnpm smoke通过。14项新增确定性测试验证子请求分类迁移不改变Native/账本/预算/观察hash，不允许全局取消、过早/总时限结束、unknown、冻结或错误证据；预检和预算恢复自身失败均不得把旧用量变0。真实attempt30视觉子请求120s取消后已保存/P1验证3919实体，0unknown，26150303已报告tokens另有未返回usage调用；旧进程输入迁移后的严格对账及后续实机验收待确认。[完整边界](2026-11-29-child-timeout-resume.md)。
 
 2026-11-29 / #20：单seed知识说明后pnpm typecheck、610/610 tests、pnpm smoke通过。既有编译器单seed扩展及单组门禁复用，不新增镜像字符串测试。真实同连接对账3919全部Source/Native匹配、7suffix、0异常，原26150303tokens/起点恢复后继续32项；22:01实际4018实体/0unknown/69待绘。源窗口及最终验收未通过前不交付为完成。
+
+2026-11-29 22:28 / #20 / BUG148: `pnpm typecheck` passed; `pnpm test` 610/610 passed,0 skipped; `pnpm smoke` passed (DSH component fixture, not real-model/CAD acceptance). Change only disambiguates current MainAgent scheduler state/instructions; program evidence gates are unchanged. Live attempt30 retains its previously loaded assembly and is still incomplete.

@@ -518,3 +518,5 @@ BUG143（confirmed交接缺口，修复组件通过）：自动批次读回/视�
 2026-11-29 BUG145 / #20：微点局部视觉uncertain与实际fail共用终止路径，重复观察后整任务停绘/保存；真实attempt29有完整Native/source支持但局部仅不确定，Skill修订不足以根治。程序新增严格证据绑定的待完整窗口复核状态，保留原uncertain/pending批次，允许其它受控施工；仅新完整窗口及全Native检查通过可另记resolution，真实缺陷/错源图/无效截图/Native变化拒绝。typecheck/596tests/smoke通过；真实新代码回归待执行，整图仍未通过。[边界](2026-11-29-gap-deferred-window.md)。
 
 2026-11-29 BUG146/147 / #20：真实120s子视觉超时后，未纳入provider证据暂停集导致只读artifact checkpoint失败并错误归因saving；后续Source预检在恢复预算前失败，写入0计数。Native0unknown、P1实际verified3919。代码先恢复并在恢复失败时保留旧budget；允许非全局取消的只读provider checkpoint，保留同源保存回声的首因；旧版可信子请求分类迁移仍必须进入严格原连接Source前缀对账。610tests/typecheck/smoke通过，真实续跑对账及整图待验。原26150303用量不重置，未知usage另记。[证据](2026-11-29-child-timeout-resume.md)。
+
+2026-11-29 BUG148 / #20（confirmed，装配文案修复，实机成本复验待执行）：真实MainAgent在已有待验/推荐ID时用146494 tokens做诊断、翻页和受控复核，随后下一轮才选绘图组。Harness笼统“已提交待验应复核”与Skill的pending_complete_window路由冲突。Available补待绘、待完整窗口、未检查已提交数量并明确分流；保留自主工具入口、程序复用及全部验收，不宣称仅文案修改解决质量或成本。当前旧进程未热加载新装配。见[记录](2026-11-29-gap-deferred-window.md)。
