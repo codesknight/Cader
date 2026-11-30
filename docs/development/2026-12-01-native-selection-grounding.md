@@ -19,3 +19,7 @@
 CI首次失败已定位：Windows测试环境只安装dev依赖，新增GDI渲染测试需要Pillow但它此前仅在vision extra，本地完整vision环境未暴露该缺口。现将同版本Pillow加入dev组并锁定，保证Windows CI实际执行该测试而非跳过。产品运行仍使用可选vision能力检测；旧CI失败保留。
 
 进一步执行层审查发现本轮新增授权判断误将taskEntities（按task_id的Map）当作实体集合，导致合法批次也拒绝；此前DSH附图fixture未覆盖此执行层路径。改为当前taskGrant.created及目标文档一致性检查，并新增实际stdio＋DSH任务授权/创建/实体调用回归：foreign ID派发前拒绝，owned ID只派发一次，错误Native回执冻结且不假通过。912全量、类型及smoke通过。已派发的attempt52恢复不热补丁，预先安排同一任务在合法终点保存/暂停；随后严格复核并冷加载。保留该次执行和原用量，不将它报告为新视觉能力验证成功。
+
+实机冷加载回归：attempt52在reference阶段按受控请求保存/暂停，0新绘制、0付费模型调用；4,121实体严格工作图/只读重开双读一致、全部基线字段不变。封存后用7671f6f和MCP b61d688创建attempt53，保留89,014,152 tokens、2,796模型步和round33。CI7671f6f的46461985829/46461974906及MCP46458973487均通过。attempt53已实际由DSH/真实DeepSeek完成一个affected-batch局部复核：实际Native选择集导出恢复/清理均确认，mutation_uncertain=false，WMF/PNG哈希绑定，review_valid=true、verdict=pass。此为原始4121实体大图中的已有批次，不是简单图案替代，也不是完整窗口/任务通过。证据bug185-real-entity-review53.json及原事件账本仅私有保留。
+
+限制：辅助选择图仅支持检查点已支持的6类基础Native实体，最多64个；不支持类型在修改前拒绝。像素变换仍未声称权威，WMF边界可能触笔，只供身份定位；实际保真度仍看源图与原始PNG。全部35窗口、全局和最终DWG验收尚未通过，Issue20及草稿PR保持打开。
