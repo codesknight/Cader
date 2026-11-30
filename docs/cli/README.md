@@ -903,3 +903,6 @@ Cader negotiates COM paper-observation support and opts in explicitly (MCP inclu
 
 
 With verified complete Native evidence, historical local path-repair no-progress does not prevent a readonly complete-window review. Old repair hints are archived only after current independent visual acceptance and unchanged fresh full Native snapshots. Unknown writes, active batches, pending path/label transactions and deterministic text-layout errors still block. This handoff does not replay writes, reset budgets or replace global/saved-DWG acceptance.
+
+
+For a verified checkpoint recovery with every source item confirmed and no unfinished transaction, Scheduler hands off to complete-window verification after one local defect group per region. It retains remaining historical groups and attempt counts. Current image evidence and fresh full Native checks before and after the review remain mandatory; the handoff does not report completion.

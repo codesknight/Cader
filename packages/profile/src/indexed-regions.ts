@@ -611,7 +611,15 @@ export async function runIndexedRegions(c: Context) {
             const next=remaining.alternatives.find(option=>option.path_count>0&&!group.attempted.includes(option.cursor));
             if(next){
                 group.cursor=next.cursor;region.source_path_group_state=group;region.source_path_pending_review=repairReport;region.source_path_repair_requested=true;region.status='blocked';region.failure='SOURCE_REPAIR_GROUP_PENDING';
-                await c.persist();c.emit({type:'task.source_review_handoff',reason:changed?'SOURCE_REPAIRED_GROUP_NEXT':'SOURCE_REPAIR_GROUP_UNAVAILABLE_NEXT',region:region.id,next_cursor:next.cursor,used_groups:group.attempted.length,round:group.round,quality_accepted:false});return runIndexedRegions(c);
+                await c.persist();c.emit({type:'task.source_review_handoff',reason:changed?'SOURCE_REPAIRED_GROUP_NEXT':'SOURCE_REPAIR_GROUP_UNAVAILABLE_NEXT',region:region.id,next_cursor:next.cursor,used_groups:group.attempted.length,round:group.round,quality_accepted:false});
+                // A complete recovered drawing gets a current readonly window
+                // before another historical group. The fresh Native bracket
+                // below still decides eligibility and never trusts this hint.
+                if(recovered&&!labelMigrated&&!work.active_batch&&!work.pending_source_label&&index.items.every(item=>work.items[item.id]!.status==='verified'||canAwaitWindow(item))){
+                    c.emit({type:'task.source_review_handoff',reason:'SOURCE_REPAIR_SLICE_COMPLETE_WINDOW_NEXT',region:region.id,remaining_groups:remaining.alternatives.filter(option=>option.path_count>0&&!group.attempted.includes(option.cursor)).length,quality_accepted:false});
+                    continue;
+                }
+                return runIndexedRegions(c);
             }
             if(labelMigrated){delete region.source_path_pending_review;delete region.source_path_repair_item_ids;await c.persist();return runIndexedRegions(c);}
             if(!changed&&!(group.native_progress??0)){region.status='blocked';region.failure='SOURCE_PATH_REFINEMENT_NO_PROGRESS';await c.persist();continue;}

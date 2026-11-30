@@ -95,3 +95,6 @@ When Harness supplies an observed nominal plot window, the CAD comparison is a p
 
 
 A historical local path no-progress report is not a permanent ban on readonly full-window review when Harness has verified complete Native evidence. Only current independent window acceptance with an unchanged fresh full Native bracket supersedes the repair hint. Preserve all rejection history; unknown writes, pending transactions and deterministic text-layout failures remain blocking. Never infer acceptance from this scheduling handoff.
+
+
+When Harness schedules a bounded recovered repair slice followed by a fresh full-window review, preserve the remaining historical group queue and return control. Do not consume the entire old queue before observing the current drawing. This is a scheduling handoff, never a new acceptance result; Native and independent visual gates still decide.

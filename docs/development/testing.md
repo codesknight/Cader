@@ -643,3 +643,6 @@ BUG186/187最终opt-in及隔离复验：pnpm test935/935、typecheck/smoke通过
 
 
 2026-12-01 / BUG188：pnpm test 942/942、typecheck、smoke通过。早期920/940、941/942失败保留并修复资格过宽、技术失败分类和缺operations fixture问题；未削弱旧验收断言。真实35窗/全局/DWG待冷加载，不以fixture替代。
+
+
+2026-12-01 / BUG189：pnpm typecheck、test945/945（0skip）、DSH smoke通过；三个新增真实DSH调度＋确定性模型/Native用例验证有界组后的当前整窗、uncertain和后验变化，未使用真实CAD替代fixture声明。真实attempt55的源图/CAD批次通过3次、6处有ACK局部替换，0unknown；新调度真实冷加载及35窗/全局/DWG仍待验。私有bug189-*保留命令输出。

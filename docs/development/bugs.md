@@ -622,3 +622,6 @@ BUG186/187 / #20：已证实源图窗口与居中PNG纸幅比例不同，且Main
 
 
 BUG188 / #20：attempt53 的历史路径停滞在完整窗口循环前返回。现强 Native 资格可进入新鲜前后快照约束的只读复核；只有当前窗口通过才归档旧提示。942/942、typecheck/smoke通过，真实冷加载整图仍待验。见[实施与失败记录](2026-12-01-native-complete-window-handoff.md)。
+
+
+BUG189 / #20：BUG188仅修改末端，attempt55仍先递归耗尽历史组，第一回合额外4.79M tokens但0完整窗口。新增仅已验证恢复的有界组→原完整窗交接，保留旧队列/计数和全部Native/视觉硬门。实机已完成6处有ACK局部替换、3次source-gap-batch有效pass，整图未通过；新调度测试及冷加载结果另补。见[根因与实现](2026-12-01-bounded-repair-window-handoff.md)。
