@@ -6,7 +6,7 @@ import type {ReferenceIndex,SourceItem,PixelBox} from './reference-index.js';
 import {assertToolArguments} from './tool-validation.js';
 import {sourceLabelPathPreview} from './source-path-preview.js';
 import {readFile} from 'node:fs/promises';
-import {prepareImageView,type ImageView} from './image-view.js';
+import {prepareImageView,IMAGE_VIEW_PREPARATION,type ImageView} from './image-view.js';
 
 export interface SourceLabelProposal {ids:string[];bounds:PixelBox;text:string;rotation:0|90|180|270}
 type LabelLocation={bounds:PixelBox;text:string;rotation:0|90|180|270};
@@ -24,7 +24,7 @@ export function sourceLabelRegionBinding(source:string,proposal:SourceLabelPropo
 }
 export interface SourceLabelReading {localization_notes?:string[];pure_text_region?:boolean;orientation_view?:LabelOrientationView;baseline_direction?:LabelDirection|null;status:'clear'|'uncertain'|'reject';text:string|null;rotation:0|90|180|270|null;exclusively_label:boolean;evidence:string;candidates?:LabelLocation[]}
 export interface SourceLabelEvidence {
- contract:'cader-source-label-observation/1';method?:'source-label-context/2'|'source-label-path-preview/3'|'source-label-pure-region/4'|'source-label-source-region/5';region_binding?:ReturnType<typeof sourceLabelRegionBinding>;source_sha256:string;proposal_sha256:string;quality_accepted:false;
+ contract:'cader-source-label-observation/1';image_preparation_revision?:string;method?:'source-label-context/2'|'source-label-path-preview/3'|'source-label-pure-region/4'|'source-label-source-region/5';region_binding?:ReturnType<typeof sourceLabelRegionBinding>;source_sha256:string;proposal_sha256:string;quality_accepted:false;
  attempts:{id:string;reading:SourceLabelReading;view:{crop:{left:number;top:number;width:number;height:number};display_scale:number};context_view?:{crop:{left:number;top:number;width:number;height:number};display_scale:number};localization_hypotheses?:(LabelLocation&{coordinate_system:'original-pixels-top-left-y-down';quality_accepted:false})[];reading_views?:{id:LabelOrientationView;view:ImageView;source_sha256:string;view_sha256:string;width:number;height:number}[];numeric_preview?:Awaited<ReturnType<typeof sourceLabelPathPreview>>['evidence']&{supplied_to_reader?:boolean}}[];
 }
 const digest=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
@@ -87,5 +87,5 @@ export async function observeSourceLabel(run:(profile:string,instruction:string,
   if(modern&&digest(sourceLabelRegionBinding(sha,proposal,paths))!==digest(regionBinding))throw Error('SOURCE_LABEL_PATH_SPEC_CHANGED');
   attempts.push({id:result.id,reading,view,context_view:contextView,...readingViews.length?{reading_views:readingViews}:{},...reading.candidates?.length?{localization_hypotheses:labelLocations(reading,contextCrop,b)}:{},...preview?{numeric_preview:{...preview.evidence,supplied_to_reader:!modern}}:{}});
  }
- return {contract:'cader-source-label-observation/1',method:modern?'source-label-source-region/5':'source-label-context/2',...regionBinding?{region_binding:regionBinding}:{},source_sha256:sha,proposal_sha256:digest(proposal),quality_accepted:false,attempts};
+ return {contract:'cader-source-label-observation/1',image_preparation_revision:IMAGE_VIEW_PREPARATION,method:modern?'source-label-source-region/5':'source-label-context/2',...regionBinding?{region_binding:regionBinding}:{},source_sha256:sha,proposal_sha256:digest(proposal),quality_accepted:false,attempts};
 }

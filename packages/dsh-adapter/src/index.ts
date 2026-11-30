@@ -23,7 +23,7 @@ export type {EntityCaptureReceipt} from './entity-capture-evidence.js';
 export {renderNativeEntityWmf,nativeEntityRendererAvailable} from './native-entity-render.js';
 export { nativeCreateRejection } from './native-create.js';
 export type { ToolDefinition } from '@deepseek-ai/dsh-tools';
-export { prepareImageView, attachmentToSource, inspectCadImageBorder } from './image-view.js';
+export { prepareImageView,IMAGE_VIEW_PREPARATION, attachmentToSource, inspectCadImageBorder } from './image-view.js';
 export type { ImageView,CadCaptureRequest,CadReviewView } from './image-view.js';
 export type { ToolExecution, ToolExecutionResult, PreToolDecision } from '@deepseek-ai/dsh-tools';
 

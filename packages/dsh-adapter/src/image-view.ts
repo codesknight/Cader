@@ -2,6 +2,8 @@ import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 import { readReferenceImage, ConfigError } from '@cader/config';
 
+export const IMAGE_VIEW_PREPARATION='crop-local-orthogonal/2' as const;
+
 export interface ImageView { rotation?: 0 | 90 | 180 | 270; crop?: { left: number; top: number; width: number; height: number };display_scale?:number }
 export interface CadCaptureRequest {world_window:[number,number,number,number];min_long_edge:number;entity_ids?:number[]}
 export interface CadReviewView extends CadCaptureRequest {sourceView?:ImageView;details?:{request:CadCaptureRequest;sourceView?:ImageView;entity_ids:number[]}[]}
@@ -32,14 +34,22 @@ export async function prepareImageView(root: string, path: string, view: ImageVi
     throw new ConfigError('Invalid original-pixel crop or rotation');
   // Explicit pixel coordinates: ignore EXIF orientation here, strip metadata on output.
   const metadata = await sharp(source.data).metadata();
-  let pipeline=sharp(source.data, { limitInputPixels: 40_000_000 }).extract(crop).rotate(rotation);
+  let pipeline=sharp(source.data, { limitInputPixels: 40_000_000 }).extract(crop);
+  if(rotation!==0){
+    // Materialize the original-pixel crop, then its orthogonal rotation,
+    // before resize. A combined extract/rotate/resize pipeline can optimize
+    // the coordinate stages and select blank pixels at the global offset.
+    const cropped=await pipeline.png().toBuffer();
+    const rotated=await sharp(cropped,{limitInputPixels:40_000_000}).rotate(rotation).png().toBuffer();
+    pipeline=sharp(rotated,{limitInputPixels:40_000_000});
+  }
   if(scale!==1)pipeline=pipeline.resize((rotation%180?crop.height:crop.width)*scale,(rotation%180?crop.width:crop.height)*scale,{kernel:'nearest'});
   const transformed = await pipeline.png().toBuffer({ resolveWithObject: true });
   const { left: x, top: y, width: w, height: h } = crop;
   const matrix = rotation === 0 ? [1, 0, x, 0, 1, y] : rotation === 90 ? [0, 1, x, -1, 0, y + h]
     : rotation === 180 ? [-1, 0, x + w, 0, -1, y + h] : [0, -1, x + w, 1, 0, y];
   return { data: transformed.data, mediaType: 'image/png' as const,
-    audit: { source_sha256: createHash('sha256').update(source.data).digest('hex'),
+    audit: { preparation_revision:IMAGE_VIEW_PREPARATION,source_sha256: createHash('sha256').update(source.data).digest('hex'),
       source_width: source.width, source_height: source.height, source_media_type: source.mediaType,
       exif_orientation: metadata.orientation ?? null, orientation_policy: 'explicit-pixel-rotation',
       crop, rotation, view_width: transformed.info.width, view_height: transformed.info.height,

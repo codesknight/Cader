@@ -107,3 +107,6 @@ For damaged traced labels, query the COMPLETE owned group in one actual source l
 
 
 Literal and pure-text readers must see actual source pixels only, not the damaged numeric-path preview or producer point list. Program retains that preview and its bounded ownership audit separately. Use the supplied BASE/context/reading views; a wrong box needs a new Main proposal, not repeated out-of-BASE looks. Contradictory clear-with-localization observations remain uncertain; discarded hints never approve a replacement.
+
+
+Rotated reading views must contain the actual local crop pixels. Preparation revision crop-local-orthogonal/2 fixes the prior blank offset-rotation measurement. Old rejected measurements remain historical; current pixel evidence may be read anew under the new preparation scope. A corrected view is evidence availability, never source or CAD acceptance by itself.

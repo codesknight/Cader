@@ -915,3 +915,6 @@ Damaged traced text can be repaired after program checks of the complete bounded
 
 
 Label-literal readers receive only actual source pixels and their rotated views. Old numeric-path previews remain program audit artifacts, outside reader input. Dedicated readers use the supplied bounded images; contradictory localization remains uncertain and invalid optional spatial hints are discarded with a reason. Complete old-path ownership, fresh Native checks and independent-reader agreement remain mandatory.
+
+
+Rotated views materialize the original-coordinate crop, rotate that local crop, then apply nearest-neighbor display enlargement. Original pixels and the source file are preserved. Audit records the preparation revision; rejected old measurements remain historical while corrected measurements may be reviewed again, without granting drawing or completion authority.
