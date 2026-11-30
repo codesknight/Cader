@@ -170,7 +170,7 @@ test('CLI no-argument/help/version, scripted Chinese commands and package launch
   const bin = fileURLToPath(new URL('../../../apps/cli/bin/cader.cjs', import.meta.url));
   for (const args of [[], ['--help'], ['--version']]) {
     const run = spawnSync(process.execPath, [bin, ...args], { encoding: 'utf8', cwd: process.env.TEMP ?? '/tmp' });
-    assert.equal(run.status, 0, run.stderr); assert.match(run.stdout, /Cader/);
+    assert.equal(run.status, 0, JSON.stringify({args,status:run.status,signal:run.signal,error:run.error?.message,stderr:run.stderr,stdout:run.stdout})); assert.match(run.stdout, /Cader/);
   }
   if (process.platform !== 'win32') {
     const direct = spawnSync(bin, ['--version'], { encoding: 'utf8', cwd: '/tmp' });
