@@ -216,6 +216,7 @@ export async function createLiveRuntime(options: LiveOptions) {
 
     async function run(profileId: string, instruction: string, request: {
       extraTools?: ToolDefinition[]; onlyTools?: string[]; resultText?: () => string | undefined;
+      schemaRepair?: { tool: string; maxSteps: 1 | 2; preserveFields?: string[] };
       parent?: Agent; image?: string; imageView?: ImageView; skill?: string; signal?: AbortSignal;
       skillResource?:string;
       observationFrame?:[[number,number],[number,number]];
@@ -247,6 +248,10 @@ export async function createLiveRuntime(options: LiveOptions) {
     } = {}): Promise<AgentResult> {
       const profile = profiles.get(profileId as ModelProfile['id']);
       if (!profile) throw new Error('UNKNOWN_MODEL_PROFILE');
+      if(request.schemaRepair){
+        const repair=request.schemaRepair,report=request.extraTools?.find(t=>t.name===repair.tool),fields=repair.preserveFields??[],properties=(report?.parameters as {properties?:Record<string,unknown>}|undefined)?.properties;
+        if(profile.role!=='vision'||!/^cader_submit_\w+$/.test(repair.tool)||!Number.isSafeInteger(repair.maxSteps)||repair.maxSteps<1||repair.maxSteps>2||!Number.isSafeInteger(request.maxModelSteps)||request.maxModelSteps!<1||!request.onlyTools?.includes(repair.tool)||!report||!Array.isArray(fields)||fields.length>8||new Set(fields).size!==fields.length||fields.some(k=>!/^\w{1,64}$/.test(k)||!properties||!Object.hasOwn(properties,k)))throw Error('REPORT_SCHEMA_REPAIR_SCOPE_INVALID');
+      }
       if(profile.role==='vision'&&request.skill==='progressive-drawing'&&request.onlyTools)request={...request,onlyTools:[...new Set([...request.onlyTools,'cader_load_skill'])]};
       if(scheduled&&profile.role==='vision'){const stop=validationRound();if(stop)throw new Error(stop);}
       if (request.parent && (roles.get(request.parent) !== 'main' || profile.role === 'main'
@@ -274,6 +279,8 @@ export async function createLiveRuntime(options: LiveOptions) {
       const signal = AbortSignal.any([lifetime.signal, request.signal ?? new AbortController().signal,
         AbortSignal.timeout(turnTimeout)]);
       let text = '', currentText = '', errorCode: string | undefined, agentSteps = 0, outputTruncated=false;
+      let schemaFailureStep:number|undefined,schemaRepairActive=false,schemaRepairSteps=0;
+      let schemaRepairBinding:Record<string,unknown>|undefined;
       const tools: string[] = [];
       let imageViews=0;
       const sourceViewLimits=request.observationFrame&&request.image?sourceRegionView(request.observationFrame,await readReferenceImage(options.workspaceRoot??options.root,request.image)).crop:undefined;
@@ -551,6 +558,8 @@ export async function createLiveRuntime(options: LiveOptions) {
             const hidden = ctx.tools.schemas().map(tool => tool.name).filter(name => !allowed.includes(name));
             if (hidden.length) agentCtx.tools.restrict({ deny: hidden });
             agentCtx.tools.guard(exec => {
+              if(schemaRepairActive&&exec.name!==request.schemaRepair!.tool)return {reason:'Only resubmit the same observation report during schema repair',info:{name:'CaderPolicyError',code:'REPORT_SCHEMA_REPAIR_ONLY'}};
+              if(schemaRepairActive&&(request.schemaRepair!.preserveFields??[]).some(k=>!exec.arguments||typeof exec.arguments!=='object'||!Object.hasOwn(exec.arguments,k)||JSON.stringify((exec.arguments as Record<string,unknown>)[k])!==JSON.stringify(schemaRepairBinding?.[k])))return {reason:'Format repair cannot change the observation judgment or literal',info:{name:'CaderPolicyError',code:'REPORT_SCHEMA_REPAIR_SEMANTIC_DRIFT'}};
               if (!allowed.includes(exec.name) || options.toolAvailable?.(exec.name) === false || (exec.name === 'cader_delegate' && !profile.can_delegate))
                 return { reason: 'Tool is unavailable to this role', info: { name: 'CaderPolicyError', code: 'PERMISSION_DENIED' } };
               if(handoff){
@@ -670,13 +679,18 @@ export async function createLiveRuntime(options: LiveOptions) {
                 return {kind:'reject'};
               }
               if(request.schedulerStepSlice!==undefined&&agentSteps>=request.schedulerStepSlice){handoff={kind:'verification',code:'MODEL_SLICE_COMPLETE'};return {kind:'reject'};}
-              if(request.maxModelSteps!==undefined&&agentSteps>=request.maxModelSteps){errorCode='INVOCATION_MODEL_STEP_BUDGET_EXCEEDED';return {kind:'reject'};}
+              let repairingSchema=false;
+              if(request.maxModelSteps!==undefined&&agentSteps>=request.maxModelSteps){
+                if(request.schemaRepair&&schemaFailureStep===agentSteps&&schemaRepairSteps<request.schemaRepair.maxSteps){schemaRepairActive=true;schemaFailureStep=undefined;repairingSchema=true;}
+                else{errorCode='INVOCATION_MODEL_STEP_BUDGET_EXCEEDED';return {kind:'reject'};}
+              }
               if (++steps > modelStepLimit()) {
                 if(scheduled&&profile.role==='main')handoff={kind:'budget',code:'MODEL_STEP_BUDGET_EXCEEDED',renewable:false};
                 else errorCode = 'MODEL_STEP_BUDGET_EXCEEDED';
                 return { kind: 'reject' };
               }
               agentSteps++;
+              if(repairingSchema){schemaRepairSteps++;emit({type:'agent.schema_repair',agentId:id,role:profile.role,tool:request.schemaRepair!.tool,step:schemaRepairSteps,max_steps:request.schemaRepair!.maxSteps,preserved_fields:request.schemaRepair!.preserveFields??[],scope:'Same reader and source pixels; report submission only; task budgets unchanged'});}
               if(request.cadReview&&profile.role==='vision')visualModelCalls++;
               emit({ type: 'model.step', agentId: id, role: profile.role, model: profile.model });
               return next();
@@ -712,6 +726,13 @@ export async function createLiveRuntime(options: LiveOptions) {
             });
             agentCtx.on('tools/result', (exec, result) => {
               tools.push(exec.name);
+              if(request.schemaRepair){
+                schemaFailureStep=undefined;schemaRepairBinding=undefined;
+                if(exec.name===request.schemaRepair.tool&&result.isError)try{
+                  const args=exec.arguments,fields=request.schemaRepair.preserveFields??[];
+                  if(JSON.parse(result.error.message).code==='TOOL_ARGUMENTS_INVALID'&&args&&typeof args==='object'&&!Array.isArray(args)&&fields.every(k=>Object.hasOwn(args,k))){schemaFailureStep=agentSteps;schemaRepairBinding=structuredClone(Object.fromEntries(fields.map(k=>[k,(args as Record<string,unknown>)[k]])));}
+                }catch{/* Semantic/provider failures do not authorize format repair. */}
+              }
               let cadFailure: unknown;
               let businessOutcome:unknown;
               if(!result.isError&&exec.name==='cader_cad_recover'){
