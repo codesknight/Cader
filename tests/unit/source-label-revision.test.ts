@@ -44,7 +44,31 @@ test('a stale source checkpoint reconciles only the exact acknowledged label pre
  const proof=reconcileKnownSourceCheckpoint(f.index,f.work,['previous'],[previous,created],native);assert.equal(proof.native.ok,true);assert.equal(f.work.pending_source_label!.created_entity_id,8);assert.equal(f.work.pending_source_label!.complete,false);assert.deepEqual(f.work.items.p0!.entity_ids,[1]);
 });
 
-for(const fault of ['proposal','target','prior','deleted','collision']as const)test('persisted group projection rejects '+fault+' drift before continuation',()=>{
- const f=fixture();f.prepare();const r=f.work.pending_source_label!;if(fault==='proposal')r.proposal.text='10KΩ';if(fault==='target')r.target.text='100kΩ';if(fault==='prior')r.prior[0]!.state.operation_ids=['tampered'];if(fault==='deleted')r.deleted_entity_ids=[3];if(fault==='collision')r.created_entity_id=3;
+for(const fault of ['proposal','target','prior','deleted','collision','owner']as const)test('persisted group projection rejects '+fault+' drift before continuation',()=>{
+ const f=fixture();f.prepare();const r=f.work.pending_source_label!;if(fault==='proposal')r.proposal.text='10KΩ';if(fault==='target')r.target.text='100kΩ';if(fault==='prior')r.prior[0]!.state.operation_ids=['tampered'];if(fault==='deleted')r.deleted_entity_ids=[3];if(fault==='collision')r.created_entity_id=3;if(fault==='owner')r.target.owner_point=[75,50];
  assert.throws(()=>verifySourceCheckpoint(f.index,f.work,f.entities),/SOURCE_LABEL_/);
+});
+
+for(const prefix of [0,1,3])test('label inherits an imported parent owner across overlapping views, prefix '+prefix,async()=>{
+ const f=fixture();f.index.tiles[1].view=[0,0,100,100];for(const i of f.index.items.slice(0,2))i.owner_point=[55,50];f.work.index_sha256=sourceDigest(f.index);
+ assert.ok((f.proposal.bounds[0]+f.proposal.bounds[2])/2<50);
+ const target=sourceLabelCandidate(f.index,f.work,f.proposal).target;assert.deepEqual(target.owner_point,[55,50]);assert.ok(target.owner_point![0]>=50);
+ f.prepare();reconcileSourceBatch(f.work,Array.from({length:prefix},(_,i)=>f.ack(i)));const current=[...f.entities.filter(e=>!f.work.pending_source_label!.deleted_entity_ids.includes(e.object_id)),...prefix?[f.textNative()]:[]];
+ assert.equal(verifySourceCheckpoint(f.index,f.work,current).ok,true);
+ if(prefix<3){f.work.active_batch=null;assert.equal(f.prepare(current,3-prefix).operations.length,3-prefix);return;}
+ await finalizeSourceLabelRevision(f.index,f.work,current,await mkdtemp(resolve('.cader/tests/label-inherited-owner-')));assert.deepEqual(f.index.items.find((i:any)=>i.kind==='text').owner_point,[55,50]);assert.equal(verifySourceCheckpoint(f.index,f.work,current).ok,true);
+});
+
+test('owner inheritance cannot move a label outside its parent perception view',()=>{
+ const f=fixture();for(const i of f.index.items.slice(0,2))i.owner_point=[55,50];f.work.index_sha256=sourceDigest(f.index);
+ assert.throws(()=>sourceLabelCandidate(f.index,f.work,f.proposal),/SOURCE_LABEL_TARGET_OUTSIDE_OWNER_VIEW/);assert.equal(f.work.active_batch,undefined);
+});
+
+test('complete label membership cannot omit a contained fragment from another owner',()=>{
+ const f=fixture();Object.assign(f.index.items[2],{bounds:[11,11,14,19],points:[[11,11],[14,19]],owner_point:[75,50]});f.work.index_sha256=sourceDigest(f.index);
+ assert.throws(()=>sourceLabelCandidate(f.index,f.work,f.proposal),/SOURCE_LABEL_GROUP_INCOMPLETE/);
+});
+
+test('legacy same-owner labels retain their exact target projection without an added anchor',()=>{
+ const f=fixture();assert.equal(sourceLabelCandidate(f.index,f.work,f.proposal).target.owner_point,undefined);
 });

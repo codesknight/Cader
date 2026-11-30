@@ -25,10 +25,19 @@ export function sourceLabelCandidate(index:ReferenceIndex,work:SourceWorklist,pr
  const paths=ids.map(id=>{const item=index.items.find(i=>i.id===id),s=work.items[id];if(!item||item.kind!=='path'||!s||!['committed','verified'].includes(s.status)||s.entity_ids.length!==1||s.pending_path_revision)throw Error('SOURCE_LABEL_OWNED_PATH_REQUIRED');const path=effectiveSourcePath(index,item,s);if(path.points.some(([x,y])=>x<b[0]-1||y<b[1]-1||x>b[2]+1||y>b[3]+1))throw Error('SOURCE_LABEL_PATH_OUTSIDE_BOX');return path;});
  if(new Set(paths.map(i=>sourceItemOwner(index,i))).size!==1||paths.reduce((n,p)=>n+p.points.length,0)>4096)throw Error('SOURCE_LABEL_SCOPE_INVALID');
  const owner=sourceItemOwner(index,paths[0]!);
- const omitted=index.items.filter(i=>i.kind==='path'&&!ids.includes(i.id)&&sourceItemOwner(index,i)===owner&&['committed','verified'].includes(work.items[i.id]!.status)).some(i=>effectiveSourcePath(index,i as Extract<SourceItem,{kind:'path'}>,work.items[i.id]!).points.every(([x,y])=>x>=b[0]-1&&y>=b[1]-1&&x<=b[2]+1&&y<=b[3]+1));
+ const omitted=index.items.filter(i=>i.kind==='path'&&!ids.includes(i.id)&&['committed','verified'].includes(work.items[i.id]!.status)).some(i=>effectiveSourcePath(index,i as Extract<SourceItem,{kind:'path'}>,work.items[i.id]!).points.every(([x,y])=>x>=b[0]-1&&y>=b[1]-1&&x<=b[2]+1&&y<=b[3]+1));
  if(omitted)throw Error('SOURCE_LABEL_GROUP_INCOMPLETE');
  const target:Text={id:'label_'+sourceDigest({source:index.source.sha256,proposal}).slice(0,32),kind:'text',status:'proposal',bounds:[...b],text:proposal.text,quad:[[b[0],b[1]],[b[2],b[1]],[b[2],b[3]],[b[0],b[3]]],score:0,alternatives:[]};
- if(index.items.some(i=>i.id===target.id)||sourceItemOwner(index,target)!==sourceItemOwner(index,paths[0]!))throw Error('SOURCE_LABEL_TARGET_OWNER_INVALID');
+ const view=index.tiles[owner]!.view;
+ if(b[0]<view[0]||b[1]<view[1]||b[2]>view[2]||b[3]>view[3])throw Error('SOURCE_LABEL_TARGET_OUTSIDE_OWNER_VIEW');
+ // Imported fragments may carry their component's explicit administrative
+ // owner point in an overlapping view. A new text box must preserve that
+ // ownership, rather than silently reallocating it by its own centre.
+ // Leave legacy same-owner targets byte-identical for prefix recovery.
+ if(sourceItemOwner(index,target)!==owner){
+  const first=paths[0]!;target.owner_point=first.owner_point?[...first.owner_point]:[(first.bounds[0]+first.bounds[2])/2,(first.bounds[1]+first.bounds[3])/2];
+ }
+ if(index.items.some(i=>i.id===target.id)||sourceItemOwner(index,target)!==owner)throw Error('SOURCE_LABEL_TARGET_OWNER_INVALID');
  return {target,paths};
 }
 
