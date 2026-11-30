@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSourceWorklist,sourceItemOperation,sourceDigest,sourcePathCandidate,sourcePathRejectionKey,sourcePathRepairEvidenceKey,prepareSourcePathRefinement,reconcileSourceBatch,verifySourceCheckpoint,reconcileKnownSourceCheckpoint,cadRequestDigest,sourcePathRepairContext,currentSourceRepairReports} from '@cader/profile';
+import {createSourceWorklist,sourceItemOperation,sourceDigest,sourcePathCandidate,sourcePathRejectionKey,sourcePathRepairEvidenceKey,sourceRepairOwnerOrder,prepareSourcePathRefinement,reconcileSourceBatch,verifySourceCheckpoint,reconcileKnownSourceCheckpoint,cadRequestDigest,sourcePathRepairContext,currentSourceRepairReports} from '@cader/profile';
 
 function fixture(){
   const item:any={id:'stroke',kind:'path',status:'proposal',points:[[10,20],[70,20],[70,60]],closed:false,bounds:[10,20,70,60],stroke_width:1,pixel_length:100};
@@ -13,6 +13,19 @@ function fixture(){
   const ack=(i:number,id:string,created:number[]=[],deleted:number[]=[])=>({operation_id:id,tool_call_id:work.active_batch!.root_call_id+':patch:'+i,tool:work.active_batch!.path_operations![i]!.tool,outcome:'committed',created_entity_ids:created,request_arguments_sha256:work.active_batch!.arguments_sha256[i],execution_receipt:{status:'succeeded',native_acknowledged:true,affected_entities:{created:created.map(String),deleted:deleted.map(String),modified:[]}}} as any);
   return {index,work,s,item,candidate,target,native,evidence,prepare,ack};
 }
+
+test('repair owner quanta rotate without renaming regions or starving an adjacent owner',()=>{
+ const regions=[{id:'source_tile_0'},{id:'source_tile_1'},{id:'source_tile_2'}],before=sourceDigest(regions);
+ assert.deepEqual(sourceRepairOwnerOrder(regions).map(r=>r.id),['source_tile_0','source_tile_1','source_tile_2']);
+ assert.deepEqual(sourceRepairOwnerOrder(regions,'source_tile_0').map(r=>r.id),['source_tile_1','source_tile_2','source_tile_0']);
+ assert.deepEqual(sourceRepairOwnerOrder(regions,'source_tile_2').map(r=>r.id),['source_tile_0','source_tile_1','source_tile_2']);assert.equal(sourceDigest(regions),before);
+ assert.equal(sourceRepairOwnerOrder(regions,'source_tile_0')[0],regions[1],'Keep the same region/state objects');
+});
+test('known pending Native prefixes take priority over a fair owner cursor',()=>{
+ const regions=[{id:'source_tile_0'},{id:'source_tile_1'},{id:'source_tile_2'}];
+ assert.deepEqual(sourceRepairOwnerOrder(regions,'source_tile_1','source_tile_2').map(r=>r.id),['source_tile_2','source_tile_0','source_tile_1']);
+ assert.deepEqual(sourceRepairOwnerOrder(regions,'stale').map(r=>r.id),regions.map(r=>r.id));assert.throws(()=>sourceRepairOwnerOrder(regions,'source_tile_1','missing'),/PREFIX_OWNER_MISSING/);
+});
 
 test('new measurement queues a completed legacy refusal once while retaining a new refusal identity',()=>{
  const f=fixture(),report={actual_failed_source_report:true},legacy=sourceDigest(report);

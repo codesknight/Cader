@@ -619,3 +619,9 @@ BUG182队列升级补齐 / #20：实际停存队列已完成旧版复核游标�
 
 
 BUG182调度最终复验 / #20：新测量队列升级已通过pnpm typecheck、92项定向、pnpm test 876/876（0失败/0跳过）、pnpm smoke。真实DSH组件＋确定性provider/Native，非付费/真实CAD或完整app profile。日志bug182-typecheck-worklist-final.txt、bug182-targeted-worklist-final.txt、bug182-full-test-worklist-final.txt、bug182-smoke-worklist-final.txt。旧870/869及失败记录保留；Python未改。实际旧进程已因同一未解Source拒绝自然停存，6 committed含fork/save、0unknown；当前额外严格Native核对进行中，新代码尚未实机加载，整图尚未通过。
+
+
+2026-11-30 / BUG183 / #20：pnpm typecheck通过（bug183-typecheck-final-prefix.txt）；100项源局部gap/修正/DSH定向通过（bug183-targeted-fair.txt）。覆盖新增pending不恢复、忙owner不覆盖、unknown/frozen/前缀不交接、源图错误/通过报告/坏或缺PNG不批准、最新先行与跨owner观察框、DSH进入原Patch及Native前缀优先。实际数据预检active_batch=true/pending_path=1，返回0恢复、0模型/0CAD，未通过清空标记制造正例。完整/实机结果另补；Python未改。
+
+
+BUG183验证补记 / #20：最终typecheck通过；100定向通过；显式 node --test --test-concurrency=2 --test-reporter=tap dist/tests/unit/*.test.js 890/890、0失败/跳过通过，pnpm smoke通过（bug183-full-test-concurrency2-tap.txt、bug183-smoke-concurrency2.txt）。默认pnpm test首次889/890因无历史fixture省略operations而报错，已改无待办时不读facts、缺执行事实不恢复；随后两次各889/890，分别为单个worker整体退出无堆栈、CLI启动子进程exit1无stderr，两项单独复验通过，原因尚未查明，不断言内存或余额。CLI启动断言补充args/signal/error/stdout诊断，默认4并发交CI另验；不冒称本机默认命令全绿。已封存attempt48真实数据只读预检恢复source_tile_9历史22，Native/预算记录不变、0模型/0CAD（bug183-sealed48-worklist-preflight.json）；新调度尚未实机加载，整图未通过。

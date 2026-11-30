@@ -8,6 +8,45 @@ import {extendSourceGapIndex} from './source-gap.js';
 
 type Runtime=Awaited<ReturnType<typeof createLiveRuntime>>;
 type Snapshot=Awaited<ReturnType<ExecutionSession['snapshot']>>;
+
+/** Restore unfinished SOURCE hints after additive IDs have been drawn. Archived
+ * pictures locate work only: no window/pass/Native verdict is restored. A busy
+ * current repair has priority; its older work remains queued in history. */
+export async function restoreArchivedSourceRepairs(o:{index:ReferenceIndex;progressive:ProgressiveState;owner:Pick<ExecutionSession,'facts'>;persist:()=>Promise<void>;emit:(event:{type:string;[key:string]:unknown})=>void}){
+ const {index,progressive:p}=o,work=p.source_worklist!;
+ if(!p.regions.some(r=>r.source_path_review_history?.some((h:any)=>h?.reason==='additive_reported_gap_discovery'&&h.source_hint_requeued!==true)))return false;
+ const facts=o.owner.facts();if(!Array.isArray(facts.operations))return false;
+ if(facts.frozen||facts.operations.some(op=>['unknown','committed_observation_failed'].includes(op.outcome))||work.active_batch||work.pending_source_label||Object.values(work.items).some(s=>!['committed','verified'].includes(s.status)||s.pending_path_revision))return false;
+ let changed=false;
+ for(const region of p.regions){
+  if(region.source_path_repair_requested)continue;
+  const history=region.source_path_review_history??[];
+  for(let n=history.length-1;n>=0;n--){
+   const entry=history[n] as any;
+   if(entry?.reason!=='additive_reported_gap_discovery'||entry.source_hint_requeued===true||entry.quality_accepted!==false)continue;
+   let hint:any;
+   for(const report of [entry.pending,entry.window]){
+    if(!report?.parts?.length)continue;
+    const observed=/^source_tile_\d+/.exec(report.parts[0]?.scope?.region??report.parts[0]?.review?.evidence?.review_scope?.region??'')?.[0]??region.id;
+    // Reuse the exact capture/hash/restore/source-ROI validator. Clear only a
+    // COPY of discovery deduplication so a consumed ROI can locate old work;
+    // it cannot cause another gap discovery or grant Native authority.
+    let scopes;try{scopes=await reportedGapScopes(index,{...p,source_worklist:{...work,local_gap_discoveries:[]},regions:[{...region,id:observed,source_path_pending_review:report,window_review:undefined}]});}catch(error){const code=(error as NodeJS.ErrnoException).code??(error as Error).message;if(code!=='ENOENT'&&code!=='SOURCE_LOCAL_GAP_IMAGE_CHANGED')throw error;o.emit({type:'task.source_repair_hint_unavailable',region:region.id,history_index:n,reason:code,quality_accepted:false});continue;}
+    if(scopes.length){hint=report;break;}
+   }
+   if(!hint)continue;
+   (region.source_path_review_history??=[]).push({reason:'source_repair_hint_handoff',pending:region.source_path_pending_review,groups:region.source_path_group_state,quality_accepted:false});
+   region.source_path_repair_requested=true;region.source_path_pending_review=structuredClone(hint);
+   region.source_path_repair_item_ids=entry.repair_item_ids?structuredClone(entry.repair_item_ids):undefined;
+   region.source_path_group_state=entry.groups?structuredClone(entry.groups):undefined;
+   region.status='pending';region.failure=null;
+   entry.source_hint_requeued=true;entry.requeued_source_sha256=index.source.sha256;entry.requeued_at_index_sha256=work.index_sha256;
+   changed=true;o.emit({type:'task.source_repair_hint_requeued',region:region.id,history_index:n,source_sha256:index.source.sha256,groups_retained:Boolean(entry.groups),quality_accepted:false,native_replay:false});
+   break;
+  }
+ }
+ if(changed)await o.persist();return changed;
+}
 /** Retained failed pictures are SOURCE ROI hints, never a current CAD verdict.
  * The fresh full Native residual and all ordinary source/batch gates decide
  * whether anything may be added. No model supplies these scopes or pixels. */
@@ -55,7 +94,7 @@ export async function discoverReportedSourceGaps(o:{index:ReferenceIndex;progres
  (work.local_gap_discoveries??=[]).push(...scopes.map(s=>({...s,report_path:gaps.path,snapshot_sha256:hash,added_ids:extension?.added_ids??[],quality_accepted:false as const})));
  if(extension){
   for(const region of p.regions){
-   (region.source_path_review_history??=[]).push({reason:'additive_reported_gap_discovery',window:region.window_review,pending:region.source_path_pending_review,groups:region.source_path_group_state,quality_accepted:false});
+   (region.source_path_review_history??=[]).push({reason:'additive_reported_gap_discovery',window:region.window_review,pending:region.source_path_pending_review,groups:region.source_path_group_state,repair_item_ids:region.source_path_repair_item_ids,failure:region.failure,repair_requested:region.source_path_repair_requested,quality_accepted:false});
    region.status='pending';region.failure=null;region.source_path_repair_requested=false;
    delete region.window_review;delete region.last_review;delete region.final_sha256;delete region.source_path_pending_review;delete region.source_path_repair_item_ids;delete region.source_path_group_state;
   }

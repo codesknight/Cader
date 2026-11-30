@@ -887,3 +887,6 @@ A refused source-label review may include localization_hypotheses: bounded singl
 
 
 Source-path repair may attach a source COPY with translucent magenta numeric ink at the exact BASE crop. The unmodified BASE remains the pixel authority. Prior refusals stay recorded; upgrading to this evidence requires two agreeing independent reads, and a new refusal is cached rather than resampled. This grants neither CAD authority nor task acceptance. An exhausted per-path repair limit is checked before paid source review.
+
+
+Complex redraws retain unfinished repair hints across additive source-index updates. Once new IDs are committed, Scheduler requeues the hints and gives other owners a turn between reported groups. Old reports locate work only; current CAD validation remains mandatory. Confirmed CAD requests are not replayed, active Native prefixes take priority, and unavailable evidence remains unverified.

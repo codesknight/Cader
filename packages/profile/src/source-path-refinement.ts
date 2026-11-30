@@ -45,6 +45,17 @@ export function sourcePathRepairEvidenceKey(index:ReferenceIndex,work:SourceWork
  return needs?upgraded:legacy;
 }
 
+/** One reported repair group is one scheduling quantum. A known Native prefix
+ * always runs first; otherwise another owner gets a turn before this owner
+ * starts its next group. Copies preserve the plan's stable region identities. */
+export function sourceRepairOwnerOrder<T extends {id:string}>(regions:readonly T[],cursor?:string,prefixOwner?:string){
+ const list=[...regions],required=prefixOwner?list.find(r=>r.id===prefixOwner):undefined;
+ if(prefixOwner&&!required)throw Error('SOURCE_REPAIR_PREFIX_OWNER_MISSING');
+ if(required)return [required,...list.filter(r=>r!==required)];
+ const last=cursor?list.findIndex(r=>r.id===cursor):-1;
+ return last<0?list:[...list.slice(last+1),...list.slice(0,last+1)];
+}
+
 /** Reuse only an actual, still-bound report as repair INPUT, never acceptance.
  * The caller separately verifies the retained PNG bytes through Runtime. */
 export function currentSourceRepairReports(index:ReferenceIndex,document:string,entities:Record<string,any>[],reports:any[]){

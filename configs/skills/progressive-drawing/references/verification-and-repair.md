@@ -83,3 +83,6 @@ A rejected label review may offer localization_hypotheses in original-pixel coor
 
 
 Harness may upgrade a legacy source-path refusal with content-bound source-copy overlay evidence. The original refusal is retained. Two distinct independent current-pixel reads must both support the exact candidate; missing evidence, disagreement or uncertainty blocks mutation. An upgraded refusal remains cached. Do not perturb coordinates or request repeated observations to obtain agreement. The overlay grants no Native/permission/visual/task acceptance.
+
+
+Source-index additions do not finish older defects. Harness may hand off an archived source ROI after new IDs commit, and may serve another owner between reported groups. Follow the current offered owner/IDs. Historical fail reports are repair inputs, never current Native/visual acceptance. Finish an admitted Native prefix first; do not recreate confirmed entities or recount completed IDs when the owner changes.

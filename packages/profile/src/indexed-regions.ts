@@ -1,9 +1,9 @@
 import { sourceTypographyInputs, inkProof, prepareTextRefitBatch, typographyCandidates } from './source-typography.js';
-import {sourcePathCandidate,prepareSourcePathRefinement,sourcePathRepairContext,sourceRepairOwnerRoutes,currentSourceRepairReports,effectiveSourcePath,sourcePathRejectionKey,sourcePathRepairEvidenceKey} from './source-path-refinement.js';
+import {sourcePathCandidate,prepareSourcePathRefinement,sourcePathRepairContext,sourceRepairOwnerRoutes,currentSourceRepairReports,effectiveSourcePath,sourcePathRejectionKey,sourcePathRepairEvidenceKey,sourceRepairOwnerOrder} from './source-path-refinement.js';
 import type {SourcePathCandidate} from './source-path-refinement.js';
 import {sourceLabelCandidate,sourceLabelGroup,assertSourceLabelEvidence,prepareSourceLabelRevision,finalizeSourceLabelRevision} from './source-label-revision.js';
 import type {SourceLabelProposal,SourceLabelEvidence} from '@cader/dsh-adapter';
-import {discoverReportedSourceGaps} from './source-local-gap.js';
+import {discoverReportedSourceGaps,restoreArchivedSourceRepairs} from './source-local-gap.js';
 import {reviewSourceWindowPairs,sourceWindowPairsAccepted} from './source-window-review.js';
 import {extendSourceGapIndex,reviewSourceGapBatch,sourceGapMayAwaitWindow,pendingGapOwnershipNeedsRepair,normalizePendingGapOwnership} from './source-gap.js';
 import type {SourceWindowPairBundle} from './source-window-review.js';
@@ -74,6 +74,7 @@ export async function runIndexedRegions(c: Context) {
         if(owner.facts().frozen||sourceDigest(owner.facts().operations)!==frontier)throw Error('SOURCE_GAP_REGROUP_FRONTIER_CHANGED');
         if(migration){await c.persist();c.emit({type:'task.source_gap_group_repaired',...migration});}
     }
+    if(!c.verifyPendingOnly)await restoreArchivedSourceRepairs({...c,progressive:p});
     if(!c.verifyPendingOnly&&await discoverReportedSourceGaps({...c,progressive:p}))c.pathRepairPassActive=false;
     // Observe missing SOURCE contrast before paying for another full-sheet
     // review. New proposals still traverse the existing source/Native/visual
@@ -141,10 +142,13 @@ export async function runIndexedRegions(c: Context) {
         }
         await c.persist();
     }
-    const regions = recovered ? [...p.regions].sort((a, b) => {
+    const prefixItem=work.pending_source_label?.prior[0]?.item??work.active_batch?.ids.map(id=>index.items.find(i=>i.id===id)).find(i=>i!==undefined)??index.items.find(i=>work.items[i.id]?.pending_path_revision),prefixOwner=prefixItem?'source_tile_'+sourceItemOwner(index,prefixItem):undefined;
+    if(work.active_batch&&!prefixOwner)throw Error('SOURCE_REPAIR_PREFIX_OWNER_MISSING');
+    const orderedRegions=sourceRepairOwnerOrder(p.regions,work.repair_owner_cursor,prefixOwner);
+    const regions = recovered ? orderedRegions.sort((a, b) => {
         const pending = (r: ProgressiveRegion) => index.items.some(i => sourceItemOwner(index, i) === Number(r.id.replace('source_tile_', '')) && !['committed', 'verified'].includes(work.items[i.id]!.status));
-        return Number(pending(b)) - Number(pending(a));
-    }) : p.regions;
+        return Number(b.id===prefixOwner)-Number(a.id===prefixOwner)||Number(pending(b)) - Number(pending(a));
+    }) : orderedRegions;
     for (const region of regions) {
         const stopped = runtime.executionStop();
         if (stopped)
@@ -596,6 +600,7 @@ export async function runIndexedRegions(c: Context) {
             (region.source_path_group_history??=[]).push({evidence_sha256:repairEvidence,round:group.round,cursor:group.cursor,outcome:changed?'native_prefix_changed':'no_native_progress'});
             if(!group.attempted.includes(group.cursor))group.attempted.push(group.cursor);
             group.pass_attempts=(group.pass_attempts??0)+1;if(changed)group.native_progress=(group.native_progress??0)+1;
+            work.repair_owner_cursor=region.id;
             await c.assertSource();const stopped=runtime.executionStop();if(stopped)throw Error(stopped);
             const remaining=sourcePathRepairContext(index,work,tile,repairReport,group.cursor,region.source_path_repair_item_ids,group.groups);
             const next=remaining.alternatives.find(option=>option.path_count>0&&!group.attempted.includes(option.cursor));
