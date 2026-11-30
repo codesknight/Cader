@@ -19,3 +19,6 @@
 当前实机进程尚加载 e38c2e0，没有热注入本次代码。真实新定位反馈及原始35完整窗口、全局和DWG质量仍待验；旧窗口fail、待验图、屏障和全部已用预算保留。只有受控冷续验加载后才能报告真实能力结果。Python未改，不冒称新Python测试。
 
 BUG181最终复验 / #20：pnpm typecheck通过；58项标签/DSH/Schema定向通过；pnpm test 856/856、0失败/0跳过；pnpm smoke通过（真实DSH组件，确定性provider/Native，非付费模型/真实CAD/完整app profile）。初次全量850/851暴露可选保留字段导致格式修复无法触发，已修复为保留可选字段有无及值，新增5项禁止添加/删除/改写候选的用例。早期失败、修正及最终日志bug181-typecheck-final4.txt、bug181-targeted-final3.txt、bug181-full-test-final.txt、bug181-smoke-final.txt均保留。Python未改；真实新定位反馈及整图仍待验。
+
+
+18:08实机续验 / #20：attempt47经403313ms额外双文档严格Native核对，4120实体唯一对应；4117未改基线字段保持，3个替换与Source修订/ACK一致，Saved=true、保存及只读重开一致、0unknown。正常结束writer69700和专用CAD71216，0额外Save；224保护文件及其它三个CAD窗口保留。BUG181 a51d5ea已推送，两组CI46392846753/46392835137成功、856全量/类型检查/DSH组件smoke通过。新grant48仅消费一次，writer74668/CAD78196真实恢复4120成功并加载新定位反馈；77752183 tokens、2500步、31轮及原起点保留，128M/23:00:48截止不变。新定位的实际自主使用、全部35窗口/全局/DWG质量继续验证，尚未通过。私有证据：attempt47/saved-checkpoint-proof-before48、continuation-plan48.json、attempt48/restore-ready.json、preservation-before48.json和bug181-ci-a51d5ea.json；未改相邻MCP产品。
