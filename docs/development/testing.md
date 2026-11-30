@@ -657,3 +657,5 @@ BUG186/187最终opt-in及隔离复验：pnpm test935/935、typecheck/smoke通过
 
 
 2026-12-01 / BUG193：41定向、typecheck、test1005/1005（0skip）、smoke通过；12组合逐像素与反变换中心、错误测量旧拒绝保留/新测量复验。独立旧红测45应有/0实际，原始源图修复后3角暗像素均18624，0CAD/0付费；真实冷加载/整图待验，Python未改。
+
+2026-12-01 / BUG194 / #20：pnpm typecheck、pnpm test1006/1006、pnpm smoke通过；真实stdio负零拒绝/正零可用fixture通过，无CAD/API。MCP PYTHONPATH=工作树src，pytest395 passed/34 skipped，定向28 passed。实际attempt60截图返回未知，原连接日志随后确认succeeded/completed；未重放、未整图验收通过。环境导入/tsx首次命令失败及证据边界见2026-12-01-capture-json-numbers.md。
