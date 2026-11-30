@@ -646,3 +646,6 @@ BUG186/187最终opt-in及隔离复验：pnpm test935/935、typecheck/smoke通过
 
 
 2026-12-01 / BUG189：pnpm typecheck、test945/945（0skip）、DSH smoke通过；三个新增真实DSH调度＋确定性模型/Native用例验证有界组后的当前整窗、uncertain和后验变化，未使用真实CAD替代fixture声明。真实attempt55的源图/CAD批次通过3次、6处有ACK局部替换，0unknown；新调度真实冷加载及35窗/全局/DWG仍待验。私有bug189-*保留命令输出。
+
+
+2026-12-01 / BUG190：pnpm typecheck、test954/954（0skip）、DSH smoke通过；新增9项完成修订恢复、历史ID保留、缺fork回执/外来/损坏/未完成/未映射拒绝和Native变化及有界组交接测试。Python未改。真实attempt56另完成1处有ACK局部替换与source-gap-batch通过，4121实体、0unknown；新分类实际冷加载/35窗/全局/DWG仍待验。

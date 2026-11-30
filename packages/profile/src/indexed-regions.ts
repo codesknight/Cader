@@ -111,7 +111,17 @@ export async function runIndexedRegions(c: Context) {
     const knownLayers=new Set<string>();
     let restoredObservation: { snapshot: Snapshot; guard: () => void } | undefined;
     if(recovered&&c.observeRecentFull&&!Object.values(work.items).some(s=>s.pending_path_revision)){const guard=readOnlyGuard(),snapshot=await c.observeRecentFull();guard();if(!verifySourceCheckpoint(index,work,snapshot.entities).ok)throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');for(const entity of snapshot.entities)if(typeof entity.layer==='string')knownLayers.add(entity.layer);restoredObservation={snapshot,guard};}
-    const canAwaitWindow = (item: SourceItem) => { const state = work.items[item.id]!; if(work.pending_source_label?.proposal.ids.includes(item.id)||state.pending_path_revision||state.path_revision&&state.status!=='verified'||state.status!=='verified'&&work.pending_review_ids?.includes(item.id))return false;return sourceGapMayAwaitWindow(index,work,item,p.document!) || state.status === 'verified' || state.status === 'committed' && !state.path_revision && (!state.typography?.operation_id || state.typography.restored_by===restoredFork?.operation_id) && state.entity_ids.length > 0 && state.entity_ids.every(id => restoredIds.has(id)); };
+    const canAwaitWindow = (item: SourceItem) => {
+        const state=work.items[item.id]!,revision=state.path_revision;
+        // A completed revision retains historical create IDs. The new fork,
+        // current source hash/target and fresh full Native bracket supply the
+        // NEW identity proof; no historical visual verdict is reused.
+        const restoredRevision=recovered&&item.kind==='path'&&state.status==='committed'&&revision?.complete===true&&
+            revision.source_sha256===index.source.sha256&&revision.target?.id===item.id&&revision.target_sha256===sourceDigest(revision.target)&&
+            state.operation_ids.length===1&&state.operation_ids[0]===restoredFork!.operation_id&&state.entity_ids.length>0&&state.entity_ids.every(id=>restoredIds.has(id));
+        if(work.pending_source_label?.proposal.ids.includes(item.id)||state.pending_path_revision||revision&&state.status!=='verified'&&!restoredRevision||state.status!=='verified'&&work.pending_review_ids?.includes(item.id))return false;
+        return restoredRevision||sourceGapMayAwaitWindow(index,work,item,p.document!)||state.status==='verified'||state.status==='committed'&&!revision&&(!state.typography?.operation_id||state.typography.restored_by===restoredFork?.operation_id)&&state.entity_ids.length>0&&state.entity_ids.every(id=>restoredIds.has(id));
+    };
     const refitTool = names.find(name=>name.endsWith('__refit_text'));
     const repairCycle = c.textRepairCycle ?? 0,maxRounds=runtime.repairRoundLimit?.()??3;
     // A restored/older checkpoint may retain only its observation-window

@@ -625,3 +625,6 @@ BUG188 / #20：attempt53 的历史路径停滞在完整窗口循环前返回。�
 
 
 BUG189 / #20：BUG188仅修改末端，attempt55仍先递归耗尽历史组，第一回合额外4.79M tokens但0完整窗口。新增仅已验证恢复的有界组→原完整窗交接，保留旧队列/计数和全部Native/视觉硬门。实机已完成6处有ACK局部替换、3次source-gap-batch有效pass，整图未通过；新调度测试及冷加载结果另补。见[根因与实现](2026-12-01-bounded-repair-window-handoff.md)。
+
+
+BUG190 / #20：attempt56恢复的33条完成修订因committed重置被错误排除完整窗口。现用当前验证fork、完成标志、源/目标摘要及映射归属允许NEW整窗，不继承旧视觉或改写历史created ID。954/954、typecheck/smoke通过，真实冷续验待进行。见[分类与严格门](2026-12-01-restored-complete-revision.md)。

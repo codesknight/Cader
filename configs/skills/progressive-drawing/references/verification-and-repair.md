@@ -98,3 +98,6 @@ A historical local path no-progress report is not a permanent ban on readonly fu
 
 
 When Harness schedules a bounded recovered repair slice followed by a fresh full-window review, preserve the remaining historical group queue and return control. Do not consume the entire old queue before observing the current drawing. This is a scheduling handoff, never a new acceptance result; Native and independent visual gates still decide.
+
+
+A completed path revision restored with verified current fork ownership may await a NEW full source/CAD window rather than repeat a primitive census. Its historical create ID remains historical. This is only review eligibility: fresh Native/source evidence and independent visual acceptance are still required; pending, unknown, foreign or unmapped revisions cannot use it.

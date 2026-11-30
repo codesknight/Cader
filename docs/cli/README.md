@@ -906,3 +906,6 @@ With verified complete Native evidence, historical local path-repair no-progress
 
 
 For a verified checkpoint recovery with every source item confirmed and no unfinished transaction, Scheduler hands off to complete-window verification after one local defect group per region. It retains remaining historical groups and attempt counts. Current image evidence and fresh full Native checks before and after the review remain mandatory; the handoff does not report completion.
+
+
+Completed path revisions restored through a verified checkpoint may await a new complete-window review when current fork ownership and source/target hashes match. Historical create IDs stay intact; the new mapping binds current entities. Old visual acceptance is never reused. Incomplete, unknown, unmapped or mismatched evidence still blocks.
