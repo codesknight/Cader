@@ -259,3 +259,6 @@ BUG171 / #20：真实Main已发现并调用成组文字工具，失败原因是�
 BUG172 / #20：真实文字读者的evidence为1296字符（上限600），Schema拒绝后正好耗尽4步；原判断是uncertain/exclusively_label=false，不能借格式修复变为通过。复用DSH现有工具结果与请求钩子，仅在同一读者最后一步报告Schema错误时，补最多1步、仅可重交该报告，锁定status/text/rotation/exclusively_label；其它工具、语义变更、权限绕过、全局预算越界均拒绝。两名独立读者仍隔离，失败/不确定仍拒绝Native。16定向、779/779全量、typecheck/smoke通过；初版通用测试漏生产校验和resultText，修正fixture后完整通过，旧日志保留。真实40仍旧Node7a645b3，新逻辑待冷加载。
 
 环境限制：09:06（Asia/Shanghai）真实40模型返回QUOTA，报告用量61844140，31/40组已处理，当前23项committed、0unknown，程序自动保存待验稿。09:08官方余额查询is_available=true、total_balance=0.02 CNY；不能把QUOTA混同本地128M耗尽，公开错误事件没有HTTP状态，尚未伪称402。已向用户请求补充对应Key账户余额；原图/连接/计数保留，未重试付费请求。[官方错误分类](https://api-docs.deepseek.com/quick_start/error_codes/)区分余额不足与限流。原始诊断及旧失败放私有whole-sheet-20261127/provider-quota40.json、attempt-40/bug172-real-format-failure.json。
+
+
+BUG173 / Issue #20：修复已证实的完整标注框被缺陷裁片截断、单字形路径不被接受的问题。补齐独立原图周边上下文；范围扩大必须保持已报告缺陷锚定、同归属/父感知窗口、完整成员、权限和独立验收。仍以原始整图真实模型/CAD及完整DWG验收为目标，不以784项离线通过代替。

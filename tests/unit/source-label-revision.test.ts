@@ -72,3 +72,16 @@ test('complete label membership cannot omit a contained fragment from another ow
 test('legacy same-owner labels retain their exact target projection without an added anchor',()=>{
  const f=fixture();assert.equal(sourceLabelCandidate(f.index,f.work,f.proposal).target.owner_point,undefined);
 });
+
+test('a complete label may expand a tight defect crop while retaining an owned reported fragment',()=>{
+ const f=fixture(),scope={tile:0,crop:{left:12,top:11,width:10,height:7},source_ids:['p0']};
+ assert.equal(sourceLabelCandidate(f.index,f.work,f.proposal,scope).paths.length,2);
+ for(const bad of [{...scope,source_ids:['p2']},{...scope,crop:{left:35,top:30,width:5,height:5}},{...scope,tile:1}])assert.throws(()=>sourceLabelCandidate(f.index,f.work,f.proposal,bad),/SOURCE_LABEL_OUTSIDE_REPAIR_SCOPE/);
+ assert.throws(()=>sourceLabelCandidate(f.index,f.work,{...f.proposal,ids:['p0','p1','p2'],bounds:[9,9,70,21]},scope),/SOURCE_LABEL_OUTSIDE_REPAIR_SCOPE/);
+});
+
+test('one complete glyph path uses the same two-reader proof, Native prefix and immutable index migration',async()=>{
+ const f=fixture();Object.assign(f.proposal,{ids:['p0'],bounds:[9,9,16,21],text:'3'});f.evidence.proposal_sha256=sourceDigest(f.proposal);for(const a of f.evidence.attempts)a.reading.text='3';
+ assert.equal(f.prepare(f.entities,2).operations.length,2);reconcileSourceBatch(f.work,[f.ack(0),f.ack(1)]);const current=[f.entities[1]!,f.entities[2]!,f.textNative()];assert.equal(verifySourceCheckpoint(f.index,f.work,current).ok,true);
+ const migration=await finalizeSourceLabelRevision(f.index,f.work,current,await mkdtemp(resolve('.cader/tests/label-single-glyph-')));assert.equal(migration.prior.length,1);assert.equal(f.index.items.length,3);assert.equal(f.work.items.p0,undefined);assert.deepEqual(f.work.items.p1!.entity_ids,[2]);assert.equal(migration.quality_accepted,false);
+});
