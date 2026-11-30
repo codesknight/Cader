@@ -661,3 +661,7 @@ BUG186/187最终opt-in及隔离复验：pnpm test935/935、typecheck/smoke通过
 2026-12-01 / BUG194 / #20：pnpm typecheck、pnpm test1006/1006、pnpm smoke通过；真实stdio负零拒绝/正零可用fixture通过，无CAD/API。MCP PYTHONPATH=工作树src，pytest395 passed/34 skipped，定向28 passed。实际attempt60截图返回未知，原连接日志随后确认succeeded/completed；未重放、未整图验收通过。环境导入/tsx首次命令失败及证据边界见2026-12-01-capture-json-numbers.md。
 
 2026-12-01 / BUG195 / #20：pnpm typecheck、pnpm test1012/1012（0skip）、pnpm smoke通过；源观察/格式/图像目录定向58、DSH标签Harness30通过。包含两个读者各第四步Schema拒绝/第五步仅格式重交、语义漂移和伪造版本/候选拒绝、旧拒绝缓存保留。均为确定性provider/DSH fixture；Python未变，真实整图未通过。实际attempt61截图13次成功，源读者两次错误及原始证据保持。
+
+2026-12-01 / BUG196/197 / #20：pnpm typecheck、pnpm test1030/1030、pnpm smoke通过；定位/文字迁移定向111项通过；uv run --project cader-mcp ruff check cader-mcp、ruff format --check cader-mcp、pytest -q cader-mcp/tests（103通过）、cader-mcp smoke（ok=true，已有pydantic前向引用警告）通过。原始图生产adapter+固定worker+parser取得13未批准候选；原混合框实际旧墨迹worker返回uncertain，Native已确认副作用和失败副本保留、不选择该副本为恢复基线。原始全图仍未通过，真实新入口绘图回归待续。
+
+BUG197补充：检查点迁移必须拒绝现代源标注缺初始墨迹证明，不能用Native ACK将已知缺证据迁移为新源基线。增加不可变输入拒绝测试后，最终全量1031/1031、typecheck通过（前一轮1030同样通过）；原失败副本不改写。

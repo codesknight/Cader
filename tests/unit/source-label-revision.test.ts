@@ -16,6 +16,11 @@ function fixture(){
  return {index,work,entities,proposal,evidence,prepare,ack,textNative};
 }
 
+test('new report-format clear votes alone cannot compile a destructive label migration',()=>{
+ const f=fixture();f.evidence.report_schema_revision='clear-without-relocation/2';
+ assert.throws(()=>f.prepare(),/SOURCE_LABEL_REGION_INK_PROOF_REQUIRED/);assert.equal(f.work.active_batch,undefined);assert.equal(f.work.pending_source_label,undefined);
+});
+
 for(const fault of ['none','case','unit','reader','duplicate-reader','diagram','source','proposal','native','capacity','foreign','outside']as const)test('group label preflight refuses unsupported source/Native authority: '+fault,()=>{
  const f=fixture();let capacity=3;
  if(fault==='case')f.evidence.attempts[1].reading.text='10KΩ';if(fault==='unit')f.evidence.attempts[1].reading.text='10kV';if(fault==='reader')f.evidence.attempts[1].reading.status='uncertain';if(fault==='duplicate-reader')f.evidence.attempts[1].id='first';if(fault==='diagram')f.evidence.attempts[1].reading.exclusively_label=false;if(fault==='source')f.evidence.source_sha256='b'.repeat(64);if(fault==='proposal')f.evidence.proposal_sha256='b'.repeat(64);if(fault==='native')f.entities[0]!.constant_width++;if(fault==='capacity')capacity=2;if(fault==='foreign')f.proposal.ids[1]='foreign';if(fault==='outside')f.proposal.bounds=[0,0,4,4];

@@ -110,6 +110,7 @@ export function prepareSourceLabelRevision(index:ReferenceIndex,work:SourceWorkl
   const projection=sourceLabelProjection(index,work);if(!verifySourceCheckpoint(projection.index,projection.work,entities).ok)throw Error('SOURCE_LABEL_PREFIX_NATIVE_MISMATCH');
  }else{
   const {target,paths}=sourceLabelCandidate(index,work,proposal);assertSourceLabelEvidence(index,proposal,evidence,paths);
+  if(evidence.report_schema_revision===SOURCE_LABEL_REPORT_REVISION&&(!ink||ink.proposal.status!=='clear'))throw Error('SOURCE_LABEL_REGION_INK_PROOF_REQUIRED');
   if(!verifySourceCheckpoint(index,work,entities).ok||Object.values(work.items).some(s=>s.pending_path_revision))throw Error('SOURCE_LABEL_NATIVE_PRECONDITION');
   const target_state:SourceState={status:'accepted',entity_ids:[],operation_ids:[],rotation:proposal.rotation,text:proposal.text,...ink?{initial_typography:ink}:{},source_evidence:{kind:'independent-source-label-revision',source_sha256:index.source.sha256,evidence_sha256:sourceDigest(evidence),quality_accepted:false}};
   // Validate the existing ink proof/fit-box implementation before dispatch.

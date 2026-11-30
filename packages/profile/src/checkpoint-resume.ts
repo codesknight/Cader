@@ -1,4 +1,4 @@
-import{createHash}from'node:crypto';import type{CheckpointFork,ReferenceIndex}from'@cader/dsh-adapter';import{sourceDigest,assertSourceWorklist,verifySourceItem,verifySourceCheckpoint}from'./source-worklist.js';
+import{createHash}from'node:crypto';import{SOURCE_LABEL_REPORT_REVISION}from'@cader/dsh-adapter';import type{CheckpointFork,ReferenceIndex}from'@cader/dsh-adapter';import{sourceDigest,assertSourceWorklist,verifySourceItem,verifySourceCheckpoint,sourceTextBounds}from'./source-worklist.js';
 import{importReferenceImage}from'./reference-input.js';
 
 /** Copies the already authorized reference into the new workspace. No broader
@@ -21,6 +21,10 @@ export function prepareCheckpointResume(original:any,input:{task_id:string;appro
  const restore=execution.operations.find((op:any)=>op.tool==='fork_checkpoint'&&op.outcome==='committed');if(!restore||execution.operations.length!==1||restore.execution_receipt?.result_document_id!==fork.document_id)fail('RESTORE_RECEIPT_REQUIRED');
  const q=structuredClone(original),work=q.progressive?.source_worklist;if(!work)fail('SOURCE_INDEX_REQUIRED');assertSourceWorklist(index,work);
  if(work.pending_source_label)fail('SOURCE_LABEL_MIGRATION_PENDING');
+ for(const revision of work.source_label_revisions??[]){
+  if(revision.evidence?.report_schema_revision!==SOURCE_LABEL_REPORT_REVISION)continue;
+  try{if(!revision.target_state?.initial_typography)fail('SOURCE_LABEL_ISOLATION_UNVERIFIED');sourceTextBounds(index,revision.target,revision.target_state);}catch{fail('SOURCE_LABEL_ISOLATION_UNVERIFIED');}
+ }
  const byHandle=new Map(fork.mapping.map(r=>[r.handle,r])),byOld=new Map(input.bridge.unique_projection_candidates.map(r=>[r.legacy_object_id,r]));
  if(byOld.size!==fork.mapping.length||byOld.size!==input.bridge.unique_projection_candidates.length)fail('BRIDGE_NOT_BIJECTIVE');
  const used=new Set<number>();for(const [sourceItemId,state] of Object.entries(work.items)as [string,any][]){

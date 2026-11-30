@@ -643,3 +643,9 @@ BUG193 / #20：原始大图实际竖向裁片0度有字、90/270放大图全白�
 
 ## BUG195 — 源读者工具可用性与clear定位候选契约不一致
 2026-12-01 / #20。真实attempt61重复出现未开放view工具调用及MALFORMED_RESPONSE；clear附可选定位候选又被降级。源标注专用onlyTools只允许报告，图像目录结合实际工具可用性；Schema禁止clear与候选混填，复用有限仅格式重交，不允许判断/文字/方向漂移。缓存加入报告版本，旧拒绝保留；未提升真实不确定或绕过Native门。定向及Harness通过，真实整图待复验。见[专项记录](2026-12-01-source-reader-report-contract.md)。
+
+## BUG196 — Main将多个标签圈入一个框，缺少有界机器定位入口
+2026-12-01 / #20。原始裁片与双读拒绝可复现；已有RapidOCR局部试验可定位。新增只读有界OCR候选与SourceHelper，完整组查询附机器定位，所有候选不批准、不得替代独立源读/Native/权限/验收。坐标/源哈希/范围/资源处理及实际worker已验证，真实完整图待验。
+
+## BUG197 — 确定性墨迹检查uncertain被可选分支跳过
+2026-12-01 / #20。原始大图某混合框在两个源模型clear时被迁移；实际旧worker明确CUT_CONNECTED_INK_OR_EMPTY，程序仅在clear附proof、其它状态继续undefined。已改共享预审/编译的硬拒绝门，fixture验证无Native派发且不花费后续源读，现代报告缺inkProof不能编译。保留已发生副作用及其失败证据，不选择该试验副本为恢复基线。详见[记录](2026-12-01-local-label-location-isolation.md)。

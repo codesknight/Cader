@@ -14,6 +14,11 @@ test('source refusals persist through a verified owner fork without reusing visu
 for(const complete of [false,true])test('a pending label transaction cannot be turned into a new checkpoint baseline: '+complete,()=>{
  const {original,input}=fixture();original.progressive.source_worklist.pending_source_label={complete};assert.throws(()=>prepareCheckpointResume(original,input),/SOURCE_LABEL_MIGRATION_PENDING/);
 });
+
+test('Native ACK and clear model votes cannot recover a modern label created without isolated-ink proof',()=>{
+ const {original,input}=fixture();original.progressive.source_worklist.source_label_revisions=[{complete:true,evidence:{report_schema_revision:'clear-without-relocation/2'},target_state:{}}];const before=sourceDigest(original);
+ assert.throws(()=>prepareCheckpointResume(original,input),/SOURCE_LABEL_ISOLATION_UNVERIFIED/);assert.equal(sourceDigest(original),before);assert.equal(original.quality_accepted,false);
+});
 test('repeated verified forks reference sealed history instead of recursively duplicating it',()=>{
  const f=fixture();let original=f.original;
  for(let n=0;n<20;n++){
