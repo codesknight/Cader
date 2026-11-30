@@ -30,3 +30,6 @@ BUG182队列升级补齐 / #20：实际停存队列已完成旧版复核游标�
 
 
 BUG182调度最终复验 / #20：新测量队列升级已通过pnpm typecheck、92项定向、pnpm test 876/876（0失败/0跳过）、pnpm smoke。真实DSH组件＋确定性provider/Native，非付费/真实CAD或完整app profile。日志bug182-typecheck-worklist-final.txt、bug182-targeted-worklist-final.txt、bug182-full-test-worklist-final.txt、bug182-smoke-worklist-final.txt。旧870/869及失败记录保留；Python未改。实际旧进程已因同一未解Source拒绝自然停存，6 committed含fork/save、0unknown；当前额外严格Native核对进行中，新代码尚未实机加载，整图尚未通过。
+
+
+19:00实机冷续验 / #20：attempt48经353828ms额外双文档严格Native核对，4120实体唯一对应；4118基线字段保持，2个替换与Source修订/ACK一致，保存DWG及只读重开一致、Saved=true、0unknown。正常结束writer74668和专用CAD78196，0额外Save；224保护文件及其它三个CAD窗口保持。BUG182含新测量队列调度的7abe2fa已推送，CI46402741831/46402732145成功，876全量、类型检查及DSH组件smoke通过。grant49仅消费一次，writer76380/CAD53024已真实恢复4120并加载修复版；78793757 tokens、2526步、31轮及原起点保留，128M/23:00:48截止不变。现在进入新的实际源证据对账及原始35窗口/全局/DWG验收，新双读批准和整图尚未通过。证据：私有attempt-48/saved-checkpoint-proof-before49、continuation-plan49.json、attempt-49/restore-ready.json、preservation-before49.json、bug182-ci-7abe2fa.json；未改相邻MCP产品。
