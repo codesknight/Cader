@@ -80,3 +80,6 @@ When cader_review_source_label is offered, consult it before committing a label 
 
 
 A rejected label review may offer localization_hypotheses in original-pixel coordinates mapped by Harness from each reader’s actual CONTEXT frame. Treat them as unapproved alternatives, not agreed literals or membership. Select only an observed complete single label, query its complete group again, then submit the new exact proposal for independent reads. Do not reuse old IDs with a changed box or resample a cached refusal to obtain agreement. No candidate is required when source is unclear.
+
+
+Harness may upgrade a legacy source-path refusal with content-bound source-copy overlay evidence. The original refusal is retained. Two distinct independent current-pixel reads must both support the exact candidate; missing evidence, disagreement or uncertainty blocks mutation. An upgraded refusal remains cached. Do not perturb coordinates or request repeated observations to obtain agreement. The overlay grants no Native/permission/visual/task acceptance.

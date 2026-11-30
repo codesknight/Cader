@@ -20,14 +20,14 @@ export interface SourcePathRevision {
 }
 export type SourcePathCandidate = {points:[number,number][];closed:boolean;stroke_width:number};
 export interface SourcePathRejection {
- key:string;contract:'source-path-rejection/1';observation_contract:'numeric-source-path-review/3';source_sha256:string;target_sha256:string;
+ key:string;contract:'source-path-rejection/1';observation_contract:'numeric-source-path-review/3'|'numeric-source-path-review/4';source_sha256:string;target_sha256:string;
  evidence_sha256:string;source_crop:unknown;source_feedback:unknown[];
 }
 /** CAD changes elsewhere cannot make an identical rejected source proposal new.
  * A different source or target has its own key; old refusals remain evidence. */
-export function sourcePathRejectionKey(index:ReferenceIndex,target:Path){
+export function sourcePathRejectionKey(index:ReferenceIndex,target:Path,observation:'numeric-source-path-review/3'|'numeric-source-path-review/4'='numeric-source-path-review/4'){
  const operation=sourceItemOperation(index,target,{status:'accepted',entity_ids:[],operation_ids:[]});
- return sourceDigest({contract:'source-path-rejection/1',observation:'numeric-source-path-review/3',source_sha256:index.source.sha256,id:target.id,operation});
+ return sourceDigest({contract:'source-path-rejection/1',observation,source_sha256:index.source.sha256,id:target.id,operation});
 }
 
 /** Reuse only an actual, still-bound report as repair INPUT, never acceptance.

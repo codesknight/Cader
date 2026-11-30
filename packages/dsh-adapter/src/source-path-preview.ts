@@ -6,12 +6,28 @@ import type {SourceItem} from './reference-index.js';
 import type {ImageView} from './image-view.js';
 export interface SourcePathPreviewContext {items:SourceItem[];snapshot_sha256:string}
 
-async function persistPreview(directory:string,specification:object,svg:string){
+async function persistPreview(directory:string,specification:object,svg:string|Buffer){
  const specification_sha256=createHash('sha256').update(JSON.stringify(specification)).digest('hex');
  const data=await sharp(Buffer.from(svg)).png().toBuffer(),sha256=createHash('sha256').update(data).digest('hex');
  await mkdir(directory,{recursive:true});const path=join(directory,specification_sha256+'.png'),specification_path=join(directory,specification_sha256+'.json');
  for(const [file,bytes]of [[path,data],[specification_path,Buffer.from(JSON.stringify(specification))]]as const){try{await writeFile(file,bytes,{flag:'wx'});}catch(error){if((error as NodeJS.ErrnoException).code!=='EEXIST')throw error;if(!bytes.equals(await readFile(file)))throw Error('SOURCE_PATH_PREVIEW_CHANGED');}}
  return {specification_sha256,specification_path,path,sha256};
+}
+
+/** Measurement aid only. Keep the unmodified source as a separate BASE;
+ * colored numeric ink on this COPY neither changes source nor proves CAD. */
+export async function sourcePathOverlay(directory:string,source:string,data:Buffer,item:SourceItem,crop:NonNullable<ImageView['crop']>){
+ if(createHash('sha256').update(data).digest('hex')!==source)throw Error('SOURCE_PATH_OVERLAY_SOURCE_CHANGED');
+ await sourcePathPreview(directory,source,item,crop); // Reuse the finite, bounded geometry validator.
+ if(item.kind!=='path')throw Error('SOURCE_PATH_PREVIEW_SCOPE_INVALID');
+ const actual=await sharp(data,{limitInputPixels:40_000_000}).extract(crop).flatten({background:'#ffffff'}).png().toBuffer();
+ const points=item.points.map(([x,y])=>`${x-crop.left},${y-crop.top}`).join(' ');
+ const layer=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${crop.width}" height="${crop.height}"><${item.closed?'polygon':'polyline'} points="${points}" fill="none" stroke="#be00be" stroke-opacity="0.5" stroke-width="${item.stroke_width??1}" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
+ const combined=await sharp(actual).composite([{input:layer}]).png().toBuffer();
+ const specification={contract:'numeric-source-path-overlay/1',source_sha256:source,target_sha256:createHash('sha256').update(JSON.stringify(item)).digest('hex'),source_crop_sha256:createHash('sha256').update(actual).digest('hex'),item,crop,authority:'Actual source COPY with translucent magenta numeric candidate; not unmodified source, not CAD, not approval. Use separate unmodified BASE for truth.'};
+ const saved=await persistPreview(directory,specification,combined);
+ const {item:_item,...metadata}=specification;
+ return {path:saved.path,evidence:{...metadata,...saved,width:crop.width,height:crop.height}};
 }
 
 /** Complete bounded numeric group, not source pixels and never a CAD render. */

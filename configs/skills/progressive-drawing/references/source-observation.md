@@ -24,3 +24,6 @@ Do not resample an unchanged rejected numeric proposal until a reader happens to
 For a path closeup, verify the supplied geometry rather than inventing literal text. Gray numeric context (if supplied) shows other paths matched to the current Native snapshot; red is the proposed target. Neither color is source evidence or a CAD receipt. Inspect actual BASE pixels for red support, and keep other existing defects for complete-window review. Context cannot override genuine source mismatches.
 
 A localized failed residual-batch report may be provided as repair input, explicitly unaccepted. Work on its offered affected IDs using the existing controlled path-revision entry; do not continue ordinary create calls or treat a local report as whole-window acceptance. Source, Native, permissions and fresh complete-window checks remain mandatory.
+
+
+For a numeric source-path review, a SOURCE COPY + NUMERIC OVERLAY may accompany the unmodified BASE and standalone numeric candidate. Magenta is the candidate only; check it against actual BASE ink, not its color or the producer score. No overlay is CAD or acceptance. Keep named lookup coordinates separate from BASE. When Harness requests an independent confirmation, read the current pixels independently and retain uncertainty; never match another reader or guess a connection.

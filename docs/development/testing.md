@@ -607,3 +607,9 @@ BUG180精确提案绑定补齐：有效证据缓存还绑定完整提案SHA，�
 
 
 BUG181最终复验 / #20：pnpm typecheck通过；58项标签/DSH/Schema定向通过；pnpm test 856/856、0失败/0跳过；pnpm smoke通过（真实DSH组件，确定性provider/Native，非付费模型/真实CAD/完整app profile）。初次全量850/851暴露可选保留字段导致格式修复无法触发，已修复为保留可选字段有无及值，新增5项禁止添加/删除/改写候选的用例。早期失败、修正及最终日志bug181-typecheck-final4.txt、bug181-targeted-final3.txt、bug181-full-test-final.txt、bug181-smoke-final.txt均保留。Python未改；真实新定位反馈及整图仍待验。
+
+
+2026-11-30 / BUG182 / #20：pnpm typecheck通过（bug182-typecheck-final4.txt）；node --test dist/tests/unit/source-path-preview.test.js dist/tests/unit/source-path-refinement-harness.test.js dist/tests/unit/source-path-refinement.test.js 86/86、0skip通过（bug182-targeted-final2.txt）。首批pnpm test 869/869及pnpm smoke通过（bug182-full-test.txt/bug182-smoke.txt）；补重复拒绝用例后最终全量另记。首次typecheck测试导出错误保留。叠图/DSH模型与Native为确定性fixture，实际原始失败组额外预检0paid/0CAD；新实机及整图尚待验证。Python未改。
+
+
+BUG182最终复验 / #20：pnpm typecheck通过；86项源预览/SourceWorklist/DSH定向全部通过；Skills同步后的pnpm test 870/870、0失败/0跳过，pnpm smoke通过（真实DSH组件＋确定性provider/Native，非付费模型、真实CAD或完整app profile）。日志bug182-typecheck-final4.txt、bug182-targeted-final2.txt、bug182-full-test-final-skills.txt、bug182-smoke-final-skills.txt。旧869及首次缺少测试导出的失败保留；Python未改。实际原始失败组的只读叠图与客户端请求SHA核对均0模型/0CAD，不升级为真实源批准或整图通过；真实运行再次命中同一旧拒绝，新代码需受控冷加载。

@@ -884,3 +884,6 @@ During source-label repair, Main may call the dynamically offered cader_review_s
 
 
 A refused source-label review may include localization_hypotheses: bounded single-label hypotheses mapped by Harness from each independent reader’s actual CONTEXT crop into original pixels. They grant no approval. Main must query the complete group and obtain independent reads for the new exact proposal before any mutation; missing reliable candidates leave the refusal unresolved.
+
+
+Source-path repair may attach a source COPY with translucent magenta numeric ink at the exact BASE crop. The unmodified BASE remains the pixel authority. Prior refusals stay recorded; upgrading to this evidence requires two agreeing independent reads, and a new refusal is cached rather than resampled. This grants neither CAD authority nor task acceptance. An exhausted per-path repair limit is checked before paid source review.

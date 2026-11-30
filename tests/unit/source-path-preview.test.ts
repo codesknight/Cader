@@ -1,13 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {readFile} from 'node:fs/promises';
+import {readFile,mkdtemp,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {readReferenceImage} from '@cader/config';
-import {sourcePathPreview,sourceLabelPathPreview,reviewIndexedSource} from '@cader/dsh-adapter';
+import {sourcePathPreview,sourceLabelPathPreview,sourcePathOverlay,reviewIndexedSource} from '@cader/dsh-adapter';
 import type {SourceItem,ReferenceIndex} from '@cader/dsh-adapter';
 
 const item:SourceItem={id:'stroke',kind:'path',status:'proposal',bounds:[10,10,40,20],points:[[10,10],[40,10],[40,20]],closed:false,stroke_width:1,pixel_length:40};
+
+test('source overlay binds actual source pixels, exact crop and numeric target without claiming CAD',async()=>{
+ const file='benchmark/fixtures/vision-calibration.png',source=await readReferenceImage(process.cwd(),file),sha=createHash('sha256').update(source.data).digest('hex'),directory=await mkdtemp(resolve('.cader/tests/source-overlay-')),crop={left:9,top:9,width:33,height:13};
+ const a=await sourcePathOverlay(directory,sha,source.data,item,crop),b=await sourcePathOverlay(directory,sha,source.data,item,crop);
+ assert.equal(a.path,b.path);assert.equal(a.evidence.contract,'numeric-source-path-overlay/1');assert.deepEqual(a.evidence.crop,crop);assert.equal(a.evidence.target_sha256,createHash('sha256').update(JSON.stringify(item)).digest('hex'));assert.match(a.evidence.authority,/not unmodified source, not CAD, not approval/);
+ assert.equal(a.evidence.sha256,createHash('sha256').update(await readFile(a.path)).digest('hex'));assert.equal(a.evidence.specification_sha256,createHash('sha256').update(await readFile(a.evidence.specification_path)).digest('hex'));
+ const rendered=await readReferenceImage(process.cwd(),a.path);assert.equal(rendered.width,33);assert.equal(rendered.height,13);assert.equal(createHash('sha256').update((await readReferenceImage(process.cwd(),file)).data).digest('hex'),sha);
+ await assert.rejects(sourcePathOverlay(directory,'b'.repeat(64),source.data,item,crop),/SOURCE_PATH_OVERLAY_SOURCE_CHANGED/);
+});
+
+for(const mode of ['clear','first-reject','second-reject','uncertain','duplicate-id','tamper','no-overlay']as const)test('legacy source disagreement requires two bound independent overlay reads: '+mode,async()=>{
+ const file='benchmark/fixtures/vision-calibration.png',source=await readReferenceImage(process.cwd(),file),sha=createHash('sha256').update(source.data).digest('hex'),index={source:{sha256:sha,width:source.width,height:source.height}}as ReferenceIndex,directory=await mkdtemp(resolve('.cader/tests/source-overlay-read-'));let calls=0,reservations=0;
+ const run=async(_p:string,instruction:string,r:any)=>{
+  calls++;assert.equal(r.image,file);assert.match(instruction,/未修改BASE/);assert.doesNotMatch(instruction,/OLD_READER_VERDICT/);const overlay=r.sourceDetails.find((d:any)=>d.label.startsWith('SOURCE COPY + NUMERIC OVERLAY'));assert.ok(overlay);assert.equal(overlay.view.display_scale,r.imageView.display_scale);
+  const status=mode==='first-reject'&&calls===1||mode==='second-reject'&&calls===2?'reject':mode==='uncertain'?'uncertain':'clear';
+  await r.extraTools[0].execute({items:[{id:item.id,status,text:null,rotation:null,evidence:'Independent fixture observation',semantic_pending:true}]},{concludeTurn(){}});
+  if(mode==='tamper')await writeFile(overlay.path,'tampered during reader');
+  return{id:mode==='duplicate-id'?'same-reader':'overlay-reader-'+calls,status:'succeeded'}as any;
+ };
+ const action=()=>reviewIndexedSource(run,'fixture',process.cwd(),file,index,[item],'fixture',undefined,()=>{reservations++;},{...mode==='no-overlay'?{}:{pathPreviewDirectory:directory},forcePathConfirmation:true});
+ if(['duplicate-id','tamper','no-overlay'].includes(mode)){await assert.rejects(action(),mode==='duplicate-id'?/INDEPENDENT_CONFIRMATION/:mode==='tamper'?/PREVIEW_CHANGED/:/RECONCILIATION_SCOPE/);assert.equal(calls,mode==='duplicate-id'?2:mode==='tamper'?1:0);return;}
+ const result=await action();assert.equal(calls,2);assert.equal(reservations,2);assert.equal(result.observation_contract,'numeric-source-path-review/4');assert.equal(result.complete_source_accepted,false);assert.equal(result.items[0]!.status,mode==='clear'?'clear':mode==='uncertain'?'uncertain':'reject');
+ for(const attempt of result.attempts){assert.equal(attempt.numeric_source_overlay!.source_sha256,sha);assert.equal(attempt.numeric_source_overlay!.target_sha256,createHash('sha256').update(JSON.stringify(item)).digest('hex'));}
+});
 
 test('bounded label group preview retains exact path geometry, crop and source binding without a proposed literal',async()=>{
  const crop={left:9,top:9,width:33,height:13},directory=resolve('.cader/tests/numeric-label-preview'),other={...item,id:'second'};
