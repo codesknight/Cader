@@ -613,3 +613,9 @@ BUG181最终复验 / #20：pnpm typecheck通过；58项标签/DSH/Schema定向�
 
 
 BUG182最终复验 / #20：pnpm typecheck通过；86项源预览/SourceWorklist/DSH定向全部通过；Skills同步后的pnpm test 870/870、0失败/0跳过，pnpm smoke通过（真实DSH组件＋确定性provider/Native，非付费模型、真实CAD或完整app profile）。日志bug182-typecheck-final4.txt、bug182-targeted-final2.txt、bug182-full-test-final-skills.txt、bug182-smoke-final-skills.txt。旧869及首次缺少测试导出的失败保留；Python未改。实际原始失败组的只读叠图与客户端请求SHA核对均0模型/0CAD，不升级为真实源批准或整图通过；真实运行再次命中同一旧拒绝，新代码需受控冷加载。
+
+
+BUG182队列升级补齐 / #20：实际停存队列已完成旧版复核游标，单有新工具/证据格式不会再次选择该未解决提案。Scheduler现在仅在本区存在同源、未获4版对账的3版拒绝且路径仍有修正额度时，生成新的测量证据身份，安排新复核；旧组完整记录发出审计事件，Native实体/ACK/预算/累计轮次保持，仍须现有总轮次额度。4版拒绝后保持升级身份，避免来回切回旧键重复抽样。pending Native前缀、unknown、耗尽路径及无3版拒绝的队列不升级。增加旧已完成组真正进入新DSH复核的用例及5项身份/纯函数/拒绝后稳定/前缀/额度测试，typecheck和92定向通过；完整回归另记。
+
+
+BUG182调度最终复验 / #20：新测量队列升级已通过pnpm typecheck、92项定向、pnpm test 876/876（0失败/0跳过）、pnpm smoke。真实DSH组件＋确定性provider/Native，非付费/真实CAD或完整app profile。日志bug182-typecheck-worklist-final.txt、bug182-targeted-worklist-final.txt、bug182-full-test-worklist-final.txt、bug182-smoke-worklist-final.txt。旧870/869及失败记录保留；Python未改。实际旧进程已因同一未解Source拒绝自然停存，6 committed含fork/save、0unknown；当前额外严格Native核对进行中，新代码尚未实机加载，整图尚未通过。

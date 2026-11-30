@@ -30,6 +30,21 @@ export function sourcePathRejectionKey(index:ReferenceIndex,target:Path,observat
  return sourceDigest({contract:'source-path-rejection/1',observation,source_sha256:index.source.sha256,id:target.id,operation});
 }
 
+/** A completed legacy review queue must not hide an available new measurement.
+ * This changes review evidence only; Native IDs/ACKs, budgets and rounds stay.
+ * Retain the upgraded identity after a new refusal so the queue cannot flip
+ * back to the old version and repeatedly sample the same source proposal. */
+export function sourcePathRepairEvidenceKey(index:ReferenceIndex,work:SourceWorklist,tile:number,report:unknown,previous?:string){
+ const legacy=sourceDigest(report??null),upgraded=sourceDigest({contract:'numeric-source-path-review/4',report:report??null});
+ if(work.active_batch||work.pending_source_label||Object.values(work.items).some(s=>s.pending_path_revision))return previous??legacy;
+ if(previous===upgraded)return upgraded;
+ const needs=index.items.some(item=>{
+  const s=work.items[item.id];if(item.kind!=='path'||sourceItemOwner(index,item)!==tile||!s||!['committed','verified'].includes(s.status)||(s.path_revision_history?.length??0)+(s.path_revision?1:0)>=3)return false;
+  return s.source_path_rejections?.some(r=>r.observation_contract==='numeric-source-path-review/3'&&r.source_sha256===index.source.sha256&&!s.source_path_rejections!.some(n=>n.observation_contract==='numeric-source-path-review/4'&&n.source_sha256===r.source_sha256&&n.target_sha256===r.target_sha256));
+ });
+ return needs?upgraded:legacy;
+}
+
 /** Reuse only an actual, still-bound report as repair INPUT, never acceptance.
  * The caller separately verifies the retained PNG bytes through Runtime. */
 export function currentSourceRepairReports(index:ReferenceIndex,document:string,entities:Record<string,any>[],reports:any[]){

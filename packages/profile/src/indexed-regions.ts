@@ -1,5 +1,5 @@
 import { sourceTypographyInputs, inkProof, prepareTextRefitBatch, typographyCandidates } from './source-typography.js';
-import {sourcePathCandidate,prepareSourcePathRefinement,sourcePathRepairContext,sourceRepairOwnerRoutes,currentSourceRepairReports,effectiveSourcePath,sourcePathRejectionKey} from './source-path-refinement.js';
+import {sourcePathCandidate,prepareSourcePathRefinement,sourcePathRepairContext,sourceRepairOwnerRoutes,currentSourceRepairReports,effectiveSourcePath,sourcePathRejectionKey,sourcePathRepairEvidenceKey} from './source-path-refinement.js';
 import type {SourcePathCandidate} from './source-path-refinement.js';
 import {sourceLabelCandidate,sourceLabelGroup,assertSourceLabelEvidence,prepareSourceLabelRevision,finalizeSourceLabelRevision} from './source-label-revision.js';
 import type {SourceLabelProposal,SourceLabelEvidence} from '@cader/dsh-adapter';
@@ -515,12 +515,13 @@ export async function runIndexedRegions(c: Context) {
         };
         if(region.source_path_repair_requested&&!c.verifyPendingOnly){
             const continuingPrefix=Boolean(work.pending_source_label?.repair_round===(c.textRepairCycle??0))||local.some(i=>{const pending=work.items[i.id]!.pending_path_revision;return pending&&pending.repair_round===(c.textRepairCycle??0);});
-            const savedPass=region.source_path_group_state;
-            if(savedPass?.groups?.length&&savedPass.round===(c.textRepairCycle??0)&&savedPass.evidence_sha256===sourceDigest(region.source_path_pending_review??region.window_review??null)&&savedPass.groups.some((_,i)=>!savedPass.attempted.includes(i)))c.pathRepairPassActive=true;
+            const savedPass=region.source_path_group_state,repairReport=region.source_path_pending_review??region.window_review,repairEvidence=sourcePathRepairEvidenceKey(index,work,tile,repairReport,savedPass?.evidence_sha256);
+            if(savedPass?.groups?.length&&savedPass.round===(c.textRepairCycle??0)&&savedPass.evidence_sha256===repairEvidence&&savedPass.groups.some((_,i)=>!savedPass.attempted.includes(i)))c.pathRepairPassActive=true;
             const samePass=c.pathRepairPassActive&&region.source_path_group_state?.round===(c.textRepairCycle??0);
             if(!sourceBatch.canRefinePath||!continuingPrefix&&(!c.pathRepairPassActive&&(c.textRepairCycle??0)>=maxRounds||!samePass&&(region.source_path_repair_attempts??0)>=maxRounds)){region.status='blocked';region.failure='SOURCE_PATH_REFINEMENT_LIMIT_OR_UNAVAILABLE';await c.persist();continue;}
             if(!c.pathRepairPassActive){if(!continuingPrefix){c.textRepairCycle=(c.textRepairCycle??0)+1;c.onRepairRound?.(c.textRepairCycle);}c.pathRepairPassActive=true;}
-            const repairReport=region.source_path_pending_review??region.window_review,repairEvidence=sourceDigest(repairReport??null),previousGroup=region.source_path_group_state,newPass=previousGroup?.round!==(c.textRepairCycle??0),sameEvidence=previousGroup?.evidence_sha256===repairEvidence;
+            const previousGroup=region.source_path_group_state,newPass=previousGroup?.round!==(c.textRepairCycle??0),sameEvidence=previousGroup?.evidence_sha256===repairEvidence;
+            if(previousGroup?.evidence_sha256===sourceDigest(repairReport??null)&&!sameEvidence)c.emit({type:'source.path_worklist_measurement_upgrade',region:region.id,previous_group:structuredClone(previousGroup),next_evidence_sha256:repairEvidence,contract:'numeric-source-path-review/4',native_replay:false,quality_accepted:false});
             if(continuingPrefix||newPass||!sameEvidence)region.source_path_group_state={evidence_sha256:repairEvidence,round:c.textRepairCycle??0,cursor:!continuingPrefix&&sameEvidence?previousGroup!.cursor:0,attempted:sameEvidence?[...previousGroup!.attempted]:[],pass_attempts:0,...sameEvidence?{groups:previousGroup?.groups,native_progress:previousGroup?.native_progress}:{} };
             const group=region.source_path_group_state!,mark=owner.facts().operations.length;
             if(!continuingPrefix&&newPass)region.source_path_repair_attempts=(region.source_path_repair_attempts??0)+1;await c.persist();

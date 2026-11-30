@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSourceWorklist,sourceItemOperation,sourceDigest,sourcePathCandidate,prepareSourcePathRefinement,reconcileSourceBatch,verifySourceCheckpoint,reconcileKnownSourceCheckpoint,cadRequestDigest,sourcePathRepairContext,currentSourceRepairReports} from '@cader/profile';
+import {createSourceWorklist,sourceItemOperation,sourceDigest,sourcePathCandidate,sourcePathRejectionKey,sourcePathRepairEvidenceKey,prepareSourcePathRefinement,reconcileSourceBatch,verifySourceCheckpoint,reconcileKnownSourceCheckpoint,cadRequestDigest,sourcePathRepairContext,currentSourceRepairReports} from '@cader/profile';
 
 function fixture(){
   const item:any={id:'stroke',kind:'path',status:'proposal',points:[[10,20],[70,20],[70,60]],closed:false,bounds:[10,20,70,60],stroke_width:1,pixel_length:100};
@@ -13,6 +13,24 @@ function fixture(){
   const ack=(i:number,id:string,created:number[]=[],deleted:number[]=[])=>({operation_id:id,tool_call_id:work.active_batch!.root_call_id+':patch:'+i,tool:work.active_batch!.path_operations![i]!.tool,outcome:'committed',created_entity_ids:created,request_arguments_sha256:work.active_batch!.arguments_sha256[i],execution_receipt:{status:'succeeded',native_acknowledged:true,affected_entities:{created:created.map(String),deleted:deleted.map(String),modified:[]}}} as any);
   return {index,work,s,item,candidate,target,native,evidence,prepare,ack};
 }
+
+test('new measurement queues a completed legacy refusal once while retaining a new refusal identity',()=>{
+ const f=fixture(),report={actual_failed_source_report:true},legacy=sourceDigest(report);
+ assert.equal(sourcePathRepairEvidenceKey(f.index,f.work,0,report),legacy);
+ f.s.source_path_rejections=[{key:sourcePathRejectionKey(f.index,f.target,'numeric-source-path-review/3'),contract:'source-path-rejection/1',observation_contract:'numeric-source-path-review/3',source_sha256:f.index.source.sha256,target_sha256:sourceDigest(f.target),evidence_sha256:'b'.repeat(64),source_crop:{},source_feedback:[]}];
+ const before=sourceDigest(f.work),upgraded=sourcePathRepairEvidenceKey(f.index,f.work,0,report,legacy);assert.notEqual(upgraded,legacy);assert.equal(sourceDigest(f.work),before,'Only the scheduling evidence key is computed; no Native/ledger edits');
+ f.s.source_path_rejections.push({...f.s.source_path_rejections[0]!,key:sourcePathRejectionKey(f.index,f.target),observation_contract:'numeric-source-path-review/4'});
+ assert.equal(sourcePathRepairEvidenceKey(f.index,f.work,0,report,upgraded),upgraded,'Do not flip back and repeatedly reopen a refused upgraded queue');
+ assert.equal(sourcePathRepairEvidenceKey(f.index,f.work,0,{different_actual_report:true}),sourceDigest({different_actual_report:true}));
+ assert.equal(f.s.source_path_rejections.length,2);assert.deepEqual(f.s.entity_ids,[1]);
+});
+
+for(const fault of ['other-source','exhausted','unknown','pending']as const)test('measurement upgrade cannot reset limits or pending Native transactions: '+fault,()=>{
+ const f=fixture(),report={actual_report:true},legacy=sourceDigest(report);
+ f.s.source_path_rejections=[{key:'old',contract:'source-path-rejection/1',observation_contract:'numeric-source-path-review/3',source_sha256:fault==='other-source'?'c'.repeat(64):f.index.source.sha256,target_sha256:sourceDigest(f.target),evidence_sha256:'b'.repeat(64),source_crop:{},source_feedback:[]}];
+ if(fault==='exhausted')f.s.path_revision_history=Array.from({length:3},()=>({complete:true}as any));if(fault==='unknown')f.s.status='unknown';if(fault==='pending')f.prepare();
+ const before=sourceDigest(f.work);assert.equal(sourcePathRepairEvidenceKey(f.index,f.work,0,report,legacy),legacy);assert.equal(sourceDigest(f.work),before);
+});
 
 test('owned local path replacement retains immutable hypothesis and invalidates all previous acceptance',()=>{
   const f=fixture(),original=sourceDigest(f.index),compiled=f.prepare();
