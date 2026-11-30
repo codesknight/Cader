@@ -29,3 +29,13 @@ Python未变，本次未重跑其83项，将BUG175实际Ruff/83 pytest/offline s
 原始证据在私有whole-sheet-20261127/bug176-*、attempt-43/bug176-owner-routing-preflight-v2.json、cooperative-manifest-follow-review.json、host-checkpoint-frontier-fixture.mjs。当前原128M、原起点及11月30日23:00:48截止不变；所有图纸、旧屏障与其它CAD窗口保留。
 13:24私有宿主交接补记：符号引用EPERM已回滚；首次转发尝试因phase已进入drawing被严格前置条件拒绝，0文件修改。13:19在vision、0unknown、无active/pending Native批次、相同task/connection/document/source和未重置预算条件下，先将原恢复输入逐字节封存（SHA ade6f4…b054），再把程序真实当前quality输出逐字节复制到私有工作清单路径，收据记录两端SHA；没有修改当前生成清单、任何Native结果/快照/账本或预算字段，0模型/0CAD调用。不是伪造工具失败或绕过写屏障。13:24同一真实OPERATOR_CHECKPOINT_REQUESTED在当前验证单元结束后被程序消费，开始正常保存待验稿；累计66963795 tokens/2232模型步/第27轮，32 committed/0unknown，全部旧输入/证据和新用量保留。保存/P1及独立严格Native结果另追加，尚未宣称整图通过。证据：attempt-43/resume-quality.original-before-working-state-forward.json、cooperative-working-state-forward.json、controls/processed-source-geodesic-safe-cold-update.json；未来新进程使用已通过10项控制fixture的V2直接跟踪当前输出，不需要这次兼容转发。
 BUG176恢复入口补齐：检查实际停存清单发现只保留观察区域的source_path_repair_requested；现在恢复时把同一份绑定源图的保留报告作为SOURCE ROI线索，按真实owner重新排队，记录report SHA+owner去重。当前活跃批次、已准文字/路径前缀不被重排；无本区目标的旧观察标记移交邻区，原fail报告和未验收条件保留。相同报告跨Scheduler重入不重复排队，不重放Native操作、不重置轮次/预算。新增retained-input集成与幂等断言，10项归属定向/34项DSH与路由定向、typecheck、pnpm test813/813（0skip）、pnpm smoke通过。Python未改，不将旧83项冒称新执行。此前812项及初版失败记录保留。完整版本需冷续验，当前4120项待验稿的严格Native核对仍进行中，未宣称整图通过。
+
+## 13:43 后的真实冷续验
+
+attempt43保存待验稿的额外双文档严格Native核对完成，耗时392500ms：4120实体、全部Source ID唯一对应，原4091实体严格字段保持，29个当前新增目标与已确认修订一致；一个已确认删除的中间实体另保留账本。Saved=true，保存DWG与只读重开副本严格相同，0unknown。此为保存完整性证据，不是整图视觉通过。
+
+正常结束该轮专用writer73460与已保存CAD62904，0额外Save；224保护文件哈希未变，保留其它三个CAD窗口。经既有授权的一次性grant44恢复4120实体，实际加载7f40fda，原66963795 tokens、2232模型步、27轮和原起点继续累计；128M及11月30日23:00:48截止不变。对应提交两组CI46360601443/46360594668成功。
+
+13:49实际运行证明恢复路由已执行：同一source_tile_9保留失败报告排到9/10/8/2四个真实owner（分别16/6/7/4个目标），记录4条repair_owner_routes，retained_source_hint=true、quality_accepted=false。Main进入第28轮，首区33组，没有重放既有4120实体。13:53首个标注候选的两次独立源读取字面值相同，但对所选路径是否仅为字形意见不一致；工具以SOURCE_LABEL_SOURCE_PROOF_REQUIRED拒绝，dispatched=false，0新Native/0unknown。该分歧仍待处理，不能升级为标注或整图通过。
+
+私有原始证据：attempt-43/saved-checkpoint-proof-before44/report.json、attempt44-continuation-authorization.json、preservation-before44.json、attempt-44/restore-ready.json、regression-events.jsonl及quality.json。恢复宿主V2直接跟踪本轮当前清单，未再次转发旧输入。完整35窗口、全局和最终DWG质量验收尚未通过。
