@@ -552,7 +552,7 @@ export async function createLiveRuntime(options: LiveOptions) {
             for (const tool of request.extraTools ?? []) {
               agentCtx.tools.register({...tool,async execute(args,exec){
                 try{return await tool.execute(args,exec);}
-                catch(error){if(request.harnessTask&&['SOURCE_RESIDUAL_HELPER_FAILED','SOURCE_HELPER_RESOURCE_EXHAUSTED','CHECKPOINT_PERSIST_FAILED','SOURCE_CURVE_REPORT_INVALID'].includes((error as Error).message)){handoff={kind:'verification',code:(error as Error).message};exec.concludeTurn();}throw error;}
+                catch(error){const message=(error as Error).message,labelTechnical=tool.name==='cader_review_source_label'&&!message.startsWith('{')&&!/^SOURCE_LABEL_(?:CANDIDATE_INVALID|OWNED_PATH_REQUIRED|PATH_OUTSIDE_BOX|SCOPE_INVALID|GROUP_INCOMPLETE|TARGET_OWNER_INVALID|PATCH_CAPACITY|OUTSIDE_REPAIR_SCOPE|TARGET_OUTSIDE_OWNER_VIEW|CROSS_OWNER_VIEW_REQUIRED|PENDING_CONTINUATION_REQUIRED)$/.test(message);if(request.harnessTask&&(labelTechnical||['SOURCE_RESIDUAL_HELPER_FAILED','SOURCE_HELPER_RESOURCE_EXHAUSTED','CHECKPOINT_PERSIST_FAILED','SOURCE_CURVE_REPORT_INVALID'].includes(message))){handoff={kind:'verification',code:message};exec.concludeTurn();}throw error;}
               }});allowed.push(tool.name);
             }
             const hidden = ctx.tools.schemas().map(tool => tool.name).filter(name => !allowed.includes(name));
@@ -568,7 +568,7 @@ export async function createLiveRuntime(options: LiveOptions) {
               }
               if(scheduled){
                 if(reservedLeaves.delete(String(exec.callId)))return undefined;
-                const validation=profile.role!=='main'||exec.name==='cader_review_cad_view';
+                const validation=profile.role!=='main'||exec.name==='cader_review_cad_view'||exec.name==='cader_review_source_label';
                 const stopped=budget.admit(1,cadWrite(exec.name)?1:0,validation);
                 if(stopped){
                   if(profile.role==='main')queue({original_call_id:String(exec.callId),tool:exec.name,arguments:exec.arguments},stopped);
