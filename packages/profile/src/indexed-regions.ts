@@ -330,7 +330,7 @@ export async function runIndexedRegions(c: Context) {
                     if(!work.pending_source_label){
                         const repairScope=sourcePathRepairContext(index,work,tile,region.source_path_pending_review??region.window_review,region.source_path_group_state?.cursor??0,[],region.source_path_group_state?.groups);
                         const candidate=sourceLabelCandidate(index,work,label,{tile,crop:repairScope.crop,source_ids:repairScope.source_ids});
-                        const key=sourceDigest({contract:'source-label-observation/1',observation:'source-label-context/2',source:index.source.sha256,ids:[...label.ids].sort(),bounds:label.bounds.map(n=>Number(n.toFixed(3))),text:label.text,rotation:label.rotation}),rejected=work.source_label_rejections?.find(r=>r.key===key);
+                        const key=sourceDigest({contract:'source-label-observation/1',observation:'source-label-path-preview/3',source:index.source.sha256,ids:[...label.ids].sort(),bounds:label.bounds.map(n=>Number(n.toFixed(3))),text:label.text,rotation:label.rotation}),rejected=work.source_label_rejections?.find(r=>r.key===key);
                         if(rejected)throw Error(JSON.stringify({code:'SOURCE_LABEL_PREVIOUSLY_REJECTED',dispatched:false,source_sha256:index.source.sha256,source_feedback:rejected.evidence.attempts,hint:'Same source/proposal was already refused. Inspect feedback and change the proposal; do not resample until readers agree.'}));
                         before=await c.observe();if(!verifySourceCheckpoint(index,work,before.entities).ok)throw Error('SOURCE_LABEL_NATIVE_PRECONDITION');
                         runtime.setVerificationScope('source-label:'+sourceDigest({source:index.source.sha256,proposal:label}));

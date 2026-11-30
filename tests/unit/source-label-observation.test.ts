@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {mkdtemp,readFile,writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
 import {readReferenceImage} from '@cader/config';
 import {observeSourceLabel} from '@cader/dsh-adapter';
 import type {SourceItem,ReferenceIndex} from '@cader/dsh-adapter';
@@ -19,4 +21,18 @@ for(const scenario of ['clear','single-path','disagree','diagram','uncertain','p
  if(['source-drift','duplicate-path','provider-failure'].includes(scenario)){await assert.rejects(action(),scenario==='source-drift'?/REFERENCE_CHANGED/:scenario==='provider-failure'?/QUOTA/:/SOURCE_LABEL_OBSERVATION_SCOPE/);assert.equal(calls,scenario==='provider-failure'?1:0);return;}
  const report=await action();assert.equal(calls,2);assert.equal(reservations,2);assert.equal(report.quality_accepted,false);assert.equal(report.method,'source-label-context/2');assert.ok(report.attempts.every(a=>a.context_view));assert.equal(report.source_sha256,sha);assert.notEqual(report.attempts[0]!.id,report.attempts[1]!.id);assert.notDeepEqual(report.attempts[0]!.view.crop,report.attempts[1]!.view.crop);
  if(scenario==='disagree')assert.notEqual(report.attempts[0]!.reading.text,report.attempts[1]!.reading.text);if(scenario==='diagram')assert.ok(report.attempts.every(a=>a.reading.exclusively_label===false));assert.equal(createHash('sha256').update((await readReferenceImage(process.cwd(),file)).data).digest('hex'),sha);
+});
+
+for(const status of ['clear','reject','tampered']as const)test('independent label readers receive source-bound group preview without promoting '+status,async()=>{
+ const file='benchmark/fixtures/vision-calibration.png',image=await readReferenceImage(process.cwd(),file),sha=createHash('sha256').update(image.data).digest('hex'),index={source:{sha256:sha,width:image.width,height:image.height}}as ReferenceIndex;
+ const proposal:any={ids:['a'],bounds:[10,10,40,25],text:'SECRET_PRODUCER_LITERAL',rotation:0},paths:SourceItem[]=[{id:'a',kind:'path',status:'proposal',bounds:[10,10,20,20],points:[[10,10],[20,20]],closed:false,pixel_length:14,stroke_width:1}],directory=await mkdtemp(resolve('.cader/tests/label-preview-reader-'));let calls=0;
+ const run=async(_profile:string,instruction:string,r:any)=>{
+  calls++;assert.equal(r.image,file);assert.equal(r.independentEvidence,true);assert.doesNotMatch(instruction,/SECRET_PRODUCER_LITERAL/);assert.match(instruction,/不是实际CAD/);assert.equal(r.sourceDetails.length,2);assert.equal(r.sourceDetails[0].path,file);assert.match(r.sourceDetails[1].label,/not source pixels, not CAD, not approval/);
+  const preview=await readReferenceImage(process.cwd(),r.sourceDetails[1].path);assert.equal(preview.width,r.imageView.crop.width);assert.equal(preview.height,r.imageView.crop.height);assert.equal(r.sourceDetails[1].view.display_scale,r.imageView.display_scale);
+  await r.extraTools[0].execute({status:status==='tampered'?'clear':status,text:'10kΩ',rotation:0,exclusively_label:status!=='reject',evidence:'Deterministic pixel/geometry check'}, {concludeTurn(){}});if(status==='tampered')await writeFile(r.sourceDetails[1].path,'Modified during reading');return{id:'independent-preview-reader-'+calls,status:'succeeded'}as any;
+ };
+ const action=()=>observeSourceLabel(run,'fixture',process.cwd(),file,index,proposal,paths,undefined,()=>{},{pathPreviewDirectory:directory});if(status==='tampered'){await assert.rejects(action(),/SOURCE_LABEL_PREVIEW_CHANGED/);assert.equal(calls,1);return;}
+ const report=await action();assert.equal(calls,2);assert.equal(report.method,'source-label-path-preview/3');assert.equal(report.quality_accepted,false);
+ for(const attempt of report.attempts){assert.equal(attempt.reading.status,status);assert.equal(attempt.numeric_preview!.source_sha256,sha);assert.deepEqual(attempt.numeric_preview!.path_ids,['a']);assert.equal(createHash('sha256').update(await readFile(attempt.numeric_preview!.path)).digest('hex'),attempt.numeric_preview!.sha256);}
+ assert.notEqual(report.attempts[0]!.numeric_preview!.specification_sha256,report.attempts[1]!.numeric_preview!.specification_sha256);assert.equal(createHash('sha256').update((await readReferenceImage(process.cwd(),file)).data).digest('hex'),sha);
 });

@@ -4,10 +4,25 @@ import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {readReferenceImage} from '@cader/config';
-import {sourcePathPreview,reviewIndexedSource} from '@cader/dsh-adapter';
+import {sourcePathPreview,sourceLabelPathPreview,reviewIndexedSource} from '@cader/dsh-adapter';
 import type {SourceItem,ReferenceIndex} from '@cader/dsh-adapter';
 
 const item:SourceItem={id:'stroke',kind:'path',status:'proposal',bounds:[10,10,40,20],points:[[10,10],[40,10],[40,20]],closed:false,stroke_width:1,pixel_length:40};
+
+test('bounded label group preview retains exact path geometry, crop and source binding without a proposed literal',async()=>{
+ const crop={left:9,top:9,width:33,height:13},directory=resolve('.cader/tests/numeric-label-preview'),other={...item,id:'second'};
+ const a=await sourceLabelPathPreview(directory,'a'.repeat(64),[item,other],crop),b=await sourceLabelPathPreview(directory,'a'.repeat(64),[item,other],crop);
+ assert.equal(a.path,b.path);assert.deepEqual(a.evidence.path_ids,['stroke','second']);assert.equal(a.evidence.sha256,createHash('sha256').update(await readFile(a.path)).digest('hex'));assert.match(a.evidence.authority,/not original pixels, not CAD/);
+ const raw=await readFile(a.evidence.specification_path),spec=JSON.parse(raw.toString());assert.equal(createHash('sha256').update(raw).digest('hex'),a.evidence.specification_sha256);assert.deepEqual(spec.paths,[item,other]);assert.deepEqual(spec.crop,crop);assert.equal(spec.text,undefined);
+ const image=await readReferenceImage(process.cwd(),a.path);assert.equal(image.width,crop.width);assert.equal(image.height,crop.height);
+ const changed=await sourceLabelPathPreview(directory,'a'.repeat(64),[{...item,stroke_width:2},other],crop);assert.notEqual(changed.evidence.sha256,a.evidence.sha256);assert.notEqual(changed.evidence.paths_sha256,a.evidence.paths_sha256);
+});
+
+for(const fault of ['duplicate','outside','nonfinite','oversized','width']as const)test('label preview refuses unbound or unbounded geometry: '+fault,async()=>{
+ const paths:any[]=[structuredClone(item)],crop={left:9,top:9,width:33,height:13};
+ if(fault==='duplicate')paths.push(paths[0]);if(fault==='outside')paths[0].points[0]=[1,1];if(fault==='nonfinite')paths[0].points[0]=[NaN,10];if(fault==='oversized')paths[0].points=Array.from({length:4097},()=>[10,10]);if(fault==='width')paths[0].stroke_width=NaN;
+ await assert.rejects(sourceLabelPathPreview(resolve('.cader/tests/numeric-label-invalid'),'a'.repeat(64),paths,crop),/SOURCE_LABEL_PREVIEW_SCOPE_INVALID/);
+});
 test('numeric path preview is content-bound, finite and explicitly not source/CAD authority',async()=>{
  const directory=resolve('.cader/tests/numeric-path-preview'),crop={left:9,top:9,width:33,height:13};
  const a=await sourcePathPreview(directory,'a'.repeat(64),item,crop),b=await sourcePathPreview(directory,'a'.repeat(64),item,crop);

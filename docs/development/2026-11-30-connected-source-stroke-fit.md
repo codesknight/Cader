@@ -23,3 +23,4 @@ BUG174已真实发现并由Main自主绘制23条补充路径，Native全部ACK�
 真实attempt43的Main已直接提交一条2点、0.91宽度的局部替换，无candidate_ref，创建和删除均ACK；不把它冒称为本补丁候选的实机通过。当前26 committed（恢复1、补绘23、局部创建/删除2）、0unknown；最新记录65705598 tokens/2161步、第27轮。独立源/视觉仍待通过，全部35窗口与最终DWG未验收。运行Node为ef8b85b，Python只读helper按请求启动；新版预检单独记录文件SHA，完整版本继续受控复验。
 
 私有证据：whole-sheet-20261127/bug175-*、attempt-43/bug175-readonly-preflight-v2、原Native账本和实际截图。原图、全部旧失败/屏障及其他CAD窗口保持；原始图纸/密钥/隐藏推理不提交Git。
+15:16 BUG175真实链路验证：attempt45的Main自主通过candidate_ref选择source-connected-stroke/1候选，原源像素支持检查及独立源模型clear后串行新建/删除，2个Native committed（本轮合计3含恢复）、0unknown。该路径revision complete=true、宽度0.91、状态verified，自动批次视觉pass；不是固定计划或手抄候选。完整窗口/整图/DWG仍待验。累计71645202 tokens/2346步、第29轮，全部原授权不变。实际预览/报告/回执位于attempt45事件、quality.json及source-residuals/74ede046-da6f-4fa2-b510-04c0e6a80e7e-result.json；不将本路径通过扩大为整图通过。
