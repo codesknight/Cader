@@ -23,3 +23,5 @@ pnpm typecheck通过；编译后两组标签定向62/62；pnpm test 823/823、0�
 attempt44已收到身份绑定的单次宿主安全检查点请求并正常保存待验稿；累计68605245 tokens/2266步/28轮不重置，原128M及11月30日23:00:48截止保持。新版本冷恢复和整图真实验收仍待执行，不能把823项或数值预检称为整图通过。
 
 私有证据：whole-sheet-20261127/bug177-*、attempt-44/bug177-cross-owner-preflight.json、regression-events.jsonl及controls/processed-cross-owner-label-safe-update.json。未修改独立AutoCAD-MCP产品。
+
+14:26实机续验：attempt44在477610ms额外双文档严格Native复核后确认4120实体全部字段与基线一致，Saved=true，保存DWG与只读重开一致，0unknown、0新增几何。正常结束旧writer76816及专用CAD73720，0额外Save；224保护文件哈希保持，其它CAD窗口5992/10872/60240保留。BUG177提交dc4f43a已推送，CI46364059950/46364054421成功。新grant45消费，writer69648/CAD35036实际恢复4120成功；68605245 tokens、2266步、28轮和原起点均保留，128M/23:00:48截止不变。新版完整真实标注修正与35窗口/全局/DWG验收继续中，尚未通过。证据：私有attempt-44/saved-checkpoint-proof-before45、continuation-plan45.json、attempt-45/restore-ready.json、preservation-before45.json及bug177-ci-dc4f43a.json。未修改相邻AutoCAD-MCP产品。
