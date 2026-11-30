@@ -29,3 +29,5 @@ typecheck、编译后标签Harness/迁移定向70/70通过。新增8项DSH+Sched
 私有证据：whole-sheet-20261127/bug180-*、attempt46模型公开回复与工具事件、quality.json。没有保存隐藏推理，仓库只提交脱敏结论。
 
 BUG180最终复验：加入既有验证预留分类后，pnpm typecheck通过；pnpm test 842/842、0失败/0跳过；pnpm smoke通过。最终日志bug180-typecheck-final4.txt、bug180-full-test-final.txt、bug180-smoke-final.txt保留；未冒称新Python测试或真实新入口通过。当前实机继续旧已加载版本，0unknown，完整验收尚未通过。
+
+BUG180精确提案绑定补齐：有效证据缓存还绑定完整提案SHA，微小bounds变化不能误用四舍五入后相同的缓存键。新增0.0004源像素框变化必须重读的Harness用例；typecheck、标签定向71/71、pnpm test 843/843（0失败/跳过）及pnpm smoke通过。此前842项及早期失败保留。日志bug180-typecheck-exact-proposal.txt、bug180-targeted-exact-proposal.txt、bug180-full-test-exact-proposal.txt、bug180-smoke-exact-proposal.txt为实际输出。新入口未在旧实机进程热注入，仍待安全冷加载。

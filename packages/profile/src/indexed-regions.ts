@@ -319,7 +319,7 @@ export async function runIndexedRegions(c: Context) {
             return normalized(input);
         };
         const labelRecord=(label:SourceLabelProposal,paths:SourceItem[])=>{
-            const binding={contract:'source-label-observation/1',observation:'source-label-path-preview/3',source:index.source.sha256,ids:[...label.ids].sort(),bounds:label.bounds.map(n=>Number(n.toFixed(3))),text:label.text,rotation:label.rotation},pathsHash=sourceDigest(paths),key=sourceDigest({...binding,paths_sha256:pathsHash}),legacyKey=sourceDigest(binding);
+            const binding={contract:'source-label-observation/1',observation:'source-label-path-preview/3',source:index.source.sha256,ids:[...label.ids].sort(),bounds:label.bounds.map(n=>Number(n.toFixed(3))),text:label.text,rotation:label.rotation},pathsHash=sourceDigest(paths),key=sourceDigest({...binding,paths_sha256:pathsHash,proposal_sha256:sourceDigest(label)}),legacyKey=sourceDigest(binding);
             const rejected=work.source_label_rejections?.find(r=>r.key===key||r.key===legacyKey&&r.evidence.method==='source-label-path-preview/3'&&r.evidence.attempts.length===2&&r.evidence.attempts.every(a=>a.numeric_preview?.paths_sha256===pathsHash));
             if(rejected)throw Error(JSON.stringify({code:'SOURCE_LABEL_PREVIOUSLY_REJECTED',dispatched:false,source_sha256:index.source.sha256,source_feedback:rejected.evidence.attempts,hint:'Same source, geometry and proposal were already refused. Resolve the observed disagreement; do not resample until agreement.'}));
             return {key,pathsHash,cached:labelProofs.get(key)};
