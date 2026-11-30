@@ -31,3 +31,5 @@ attempt40通过新的一次性审核授权恢复全部4,091实体，生产MCP返
 仓库根`.cader/runs/whole-sheet-20261127/`：`attempt-39/saved-checkpoint-proof-before40/`、`continuation-plan40.json`、`attempt40-continuation-authorization.json`、`preservation-before40.json`及`attempt-40/`。生产工具轨迹、视觉结果、Native回执、失败状态和检查点均在私有目录，未把图纸内容或完整响应提交仓库。
 
 剩余工作：继续未完成缺陷；文字分组需真实调用及实际画面验证；所有完整窗口、全局及保存DWG独立验收通过前保持任务未完成。未知写入、无效证据和预算/时间耗尽仍暂停，不能自动重放或升级旧结果。
+
+09:15严格保存复验完成：attempt40的4091实体与只读DWG重开完全一致，4081基线字段未变，10个当前替换和1个已确认删除的中间替换均与账本/源修订相符；190031ms、0新的Open/SaveAs/Close/Activate、0unknown。累计61844140 tokens、2047模型步、修正25轮、31/40个报告分组已处理；完整图纸仍未验收。待验DWG及全部快照/账本保留，writer28288与CAD72208原连接继续保持，未消费下一轮grant。224保护文件未变。等待对应API账户补充余额；128M与原截止不变。BUG171的CI46330804621/46330799333、BUG172的CI46333316506/46333309271均成功，实机新代码仍待冷加载。
