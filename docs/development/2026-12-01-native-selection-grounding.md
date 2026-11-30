@@ -15,3 +15,5 @@
 原始证据仅私有保存于 .cader/runs/whole-sheet-20261127/bug185-* 与 source-worklist-20261127/native-target-diagnostic02/report07.json、renderer07.json。早期PowerShell渲染脚本被执行策略拒绝，未绕过；改用现有Python渲染环境。真实测试还发现输出路径误用只读realpath，已改为校验现有父目录并独占新文件，需最终全量重跑。旧工作图保留，尚待冷加载联合真实模型、全部35窗口、全局及最终DWG验收；不关闭Issue20。
 
 最终复验（输出父目录修复后）：pnpm test911/911、typecheck/smoke通过；实际Native07回执解析和GDI渲染成功。MCP b61d688已推送独立分支，原MCP工作区用户修改未纳入提交。CI及冷续验结果后续追加。
+
+CI首次失败已定位：Windows测试环境只安装dev依赖，新增GDI渲染测试需要Pillow但它此前仅在vision extra，本地完整vision环境未暴露该缺口。现将同版本Pillow加入dev组并锁定，保证Windows CI实际执行该测试而非跳过。产品运行仍使用可选vision能力检测；旧CI失败保留。
