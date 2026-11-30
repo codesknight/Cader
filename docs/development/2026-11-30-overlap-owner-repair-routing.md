@@ -1,0 +1,29 @@
+# 重叠观察窗口到真实归属区域的修正路由（BUG176）
+
+2026-11-30，Issue #20 / Milestone 3。继续用户原始大图真实联合验收；不是新领域框架或新的绘图计划。
+
+## 已确认
+
+源图感知窗口有重叠，Source Worklist执行归属互斥。当前完整窗口发现的边缘缺陷可能属于邻区的已确认路径；原调度只对失败观察窗口自身调用sourcePathRepairContext，丢掉邻区的可修正目标。真实保留报告的只读预检显示，一个失败窗口的目标分别归属4个区域；此前实际框线候选所在邻区不会由该完整窗口的失败直接排入修正。图纸仍待验，不能把Native ACK视为完整复现。
+
+## 修改及边界
+
+复用sourcePathRepairContext计算实际报告crop与已有已确认路径的段相交，将请求排到路径真实owner对应的区域。只接受绑定当前source hash的完整窗口报告；无定位、无关、已通过、未知状态路径或超修正上限不开放修正。保持原owner_point、Source ID、Native实体、目标文档与授权不变。
+
+使用同一份实际失败报告作为修正输入，保留原窗口的失败证据及未验收状态；这不是把邻区或原窗口判为通过，也不声称精确CAD截图像素/实体映射。Main仍通过原source-batch选择有界候选，权限、独立源、Native、视觉、完整窗口、全局与DWG检查都保留。一次只给每个owner一个有效输入，未处理的其它失败不会被静默接受。
+
+## 验证
+
+pnpm typecheck、pnpm test 812/812（0skip）及pnpm smoke通过。新增9项测试覆盖跨窗口归属、原图不符、无绑定报告、无定位、无关区域、unknown和次数上限；Scheduler集成证明观察窗口没有本区路径时仍将Main调度到邻区，原失败报告保持，0实际模型/CAD调用。真实保留报告的只读预检得到4个owner路由、0模型/0CAD，仅为排队能力证据，不是当前Native判断或质量通过。
+
+初次全量809/812：3个既有DSH fixture把失败报告写成无defects/定位。按真实接口补成显式source_bounds，并关闭这些纯路径调度fixture未模拟的可选图像重评；33项DSH/路由定向及全量随后通过。原失败保留。新增集成最初错误要求阶段必须固定blocked，实际既有Native读回可进入partial_verified；改验原窗口未verified且原fail报告仍存在，不放宽验收。
+
+Python未变，本次未重跑其83项，将BUG175实际Ruff/83 pytest/offline smoke作为上一层证据。旧真实Node尚未加载本路由，新版完整实机结果另记录，当前整图未通过，Issue20/PR22不关闭。
+
+## 回归宿主的单独问题
+
+私有暂停辅助脚本V1只读取恢复输入，InteractiveSession在当前run返回后才更新qualityRun路径。因此新增ACK后，旧清单前沿与实际操作不一致，安全守卫不断延后暂停。这是宿主跟踪错误，不是CAD冻结；未知写入不被释放。V2只对后续进程生效，按同task/connection/Native身份选择当前生成的清单，半写文件或活跃批次继续延后；两组共10项确定性控制测试通过（0模型/0CAD）。
+
+曾尝试在封存输入后仅建立到真实当前输出的符号引用，Windows以EPERM拒绝，已完整回滚，原输入SHA保持。原Native快照、账本、预算、来源图片未改写，不使用强停或伪造错误触发交接；当前进程继续到自然检查点。原始失败与收据保留，不能把该失败说成自动审批拒绝。
+
+原始证据在私有whole-sheet-20261127/bug176-*、attempt-43/bug176-owner-routing-preflight-v2.json、cooperative-manifest-follow-review.json、host-checkpoint-frontier-fixture.mjs。当前原128M、原起点及11月30日23:00:48截止不变；所有图纸、旧屏障与其它CAD窗口保留。

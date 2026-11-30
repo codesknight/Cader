@@ -91,6 +91,25 @@ export function sourcePathRepairContext(index:ReferenceIndex,work:SourceWorklist
   return {...chosen,cursor,group_scopes:groups.map(({key,crop,defect,source_ids})=>({key,crop,defect,source_ids})),group_count:groups.length,alternatives,coordinate_system:'original image pixels, top-left origin, y down',scope:'At most16 local hypotheses per group, at most64 distinct reported groups; ordering hints are not source approval or acceptance'};
 }
 
+/** Perception windows overlap; execution ownership does not. Route a failed
+ * source report to the owners of intersecting acknowledged paths. The report
+ * remains unaccepted and no owner anchor, entity or approval is changed. */
+export function sourceRepairOwnerRoutes(index:ReferenceIndex,work:SourceWorklist,observed:{id:string;window_review?:unknown}[],owners:{id:string;source_path_repair_attempts?:number}[],maxAttempts:number){
+ const seen=new Set<string>(),routes:{observed_region:string;owner_region:string;source_ids:string[]}[]=[];
+ for(const source of observed){
+  const bundle=source.window_review as any;
+  if(bundle?.contract!=='cader-source-window-pairs/1'||!Array.isArray(bundle.parts)||!bundle.parts.length||bundle.parts.some((part:any)=>part.scope?.source_sha256!==index.source.sha256))continue;
+  for(const owner of owners){
+   const match=/^source_tile_(\d+)$/.exec(owner.id),tile=match?Number(match[1]):-1;
+   if(seen.has(owner.id)||!index.tiles[tile]||(owner.source_path_repair_attempts??0)>=maxAttempts)continue;
+   const context=sourcePathRepairContext(index,work,tile,source.window_review);
+   if(!context.defect||!context.paths.length)continue;
+   seen.add(owner.id);routes.push({observed_region:source.id,owner_region:owner.id,source_ids:context.paths.map(p=>p.item.id)});
+  }
+ }
+ return routes;
+}
+
 /** A local hypothesis can change; the original index and its Native history
  * cannot. The producer supplies pixels, never CAD coordinates or approval. */
 export function sourcePathCandidate(index:ReferenceIndex,item:SourceItem,candidate:SourcePathCandidate):Path {

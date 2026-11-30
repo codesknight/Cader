@@ -1,5 +1,5 @@
 import { sourceTypographyInputs, inkProof, prepareTextRefitBatch, typographyCandidates } from './source-typography.js';
-import {sourcePathCandidate,prepareSourcePathRefinement,sourcePathRepairContext,currentSourceRepairReports,effectiveSourcePath,sourcePathRejectionKey} from './source-path-refinement.js';
+import {sourcePathCandidate,prepareSourcePathRefinement,sourcePathRepairContext,sourceRepairOwnerRoutes,currentSourceRepairReports,effectiveSourcePath,sourcePathRejectionKey} from './source-path-refinement.js';
 import type {SourcePathCandidate} from './source-path-refinement.js';
 import {sourceLabelCandidate,assertSourceLabelRepairScope,prepareSourceLabelRevision,finalizeSourceLabelRevision} from './source-label-revision.js';
 import type {SourceLabelProposal} from '@cader/dsh-adapter';
@@ -730,13 +730,11 @@ export async function runIndexedRegions(c: Context) {
     // The same MainAgent chooses the local replacement; Scheduler merely opens
     // a bounded repair opportunity. Failed evidence can never complete a task.
     if(typeof runtime.checkSourcePaths==='function'&&typeof runtime.reviewIndexedSource==='function'&&names.some(n=>n.endsWith('__delete_entity'))){
-        const failed=p.regions.filter(r=>r.status==='blocked'&&r.failure==='SOURCE_FULL_REGION_VISUAL_PENDING'&&(r.source_path_repair_attempts??0)<maxRounds&&(c.textRepairCycle??0)<maxRounds).filter(region=>{
-            const page=sourcePathRepairContext(index,work,Number(region.id.replace('source_tile_','')),region.window_review);
-            if(page.paths.length)return true;
-            c.emit({type:'task.source_review_handoff',reason:'SOURCE_PATH_REFINEMENT_NO_LOCAL_TARGET',region:region.id,quality_accepted:false});return false;
-        });
-        if(failed.length){
-            for(const region of failed){region.source_path_repair_requested=true;region.source_path_pending_review=structuredClone(region.window_review);}
+        const failed=p.regions.filter(r=>r.status==='blocked'&&r.failure==='SOURCE_FULL_REGION_VISUAL_PENDING'&&(c.textRepairCycle??0)<maxRounds);
+        const routes=sourceRepairOwnerRoutes(index,work,failed,p.regions,maxRounds);
+        for(const region of failed)if(!routes.some(r=>r.observed_region===region.id))c.emit({type:'task.source_review_handoff',reason:'SOURCE_PATH_REFINEMENT_NO_LOCAL_TARGET',region:region.id,quality_accepted:false});
+        if(routes.length){
+            for(const route of routes){const region=p.regions.find(r=>r.id===route.owner_region)!,source=p.regions.find(r=>r.id===route.observed_region)!;region.source_path_repair_requested=true;region.source_path_pending_review=structuredClone(source.window_review);c.emit({type:'task.source_repair_routed',...route,quality_accepted:false});}
             await c.persist();return runIndexedRegions(c);
         }
     }
