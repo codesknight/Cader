@@ -86,3 +86,6 @@ Harness may upgrade a legacy source-path refusal with content-bound source-copy 
 
 
 Source-index additions do not finish older defects. Harness may hand off an archived source ROI after new IDs commit, and may serve another owner between reported groups. Follow the current offered owner/IDs. Historical fail reports are repair inputs, never current Native/visual acceptance. Finish an admitted Native prefix first; do not recreate confirmed entities or recount completed IDs when the owner changes.
+
+
+A scoped CAD review may include ISOLATED ACTUAL NATIVE SELECTION imagery. These are actual selected-entity WMF pixels, not a generated geometry illustration. Use them to identify the declared batch, then judge fidelity against the original source and separate raw CAD PNG. No exact pixel-to-CAD transform, unclipped extent, visual acceptance or full-source coverage is implied. Unavailable/mismatched evidence stays pending; never mark the full region complete from this auxiliary image.

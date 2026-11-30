@@ -2,7 +2,7 @@ import { modelExecutionControlResult } from '@cader/dsh-adapter';
 import { mkdir, open, readFile, writeFile, unlink, lstat, readdir } from 'node:fs/promises';
 import { resolve, relative, dirname, basename, extname, matchesGlob } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { createMcpClient, defineTool, inspectCadImageBorder, assertToolArguments, ToolArgumentsError, NativeCreateNotInvokedError, NativeCaptureSafeError, captureEvidence,createToolRuntime, invokeTool } from '@cader/dsh-adapter';
+import { nativeEntityRendererAvailable, entityCaptureEvidence, renderNativeEntityWmf, createMcpClient, defineTool, inspectCadImageBorder, assertToolArguments, ToolArgumentsError, NativeCreateNotInvokedError, NativeCaptureSafeError, captureEvidence,createToolRuntime, invokeTool } from '@cader/dsh-adapter';
 import { comEvidence, parseNativeBinding, observedArguments, parseExecutionEnvelope, receiptOutcome, legacyObservedResult, ObservedMcpCallError, ExecutionReceiptError,parseFileResult } from '@cader/dsh-adapter';
 import type { ComEvidence, NativeBinding, ObservedRequest, ExecutionReceipt,ComFileArtifact,VerificationDocument,VerificationQuery } from '@cader/dsh-adapter';
 import type { ToolDefinition } from '@cader/dsh-adapter';
@@ -278,6 +278,7 @@ export class ExecutionSession {
       execute: async () => JSON.stringify(modelExecutionControlResult(await this.recover())) })].filter(tool=>tool.name!=='cader_cad_execution_status'||Boolean(this.evidence));
   }
   async captureView(signal: AbortSignal, confirm?: Approval, view?:import('@cader/dsh-adapter').CadCaptureRequest) {
+    if(view?.entity_ids!==undefined)return this.captureEntities(signal,confirm,view);
     return this.serial(async () => {
       signal.throwIfAborted();
       if (!this.client || !this.scratch) throw new Error('NEW_SCRATCH_DRAWING_REQUIRED');
@@ -346,6 +347,49 @@ export class ExecutionSession {
         await writeFile(this.lock!, this.clean(JSON.stringify({ ...record, owner_pid:process.pid, frozen: true, runDirectory: this.runDirectory, request: operationId })));
         await this.audit({ ...record, phase: 'capture_failed' });
         throw new Error('CAD_CAPTURE_FAILED_FROZEN: inspect /mcp doctor and original capture audit; no export replay');
+      }
+    });
+  }
+  canCaptureEntities(){return nativeEntityRendererAvailable()&&this.evidence?.entity_capture===true&&Boolean(this.client?.definitions().find(t=>t.name.endsWith('__export_current_view')&&(t.parameters as any)?.properties?.entity_ids));}
+  private async captureEntities(signal:AbortSignal,confirm:Approval|undefined,view:import('@cader/dsh-adapter').CadCaptureRequest){
+    return this.serial(async()=>{
+      signal.throwIfAborted();const ids=view.entity_ids!;
+      if(!this.client||!this.scratch||!this.taskGrant)throw Error('AUTHORIZED_TASK_REQUIRED');
+      if(this.frozen)throw Error('CAD_CAPTURE_BLOCKED_FROZEN');
+      if(!this.canCaptureEntities())throw Error('CAD_ENTITY_CAPTURE_UNSUPPORTED');
+      if(!ids.length||ids.length>64||new Set(ids).size!==ids.length||ids.some(id=>!Number.isSafeInteger(id)||!this.taskEntities.has(String(id))))throw Error('CAD_ENTITY_CAPTURE_SCOPE_INVALID');
+      await this.authorize(`CAD selected entity evidence\nTarget: ${this.scratch}\nExport only authorized task entity IDs as native WMF; restore view and private selection. No DWG save.`,false,confirm,false,{name:'export_current_view',payload:{entity_ids:ids}});
+      await mkdir(this.runDirectory,{recursive:true});
+      const base=resolve(await workspacePath(this.workspace,this.runDirectory),`entity-view-${randomUUID()}`),raw=base+'.wmf',png=base+'.png';
+      const payload={file_path:raw,world_window:view.world_window,entity_ids:ids};
+      const tool=this.client.definitions().find(t=>t.name.endsWith('__export_current_view'))!;assertToolArguments(tool,payload);
+      const operationId=randomUUID(),started=Date.now(),request=this.observedRequest('export_current_view',payload,operationId);
+      if(!request)throw Error('CAD_ENTITY_CAPTURE_OBSERVED_ROUTE_REQUIRED');
+      await this.checkIdentity(true);await this.acquire();
+      await this.audit({phase:'capture_prepared',operation_id:operationId,target:this.scratch,path:raw,observed_request:request,request_json:JSON.stringify(request),request_sha256:createHash('sha256').update(JSON.stringify(request)).digest('hex')});
+      this.observedRequests.set(operationId,structuredClone(request));
+      let safe:ReturnType<typeof entityCaptureEvidence>,acknowledged=false;
+      try{
+        const dispatch=await this.cadCall('export_current_view',payload,operationId,request);acknowledged=true;
+        if(dispatch.receipt)await this.audit({phase:'capture_execution_receipt',receipt:dispatch.receipt});
+        const value=dispatch.value as {result?:unknown;capture?:unknown};
+        safe=entityCaptureEvidence(value?.capture,operationId,raw,this.lastBinding?.name??this.scratch,ids,view.world_window);
+        if(!dispatch.receipt||!safe||safe.stage!=='complete'||resolve(String(value.result))!==raw)throw Error('CAD_ENTITY_CAPTURE_RECEIPT_INVALID');
+        if((await readFile(raw)).byteLength!==safe.file_bytes)throw Error('CAD_ENTITY_CAPTURE_FILE_SIZE_CHANGED');
+        const rendered=await renderNativeEntityWmf({workspace:this.workspace,runDirectory:this.runDirectory},raw,safe.file_sha256!,png,view.min_long_edge,signal);
+        const evidence={view:'isolated Native selection; not a pixel map',view_request:view,view_evidence:null,mapping_note:'Selection identities only; raw CAD PNG remains required',source:'AutoCAD native selected-entity WMF export',document:this.scratch,captured_at:new Date().toISOString(),sha256:rendered.render.png_sha256,width:rendered.render.width,height:rendered.render.height,document_revision:null,pixel_to_cad:null,native_selection:true,capture_receipt:safe,render_receipt:rendered.render,raw_wmf_path:raw,raw_wmf_sha256:safe.file_sha256,authority:'Selected Native identities only; raw CAD PNG and full-source acceptance remain mandatory'};
+        await this.audit({phase:'capture_completed',operation_id:operationId,duration_ms:Date.now()-started,...evidence});
+        return {path:png,evidence};
+      }catch(error){
+        const observed=error instanceof ExecutionReceiptError?error:undefined;
+        if(!safe&&observed&&observed.outcome!=='unknown')safe=entityCaptureEvidence(observed.receipt.native_detail,operationId,raw,this.lastBinding?.name??this.scratch,ids,view.world_window);
+        const record:CadOperationRecord={operation_id:operationId,tool:'export_current_view',target:this.scratch,dispatched:true,stage:'entity_capture',outcome:acknowledged?'committed_observation_failed':'unknown',duration_ms:Date.now()-started,error:this.diagnostic(error)};
+        if(observed){record.execution_receipt=observed.receipt;record.evidence_route='autocad-execution/1';record.outcome=observed.outcome;record.dispatched=observed.outcome!=='failed_before_dispatch';record.native_dispatched=observed.receipt.native_invoked;}
+        if(observed?.outcome==='failed_before_dispatch'){this.operations.push(record);await this.audit({...record,phase:'not_dispatched'});throw error;}
+        if(safe){record.stage='entity_capture_restored';record.outcome=safe.capture_mutations_started?'committed_observation_failed':'failed_before_dispatch';record.dispatched=safe.capture_mutations_started;this.operations.push(record);await this.audit({...record,phase:'capture_failed_verified_safe',capture_receipt:safe});throw Error('CAD_ENTITY_CAPTURE_PENDING_VERIFICATION',{cause:error});}
+        this.operations.push(record);this.frozen=true;this.freeze={operation_id:operationId,stage:record.stage,outcome:record.outcome,reason:'CAD_CAPTURE_BARRIER',sameConnection:true};
+        await writeFile(this.lock!,this.clean(JSON.stringify({...record,owner_pid:process.pid,frozen:true,runDirectory:this.runDirectory,request:operationId})));
+        await this.audit({...record,phase:'capture_failed'});throw Error('CAD_ENTITY_CAPTURE_FAILED_FROZEN');
       }
     });
   }

@@ -79,6 +79,7 @@ interface LiveOptions {
   taskState?: () => unknown;
   toolAvailable?: (name: string) => boolean;
   captureCadView?: (signal: AbortSignal,view?:CadCaptureRequest) => Promise<{ path: string; evidence: unknown }>;
+  canCaptureEntities?:()=>boolean;
 }
 
 export async function createLiveRuntime(options: LiveOptions) {
@@ -815,7 +816,7 @@ export async function createLiveRuntime(options: LiveOptions) {
         for(const detail of request.cadDetails??[]){
           const targetLabel=detail.entity_ids.length?'target entity IDs '+JSON.stringify(detail.entity_ids):'the bound source-window partition; no individual entity pixel identity claim';
           if(detail.sourcePath&&detail.sourceView){content.push({type:'text',text:'Paired ORIGINAL detail for '+targetLabel});const {attachment,audit}=await attachView(detail.sourcePath,detail.sourceView,id);content.push({type:'text',text:JSON.stringify(viewCoordinates(audit))},{type:'image',attachment});}
-          content.push({type:'text',text:'Paired NATIVE CAD detail for '+targetLabel+'; real window plot, not an interpolated enlargement. '+JSON.stringify(detail.evidence)});const {attachment}=await attachView(detail.path,{},id);content.push({type:'image',attachment});
+          content.push({type:'text',text:((detail.evidence as any)?.native_selection?'ISOLATED ACTUAL NATIVE SELECTION for '+targetLabel+'. Every drawn entity in this WMF-derived view belongs to these IDs. This locates the batch; judge rendering/fidelity in the separate raw CAD screenshot and original source. No exact pixel-to-CAD mapping or quality pass is implied. ':'Paired NATIVE CAD detail for '+targetLabel+'; real window plot, not an interpolated enlargement. ')+JSON.stringify(detail.evidence)});const {attachment}=await attachView(detail.path,{},id);content.push({type:'image',attachment});
         }
         emit({ type: 'agent.started', agentId: id, role: profile.role, parentId: request.parent?.id });
         handle.agent.followup(createUserMessage({ content, source: { kind: 'user' } }));
@@ -994,6 +995,7 @@ export async function createLiveRuntime(options: LiveOptions) {
     const reviewDetails=new Map<string,{path:string;evidence:unknown;entity_ids:number[];sourceView?:ImageView}[]>();
     const reviewViews=new Map<string,CadReviewView>();
     const adjudicatedCaptures=new Set<string>();
+    const reviewScopeBindings=new Map<string,string|undefined>();
     const fitSourcePathsForTask=(path:string,index:ReferenceIndex,items:SourceItem[],signal?:AbortSignal)=>fitSourcePaths(options.root,options.workspaceRoot??options.root,options.runDirectory,path,index,items,AbortSignal.any([lifetime.signal,...signal?[signal]:[]]));
     async function reviewCadView(question: string, signal?: AbortSignal, parent?: Agent, referenceImage?:string,referenceDetails?:{path:string;view:ImageView;label:string}[],reuseImageRef?:string,viewRequest?:CadReviewView) {
       if(referenceDetails?.some(detail=>detail.path!==referenceImage))throw new Error('SOURCE_DETAIL_MISMATCH');
@@ -1001,6 +1003,14 @@ export async function createLiveRuntime(options: LiveOptions) {
       if (!reuseImageRef) {visualReviews++;const n=(scopeVisualCounts.get(verificationScope)??0)+1;scopeVisualCounts.set(verificationScope,n);if(n>options.runtime.max_visual_reviews_per_turn)throw new Error('VISUAL_REVIEW_BUDGET_EXCEEDED');}
       const vision = options.profiles.find(profile => profile.role === 'vision' && profile.input.includes('image'));
       if (!vision) throw new Error('VISION_PROFILE_UNAVAILABLE');
+      let knownIds:Set<number>|undefined;
+      let requirementIds:Set<string>|undefined;
+      let evidenceInput:any;
+      try{evidenceInput=JSON.parse(question);if(Array.isArray(evidenceInput.entity_snapshot))knownIds=new Set(evidenceInput.entity_snapshot.map((entity:{object_id:number})=>entity.object_id));if(Array.isArray(evidenceInput.requirements))requirementIds=new Set(evidenceInput.requirements.map((r:{id:string})=>r.id));}catch{/* Free-form reviews have no authoritative entity list. */}
+      const boundScope=viewRequest?evidenceInput?.review_scope:undefined;
+      if(viewRequest&&(!boundScope||typeof boundScope.id!=='string'||!knownIds||!Array.isArray(boundScope.entity_ids)||new Set(boundScope.entity_ids).size!==knownIds.size||boundScope.entity_ids.some((id:number)=>!knownIds!.has(id))))throw new Error('CAD_REVIEW_SCOPE_INVALID');
+      const scopeBinding=boundScope?createHash('sha256').update(JSON.stringify({scope:boundScope,entities:evidenceInput.entity_snapshot,requirements:evidenceInput.requirements})).digest('hex'):undefined;
+      if(reuseImageRef&&reviewScopeBindings.get(reuseImageRef)!==scopeBinding)throw Error('CAD_REVIEW_SCOPE_CHANGED');
       const nativeRequest=viewRequest?{world_window:viewRequest.world_window,min_long_edge:viewRequest.min_long_edge}:undefined;
       const capture = reuseImageRef?reviewCaptures.get(reuseImageRef):await options.captureCadView(signal ?? lifetime.signal,nativeRequest);
       if(!capture||reuseImageRef&&adjudicatedCaptures.has(reuseImageRef))throw new Error('CAD_REVIEW_REUSE_DENIED');
@@ -1012,6 +1022,7 @@ export async function createLiveRuntime(options: LiveOptions) {
         adjudicatedCaptures.add(reuseImageRef);
       }
       const ref = reuseImageRef??`cad-view-${randomUUID()}`; images.set(ref, capture.path);
+      if(!reuseImageRef)reviewScopeBindings.set(ref,scopeBinding);
       if(!reuseImageRef){reviewCaptures.set(ref,structuredClone(capture));emit({ type: 'cad.view', evidence: capture.evidence, image_ref: ref });}
       else emit({type:'cad.review_reused_capture',image_ref:ref});
       if(!reuseImageRef){
@@ -1021,12 +1032,16 @@ export async function createLiveRuntime(options: LiveOptions) {
       }
       const attempts: { id:string; status: string; text: string; valid: boolean }[] = [];
       let structured: ReturnType<typeof parseVisualReport> | null = null;
-      let knownIds:Set<number>|undefined;
-      let requirementIds:Set<string>|undefined;
-      let evidenceInput:any;
-      try{evidenceInput=JSON.parse(question);if(Array.isArray(evidenceInput.entity_snapshot))knownIds=new Set(evidenceInput.entity_snapshot.map((entity:{object_id:number})=>entity.object_id));if(Array.isArray(evidenceInput.requirements))requirementIds=new Set(evidenceInput.requirements.map((r:{id:string})=>r.id));}catch{/* Free-form reviews have no authoritative entity list. */}
-      const boundScope=viewRequest?evidenceInput?.review_scope:undefined;
-      if(viewRequest&&(!boundScope||typeof boundScope.id!=='string'||!knownIds||!Array.isArray(boundScope.entity_ids)||new Set(boundScope.entity_ids).size!==knownIds.size||boundScope.entity_ids.some((id:number)=>!knownIds!.has(id))))throw new Error('CAD_REVIEW_SCOPE_INVALID');
+      const absentIds=new Set(evidenceInput?.entity_snapshot?.filter((e:any)=>e.expected_absent).map((e:any)=>e.object_id)??[]);
+      const selectedIds=(boundScope?.mode==='source-gap-batch'?boundScope.source_gap_batch?.entity_ids:boundScope?.geometry_only?boundScope.entity_ids:undefined)?.filter((id:number)=>!absentIds.has(id));
+      if(selectedIds&&(!Array.isArray(selectedIds)||selectedIds.some((id:number)=>!Number.isSafeInteger(id)||id<=0||boundScope.mode!=='source-gap-batch'&&!knownIds?.has(id))))throw Error('CAD_ENTITY_DETAIL_SCOPE_INVALID');
+      if(!reuseImageRef&&viewRequest&&options.canCaptureEntities?.()&&Array.isArray(selectedIds)&&selectedIds.length>0&&selectedIds.length<=64&&new Set(selectedIds).size===selectedIds.length){
+        const detail=await options.captureCadView(signal??lifetime.signal,{world_window:viewRequest.world_window,min_long_edge:viewRequest.min_long_edge,entity_ids:selectedIds});
+        const proof=(detail.evidence as any)?.capture_receipt;
+        if((detail.evidence as any)?.native_selection!==true||proof?.contract!=='autocad-entity-capture/1'||proof.stage!=='complete'||proof.restoration_verified!==true||proof.cleanup_verified!==true||proof.mutation_uncertain!==false||JSON.stringify(proof.requested_entity_ids)!==JSON.stringify(selectedIds))throw Error('CAD_ENTITY_DETAIL_BINDING_INVALID');
+        visualReviews++;reviewDetails.get(ref)!.push({...detail,entity_ids:selectedIds});
+        emit({type:'cad.native_entity_detail',image_ref:ref,scope_id:boundScope.id,entity_ids:selectedIds,evidence:detail.evidence});
+      }
       const reference=referenceImage?await readReferenceImage(options.workspaceRoot??options.root,referenceImage):undefined;
       const needsSourceTopology=requirementIds?.has('source_topology_fidelity')??false;
       let sourceFrame:ReturnType<typeof parseReferenceObservation>|undefined;

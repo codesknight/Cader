@@ -28,6 +28,7 @@ export async function runTask(root: string, input: { task: string; mcpPath?: str
   executionState?: () => ReturnType<ExecutionSession['facts']>;
   toolAvailable?: (name: string) => boolean;
   captureCadView?: (signal: AbortSignal,view?:import('@cader/dsh-adapter').CadCaptureRequest) => ReturnType<ExecutionSession['captureView']>;
+  canCaptureEntities?:()=>boolean;
   executionOwner?: ExecutionSession; confirmTask?: Approval; originalTask?: string;
   qualityResume?:QualityResume;
   referenceTask?:ReferenceTask;
@@ -107,7 +108,7 @@ export async function runTask(root: string, input: { task: string; mcpPath?: str
         if (mcp) { stage = 'mcp'; input.signal?.throwIfAborted(); await execution.connect(resolve(root, input.mcpPath!)); }
         input.executionTools = [...execution.definitions(), ...execution.controlTools(), ...execution.fileTools()];
         input.executionState = () => execution!.facts(); input.toolAvailable = name => execution!.toolAvailable(name);
-        input.captureCadView = (signal,view) => execution!.captureView(signal,undefined,view); mcp = undefined;
+        input.captureCadView = (signal,view) => execution!.captureView(signal,undefined,view); input.canCaptureEntities=()=>execution!.canCaptureEntities(); mcp = undefined;
         input.executionOwner = execution;
         qualityEnabled = !input.disableTools && shouldCheck();
       }
@@ -132,7 +133,7 @@ export async function runTask(root: string, input: { task: string; mcpPath?: str
         executionTools: input.executionTools, permissionMode: input.permissionMode,
         taskState:()=>currentTaskState??input.taskState?.()??{intent:routedIntent,phase:'conversation',visual_call_count:0},
         executionState: input.executionState, toolAvailable: name => intentAllowsTool(name) && (input.toolAvailable?.(name) ?? true) && (!qualityEnabled ||
-          (!['cader_shell','cader_delegate'].includes(name) && !(qualityPhase==='correcting' && name.endsWith('__new_drawing'))&&(!input.referenceTask||!name.endsWith('__save_drawing')))), captureCadView: input.captureCadView,
+          (!['cader_shell','cader_delegate'].includes(name) && !(qualityPhase==='correcting' && name.endsWith('__new_drawing'))&&(!input.referenceTask||!name.endsWith('__save_drawing')))), captureCadView: input.captureCadView,canCaptureEntities:input.canCaptureEntities,
         images: input.image ? { 'image-1': input.image } : {}, onEvent: event => {
           // Streaming deltas are displayed live; persist only the final public answer, not duplicate deltas.
           if (event.type !== 'assistant.delta') events.push(event);
