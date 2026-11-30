@@ -18,6 +18,7 @@ if(mode==='bad-cap')cap.contract='invented/9';
 const fields={new_drawing:{request_id:{type:'string'}},draw_line:Object.fromEntries(['start_x','start_y','start_z','end_x','end_y','end_z'].map(k=>[k,{type:'number'}])),draw_polyline:{points:{type:'array'},closed:{type:'boolean'}},query_entities:{entity_type:{type:'string'}},get_entity:{object_id:{type:'integer'}},move_entity:{object_id:{type:'integer'},offset_x:{type:'number'},offset_y:{type:'number'},offset_z:{type:'number'}},delete_entity:{object_id:{type:'integer'}},execute_observed_operation:{instance_id:{type:'string'},request_id:{type:'string'},operation:{type:'string'},arguments:{type:'object'},document_id:{anyOf:[{type:'string'},{type:'null'}]}},export_current_view:{file_path:{type:'string'},request_id:{type:'string'}},get_execution_status:{instance_id:{type:'string'},request_id:{type:'string'}}};
 const names=['new_drawing','draw_line','draw_polyline','move_entity','delete_entity','query_entities','get_entity','get_backend_status','get_document_binding','execute_observed_operation','get_execution_status','export_current_view'];
 if(mode.startsWith('capture-local')&&mode!=='capture-local-legacy')Object.assign(fields.export_current_view,{world_window:{type:'array',minItems:4,maxItems:4,items:{type:'number'}},min_long_edge:{type:'integer'}});
+if(mode==='entity-authority')Object.assign(fields.export_current_view,{world_window:{type:'array'},entity_ids:{type:'array',items:{type:'integer'}}});
 const binding=()=>{bindings++;return {...identity,name:label,managed:!(mode==='unmanaged'&&bindings>2),read_only:mode==='readonly'&&bindings>2,revision:null,revision_mode:'unsupported',...(mode==='changed'&&bindings>2?{document_id:'document-B'}:{}),...(mode==='instance-changed'&&bindings>2?{instance_id:'instance-B'}:{})};};
 const result=(q,data,error=false)=>q({isError:error,...(data&&typeof data==='object'&&!Array.isArray(data)?{structuredContent:data}:{}),content:[{type:'text',text:JSON.stringify(data)}]});
 const receipt=(a)=>{const reading=['query_entities','get_entity'].includes(a.operation);return {contract:'autocad-execution/1',backend:'com',instance_id:'instance-A',request_instance_id:a.instance_id,request_id:a.request_id,operation:a.operation,request_document_id:a.document_id,result_document_id:'document-A',status:'succeeded',stage:'completed',revision:null,revision_mode:'unsupported',native_actions:reading?[]:[{name:'native-'+a.operation,acknowledged:true}],native_invoked:!reading,native_acknowledged:!reading,observation:'succeeded',affected_entities:{created:a.operation==='draw_line'?['42']:[],modified:a.operation==='move_entity'?[String(a.arguments.object_id)]:[],deleted:a.operation==='delete_entity'?[String(a.arguments.object_id)]:[],complete:true},service_request_fingerprint:'a'.repeat(64),fingerprint_algorithm:'sha256-canonical-com-request-v1',retention:{scope:'python_backend_lifetime',terminal_ttl_seconds:600,capacity:2048},error:null};};
@@ -77,6 +78,21 @@ async function fixture(mode:string){
   return {root,audit,owner,ctx,connect,calls,install,async cleanup(){await owner.dispose();await ctx.fiber.dispose();assert.ok(root.startsWith(parent));await rm(root,{recursive:true});}};
 }
 const line={start_x:0,start_y:0,start_z:0,end_x:10,end_y:0,end_z:0};
+test('selected capture checks the current task-owned entity set, never task IDs; invalid Native proof freezes',async()=>{
+ const f=await fixture('entity-authority');try{
+  await f.connect();f.install();await f.owner.authorizeTask('selected-task',{version:1,domain:'generic',components:[],requirements:[],visual_required:false});
+  assert.equal((await invokeTool(f.ctx,'mcp__autocad__new_drawing',{})).isError,false);
+  assert.equal((await invokeTool(f.ctx,'mcp__autocad__draw_line',line)).isError,false);
+  // Isolate ownership and observed dispatch from optional local renderer availability.
+  // The server deliberately returns ordinary PNG proof, never a fake Native pass.
+  f.owner.canCaptureEntities=()=>true;
+  const view={world_window:[0,0,10,10]as[number,number,number,number],min_long_edge:512};
+  await assert.rejects(f.owner.captureView(new AbortController().signal,undefined,{...view,entity_ids:[99]}),/SCOPE_INVALID/);
+  assert.equal(f.owner.facts().frozen,false);
+  await assert.rejects(f.owner.captureView(new AbortController().signal,undefined,{...view,entity_ids:[42]}),/FAILED_FROZEN/);
+  const captures=(await f.calls()).filter(c=>c.name==='execute_observed_operation'&&c.args.operation==='export_current_view');assert.equal(captures.length,1);assert.deepEqual(captures[0].args.arguments.entity_ids,[42]);assert.ok(captures[0].prepared);assert.equal(f.owner.facts().frozen,true);
+ }finally{await f.cleanup();}
+});
 for(const mode of ['capture-local-ok','capture-local-window','capture-local-size','capture-local-unverified','capture-local-legacy'])test(`actual stdio local capture maps window arguments, verifies pixels and never bypasses evidence: ${mode}`,async()=>{
   const f=await fixture(mode);try{await f.connect();f.install();await invokeTool(f.ctx,'mcp__autocad__new_drawing',{});
     const view={world_window:[0,0,10,10] as [number,number,number,number],min_long_edge:512};

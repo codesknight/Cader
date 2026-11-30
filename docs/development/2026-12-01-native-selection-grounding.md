@@ -17,3 +17,5 @@
 最终复验（输出父目录修复后）：pnpm test911/911、typecheck/smoke通过；实际Native07回执解析和GDI渲染成功。MCP b61d688已推送独立分支，原MCP工作区用户修改未纳入提交。CI及冷续验结果后续追加。
 
 CI首次失败已定位：Windows测试环境只安装dev依赖，新增GDI渲染测试需要Pillow但它此前仅在vision extra，本地完整vision环境未暴露该缺口。现将同版本Pillow加入dev组并锁定，保证Windows CI实际执行该测试而非跳过。产品运行仍使用可选vision能力检测；旧CI失败保留。
+
+进一步执行层审查发现本轮新增授权判断误将taskEntities（按task_id的Map）当作实体集合，导致合法批次也拒绝；此前DSH附图fixture未覆盖此执行层路径。改为当前taskGrant.created及目标文档一致性检查，并新增实际stdio＋DSH任务授权/创建/实体调用回归：foreign ID派发前拒绝，owned ID只派发一次，错误Native回执冻结且不假通过。912全量、类型及smoke通过。已派发的attempt52恢复不热补丁，预先安排同一任务在合法终点保存/暂停；随后严格复核并冷加载。保留该次执行和原用量，不将它报告为新视觉能力验证成功。

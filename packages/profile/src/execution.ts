@@ -357,7 +357,7 @@ export class ExecutionSession {
       if(!this.client||!this.scratch||!this.taskGrant)throw Error('AUTHORIZED_TASK_REQUIRED');
       if(this.frozen)throw Error('CAD_CAPTURE_BLOCKED_FROZEN');
       if(!this.canCaptureEntities())throw Error('CAD_ENTITY_CAPTURE_UNSUPPORTED');
-      if(!ids.length||ids.length>64||new Set(ids).size!==ids.length||ids.some(id=>!Number.isSafeInteger(id)||!this.taskEntities.has(String(id))))throw Error('CAD_ENTITY_CAPTURE_SCOPE_INVALID');
+      if(this.taskGrant.target!==this.scratch||!ids.length||ids.length>64||new Set(ids).size!==ids.length||ids.some(id=>!Number.isSafeInteger(id)||!this.taskGrant!.created.has(id)))throw Error('CAD_ENTITY_CAPTURE_SCOPE_INVALID');
       await this.authorize(`CAD selected entity evidence\nTarget: ${this.scratch}\nExport only authorized task entity IDs as native WMF; restore view and private selection. No DWG save.`,false,confirm,false,{name:'export_current_view',payload:{entity_ids:ids}});
       await mkdir(this.runDirectory,{recursive:true});
       const base=resolve(await workspacePath(this.workspace,this.runDirectory),`entity-view-${randomUUID()}`),raw=base+'.wmf',png=base+'.png';
