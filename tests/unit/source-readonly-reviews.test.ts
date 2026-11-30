@@ -62,6 +62,17 @@ test('primitive region completion may reuse a guarded full observation; full sou
  const c=context(f,async()=>{full++;return snapshot();},async q=>report(q));Object.assign(c,{observeRecentFull:async()=>{recent++;return snapshot();}});
  await runIndexedRegions(c);assert.equal(recent,1);assert.equal(full,2);assert.equal(f.regions[0]!.status,'verified');
 });
+
+for(const changed of [false,true])test('restored bootstrap Native observation is reused only at its original frontier; independent window bracket remains fresh, changed='+changed,async()=>{
+ const f=fixture(1),a=sourceItemOperation(f.index,f.index.items[0],f.work.items.path_a!).arguments as any;
+ f.entities=[{object_id:1,type:'AcDb2dPolyline',coordinates:a.points.flat(),coordinate_dimension:3,closed:a.closed,constant_width:a.width,normal:[0,0,1],elevation:0,bulges:a.points.map(()=>0)}];
+ f.state.recovered_checkpoint={};f.regions[0]!.status='pending';f.facts.operations=[{tool:'fork_checkpoint',outcome:'committed',execution_receipt:{native_acknowledged:true,result_document_id:'identity'},restored_entity_ids:[1]}];
+ let full=0,recent=0,mutated=false;const snapshot=()=>({entities:structuredClone(f.entities),document:'owned',scope:'full_document'});
+ const c=context(f,async()=>{full++;return snapshot();},async q=>{assert.ok(full>=1,'A NEW complete-window pre-query is required before vision');return report(q);});
+ Object.assign(c,{observeRecentFull:async()=>{recent++;return snapshot();}});
+ c.persist=async()=>{if(changed&&!mutated){mutated=true;f.facts.operations.push({tool:'read-only-frontier-fixture'});}};
+ await runIndexedRegions(c);assert.equal(recent,1);assert.equal(full,changed?3:2,'Bootstrap scheduling reuse cannot replace either fresh complete-window query');assert.equal(f.regions[0]!.status,'verified');
+});
 for(const failure of ['none','target_changed','checkpoint_failed'])test('targeted re-observations still require a full checkpoint: '+failure,async()=>{
  const f=fixture(1);f.index.items=Array.from({length:7},(_,i)=>({...f.index.items[0],id:'path_'+i}));f.work=createSourceWorklist(f.index,'fixture');f.state.source_worklist=f.work;f.regions[0]!.status='pending';
  f.entities=f.index.items.map((item:any,i:number)=>{const s=f.work.items[item.id]!;s.status='committed';s.entity_ids=[i+1];const op=sourceItemOperation(f.index,item,s),points=op.arguments.points as number[][];return {object_id:i+1,type:'AcDb2dPolyline',coordinates:points.flat(),coordinate_dimension:3,closed:false,constant_width:op.arguments.width,normal:[0,0,1],elevation:0,bulges:points.map(()=>0),bounding_box:{min:[100,400,0],max:[700,800,0]}};});

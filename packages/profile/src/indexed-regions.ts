@@ -106,7 +106,8 @@ export async function runIndexedRegions(c: Context) {
     const recovered = Boolean(p.recovered_checkpoint && restoredFork);
     const restoredIds = new Set(restoredFork?.restored_entity_ids ?? []);
     const knownLayers=new Set<string>();
-    if(recovered&&c.observeRecentFull&&!Object.values(work.items).some(s=>s.pending_path_revision)){const snapshot=await c.observeRecentFull();if(!verifySourceCheckpoint(index,work,snapshot.entities).ok)throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');for(const entity of snapshot.entities)if(typeof entity.layer==='string')knownLayers.add(entity.layer);}
+    let restoredObservation: { snapshot: Snapshot; guard: () => void } | undefined;
+    if(recovered&&c.observeRecentFull&&!Object.values(work.items).some(s=>s.pending_path_revision)){const guard=readOnlyGuard(),snapshot=await c.observeRecentFull();guard();if(!verifySourceCheckpoint(index,work,snapshot.entities).ok)throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');for(const entity of snapshot.entities)if(typeof entity.layer==='string')knownLayers.add(entity.layer);restoredObservation={snapshot,guard};}
     const canAwaitWindow = (item: SourceItem) => { const state = work.items[item.id]!; if(work.pending_source_label?.proposal.ids.includes(item.id)||state.pending_path_revision||state.path_revision&&state.status!=='verified'||state.status!=='verified'&&work.pending_review_ids?.includes(item.id))return false;return sourceGapMayAwaitWindow(index,work,item,p.document!) || state.status === 'verified' || state.status === 'committed' && !state.path_revision && (!state.typography?.operation_id || state.typography.restored_by===restoredFork?.operation_id) && state.entity_ids.length > 0 && state.entity_ids.every(id => restoredIds.has(id)); };
     const refitTool = names.find(name=>name.endsWith('__refit_text'));
     const repairCycle = c.textRepairCycle ?? 0,maxRounds=runtime.repairRoundLimit?.()??3;
@@ -144,7 +145,6 @@ export async function runIndexedRegions(c: Context) {
         const pending = (r: ProgressiveRegion) => index.items.some(i => sourceItemOwner(index, i) === Number(r.id.replace('source_tile_', '')) && !['committed', 'verified'].includes(work.items[i.id]!.status));
         return Number(pending(b)) - Number(pending(a));
     }) : p.regions;
-    let restoredObservation: { snapshot: Snapshot; guard: () => void } | undefined;
     for (const region of regions) {
         const stopped = runtime.executionStop();
         if (stopped)
