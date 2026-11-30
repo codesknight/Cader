@@ -66,3 +66,5 @@ export type {SourceInkProposal,SourceTypographyReport} from './source-typography
 export {sourcePathPreview,sourceLabelPathPreview,sourcePathOverlay} from './source-path-preview.js';
 export {observeSourceLabel} from './source-label-observation.js';
 export type {SourceLabelProposal,SourceLabelReading,SourceLabelEvidence} from './source-label-observation.js';
+
+export {nominalPlotFrame} from './plot-frame.js';

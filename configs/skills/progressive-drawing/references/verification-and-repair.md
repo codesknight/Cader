@@ -89,3 +89,6 @@ Source-index additions do not finish older defects. Harness may hand off an arch
 
 
 A scoped CAD review may include ISOLATED ACTUAL NATIVE SELECTION imagery. These are actual selected-entity WMF pixels, not a generated geometry illustration. Use them to identify the declared batch, then judge fidelity against the original source and separate raw CAD PNG. No exact pixel-to-CAD transform, unclipped extent, visual acceptance or full-source coverage is implied. Unavailable/mismatched evidence stays pending; never mark the full region complete from this auxiliary image.
+
+
+When Harness supplies an observed nominal plot window, the CAD comparison is a pixel crop of the immutable raw PNG with page padding removed. Compare it with the same source window axes within the declared one-raster-pixel tolerance; do not assume page margins still remain inside that supplied image. Unsupported frames are not guessed. This evidence does not establish entity pixel ownership or quality acceptance. Main can inspect already authorized CAD references by their image catalogue purpose and dimensions; a captured snapshot is not proof of current CAD state. Keep source-only reading separate from comparing actual CAD defects.

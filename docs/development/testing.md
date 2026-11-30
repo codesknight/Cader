@@ -635,3 +635,8 @@ BUG183启动诊断补记：提交核对发现此前替换未命中同一行的�
 2026-12-01 / BUG185：pnpm test911/911、typecheck/smoke、Python89/89、ruff check/format/Python smoke通过；MCP383通过34skip。原4121实体副本真实Native WMF→严格回执→2055×955 GDI PNG成功，0图元写入；旧未知诊断保留。最终代码复验与完整真实模型回归另补，不以辅助图测试代替整图验收。
 
 2026-12-01 / BUG185最终执行层：912/912、typecheck/smoke及两组CI通过（7671f6f）。真实原始大图attempt53中一个原生选择辅助图＋真实DSH/DeepSeek局部affected-batch复核有效pass，0未知；全部35窗口/全局/DWG继续待验，不等同整图通过。attempt52安全暂停/严格双读未增加付费调用或重画实体。
+
+
+2026-12-01 / BUG186/187：窗口及DSH早期17定向通过、补纸幅/比例/单位/窗口/后验断言后全量934通过；MCP385/34skip；真实原图只读副本两种窗口比例的纸幅前后观测/恢复及5Native顶点实际PNG落墨验证通过。最终全量及CI另补；整图35窗/全局/DWG未通过。
+
+BUG186/187最终opt-in及隔离复验：pnpm test935/935、typecheck/smoke通过；MCP386/34skip；原图两种比例opt-in探针05/06、Native恢复及5顶点实际PNG对照通过。旧目录全量933/934失败保留，实际修复未观测引用泄漏并补Source-only CAD快照隔离。完整模型/35窗/DWG仍待验。

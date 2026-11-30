@@ -1,3 +1,5 @@
+import {nominalPlotFrame} from './plot-frame.js';
+import type {CaptureReceipt} from './capture-evidence.js';
 import { readFile } from 'node:fs/promises';
 import { assertSourceBodyLayout } from '@cader/config';
 import { resolve, relative } from 'node:path';
@@ -89,6 +91,8 @@ export async function createLiveRuntime(options: LiveOptions) {
   const profiles = new Map(options.profiles.map(profile => [profile.id, profile]));
   const roles = new WeakMap<Agent, ModelProfile['role']>();
   const images = new Map(Object.entries(options.images ?? {}));
+  const cadImageSnapshots=new Map<string,Record<string,unknown>>();
+  const rememberCadImage=(capture:{path:string;evidence:unknown},purpose:string)=>{const e=capture.evidence as any;cadImageSnapshots.set(capture.path,{purpose,document:e?.document,captured_at:e?.captured_at,sha256:e?.sha256,world_window:e?.view_request?.world_window??null,nominal_plot_frame:e?.plot_frame??null,currentness:'Captured snapshot only; no authoritative COM revision. Revalidate current Native state before editing.'});};
   const completed: AgentResult[] = [];
   const emit = (event: PublicEvent) => options.onEvent?.({ at: new Date().toISOString(), ...event });
   let steps = 0, calls = 0, delegations = 0, visualReviews = 0, visualModelCalls = 0, sourceReviewReservations=0;
@@ -225,6 +229,7 @@ export async function createLiveRuntime(options: LiveOptions) {
       skillResource?:string;
       observationFrame?:[[number,number],[number,number]];
       comparisonImage?: string;
+      comparisonImageView?:ImageView;
       taskState?: () => unknown;
       controlledReview?: (question: string, signal?: AbortSignal) => Promise<unknown>;
       reviewPurpose?:'verification'|'repair-observation';
@@ -617,13 +622,14 @@ export async function createLiveRuntime(options: LiveOptions) {
                   .map(worker => ({ id: worker.id, role: worker.role, model: worker.model, input: worker.input,
                     description: worker.description, when_to_use: worker.when_to_use })) : [],
                 image_refs: imageRefs,
-                image_catalog:imageRefs.filter(ref=>authorizedImages.has(images.get(ref))).map(ref=>{
+                image_catalog:imageRefs.filter(ref=>authorizedImages.has(images.get(ref))||profile.role==='main'&&imageSources.has(images.get(ref)!)).map(ref=>{
                   const path=images.get(ref)!,source=imageSources.get(path);
                   const purposes=[request.image===path?'primary':null,request.comparisonImage===path?'comparison':null,
                     ...request.sourceDetails?.filter(d=>d.path===path).map(d=>d.label)??[],
                     ...request.cadDetails?.filter(d=>d.path===path||d.sourcePath===path).map(d=>d.path===path?'CAD detail':'paired source detail')??[]].filter(Boolean);
                   return {image_ref:ref,...(sourceViewLimits?{source_sha256:source?.source_sha256}:source),
-                    purposes:purposes.length?purposes:['opened workspace image'],
+                    purposes:purposes.length?purposes:[cadImageSnapshots.get(path)?.purpose??'opened workspace image'],
+                    ...(cadImageSnapshots.has(path)&&(!request.independentEvidence||request.cadReview)?{cad_capture_snapshot:cadImageSnapshots.get(path)}:{}),
                     crop_allowed:!sourceViewLimits||path===request.image,
                     crop_coordinates:sourceViewLimits?'normalized-BASE-0..1':'selected-image-original-pixel-edges'};
                 }),
@@ -810,13 +816,14 @@ export async function createLiveRuntime(options: LiveOptions) {
         }
         if(request.comparisonImage){
           content.push({type:'text',text:'Image B: GENERATED CAD RESULT. Compare this result with image A and the acceptance requirements.'});
-          const {attachment,audit}=await attachView(request.comparisonImage,{},id);content.push({type:'text',text:'Image coordinate evidence: '+JSON.stringify(viewCoordinates(audit,request.observationFrame,request.observationViewAware))});content.push({type:'image',attachment});
+          if(request.comparisonImageView?.crop)content.push({type:'text',text:'Image B is an unresampled pixel crop of the raw CAD PNG to its nominal WCS window, derived from observed zero-margin native paper and centered fit. It shares the source window axes within one CAD raster pixel; no entity pixel ownership or quality pass is implied.'});
+          const {attachment,audit}=await attachView(request.comparisonImage,request.comparisonImageView??{},id);content.push({type:'text',text:'Image coordinate evidence: '+JSON.stringify(viewCoordinates(audit,request.observationFrame,request.observationViewAware))});content.push({type:'image',attachment});
         }
         for(const detail of request.sourceDetails?.slice(0,4)??[]){content.push({type:'text',text:detail.label});const {attachment,audit}=await attachView(detail.path,detail.view,id);content.push({type:'text',text:'Image coordinate evidence: '+JSON.stringify(viewCoordinates(audit,request.observationFrame,request.observationViewAware))});content.push({type:'image',attachment});}
         for(const detail of request.cadDetails??[]){
           const targetLabel=detail.entity_ids.length?'target entity IDs '+JSON.stringify(detail.entity_ids):'the bound source-window partition; no individual entity pixel identity claim';
           if(detail.sourcePath&&detail.sourceView){content.push({type:'text',text:'Paired ORIGINAL detail for '+targetLabel});const {attachment,audit}=await attachView(detail.sourcePath,detail.sourceView,id);content.push({type:'text',text:JSON.stringify(viewCoordinates(audit))},{type:'image',attachment});}
-          content.push({type:'text',text:((detail.evidence as any)?.native_selection?'ISOLATED ACTUAL NATIVE SELECTION for '+targetLabel+'. Every drawn entity in this WMF-derived view belongs to these IDs. This locates the batch; judge rendering/fidelity in the separate raw CAD screenshot and original source. No exact pixel-to-CAD mapping or quality pass is implied. ':'Paired NATIVE CAD detail for '+targetLabel+'; real window plot, not an interpolated enlargement. ')+JSON.stringify(detail.evidence)});const {attachment}=await attachView(detail.path,{},id);content.push({type:'image',attachment});
+          content.push({type:'text',text:((detail.evidence as any)?.native_selection?'ISOLATED ACTUAL NATIVE SELECTION for '+targetLabel+'. Every drawn entity in this WMF-derived view belongs to these IDs. This locates the batch; judge rendering/fidelity in the separate raw CAD screenshot and original source. No exact pixel-to-CAD mapping or quality pass is implied. ':'Paired NATIVE CAD detail for '+targetLabel+'; real window plot, not an interpolated enlargement. ')+JSON.stringify(detail.evidence)});const {attachment}=await attachView(detail.path,((detail.evidence as any)?.plot_frame?.crop?{crop:(detail.evidence as any).plot_frame.crop}:{}),id);content.push({type:'image',attachment});
         }
         emit({ type: 'agent.started', agentId: id, role: profile.role, parentId: request.parent?.id });
         handle.agent.followup(createUserMessage({ content, source: { kind: 'user' } }));
@@ -1021,14 +1028,14 @@ export async function createLiveRuntime(options: LiveOptions) {
         for(const detail of reviewDetails.get(reuseImageRef)??[]){const pixels=await readReferenceImage(options.workspaceRoot??options.root,detail.path);if(createHash('sha256').update(pixels.data).digest('hex')!==(detail.evidence as {sha256?:string}).sha256)throw new Error('CAD_REVIEW_IMAGE_CHANGED');}
         adjudicatedCaptures.add(reuseImageRef);
       }
-      const ref = reuseImageRef??`cad-view-${randomUUID()}`; images.set(ref, capture.path);
+      const ref = reuseImageRef??`cad-view-${randomUUID()}`; images.set(ref, capture.path);rememberCadImage(capture,'generated CAD PNG');
       if(!reuseImageRef)reviewScopeBindings.set(ref,scopeBinding);
       if(!reuseImageRef){reviewCaptures.set(ref,structuredClone(capture));emit({ type: 'cad.view', evidence: capture.evidence, image_ref: ref });}
       else emit({type:'cad.review_reused_capture',image_ref:ref});
       if(!reuseImageRef){
         if(viewRequest)reviewViews.set(ref,structuredClone(viewRequest));
         const details:NonNullable<Parameters<typeof run>[2]>['cadDetails']=[];reviewDetails.set(ref,details);
-        for(const detail of viewRequest?.details?.slice(0,3)??[]){visualReviews++;const captured=await options.captureCadView(signal??lifetime.signal,detail.request);details.push({...captured,entity_ids:detail.entity_ids,sourceView:detail.sourceView});emit({type:'cad.view_detail',image_ref:ref,entity_ids:detail.entity_ids,evidence:captured.evidence});}
+        for(const detail of viewRequest?.details?.slice(0,3)??[]){visualReviews++;const captured=await options.captureCadView(signal??lifetime.signal,detail.request);rememberCadImage(captured,'generated CAD detail PNG');details.push({...captured,entity_ids:detail.entity_ids,sourceView:detail.sourceView});emit({type:'cad.view_detail',image_ref:ref,entity_ids:detail.entity_ids,evidence:captured.evidence});}
       }
       const attempts: { id:string; status: string; text: string; valid: boolean }[] = [];
       let structured: ReturnType<typeof parseVisualReport> | null = null;
@@ -1039,9 +1046,10 @@ export async function createLiveRuntime(options: LiveOptions) {
         const detail=await options.captureCadView(signal??lifetime.signal,{world_window:viewRequest.world_window,min_long_edge:viewRequest.min_long_edge,entity_ids:selectedIds});
         const proof=(detail.evidence as any)?.capture_receipt;
         if((detail.evidence as any)?.native_selection!==true||proof?.contract!=='autocad-entity-capture/1'||proof.stage!=='complete'||proof.restoration_verified!==true||proof.cleanup_verified!==true||proof.mutation_uncertain!==false||JSON.stringify(proof.requested_entity_ids)!==JSON.stringify(selectedIds))throw Error('CAD_ENTITY_DETAIL_BINDING_INVALID');
-        visualReviews++;reviewDetails.get(ref)!.push({...detail,entity_ids:selectedIds});
+        visualReviews++;rememberCadImage(detail,'isolated actual Native selection');reviewDetails.get(ref)!.push({...detail,entity_ids:selectedIds});
         emit({type:'cad.native_entity_detail',image_ref:ref,scope_id:boundScope.id,entity_ids:selectedIds,evidence:detail.evidence});
       }
+      const captureFrame=nominalPlotFrame((capture.evidence as any)?.capture_receipt as CaptureReceipt|undefined,(capture.evidence as any)?.width,(capture.evidence as any)?.height);
       const reference=referenceImage?await readReferenceImage(options.workspaceRoot??options.root,referenceImage):undefined;
       const needsSourceTopology=requirementIds?.has('source_topology_fidelity')??false;
       let sourceFrame:ReturnType<typeof parseReferenceObservation>|undefined;
@@ -1117,7 +1125,7 @@ export async function createLiveRuntime(options: LiveOptions) {
           (boundScope?.mode==='source-window'?'每个defect必须提供source_bounds=[[left,top],[right,bottom]]，坐标为本次Image A裁片自身0..1，覆盖被指称差异的完整局部，不是原始整图或CAD图坐标。此框用于程序获取真实局部CAD图核实，不能替代实体映射。重现任务允许字体和抗锯齿不同；符号含义、实际文字/数值、连接、位置及必要线宽仍必须一致，不把原图已有缺口或同样的窗口截断误判为CAD新增缺陷。':'')+
           (boundScope?.evidence_mode==='cad-render-only'?'这是当前施工阶段的实际CAD渲染，没有源图比较。Source像素支持和精确native坐标已由独立程序检查。只检查给定几何可见性/Native TEXT可读性；折线路径可能只是字形片段，不要求完整字符、组件或邻件；完整原图对比由后续强制source-window与全图阶段完成。':boundScope?.mode==='source-window'?'用中文完整核对精确配对的原图A与CAD图B窗口。所有源图元均已绘制，本轮必须检查窗口内所有可见内容、文字、小数点、线宽及关系，不能豁免缺失项。跨边界实体在两张图同时被同一窗口裁切是预期取景。提交scope_id和全部checked_entity_ids；源图缺失内容没有CAD实体时允许defect.entity_ids=[]。':boundScope?.mode==='source-gap-batch'?'当前是浅色残差补充的施工批次，不是完整原图验收。只核对source_gap_batch.source_targets声明的本批新增源笔画对实际局部图案的影响：不得出现明显错位、粗点、伪线或破坏周围图案；原生坐标及源像素支持已由程序逐项检查。背景中其它未提交残差不属于本批要求，完整源图/文字/连接仍由后续强制验收。checked_entity_ids与defect.entity_ids为空，不声称逐微点像素身份；真正可见破坏用本次源裁片的source_bounds定位。':boundScope?'用中文只审查review_scope指定的对象和条件。Image A是同一局部原图，Image B是原生局部CAD图；paired details是指定实体的真实局部高清证据。提交scope_id与全部checked_entity_ids；batch/draft-subset不要求原图未提交的符号、框角、刻线、标注或完整回路。所有缺陷必须绑定本次提交实体；背景其他实体仅作上下文，不能要求补画它们。线段身份/端点及文字字面值已由native校核时，不通过缺少邻件或缩放后像素位置反证这些事实；核查实际可见外观/笔画/文字可读性，仍无法观察的必要项保留uncertain。':'用中文审查实际CAD图片与原始需求。若有Image A/B，A是原始用户手稿，B是本任务CAD结果：必须比较符号、可读标注、连接和布局，不能只说结果好看或拿旧图当参考。')+'没有真实依据的条件标uncertain。必须调用cader_submit_visual_report提交；不要输出长篇解释。每条证据与建议保持简短，最多8个缺陷。checklist逐项核验要求的视觉条件；程序几何/拓扑事实不要求通过像素重复证实，不得仅凭图像推翻实体坐标。总判定uncertain必须有对应checklist条目标uncertain或fail，不可全部条件pass却以可选minor建议阻止完成；真正影响必要条件的疑问必须保留并标出对应条目，不能为得到通过而删除。uncertainties仅记录影响必要视觉条件的未解决问题，不记录用户未要求的特征、无关观察或程序已证明的几何精度。' +
           (boundScope?.geometry_only?'\n当前是geometry_only待验稿。必须按geometry_checks为每个本批实体提交primitive_visibility，文字另交text_readability，删除对象检查expected_absence；逐项给像素证据和pass/fail/uncertain。批次verdict及checklist须与这些具体检查一致。只检查已核实图元可见及字面文字可读，不核查未采集的线宽、填充、颜色或字体；这些已由Harness记为全图待验，不能倒灌成批次visibility不确定。只能使用工具列出的图元缺陷类型；不能宣称已完整复现。':'')+(needsSourceTopology?'\nsource_topology报告原图A的外部连接读数；source_connection_confirmations是程序核对过的真实用户确认，优先于相应模糊笔触，程序仅合并已确认端子并保留原读数，不能伪装纯视觉成功。按每个源端子键提交membership及每组evidence/certainty；不要从CAD图片B的像素重证接点/微小间隙，也不要求T接点额外实心圆点。程序将原图分组与已读回验证的CAD分组比较。源图轻微笔触抖动或同路径叠笔不是断路证明，确实不清则在对应源net标uncertain。':'')+(attempt ? '\n上次未提交有效报告或输出被截断。请按工具schema简短重报，不要增加自定义字段。' : '') + '\n需求与程序证据：\n' + question,
-          { parent, cadReview:true,independentEvidence:true,taskState:()=>({phase:'vision',review_scope:boundScope?{id:boundScope.id,mode:boundScope.mode,evidence_mode:boundScope.evidence_mode??'source-comparison',geometry_only:boundScope.geometry_only,entity_ids:boundScope.entity_ids,source_sha256:boundScope.source_sha256,snapshot_hash:boundScope.snapshot_hash}:null,evidence_scope:'Current supplied images and native facts only; prior task reviews excluded'}),...(verificationScope!=='task'&&boundScope?.evidence_mode!=='cad-render-only'?{skill:'progressive-drawing',skillResource:'verification-and-repair'}:{}),maxModelSteps:4,image: referenceImage??capture.path,imageView:referenceImage?viewRequest?.sourceView:undefined, comparisonImage:referenceImage?capture.path:undefined,sourceDetails:viewRequest?undefined:referenceDetails,cadDetails:(reviewDetails.get(ref)??[]).map(d=>({...d,sourcePath:referenceImage})), signal, onlyTools: boundScope?.evidence_mode==='cad-render-only'?[submit.name]:[submit.name,'cader_load_skill'], extraTools: [submit], resultText: () => structured ? JSON.stringify(structured) : undefined }));
+          { parent, cadReview:true,independentEvidence:true,taskState:()=>({phase:'vision',review_scope:boundScope?{id:boundScope.id,mode:boundScope.mode,evidence_mode:boundScope.evidence_mode??'source-comparison',geometry_only:boundScope.geometry_only,entity_ids:boundScope.entity_ids,source_sha256:boundScope.source_sha256,snapshot_hash:boundScope.snapshot_hash}:null,paired_window_frame:captureFrame??null,evidence_scope:'Current supplied images and native facts only; prior task reviews excluded'}),...(verificationScope!=='task'&&boundScope?.evidence_mode!=='cad-render-only'?{skill:'progressive-drawing',skillResource:'verification-and-repair'}:{}),maxModelSteps:4,image: referenceImage??capture.path,imageView:referenceImage?viewRequest?.sourceView:captureFrame?{crop:captureFrame.crop}:undefined, comparisonImage:referenceImage?capture.path:undefined,comparisonImageView:captureFrame?{crop:captureFrame.crop}:undefined,sourceDetails:viewRequest?undefined:referenceDetails,cadDetails:(reviewDetails.get(ref)??[]).map(d=>({...d,sourcePath:referenceImage})), signal, onlyTools: boundScope?.evidence_mode==='cad-render-only'?[submit.name]:[submit.name,'cader_load_skill'], extraTools: [submit], resultText: () => structured ? JSON.stringify(structured) : undefined }));
         if (!structured && review.status === 'succeeded') {
           try { structured=validateReport(JSON.parse(review.text.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''))); } catch { /* Format repair is bounded and never constitutes acceptance. */ }
         }

@@ -895,3 +895,8 @@ For MainAgent, image attachments and dynamic `Available.image_catalog` identify 
 
 
 Controlled local reviews may attach actual task-owned Native selection imagery when advertised by COM (up to64 entities, WMF rasterized using Windows GDI/Pillow in the optional vision environment). It aids entity identification only: original source, raw CAD PNG and independent acceptance remain required; no exact pixel mapping is claimed. Missing support retains ordinary checks. Unconfirmed ACK/restoration stops execution without replay. One reassessment reuses immutable evidence only within the same scope, Native list and requirements.
+
+
+For paired local reviews, verified before/after native paper facts may trim padding from the CAD PNG. Support is restricted to pixel-unit, zero-margin, unrotated centered-fit top-view windows, cross-checked against native scale/origin/window and actual PNG dimensions. Pixels are cropped without resampling; raw evidence stays immutable. The nominal window allows up to one CAD raster pixel of rounding and grants no entity ownership or quality pass. Unsupported facts retain ordinary framing. Main image metadata covers its existing authorized CAD references with dimensions, purpose and snapshot-only status; independent source readers remain scoped.
+
+Cader negotiates COM paper-observation support and opts in explicitly (MCP include_plot_paper defaults to false); no manual user switch is needed. Legacy servers/strict clients retain ordinary receipts.

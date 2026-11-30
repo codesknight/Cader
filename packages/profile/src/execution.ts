@@ -1,3 +1,4 @@
+import {nominalPlotFrame} from '@cader/dsh-adapter';
 import { modelExecutionControlResult } from '@cader/dsh-adapter';
 import { mkdir, open, readFile, writeFile, unlink, lstat, readdir } from 'node:fs/promises';
 import { resolve, relative, dirname, basename, extname, matchesGlob } from 'node:path';
@@ -292,7 +293,7 @@ export class ExecutionSession {
       if(!exporter)throw new ToolArgumentsError('export_current_view',[{path:'/',keyword:'tool',message:'Export definition is unavailable; no request sent'}]);
       const parameters=exporter.parameters as Record<string,any>;
       if(view&&(!parameters.properties?.world_window||!parameters.properties?.min_long_edge))throw new Error('CAD_LOCAL_CAPTURE_UNSUPPORTED');
-      const payload={file_path:path,...view};
+      const payload={file_path:path,...view,...(view&&this.evidence?.plot_paper&&parameters.properties?.include_plot_paper?{include_plot_paper:true}:{})};
       assertToolArguments(exporter,payload);
       const operationId = randomUUID();
       const captureStarted = Date.now();
@@ -318,7 +319,7 @@ export class ExecutionSession {
         if(view&&(!receipt?.requested_view||!receipt.actions.some(a=>a.name==='media'&&a.acknowledged)||!receipt.actions.some(a=>a.name==='window'&&a.acknowledged)||JSON.stringify(receipt.requested_view.world_window)!==JSON.stringify(view.world_window)||receipt.requested_view.min_long_edge!==view.min_long_edge||receipt.view_evidence?.configuration_verified!==true||receipt.view_evidence?.projection!=='WCS_XY_TOP'||JSON.stringify(receipt.view_evidence.world_window)!==JSON.stringify(view.world_window)||JSON.stringify(receipt.view_evidence.expected_pixels)!==JSON.stringify([image.width,image.height])||Math.max(image.width,image.height)<view.min_long_edge))throw new Error('CAD_LOCAL_CAPTURE_PROOF_MISMATCH');
         const evidence = { source: 'AutoCAD export_current_view', document: this.scratch, captured_at: new Date().toISOString(),
           sha256: createHash('sha256').update(image.data).digest('hex'), width: image.width, height: image.height,
-          image_bounds:await inspectCadImageBorder(path),capture_receipt:receipt??null,
+          image_bounds:await inspectCadImageBorder(path),capture_receipt:receipt??null,plot_frame:nominalPlotFrame(receipt,image.width,image.height)??null,
           document_revision: null, view: view?'native WCS window plot':'backend extents plot',view_request:view??null,view_evidence:receipt?.view_evidence??null, pixel_to_cad: null, mapping_note: 'No authoritative pixel-to-CAD transform; locate defects using entity queries before editing.' };
         await this.audit({ phase: 'capture_completed', operation_id: operationId, duration_ms: Date.now() - captureStarted, ...evidence });
         return { path, evidence };

@@ -10,7 +10,7 @@ const receiptSchema={name:'execution_receipt',parameters:object({contract:{const
 export interface NativeBinding {instance_id:string;document_id:string;name:string;managed:boolean;read_only:boolean;revision:null;revision_mode:'unsupported'}
 export interface ObservedRequest {instance_id:string;request_id:string;operation:string;arguments:Record<string,unknown>;document_id:string|null}
 export interface ExecutionReceipt {contract:'autocad-execution/1';backend:'com';instance_id:string;request_instance_id:string;request_id:string;operation:string;request_document_id:string|null;result_document_id:string|null;status:'pending'|'failed'|'succeeded';stage:string;revision:null;revision_mode:'unsupported';native_invoked:boolean;native_acknowledged:boolean;native_actions:{name:string;acknowledged:boolean}[];observation:string;affected_entities:{created:string[];modified:string[];deleted:string[];complete:boolean};service_request_fingerprint:string;fingerprint_algorithm:string;[key:string]:unknown}
-export interface ComEvidence {instance_id:string;operations:string[];contract:'autocad-backend-evidence/1';file_artifacts?:true;entity_capture?:true}
+export interface ComEvidence {instance_id:string;operations:string[];contract:'autocad-backend-evidence/1';file_artifacts?:true;entity_capture?:true;plot_paper?:true}
 export class EvidenceProtocolError extends Error {readonly code='MCP_EVIDENCE_INVALID';constructor(message:string){super(message);this.name='EvidenceProtocolError';}}
 /** Raw failure envelope from the exact additive MCP entrypoint; NOT yet trusted. */
 export class ObservedMcpCallError extends Error {constructor(readonly envelope:unknown){super('MCP_OBSERVED_OPERATION_FAILED');this.name='ObservedMcpCallError';}}
@@ -33,9 +33,10 @@ export function comEvidence(status:unknown,tools:string[]):ComEvidence|null{
       assertToolArguments({name:'file_artifact_capability',parameters:object({contract:{const:'autocad-file-artifact/1'},persistent:{const:false},source_revision_authoritative:{const:false},save_semantics:{const:'save_as_renames_source'},output_namespace:{const:'unique_artifact_subdirectory'},overwrite:{const:false},atomic_with_entities:{const:false}})},cap.file_artifacts);
       if(cap.readonly_reopen?.supported!==true||cap.readonly_reopen?.scope!=='python_backend_owned_artifacts')throw new Error('Read-only reopen capability missing');
     }
+    const paper=cap.capture?.plot_paper_observations;if(paper!==undefined&&typeof paper!=='boolean')throw Error('Invalid plot paper capability');
     const selected=cap.capture?.selected_entity_contract;
     if(selected!==undefined&&selected!==null&&(selected!=='autocad-entity-capture/1'||cap.capture.selected_entity_format!=='WMF'||cap.capture.selected_entity_limit!==64||cap.capture.state_restoration!==true||!cap.execution_receipts.operations.includes('export_current_view')))throw new Error('Selected capture capability invalid');
-    return {instance_id:s.instance_id!,operations:[...cap.execution_receipts.operations],contract:cap.contract,...(fileSupport?{file_artifacts:true as const}:{}),...(selected==='autocad-entity-capture/1'?{entity_capture:true as const}:{})};
+    return {instance_id:s.instance_id!,operations:[...cap.execution_receipts.operations],contract:cap.contract,...(fileSupport?{file_artifacts:true as const}:{}),...(selected==='autocad-entity-capture/1'?{entity_capture:true as const}:{}),...(paper===true&&cap.capture.state_restoration===true&&cap.execution_receipts.operations.includes('export_current_view')?{plot_paper:true as const}:{})};
   }catch{throw new EvidenceProtocolError('MCP_EVIDENCE_CAPABILITIES_INVALID: no silent downgrade');}
 }
 export function parseNativeBinding(value:unknown,expected:{instance_id:string;document_id?:string}|undefined,writing=false):NativeBinding{
@@ -46,7 +47,7 @@ export function parseNativeBinding(value:unknown,expected:{instance_id:string;do
   return structuredClone(b);
 }
 export function observedArguments(name:string,p:Record<string,unknown>):{operation:string;arguments:Record<string,unknown>}|undefined{
-  const fields:Record<string,string[]>={new_drawing:['request_id'],draw_line:['start_x','start_y','start_z','end_x','end_y','end_z','layer'],draw_circle:['center_x','center_y','center_z','radius','layer'],draw_text:['position_x','position_y','position_z','text','height','layer','rotation','width_factor','fit_box'],draw_polyline:['points','closed','layer','width'],refit_text:['object_id','fit_box','expected_text'],move_entity:['object_id','offset_x','offset_y','offset_z'],delete_entity:['object_id'],get_entity:['object_id'],save_drawing:['file_path','overwrite'],query_entities:['entity_type'],export_current_view:['file_path','request_id','world_window','min_long_edge','entity_ids']};
+  const fields:Record<string,string[]>={new_drawing:['request_id'],draw_line:['start_x','start_y','start_z','end_x','end_y','end_z','layer'],draw_circle:['center_x','center_y','center_z','radius','layer'],draw_text:['position_x','position_y','position_z','text','height','layer','rotation','width_factor','fit_box'],draw_polyline:['points','closed','layer','width'],refit_text:['object_id','fit_box','expected_text'],move_entity:['object_id','offset_x','offset_y','offset_z'],delete_entity:['object_id'],get_entity:['object_id'],save_drawing:['file_path','overwrite'],query_entities:['entity_type'],export_current_view:['file_path','request_id','world_window','min_long_edge','entity_ids','include_plot_paper']};
   if(fields[name]&&Object.keys(p).some(key=>!fields[name]!.includes(key)))throw new ToolArgumentsError(name,[{path:'/',keyword:'mapping',message:'Argument has no observed-operation mapping; no request sent'}]);
   const point=(prefix:string)=>['x','y','z'].map(axis=>p[`${prefix}_${axis}`]);
   const layer=p.layer?{layer:p.layer}:{};
@@ -61,7 +62,7 @@ export function observedArguments(name:string,p:Record<string,unknown>):{operati
     case 'delete_entity':case 'get_entity':return {operation:name,arguments:{object_id:p.object_id}};
     case 'save_drawing':return {operation:name,arguments:{file_path:p.file_path,overwrite:p.overwrite??false}};
     case 'query_entities':return {operation:name,arguments:p.entity_type?{entity_type:p.entity_type}:{}};
-    case 'export_current_view':return {operation:name,arguments:{file_path:p.file_path,request_id:p.request_id,...(p.world_window!==undefined?{world_window:p.world_window}:{}),...(p.min_long_edge!==undefined?{min_long_edge:p.min_long_edge}:{}),...(p.entity_ids!==undefined?{entity_ids:p.entity_ids}:{})}};
+    case 'export_current_view':return {operation:name,arguments:{file_path:p.file_path,request_id:p.request_id,...(p.world_window!==undefined?{world_window:p.world_window}:{}),...(p.min_long_edge!==undefined?{min_long_edge:p.min_long_edge}:{}),...(p.entity_ids!==undefined?{entity_ids:p.entity_ids}:{}),...(p.include_plot_paper!==undefined?{include_plot_paper:p.include_plot_paper}:{})}};
     default:return undefined;
   }
 }
