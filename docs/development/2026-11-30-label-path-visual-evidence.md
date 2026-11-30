@@ -21,3 +21,5 @@ typecheck通过；首次编译后标签观察/路径预览/真实DSH组件定向
 实际两次失败标签组的只读数值预检：各7路径，源图和数值图显示尺寸及裁片一致，0模型/0CAD；检查过实际产物，源字形与数值片段可直接对照。source_approved=false、quality_accepted=false。新版真实源读取尚未冷加载，不能声称它已消除分歧。原图与全部失败记录保持。
 
 私有证据：whole-sheet-20261127/bug179-*、attempt-45/bug179-numeric-label-preflight/report.json及源裁片/数值图。实际attempt45仍加载dc4f43a，继续其它修正，原128M和11月30日23:00:48截止不变。未修改独立AutoCAD-MCP产品。
+
+15:46实机续验：attempt45的4120实体经434938ms额外双文档严格Native核对通过；4119基线字段不变，1个23顶点已确认替换匹配源修订，保存/只读重开一致、Saved=true、0unknown。正常结束writer69648及专用CAD35036，0额外Save；224保护文件及其它三个CAD窗口保持。BUG178 ce951d4与BUG179 0e497a6已推送，后者CI46372730460/46372724666成功。新grant46消费并真实恢复4120成功，writer73704/CAD61372实际加载0e497a6；71979611 tokens、2354步、29轮及原起点继续累计，128M/23:00:48截止不变。新观察方法正在实机核验，完整35窗口/全局/DWG仍未通过；没有将只读数值预检升级为源批准。私有证据：attempt-45/saved-checkpoint-proof-before46、continuation-plan46.json、attempt-46/restore-ready.json、preservation-before46.json及bug179-ci-0e497a6.json。
