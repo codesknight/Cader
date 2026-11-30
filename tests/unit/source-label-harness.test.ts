@@ -10,11 +10,12 @@ import {fixtureWindowEvidence} from './source-window-fixture.js';
 
 // Actual DSH and Scheduler; provider/source/Native are explicitly deterministic
 // fixtures. None of these tests claim real OCR, AutoCAD or whole-sheet success.
-for(const scenario of ['accepted','expanded-label','single-path-label','inherited-owner','source-rejected','source-rejected-repeat','provider-failure','capacity','unknown','partial-resume','complete-before-finalize','resume-stale-marker','batch-visual-fail','two-label-groups','two-label-first-fails']as const)test('DSH controlled label group: '+scenario,async()=>{
+for(const scenario of ['accepted','cross-owner','expanded-label','single-path-label','inherited-owner','source-rejected','source-rejected-repeat','provider-failure','capacity','unknown','partial-resume','complete-before-finalize','resume-stale-marker','batch-visual-fail','two-label-groups','two-label-first-fails']as const)test('DSH controlled label group: '+scenario,async()=>{
  const twoLabels=scenario.startsWith('two-label');const prior=process.env.CADER_LABEL_FIXTURE;process.env.CADER_LABEL_FIXTURE='offline-label-fixture';
  const directory=await mkdtemp(resolve('.cader/tests/label-harness-'));
  const index:any={version:1,source:{sha256:'a'.repeat(64),width:100,height:100},engine:{coordinate_system:'original-pixels-top-left-y-down'},coverage:{},semantics:'not_verified',quality_accepted:false,tiles:[{owner:[0,0,50,100],view:[0,0,60,100]},{owner:[50,0,100,100],view:[40,0,100,100]}],items:Array.from({length:twoLabels?4:3},(_,j)=>({id:'p'+j,kind:'path',status:'proposal',bounds:[10+j*10,10,15+j*10,20],points:[[10+j*10,10],[15+j*10,20]],closed:false,pixel_length:12,stroke_width:1}))};
  if(scenario==='inherited-owner'){index.tiles[1].view=[0,0,100,100];for(const i of index.items.slice(0,2))i.owner_point=[55,50];}
+ if(scenario==='cross-owner'){index.tiles[1].view=[0,0,100,100];index.items[1].owner_point=[55,50];}
  const work=createSourceWorklist(index,'original-frozen');let entities:any[]=index.items.map((item:any,j:number)=>{const s=work.items[item.id]!;Object.assign(s,{status:'verified',entity_ids:[j+1],operation_ids:['original-'+j]});const a:any=sourceItemOperation(index,item,s).arguments;return {object_id:j+1,type:'AcDb2dPolyline',coordinates:a.points.flat(),coordinate_dimension:3,closed:a.closed,constant_width:a.width,normal:[0,0,1],elevation:0,bulges:a.points.map(()=>0),bounding_box:{min:[100+j*100,800,0],max:[150+j*100,900,0]}};});
  const operations:any[]=[],writes:string[]=[];let frozen=false,models=0,readers=0,visuals=0,pass=0;const toolEvents:any[]=[];
  const facts=()=>({operations,frozen,local_connection_id:'owned-connection',scratch:'owned',native_target:{instance_id:'mcp',document_id:'doc'}});

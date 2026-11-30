@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {createSourceWorklist,sourceItemOperation,sourceDigest,sourceLabelCandidate,prepareSourceLabelRevision,reconcileSourceBatch,verifySourceCheckpoint,finalizeSourceLabelRevision,reconcileKnownSourceCheckpoint} from '@cader/profile';
+import {createSourceWorklist,sourceItemOperation,sourceDigest,sourceLabelCandidate,sourceLabelGroup,prepareSourceLabelRevision,reconcileSourceBatch,verifySourceCheckpoint,finalizeSourceLabelRevision,reconcileKnownSourceCheckpoint} from '@cader/profile';
 
 function fixture(){
  const paths=Array.from({length:3},(_,i)=>({id:'p'+i,kind:'path',status:'proposal',bounds:[10+i*10,10,15+i*10,20],points:[[10+i*10,10],[15+i*10,20]],closed:false,pixel_length:12,stroke_width:1})),index:any={version:1,source:{sha256:'a'.repeat(64),width:100,height:100},engine:{coordinate_system:'original-pixels-top-left-y-down'},coverage:{},semantics:'not_verified',quality_accepted:false,tiles:[{owner:[0,0,50,100],view:[0,0,60,100]},{owner:[50,0,100,100],view:[40,0,100,100]}],items:paths},work=createSourceWorklist(index,'immutable-original');
@@ -67,6 +67,33 @@ test('owner inheritance cannot move a label outside its parent perception view',
 test('complete label membership cannot omit a contained fragment from another owner',()=>{
  const f=fixture();Object.assign(f.index.items[2],{bounds:[11,11,14,19],points:[[11,11],[14,19]],owner_point:[75,50]});f.work.index_sha256=sourceDigest(f.index);
  assert.throws(()=>sourceLabelCandidate(f.index,f.work,f.proposal),/SOURCE_LABEL_GROUP_INCOMPLETE/);
+});
+
+function crossOwnerFixture(){
+ const f=fixture();f.index.tiles[1].view=[0,0,100,100];f.index.items[1].owner_point=[55,50];f.work.index_sha256=sourceDigest(f.index);return f;
+}
+
+test('label lookup returns complete cross-owner membership and dispatch uses the identical group',()=>{
+ const f=crossOwnerFixture(),scope={tile:0,crop:{left:10,top:10,width:10,height:10},source_ids:['p0']};
+ const original=sourceDigest(f.index),items=sourceLabelGroup(f.index,f.work,f.proposal.bounds,scope);
+ assert.deepEqual(items.map(i=>i.id),f.proposal.ids);assert.equal(sourceDigest(f.index),original);assert.equal(sourceLabelCandidate(f.index,f.work,f.proposal,scope).paths.length,2);assert.equal(f.prepare().operations.length,3);
+ assert.deepEqual(f.work.pending_source_label!.prior[1]!.item.owner_point,[55,50]);assert.equal(f.work.pending_source_label!.quality_accepted,false);
+});
+
+for(const prefix of [0,1,2,3])test('cross-owner label known ACK prefix '+prefix+' resumes without replay and retains both origins',async()=>{
+ const f=crossOwnerFixture();f.prepare();reconcileSourceBatch(f.work,Array.from({length:prefix},(_,i)=>f.ack(i)));
+ const current=[...f.entities.filter(e=>!f.work.pending_source_label!.deleted_entity_ids.includes(e.object_id)),...prefix?[f.textNative()]:[]];assert.equal(verifySourceCheckpoint(f.index,f.work,current).ok,true);
+ if(prefix<3){f.work.active_batch=null;assert.equal(f.prepare(current,3-prefix).operations.length,3-prefix);return;}
+ const migration=await finalizeSourceLabelRevision(f.index,f.work,current,await mkdtemp(resolve('.cader/tests/label-cross-owner-')));assert.deepEqual(migration.prior.map(p=>p.item.owner_point),[undefined,[55,50]]);assert.equal(verifySourceCheckpoint(f.index,f.work,current).ok,true);assert.equal(migration.quality_accepted,false);
+});
+
+for(const fault of ['outside-owner-view','unknown','pending','missing-anchor']as const)test('complete cross-owner lookup refuses '+fault+' before any mutation',()=>{
+ const f=crossOwnerFixture(),scope={tile:0,crop:{left:10,top:10,width:10,height:10},source_ids:['p0']};
+ if(fault==='outside-owner-view'){f.index.tiles[1].view=[40,0,100,100];f.work.index_sha256=sourceDigest(f.index);}
+ if(fault==='unknown')f.work.items.p1!.status='unknown';
+ if(fault==='pending')f.work.items.p1!.pending_path_revision={} as any;
+ if(fault==='missing-anchor')scope.source_ids=['p2'];
+ assert.throws(()=>sourceLabelGroup(f.index,f.work,f.proposal.bounds,scope));assert.equal(f.work.active_batch,undefined);assert.equal(f.work.pending_source_label,undefined);
 });
 
 test('legacy same-owner labels retain their exact target projection without an added anchor',()=>{

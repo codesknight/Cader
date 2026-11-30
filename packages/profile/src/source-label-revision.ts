@@ -14,7 +14,22 @@ export function assertSourceLabelRepairScope(index:ReferenceIndex,b:number[],ids
  const v=index.tiles[scope.tile]?.view,c=scope.crop;
  if(!v||b.length!==4||!b.every(Number.isFinite))throw Error('SOURCE_LABEL_OUTSIDE_REPAIR_SCOPE');
  const [left,top,right,bottom]=b as [number,number,number,number];
- if(left<0||top<0||right>=index.source.width||bottom>=index.source.height||right<=left||bottom<=top||Math.max(right-left,bottom-top)>512||left<v[0]||top<v[1]||right>v[2]||bottom>v[3]||left>=c.left+c.width||right<=c.left||top>=c.top+c.height||bottom<=c.top||!ids.some(id=>scope.source_ids.includes(id))||ids.some(id=>{const item=index.items.find(i=>i.id===id);return !item||item.kind!=='path'||sourceItemOwner(index,item)!==scope.tile;}))throw Error('SOURCE_LABEL_OUTSIDE_REPAIR_SCOPE');
+ if(left<0||top<0||right>=index.source.width||bottom>=index.source.height||right<=left||bottom<=top||Math.max(right-left,bottom-top)>512||left<v[0]||top<v[1]||right>v[2]||bottom>v[3]||left>=c.left+c.width||right<=c.left||top>=c.top+c.height||bottom<=c.top||!ids.some(id=>scope.source_ids.includes(id))||!ids.length||ids.some((id,n)=>{const item=index.items.find(i=>i.id===id);return !item||item.kind!=='path'||n===0&&sourceItemOwner(index,item)!==scope.tile;}))throw Error('SOURCE_LABEL_OUTSIDE_REPAIR_SCOPE');
+}
+
+/** Query and dispatch share complete membership. Neighbor fragments are never
+ * silently omitted: a cross-owner label must fit EVERY original owner view. */
+export function sourceLabelGroup(index:ReferenceIndex,work:SourceWorklist,b:number[],scope:LabelRepairScope){
+ assertSourceWorklist(index,work);
+ if(b.length!==4||!b.every(Number.isFinite)||b[2]!<=b[0]!||b[3]!<=b[1]!)throw Error('SOURCE_LABEL_OUTSIDE_REPAIR_SCOPE');
+ const items=index.items.filter((i):i is Extract<SourceItem,{kind:'path'}>=>i.kind==='path').map(i=>effectiveSourcePath(index,i,work.items[i.id]!)).filter(i=>i.points.every(([x,y])=>x>=b[0]!-1&&y>=b[1]!-1&&x<=b[2]!+1&&y<=b[3]!+1));
+ if(items.some(i=>!['committed','verified'].includes(work.items[i.id]!.status)||work.items[i.id]!.pending_path_revision))throw Error('SOURCE_LABEL_OWNED_PATH_REQUIRED');
+ items.sort((a,z)=>Number(sourceItemOwner(index,z)===scope.tile)-Number(sourceItemOwner(index,a)===scope.tile));
+ if(items.length<1||items.length>63||items.reduce((n,i)=>n+i.points.length,0)>4096)throw Error('SOURCE_LABEL_GROUP_CAPACITY_OR_INCOMPLETE');
+ // The same canonical validator also checks pending revisions, exact ownership,
+ // complete membership and perception bounds; this is NOT a source reading.
+ sourceLabelCandidate(index,work,{ids:items.map(i=>i.id),bounds:b as [number,number,number,number],text:'?',rotation:0},scope);
+ return items;
 }
 export interface SourceLabelRevision {
  contract:'cader-source-label-revision/1';source_sha256:string;parent_index_sha256:string;parent_index_path:string;
@@ -30,8 +45,10 @@ export function sourceLabelCandidate(index:ReferenceIndex,work:SourceWorklist,pr
  assertSourceWorklist(index,work);const b=proposal?.bounds,ids=proposal?.ids;
  if(!b||b.length!==4||!b.every(Number.isFinite)||b[0]<0||b[1]<0||b[2]>=index.source.width||b[3]>=index.source.height||b[2]<=b[0]||b[3]<=b[1]||Math.max(b[2]-b[0],b[3]-b[1])>512||!Array.isArray(ids)||ids.length<1||ids.length>63||new Set(ids).size!==ids.length||typeof proposal.text!=='string'||!proposal.text.trim()||proposal.text.length>256||/[\r\n\u0000]/u.test(proposal.text)||![0,90,180,270].includes(proposal.rotation))throw Error('SOURCE_LABEL_CANDIDATE_INVALID');
  const paths=ids.map(id=>{const item=index.items.find(i=>i.id===id),s=work.items[id];if(!item||item.kind!=='path'||!s||!['committed','verified'].includes(s.status)||s.entity_ids.length!==1||s.pending_path_revision)throw Error('SOURCE_LABEL_OWNED_PATH_REQUIRED');const path=effectiveSourcePath(index,item,s);if(path.points.some(([x,y])=>x<b[0]-1||y<b[1]-1||x>b[2]+1||y>b[3]+1))throw Error('SOURCE_LABEL_PATH_OUTSIDE_BOX');return path;});
- if(new Set(paths.map(i=>sourceItemOwner(index,i))).size!==1||paths.reduce((n,p)=>n+p.points.length,0)>4096)throw Error('SOURCE_LABEL_SCOPE_INVALID');
+ if(paths.reduce((n,p)=>n+p.points.length,0)>4096)throw Error('SOURCE_LABEL_SCOPE_INVALID');
  const owner=sourceItemOwner(index,paths[0]!);
+ const owners=new Set(paths.map(i=>sourceItemOwner(index,i)));
+ if(owners.size>1&&[...owners].some(o=>{const v=index.tiles[o]!.view;return b[0]<v[0]||b[1]<v[1]||b[2]>v[2]||b[3]>v[3];}))throw Error('SOURCE_LABEL_CROSS_OWNER_VIEW_REQUIRED');
  if(repairScope)assertSourceLabelRepairScope(index,b,ids,repairScope);
  const omitted=index.items.filter(i=>i.kind==='path'&&!ids.includes(i.id)&&['committed','verified'].includes(work.items[i.id]!.status)).some(i=>effectiveSourcePath(index,i as Extract<SourceItem,{kind:'path'}>,work.items[i.id]!).points.every(([x,y])=>x>=b[0]-1&&y>=b[1]-1&&x<=b[2]+1&&y<=b[3]+1));
  if(omitted)throw Error('SOURCE_LABEL_GROUP_INCOMPLETE');

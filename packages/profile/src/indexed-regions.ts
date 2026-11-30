@@ -1,7 +1,7 @@
 import { sourceTypographyInputs, inkProof, prepareTextRefitBatch, typographyCandidates } from './source-typography.js';
 import {sourcePathCandidate,prepareSourcePathRefinement,sourcePathRepairContext,sourceRepairOwnerRoutes,currentSourceRepairReports,effectiveSourcePath,sourcePathRejectionKey} from './source-path-refinement.js';
 import type {SourcePathCandidate} from './source-path-refinement.js';
-import {sourceLabelCandidate,assertSourceLabelRepairScope,prepareSourceLabelRevision,finalizeSourceLabelRevision} from './source-label-revision.js';
+import {sourceLabelCandidate,sourceLabelGroup,prepareSourceLabelRevision,finalizeSourceLabelRevision} from './source-label-revision.js';
 import type {SourceLabelProposal} from '@cader/dsh-adapter';
 import {discoverReportedSourceGaps} from './source-local-gap.js';
 import {reviewSourceWindowPairs,sourceWindowPairsAccepted} from './source-window-review.js';
@@ -319,7 +319,7 @@ export async function runIndexedRegions(c: Context) {
             canRefineLabel:Boolean(region.source_path_repair_requested&&typeof runtime.observeSourceLabel==='function'&&names.some(n=>n.endsWith('__delete_entity'))&&names.some(n=>n.endsWith('__draw_text'))),
             async compile(ids: string[], callId: string, capacity = 64, mode: 'create'|'refine-text-layout'|'refine-source-path'|'refine-source-label' = 'create',path?:SourcePathCandidate,label?:SourceLabelProposal) {
                 await c.assertSource();
-                if (ids.some(id => !localIds.has(id)))
+                if (mode!=='refine-source-label'&&ids.some(id => !localIds.has(id)))
                     throw new Error('SOURCE_BATCH_REGION_OWNERSHIP_REQUIRED');
                 if(region.source_path_repair_requested&&!['refine-source-path','refine-source-label'].includes(mode))throw Error('SOURCE_LOCAL_REPAIR_REQUIRED');
                 if(work.pending_source_label&&mode!=='refine-source-label')throw Error('SOURCE_LABEL_PENDING_CONTINUATION_REQUIRED');
@@ -526,15 +526,13 @@ export async function runIndexedRegions(c: Context) {
                 }
             }:undefined;
             const labelGroupTool:ToolDefinition|undefined=sourceBatch.canRefineLabel?{
-                name:'cader_source_label_group',description:'Read-only lookup of ALL current owned path fragments wholly inside ONE actual source label box anchored to this reported group. The complete label may extend beyond the defect crop inside the SAME parent perception view (at most512px), and must include a reported owned path. Original-pixel bounds, top-left origin/y down. Returns exact IDs or an explicit capacity/scope refusal; no OCR, CAD or source approval. Use refine-source-label only with the complete returned IDs and observed literal.',
+                name:'cader_source_label_group',description:'Read-only lookup of ALL current task-owned path fragments wholly inside ONE actual source label box anchored to this reported group. Includes neighboring-owner fragments only when the complete box fits EVERY participating owner perception view (at most512px), and includes a reported path owned by the current region. Original-pixel bounds, top-left origin/y down. Returns exact ordered IDs and original owners or an explicit capacity/scope refusal; no OCR, CAD or source approval. Use refine-source-label only with the complete returned IDs, their order, bounds and observed literal. Original owners remain in migration provenance; no cross-document authority.',
                 parameters:{type:'object',additionalProperties:false,properties:{bounds:{type:'array',minItems:4,maxItems:4,items:{type:'number'}}},required:['bounds']},output:{schema:{type:'string'},render:(_a,v)=>[{type:'text',text:String(v)}]},
                 async execute(args){
                     await c.assertSource();if(work.pending_source_label)return JSON.stringify({pending_label_proposal:work.pending_source_label.proposal,created_entity_id:work.pending_source_label.created_entity_id,acknowledged_deleted_ids:work.pending_source_label.deleted_entity_ids,quality_accepted:false});
                     const b=(args as {bounds:number[]}).bounds;if(b.length!==4||b.some(n=>!Number.isFinite(n))||b[2]!<=b[0]!||b[3]!<=b[1]!||Math.max(b[2]!-b[0]!,b[3]!-b[1]!)>512)throw Error('SOURCE_LABEL_OUTSIDE_REPAIR_SCOPE');
-                    const items=local.filter((i):i is Extract<SourceItem,{kind:'path'}>=>i.kind==='path'&&['committed','verified'].includes(work.items[i.id]!.status)&&!work.items[i.id]!.pending_path_revision).map(i=>effectiveSourcePath(index,i,work.items[i.id]!)).filter(i=>i.points.every(([x,y])=>x>=b[0]!-1&&y>=b[1]!-1&&x<=b[2]!+1&&y<=b[3]!+1));
-                    if(items.length<1||items.length>63||items.reduce((n,i)=>n+i.points.length,0)>4096)throw Error('SOURCE_LABEL_GROUP_CAPACITY_OR_INCOMPLETE');
-                    assertSourceLabelRepairScope(index,b,items.map(i=>i.id),{tile,crop:repair.crop,source_ids:repair.source_ids});
-                    return JSON.stringify({ids:items.map(i=>i.id),bounds:b,source_sha256:index.source.sha256,index_sha256:work.index_sha256,meaning:'Numeric source hypotheses only, NOT proof they are text. Two independent actual-pixel reads must confirm exact literal and exclusive label membership before dispatch.',quality_accepted:false});
+                    const items=sourceLabelGroup(index,work,b,{tile,crop:repair.crop,source_ids:repair.source_ids});
+                    return JSON.stringify({ids:items.map(i=>i.id),owners:items.map(i=>({id:i.id,tile:sourceItemOwner(index,i)})),target_owner:tile,bounds:b,source_sha256:index.source.sha256,index_sha256:work.index_sha256,meaning:'Complete numeric source hypotheses, including fragments from overlapping owner views. NOT proof they are text. Preserve returned ID order and bounds. Two independent actual-pixel reads must confirm exact literal and exclusive label membership before dispatch.',quality_accepted:false});
                 }
             }:undefined;
             const inspectRepair=async()=>{
