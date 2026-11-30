@@ -47,3 +47,29 @@ test('recovery metadata without original validated fork receipt does not enable 
 test('newly committed IDs outside fork mapping cannot bypass their batch visual gate',async()=>{
  const {c,observed}=fixture({newCommitted:true});await assert.rejects(runIndexedRegions(c),/PER_PRIMITIVE_CENSUS_NOT_EXPECTED/);assert.equal(observed.questions.length,0);
 });
+
+for(const uncertain of [false,true])test('unavailable historical repair still receives a NEW complete readonly window: uncertain='+uncertain,async()=>{
+ const {c,p,observed}=fixture({uncertain}),region=p.regions[0];
+ const old={structured:{verdict:'fail',defects:[]},note:'Historical repair input, not a current verdict'};
+ Object.assign(region,{source_path_repair_requested:true,source_path_pending_review:old,source_path_repair_attempts:3,source_path_group_state:{round:3,cursor:2,attempted:[0,1,2],groups:[],native_progress:0}});c.textRepairCycle=3;
+ await runIndexedRegions(c);
+ assert.equal(observed.models,0);assert.equal(observed.questions.length,1);assert.equal(observed.reads,2);
+ assert.equal(region.status,uncertain?'blocked':'verified');assert.equal(region.source_path_repair_attempts,3);assert.deepEqual(region.source_path_group_state.attempted,[0,1,2]);
+ if(uncertain){assert.equal(region.source_path_repair_requested,true);assert.deepEqual(region.source_path_pending_review,old);await runIndexedRegions(c);assert.equal(observed.questions.length,1,'An unchanged rejected snapshot is not resampled');assert.equal(observed.reads,3,'No redundant post-query when no new review ran');}
+ else{assert.equal(region.source_path_repair_requested,false);assert.equal(region.source_path_pending_review,undefined);assert.equal(region.source_path_review_history.at(-1).reason,'superseded_by_current_complete_window');assert.equal(old.structured.verdict,'fail');}
+});
+
+for(const barrier of ['prefix','unknown','frozen']as const)test('readonly sweep cannot cross native transaction barrier: '+barrier,async()=>{
+ const {c,p,work,observed}=fixture();Object.assign(p.regions[0],{source_path_repair_requested:true});
+ if(barrier==='prefix')work.items.path0!.pending_path_revision={repair_round:3}as any;
+ if(barrier==='unknown')work.items.path0!.status='unknown';
+ if(barrier==='frozen'){const prior=c.owner.facts;c.owner.facts=()=>({...prior(),frozen:true});}
+ await runIndexedRegions(c);assert.equal(observed.questions.length,0);assert.equal(observed.reads,0);assert.notEqual(p.regions[0].status,'verified');
+});
+
+for(const missingAck of [false,true])test('unrecovered Native items require actual current-owner ACK proof for a readonly sweep: '+missingAck,async()=>{
+ const {c,p,work,observed}=fixture();delete p.recovered_checkpoint;
+ let factCalls=0;const prior=c.owner.facts,ops=Object.values(work.items).map((state:any,i)=>{state.status='verified';state.operation_ids=['draw-'+i];return {operation_id:'draw-'+i,tool:'draw_polyline',outcome:'committed',execution_receipt:{native_acknowledged:!(missingAck&&i===0),status:'succeeded',result_document_id:'doc'}};});
+ c.owner.facts=()=>{factCalls++;return {...prior(),operations:ops};};p.regions[0].source_path_repair_requested=true;c.textRepairCycle=3;
+ await runIndexedRegions(c);assert.equal(observed.models,0);assert.equal(observed.questions.length,missingAck?0:1);assert.equal(p.regions[0].status,missingAck?'blocked':'verified');assert.ok(factCalls<100,'Do not clone the full execution ledger once per source item');
+});

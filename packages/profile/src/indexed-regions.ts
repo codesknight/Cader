@@ -54,6 +54,8 @@ const unresolvedWindowEpochs = new WeakMap<object, Set<string>>();
 
 export async function runIndexedRegions(c: Context) {
     const { index, progressive: p, runtime, owner } = c, work = p.source_worklist!;
+    let evidenceFailed=false;
+    const markEvidenceError=(error:unknown)=>{evidenceFailed=true;c.onEvidenceError(error);};
     // Only invalidates maps in the CURRENT invocation. A fresh invocation has
     // already rebuilt those maps and must actually inspect its pending batch.
     for(const region of p.regions)delete region.source_label_migrated;
@@ -331,7 +333,7 @@ export async function runIndexedRegions(c: Context) {
         const inspectLabel=async(label:SourceLabelProposal,paths:SourceItem[],onFatal:()=>void=()=>{})=>{
             const {key,pathsHash,cached}=labelRecord(label,paths);if(cached){assertSourceLabelEvidence(index,label,cached);c.emit({type:'source.label_evidence_reused',source_sha256:index.source.sha256,paths_sha256:pathsHash,evidence_sha256:sourceDigest(cached),quality_accepted:false});return cached;}
             const guard=readOnlyGuard();let evidence:SourceLabelEvidence;
-            try{await c.assertSource();runtime.setVerificationScope('source-label:'+sourceDigest({source:index.source.sha256,proposal:label}));evidence=await runtime.observeSourceLabel(c.sourcePath,index,label,paths,c.signal);await c.assertSource();guard();}catch(error){c.onEvidenceError(error);onFatal();throw error;}
+            try{await c.assertSource();runtime.setVerificationScope('source-label:'+sourceDigest({source:index.source.sha256,proposal:label}));evidence=await runtime.observeSourceLabel(c.sourcePath,index,label,paths,c.signal);await c.assertSource();guard();}catch(error){markEvidenceError(error);onFatal();throw error;}
             try{assertSourceLabelEvidence(index,label,evidence);}catch{
                 (work.source_label_rejections??=[]).push({key,source_sha256:index.source.sha256,evidence});await c.persist();c.emit({type:'source.label_revision_rejected',ids:label.ids,label_evidence:evidence,quality_accepted:false});throw Error(JSON.stringify({code:'SOURCE_LABEL_SOURCE_PROOF_REQUIRED',dispatched:false,source_sha256:index.source.sha256,source_feedback:evidence.attempts,hint:'Preserve exact case, units and geometry. localization_hypotheses, if present, are unapproved source-only original-pixel boxes mapped by Harness. Main may choose one, query its complete group through cader_source_label_group, then request independent reads for the exact new proposal. These suggestions do not approve deletion, text or CAD.'}));
             }
@@ -424,7 +426,7 @@ export async function runIndexedRegions(c: Context) {
                     await c.enter('reference');
                     let proof:Awaited<ReturnType<Runtime['checkSourcePaths']>>;
                     try { proof = await runtime.checkSourcePaths(c.sourcePath, index, pathItems.slice(offset, offset + 32), c.signal); }
-                    catch (error) { c.onEvidenceError(error); await c.persist(); throw error; }
+                    catch (error) { markEvidenceError(error); await c.persist(); throw error; }
                     for (const check of proof.report.checks) {
                         const state = work.items[check.id]!;
                         state.status = check.source_supported ? 'accepted' : 'uncertain';
@@ -443,7 +445,7 @@ export async function runIndexedRegions(c: Context) {
                         report = await runtime.reviewIndexedSource(c.sourcePath, index, textItems.slice(offset, offset + 32), c.task, c.signal,priorUncertain.size>0);
                     }
                     catch (error) {
-                        c.onEvidenceError(error);
+                        markEvidenceError(error);
                         throw error;
                     }
                     c.emit({ type: 'source.items_reviewed', region: region.id, report });
@@ -548,8 +550,10 @@ export async function runIndexedRegions(c: Context) {
                 parameters:{type:'object',properties:{id:{type:'string',enum:repair.paths.filter(p=>!p.pending_path_revision).map(p=>p.item.id)}},required:['id'],additionalProperties:false},
                 output:{schema:{type:'string'},render:(_args,value)=>[{type:'text',text:String(value)}]},
                 async execute(args,exec){
-                    try{return JSON.stringify(await prepareCurveCandidates([(args as {id:string}).id],'agent-tool'));}
-                    catch(error){c.onEvidenceError(error);exec.concludeTurn();throw error;}
+                    const id=(args as {id:string}).id;
+                    if(!repair.paths.some(row=>row.item.id===id)||!work.items[id]||work.items[id]!.pending_path_revision)throw Error('SOURCE_CURVE_SCOPE_INVALID');
+                    try{return JSON.stringify(await prepareCurveCandidates([id],'agent-tool'));}
+                    catch(error){markEvidenceError(error);exec.concludeTurn();throw error;}
                 }
             }:undefined;
             const labelGroupTool:ToolDefinition|undefined=sourceBatch.canRefineLabel?{
@@ -585,12 +589,13 @@ export async function runIndexedRegions(c: Context) {
             await c.enter('correcting');
             const preparable=fitTool?repair.paths.filter(p=>!p.pending_path_revision&&p.item.points.length>=8&&Math.min(p.item.bounds[2]-p.item.bounds[0],p.item.bounds[3]-p.item.bounds[1])>=8&&Math.max(p.item.bounds[2]-p.item.bounds[0],p.item.bounds[3]-p.item.bounds[1])<=503).sort((a,b)=>Math.min(b.item.bounds[2]-b.item.bounds[0],b.item.bounds[3]-b.item.bounds[1])-Math.min(a.item.bounds[2]-a.item.bounds[0],a.item.bounds[3]-a.item.bounds[1])).slice(0,8).map(p=>p.item.id):[];
             let prepared_candidates:Awaited<ReturnType<typeof prepareCurveCandidates>>|null=null;
-            if(preparable.length){try{prepared_candidates=await prepareCurveCandidates(preparable,'harness-preparation');}catch(error){c.onEvidenceError(error);throw error;}}
-            await c.model((labelReviewTool?'不确定路径是否纯文字、或主Agent看图额度用尽时，可先调用只读cader_review_source_label；这只是待核实假设，不会写CAD或删除路径。独立读者有自己的受控源图观察入口。通过后再自主提交完全相同的refine-source-label，复用同份源证据；Native/授权/实际CAD视觉仍独立校验。':'')+(sourceBatch.canRefineLabel?'若实际缺陷是由碎片路径描出的文字，可先用cader_source_label_group指定原图像素文字框，取得完整owned路径组（完整单条字形也可）。文字框可超过缺陷裁片，但须在同一父感知窗口内、最大512像素、与缺陷相交且包含本组报告路径；不得为绕过错误移动真实文字框。再调用cader_apply_source_batch的refine-source-label模式，ids必须用返回完整组，label提供bounds/text/rotation；程序两次独立读原图并确认所有待删除路径都只属于该标签后，才串行新建原生TEXT再删除旧组。含导线/符号/其它标签或字面值不确定会拒绝；不能靠猜测改字。pending_label_proposal存在时只续同一提案，不能另选组。'+JSON.stringify({pending_label_proposal:work.pending_source_label?.proposal}):'')+'使用中文。完整原图/CAD窗口验证未通过。仅对当前区实际可见错误做局部路径修正，不新增全图清点。可以调用cader_apply_source_batch，mode=refine-source-path，ids只能一个已确认path ID，path提供原图像素坐标（左上原点、y向下）的points、closed、stroke_width。范围只许原目标边界外4像素内。程序独立核对源墨迹和外观后复用整批预算/权限/串行Patch；新建替代路径后才删除本任务旧路径。pending_path_revision存在时必须使用同一target，仅续未完成删除，不能重建。如提供cader_fit_source_path，可先调用它取得源像素支持的数值路径候选（圆弧或真实连通笔画及线宽，保留原顶点顺序、端点和闭合性），使用返回的candidate_ref提交refine-source-path，不手抄完整点列；候选不是批准，仍需自主选择并提交现有refine-source-path入口，全部源/Native/视觉检查不变。可以用cader_view_image自主查看原图局部；显示放大只是已有像素复制，不增加源信息。cader_review_cad_view复用绑定当前Native的实际评审作为修正输入，不授予通过。源门拒绝会返回具体source_feedback和source_crop；先读取反馈、局部观察并修正假设，不因一次未派发拒绝就等待用户提供本来可自主查看的裁片。不能把细灰抗锯齿间隙猜成连接，不能用整图重建或文字语义臆测替代观察；无法安全修复就保留失败。工具自动读回和视觉检查；prepared_candidates是本组源像素的只读数值候选，可自主选择其candidate_ref提交，仍须独立源复核；本组方法不可用不代表整图不可辨，Scheduler可继续其它实际缺陷组。本轮可继续选择其它有证据路径，每批仍独立检查；预算交接交由Scheduler。全部源窗口/全局/DWG验收仍必须重做。'+JSON.stringify({region:region.id,...repair,pending_candidates,prepared_candidates}),{cadAction:true,image:c.sourcePath,imageView:{crop:repair.crop,display_scale:Math.min(8,Math.max(1,Math.ceil(768/Math.max(repair.crop.width,repair.crop.height))))},maxImageViews:3,onlyTools:[...names.filter(n=>/__(?:draw_polyline|draw_text|delete_entity)$/.test(n)),'cader_apply_source_batch','cader_apply_cad_patch','cader_view_image','cader_review_cad_view',...fitTool?[fitTool.name]:[],...labelGroupTool?[labelGroupTool.name]:[],...labelReviewTool?[labelReviewTool.name]:[]],extraTools:[...fitTool?[fitTool]:[],...labelGroupTool?[labelGroupTool]:[],...labelReviewTool?[labelReviewTool]:[]],sourceBatch,beforeCadOperation:beforeCad,afterCadBatch:afterBatch,controlledReview:inspectRepair,reviewPurpose:'repair-observation',schedulerStepSlice:8});
+            if(preparable.length){try{prepared_candidates=await prepareCurveCandidates(preparable,'harness-preparation');}catch(error){markEvidenceError(error);throw error;}}
+            const repairResult=await c.model((labelReviewTool?'不确定路径是否纯文字、或主Agent看图额度用尽时，可先调用只读cader_review_source_label；这只是待核实假设，不会写CAD或删除路径。独立读者有自己的受控源图观察入口。通过后再自主提交完全相同的refine-source-label，复用同份源证据；Native/授权/实际CAD视觉仍独立校验。':'')+(sourceBatch.canRefineLabel?'若实际缺陷是由碎片路径描出的文字，可先用cader_source_label_group指定原图像素文字框，取得完整owned路径组（完整单条字形也可）。文字框可超过缺陷裁片，但须在同一父感知窗口内、最大512像素、与缺陷相交且包含本组报告路径；不得为绕过错误移动真实文字框。再调用cader_apply_source_batch的refine-source-label模式，ids必须用返回完整组，label提供bounds/text/rotation；程序两次独立读原图并确认所有待删除路径都只属于该标签后，才串行新建原生TEXT再删除旧组。含导线/符号/其它标签或字面值不确定会拒绝；不能靠猜测改字。pending_label_proposal存在时只续同一提案，不能另选组。'+JSON.stringify({pending_label_proposal:work.pending_source_label?.proposal}):'')+'使用中文。完整原图/CAD窗口验证未通过。仅对当前区实际可见错误做局部路径修正，不新增全图清点。可以调用cader_apply_source_batch，mode=refine-source-path，ids只能一个已确认path ID，path提供原图像素坐标（左上原点、y向下）的points、closed、stroke_width。范围只许原目标边界外4像素内。程序独立核对源墨迹和外观后复用整批预算/权限/串行Patch；新建替代路径后才删除本任务旧路径。pending_path_revision存在时必须使用同一target，仅续未完成删除，不能重建。如提供cader_fit_source_path，可先调用它取得源像素支持的数值路径候选（圆弧或真实连通笔画及线宽，保留原顶点顺序、端点和闭合性），使用返回的candidate_ref提交refine-source-path，不手抄完整点列；候选不是批准，仍需自主选择并提交现有refine-source-path入口，全部源/Native/视觉检查不变。可以用cader_view_image自主查看原图局部；显示放大只是已有像素复制，不增加源信息。cader_review_cad_view复用绑定当前Native的实际评审作为修正输入，不授予通过。源门拒绝会返回具体source_feedback和source_crop；先读取反馈、局部观察并修正假设，不因一次未派发拒绝就等待用户提供本来可自主查看的裁片。不能把细灰抗锯齿间隙猜成连接，不能用整图重建或文字语义臆测替代观察；无法安全修复就保留失败。工具自动读回和视觉检查；prepared_candidates是本组源像素的只读数值候选，可自主选择其candidate_ref提交，仍须独立源复核；本组方法不可用不代表整图不可辨，Scheduler可继续其它实际缺陷组。本轮可继续选择其它有证据路径，每批仍独立检查；预算交接交由Scheduler。全部源窗口/全局/DWG验收仍必须重做。'+JSON.stringify({region:region.id,...repair,pending_candidates,prepared_candidates}),{cadAction:true,image:c.sourcePath,imageView:{crop:repair.crop,display_scale:Math.min(8,Math.max(1,Math.ceil(768/Math.max(repair.crop.width,repair.crop.height))))},maxImageViews:3,onlyTools:[...names.filter(n=>/__(?:draw_polyline|draw_text|delete_entity)$/.test(n)),'cader_apply_source_batch','cader_apply_cad_patch','cader_view_image','cader_review_cad_view',...fitTool?[fitTool.name]:[],...labelGroupTool?[labelGroupTool.name]:[],...labelReviewTool?[labelReviewTool.name]:[]],extraTools:[...fitTool?[fitTool]:[],...labelGroupTool?[labelGroupTool]:[],...labelReviewTool?[labelReviewTool]:[]],sourceBatch,beforeCadOperation:beforeCad,afterCadBatch:afterBatch,controlledReview:inspectRepair,reviewPurpose:'repair-observation',schedulerStepSlice:8});
             await sync();if(owner.facts().frozen)throw Error('CAD_WRITE_FROZEN');
             const labelMigrated=Boolean(region.source_label_migrated);delete region.source_label_migrated;
             if(work.pending_source_label){region.source_path_repair_requested=true;region.status='blocked';region.failure='SOURCE_LABEL_PREFIX_PENDING';await c.persist();return;}
             if(!labelMigrated&&local.some(i=>work.items[i.id]!.pending_path_revision)){region.source_path_repair_requested=true;region.status='blocked';region.failure='SOURCE_PATH_REFINEMENT_PREFIX_PENDING';await c.persist();return;}
+            if(evidenceFailed||repairResult?.status==='cancelled'||repairResult?.status==='failed'&&repairResult.errorCode!==undefined&&repairResult.errorCode!=='AGENT_FAILED'){region.status='blocked';region.failure='SOURCE_PATH_REFINEMENT_NO_PROGRESS';c.emit({type:'task.source_review_handoff',reason:'SOURCE_REPAIR_EVIDENCE_OR_MODEL_FAILED',region:region.id,code:repairResult?.errorCode??null,quality_accepted:false});await c.persist();return;}
             if(labelMigrated){
                 await runIndexedRegions({...c,verifyPendingOnly:true});
                 if(work.pending_review_ids?.some(id=>work.items[id]?.status==='committed')){region.status='blocked';region.failure='SOURCE_LABEL_BATCH_VISUAL_PENDING';await c.persist();return;}
@@ -710,17 +715,25 @@ export async function runIndexedRegions(c: Context) {
     p.active_region = null;
     if(c.verifyPendingOnly)return;
     c.pathRepairPassActive=false;
+    const terminalFacts=owner.facts(),nativeOperations=new Map((terminalFacts.operations??[]).map(op=>[op.operation_id,op]));
+    const allItemsAcknowledged=Boolean(terminalFacts.native_target?.document_id)&&index.items.length>0&&index.items.every(item=>{const state=work.items[item.id]!;return state.operation_ids.length>0&&state.operation_ids.every(id=>{const op=nativeOperations.get(id),receipt=op?.execution_receipt;return op?.outcome==='committed'&&receipt?.native_acknowledged===true&&receipt.status==='succeeded'&&receipt.result_document_id===terminalFacts.native_target?.document_id;});});
+    const completeNativeRequired=recovered||allItemsAcknowledged||index.items.some(i=>sourceGapMayAwaitWindow(index,work,i,p.document!));
     if(p.regions.some(r=>['SOURCE_TEXT_LAYOUT_NO_PROGRESS','SOURCE_TEXT_LAYOUT_REPAIR_UNAVAILABLE'].includes(r.failure??'')))return;
-    if(p.regions.some(r=>['SOURCE_PATH_REFINEMENT_NO_PROGRESS','SOURCE_PATH_REFINEMENT_LIMIT_OR_UNAVAILABLE','SOURCE_PATH_REFINEMENT_PREFIX_PENDING'].includes(r.failure??'')))return;
+    if(!completeNativeRequired&&p.regions.some(r=>['SOURCE_PATH_REFINEMENT_NO_PROGRESS','SOURCE_PATH_REFINEMENT_LIMIT_OR_UNAVAILABLE'].includes(r.failure??'')))return;
+    // A failed repair attempt is not a current visual verdict. Proven complete
+    // Native content may still undergo the mandatory read-only window sweep.
+    // Partial/unknown transactions remain hard barriers, never acceptance.
+    if(terminalFacts.frozen||work.active_batch||work.pending_source_label||
+        Object.values(work.items).some(s=>s.pending_path_revision||s.status==='unknown')||
+        p.regions.some(r=>r.failure==='SOURCE_PATH_REFINEMENT_PREFIX_PENDING'))return;
     // No primitive-only checkpoint can release complete coverage. Every source
     // window is independently compared AFTER all source IDs have native proof.
     if (!index.items.every(item => work.items[item.id]!.status === 'verified' || canAwaitWindow(item)))
         return;
-    const completeNativeRequired=recovered||index.items.some(i=>sourceGapMayAwaitWindow(index,work,i,p.document!));
     const pendingRegions = p.regions.filter(r => r.status !== 'verified');
     // At most eight read-only full-window reviews share a real native bracket.
     // No region is accepted until a fresh full post-query confirms the bracket.
-    completeWindowSweep: for (let offset = 0; offset < pendingRegions.length; offset += 8) {
+    for (let offset = 0; offset < pendingRegions.length; offset += 8) {
         await c.assertSource();
         const before = await readFull(), hash = sourceDigest(before.entities), assertReadOnly = readOnlyGuard();
         if (completeNativeRequired && !verifySourceCheckpoint(index, work, before.entities).ok) throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');
@@ -734,7 +747,7 @@ export async function runIndexedRegions(c: Context) {
                 p.active_region=null;
                 c.emit({type:'task.source_review_handoff',reason:'SOURCE_WINDOW_UNCHANGED_REFINEMENT_REQUIRED',region:region.id,quality_accepted:false,reused_unaccepted_evidence:true});
                 await c.checkpoint('indexed_failed_window_unchanged',before);
-                break completeWindowSweep;
+                return;
             }
             await c.enter('vision');
             const bundle=await reviewSourceWindowPairs({runtime,index,tile,entities:before.entities,document:p.document!,snapshot:hash,sourcePath:c.sourcePath,task:c.task,signal:c.signal,onReview:async(review,part,pending)=>{c.onVisual(review,hash);assertReadOnly();region.last_review=review;region.window_review=structuredClone(pending);c.emit({type:'task.window_pair_reviewed',region:region.id,part,verdict:review.structured?.verdict,task_complete:false});await c.persist();}});
@@ -752,6 +765,11 @@ export async function runIndexedRegions(c: Context) {
             const valid=sourceWindowPairsAccepted(bundle,index,tile,before.entities,p.document!,hash,sourceDigest(after.entities));
             region.status = valid ? 'verified' : 'blocked';
             region.failure = valid ? null : 'SOURCE_FULL_REGION_VISUAL_PENDING';
+            if(valid&&(region.source_path_repair_requested||region.source_path_pending_review||region.text_layout_repair_requested)){
+                (region.source_path_review_history??=[]).push({window:region.source_path_pending_review,reason:'superseded_by_current_complete_window',bundle_sha256:sourceDigest(bundle),native_sha256:hash,source_sha256:index.source.sha256,quality_accepted:false});
+                region.source_path_repair_requested=false;region.text_layout_repair_requested=false;
+                delete region.source_path_pending_review;delete region.source_path_repair_item_ids;
+            }
             if(!valid&&sourceDigest(after.entities)===hash){const epochs=unresolvedWindowEpochs.get(runtime)??new Set<string>();epochs.add(sourceDigest({region:region.id,document:p.document,connection:owner.facts().local_connection_id,native_target:owner.facts().native_target,snapshot:hash,source:index.source.sha256,request:c.task}));unresolvedWindowEpochs.set(runtime,epochs);}
             if (valid && completeNativeRequired) for (const item of index.items.filter(i => sourceItemOwner(index, i) === Number(region.id.replace('source_tile_', '')))) {
                 const state = work.items[item.id]!;

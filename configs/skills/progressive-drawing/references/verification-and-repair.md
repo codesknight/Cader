@@ -92,3 +92,6 @@ A scoped CAD review may include ISOLATED ACTUAL NATIVE SELECTION imagery. These 
 
 
 When Harness supplies an observed nominal plot window, the CAD comparison is a pixel crop of the immutable raw PNG with page padding removed. Compare it with the same source window axes within the declared one-raster-pixel tolerance; do not assume page margins still remain inside that supplied image. Unsupported frames are not guessed. This evidence does not establish entity pixel ownership or quality acceptance. Main can inspect already authorized CAD references by their image catalogue purpose and dimensions; a captured snapshot is not proof of current CAD state. Keep source-only reading separate from comparing actual CAD defects.
+
+
+A historical local path no-progress report is not a permanent ban on readonly full-window review when Harness has verified complete Native evidence. Only current independent window acceptance with an unchanged fresh full Native bracket supersedes the repair hint. Preserve all rejection history; unknown writes, pending transactions and deterministic text-layout failures remain blocking. Never infer acceptance from this scheduling handoff.

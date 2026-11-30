@@ -291,3 +291,6 @@ BUG180 / #20（2026-11-30）：真实Main因自身看图额度耗尽且不确定
 
 
 2026-12-01 / #20 / BUG186/187：按实际原始大图source-gap-batch的uncertain证据补齐原生纸幅观测、受限名义窗口像素裁片与Main已授权CAD图像用途目录。保留原图/PNG/Native/视觉及全图验收门，不以Prompt强制通过，详见2026-12-01-observed-plot-window.md。
+
+
+2026-12-01 / #20 / BUG188：完整 Native 证明的只读整窗验收不得被历史局部无进展永久阻断；保留未知/活动批次/文字布局硬门及全部全图验收。见2026-12-01-native-complete-window-handoff.md。
