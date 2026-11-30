@@ -87,6 +87,7 @@ export async function compareSourceNative(root: string, workspace: string, runDi
     verified_text_entity_ids: number[];
     annotation_bounds?:PixelBox[];
     verified_source_text_bounds?:{entity_id:number;bounds:PixelBox}[];
+    gap_scope?:{boxes:PixelBox[];evidence_sha256:string};
 }, signal: AbortSignal) {
     const value = await localSourceCheck(root, workspace, runDirectory, path, input, signal, 'native'), report = value.report;
     if (report.snapshot_sha256 !== input.snapshot_sha256 || JSON.stringify(report.document) !== JSON.stringify(input.document) || typeof report.geometry_residual_clear !== 'boolean' || !Array.isArray(report.missing) || !Array.isArray(report.extra))
@@ -106,9 +107,11 @@ export async function fitSourcePaths(root:string,workspace:string,runDirectory:s
     return value as {path:string;report:{method:'source-curve-candidate/1';source_sha256:string;proposals:{id:string;path:{points:[number,number][];closed:boolean;stroke_width:number};source_support:unknown}[];unavailable:{id:string;reason:string}[];quality_accepted:false}};
 }
 export async function proposeSourceGaps(root:string,workspace:string,runDirectory:string,path:string,index:ReferenceIndex,input:Parameters<typeof compareSourceNative>[4],signal:AbortSignal){
+ if(input.gap_scope&&(!/^[a-f0-9]{64}$/.test(input.gap_scope.evidence_sha256)||!input.gap_scope.boxes.length||input.gap_scope.boxes.length>64||input.gap_scope.boxes.some(b=>b.length!==4||b.some(n=>!Number.isSafeInteger(n))||b[0]<0||b[1]<0||b[2]>index.source.width||b[3]>index.source.height||b[2]<=b[0]||b[3]<=b[1]||Math.max(b[2]-b[0],b[3]-b[1])>512)))throw Error('SOURCE_GAP_SCOPE_INVALID');
  const value=await localSourceCheck(root,workspace,runDirectory,path,{...input,excluded_source_text_bounds:index.items.filter(i=>i.kind==='text').map(i=>i.bounds)},signal,'gaps'),r=value.report;
  if(r.method!=='independent-source-contrast-gaps/1'||r.snapshot_sha256!==input.snapshot_sha256||JSON.stringify(r.document)!==JSON.stringify(input.document)||!Array.isArray(r.proposals)||r.proposals.length>2048||!Number.isSafeInteger(r.remaining_proposals)||r.remaining_proposals<0)throw Error('SOURCE_GAP_REPORT_INVALID');
  if(r.proposals.length)r.proposals=parseReferenceIndex({...index,items:r.proposals},index.source).items;
+ if(input.gap_scope&&(JSON.stringify(r.gap_scope)!==JSON.stringify(input.gap_scope)||r.proposals.some((p:SourceItem)=>p.kind!=='path'||p.points.some(([x,y])=>!input.gap_scope!.boxes.some(([l,t,a,b])=>x>=l&&x<a&&y>=t&&y<b)))))throw Error('SOURCE_GAP_SCOPE_BINDING_INVALID');
  return value as {path:string;report:{source_sha256:string;snapshot_sha256:string;document:unknown;method:string;input_sha256:string;proposals:SourceItem[];remaining_proposals:number;quality_accepted:false;semantics:'not_verified'}};
 }
 export function parseReferenceIndex(value: unknown, source: {

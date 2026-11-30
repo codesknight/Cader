@@ -3,6 +3,7 @@ import {sourcePathCandidate,prepareSourcePathRefinement,sourcePathRepairContext,
 import type {SourcePathCandidate} from './source-path-refinement.js';
 import {sourceLabelCandidate,assertSourceLabelRepairScope,prepareSourceLabelRevision,finalizeSourceLabelRevision} from './source-label-revision.js';
 import type {SourceLabelProposal} from '@cader/dsh-adapter';
+import {discoverReportedSourceGaps} from './source-local-gap.js';
 import {reviewSourceWindowPairs,sourceWindowPairsAccepted} from './source-window-review.js';
 import {extendSourceGapIndex,reviewSourceGapBatch,sourceGapMayAwaitWindow,pendingGapOwnershipNeedsRepair,normalizePendingGapOwnership} from './source-gap.js';
 import type {SourceWindowPairBundle} from './source-window-review.js';
@@ -73,6 +74,7 @@ export async function runIndexedRegions(c: Context) {
         if(owner.facts().frozen||sourceDigest(owner.facts().operations)!==frontier)throw Error('SOURCE_GAP_REGROUP_FRONTIER_CHANGED');
         if(migration){await c.persist();c.emit({type:'task.source_gap_group_repaired',...migration});}
     }
+    if(!c.verifyPendingOnly&&await discoverReportedSourceGaps({...c,progressive:p}))c.pathRepairPassActive=false;
     // Observe missing SOURCE contrast before paying for another full-sheet
     // review. New proposals still traverse the existing source/Native/visual
     // batch gates and serial Patch executor. No old item is changed/replayed.

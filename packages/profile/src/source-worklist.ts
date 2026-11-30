@@ -58,6 +58,7 @@ export interface SourceWorklist {
     residual_reviews: unknown[];
     gap_discoveries?: {parent_index_sha256:string;index_sha256:string;index_path:string;report_path:string;source_sha256:string;snapshot_sha256:string;added_ids:string[];quality_accepted:false}[];
     gap_group_migrations?: unknown[];
+    local_gap_discoveries?: {key:string;box:[number,number,number,number];report_path:string;snapshot_sha256:string;added_ids:string[];quality_accepted:false}[];
 }
 export const sourceDigest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 /** New source-only evidence may resolve an unexecuted label. Never silently

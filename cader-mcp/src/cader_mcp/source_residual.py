@@ -201,6 +201,34 @@ def propose_gaps(image_path, native):
     # Existing literal TEXT needs its own review/refit; do not draw over it.
     for x, y, a, b in native.get("excluded_source_text_bounds", []):
         cv2.rectangle(mask, (int(x), int(y)), (int(a), int(b)), 0, -1)
+    scope = native.get("gap_scope")
+    if scope is not None:
+        if not isinstance(scope, dict):
+            raise ValueError("SOURCE_GAP_SCOPE_INVALID")
+        boxes = scope.get("boxes", [])
+        evidence = scope.get("evidence_sha256", "")
+        if (
+            not isinstance(boxes, list)
+            or not 1 <= len(boxes) <= 64
+            or not isinstance(evidence, str)
+            or len(evidence) != 64
+            or any(c not in "0123456789abcdef" for c in evidence)
+        ):
+            raise ValueError("SOURCE_GAP_SCOPE_INVALID")
+        allowed = np.zeros_like(mask)
+        for box in boxes:
+            if (
+                not isinstance(box, list)
+                or len(box) != 4
+                or any(type(n) is not int for n in box)
+                or not 0 <= box[0] < box[2] <= mask.shape[1]
+                or not 0 <= box[1] < box[3] <= mask.shape[0]
+                or max(box[2] - box[0], box[3] - box[1]) > 512
+            ):
+                raise ValueError("SOURCE_GAP_SCOPE_INVALID")
+            x, y, a, b = box
+            allowed[y:b, x:a] = 255
+        mask &= allowed
     paths, _ = skeleton_paths(mask)
     proposals = coherent_paths(paths)
     total = len(proposals)
@@ -212,6 +240,7 @@ def propose_gaps(image_path, native):
         "snapshot_sha256": native["snapshot_sha256"],
         "document": native["document"],
         "method": "independent-source-contrast-gaps/1",
+        **({"gap_scope": scope} if scope is not None else {}),
         "native_residual": report,
         "proposals": proposals,
         "proposal_count": total,
