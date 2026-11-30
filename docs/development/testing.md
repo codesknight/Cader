@@ -665,3 +665,6 @@ BUG186/187最终opt-in及隔离复验：pnpm test935/935、typecheck/smoke通过
 2026-12-01 / BUG196/197 / #20：pnpm typecheck、pnpm test1030/1030、pnpm smoke通过；定位/文字迁移定向111项通过；uv run --project cader-mcp ruff check cader-mcp、ruff format --check cader-mcp、pytest -q cader-mcp/tests（103通过）、cader-mcp smoke（ok=true，已有pydantic前向引用警告）通过。原始图生产adapter+固定worker+parser取得13未批准候选；原混合框实际旧墨迹worker返回uncertain，Native已确认副作用和失败副本保留、不选择该副本为恢复基线。原始全图仍未通过，真实新入口绘图回归待续。
 
 BUG197补充：检查点迁移必须拒绝现代源标注缺初始墨迹证明，不能用Native ACK将已知缺证据迁移为新源基线。增加不可变输入拒绝测试后，最终全量1031/1031、typecheck通过（前一轮1030同样通过）；原失败副本不改写。
+
+
+2026-12-01 / BUG198 / #20：pnpm typecheck、pnpm test1038/1038（0skip）、pnpm smoke通过。增加唯一报告框错误名称、相反方向映射、新证据版本/方法与视图数量拒绝测试；有效方向证据仍不能越过墨迹证明。第一次扩展fixture未提供现代墨迹证明被正确拒绝，已将该断言明确为后续硬门，而非放松程序。原图生产adapter真实双读均clear且角度与独立源像素期望一致，新增10652tokens/2步另记；0CAD调用，不代表全图验收。Python未改。

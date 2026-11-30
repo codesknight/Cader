@@ -1,6 +1,6 @@
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {parseReferenceIndex,sourceLabelRegionBinding,sourceLabelOrientation,SOURCE_LABEL_REPORT_REVISION} from '@cader/dsh-adapter';
+import {parseReferenceIndex,sourceLabelRegionBinding,sourceLabelOrientation,SOURCE_LABEL_REPORT_REVISION,SOURCE_LABEL_ORIENTATION_REVISION} from '@cader/dsh-adapter';
 import type {ReferenceIndex,SourceItem,SourceLabelProposal,SourceLabelEvidence} from '@cader/dsh-adapter';
 import {sourceDigest,assertSourceWorklist,sourceItemOwner,sourceItemOperation,verifySourceCheckpoint,cadRequestDigest} from './source-worklist.js';
 import type {SourceState,SourceWorklist,SourceTextInkProof} from './source-worklist.js';
@@ -67,6 +67,7 @@ export function sourceLabelCandidate(index:ReferenceIndex,work:SourceWorklist,pr
 }
 
 export function assertSourceLabelEvidence(index:ReferenceIndex,proposal:SourceLabelProposal,e:SourceLabelEvidence,paths?:SourceItem[]){
+ if(e?.orientation_revision!==undefined&&(e.orientation_revision!==SOURCE_LABEL_ORIENTATION_REVISION||e.method!=='source-label-source-region/5'||e.report_schema_revision!==SOURCE_LABEL_REPORT_REVISION))throw Error('SOURCE_LABEL_REGION_PROOF_REQUIRED');
  if(e?.report_schema_revision!==undefined&&(e.report_schema_revision!==SOURCE_LABEL_REPORT_REVISION||!Array.isArray(e.attempts)||e.attempts.some(a=>a.reading.candidates?.length)))throw Error('SOURCE_LABEL_INDEPENDENT_PROOF_REQUIRED');
  if(e?.contract!=='cader-source-label-observation/1'||e.source_sha256!==index.source.sha256||e.proposal_sha256!==sourceDigest(proposal)||e.quality_accepted!==false||e.method!==undefined&&!['source-label-context/2','source-label-path-preview/3','source-label-pure-region/4','source-label-source-region/5'].includes(e.method)||!Array.isArray(e.attempts)||e.attempts.length!==2||new Set(e.attempts.map(a=>a.id)).size!==2||e.attempts.some(a=>!a.id||a.reading.status!=='clear'||a.reading.exclusively_label!==true||a.reading.text!==proposal.text||a.reading.rotation!==proposal.rotation))throw Error('SOURCE_LABEL_INDEPENDENT_PROOF_REQUIRED');
  if(e.method==='source-label-pure-region/4'||e.method==='source-label-source-region/5'){
@@ -77,6 +78,7 @@ export function assertSourceLabelEvidence(index:ReferenceIndex,proposal:SourceLa
     const r=a.reading,preview=a.numeric_preview,b=proposal.bounds,pad=i===0?3:1,left=Math.max(0,Math.floor(b[0])-pad),top=Math.max(0,Math.floor(b[1])-pad),crop={left,top,width:Math.min(index.source.width,Math.ceil(b[2])+pad)-left,height:Math.min(index.source.height,Math.ceil(b[3])+pad)-top};
     if(e.method==='source-label-source-region/5'&&preview?.supplied_to_reader!==false)return false;
     if(!r.pure_text_region||!r.baseline_direction||!r.orientation_view||r.rotation!==sourceLabelOrientation(r.baseline_direction,r.orientation_view)||sourceDigest(a.view.crop)!==sourceDigest(crop)||a.view.display_scale!==Math.min(8,Math.max(1,Math.ceil(768/Math.max(crop.width,crop.height))))||preview?.source_sha256!==index.source.sha256||preview.paths_sha256!==binding!.paths_sha256||sourceDigest(preview.path_ids)!==sourceDigest(paths!.map(p=>p.id)))return false;
+    if(e.orientation_revision===SOURCE_LABEL_ORIENTATION_REVISION){const vertical=b[3]-b[1]>b[2]-b[0];if(r.orientation_view!==(vertical?'READING_90':'BASE')||(a.reading_views?.length??0)!==(vertical?1:0))return false;}
     if(r.orientation_view==='BASE')return true;
     const v=a.reading_views?.find(v=>v.id===r.orientation_view),rotation=r.orientation_view==='READING_90'?90:270;
     return Boolean(v&&v.source_sha256===index.source.sha256&&/^[a-f0-9]{64}$/.test(v.view_sha256)&&v.view.rotation===rotation&&sourceDigest(v.view.crop)===sourceDigest(crop)&&v.view.display_scale===a.view.display_scale&&v.width===crop.height*a.view.display_scale&&v.height===crop.width*a.view.display_scale);

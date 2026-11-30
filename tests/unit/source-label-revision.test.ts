@@ -138,3 +138,11 @@ for(const fault of ['relocation','unknown-version','bad-attempts'])test('canonic
  if(fault==='bad-attempts')f.evidence.attempts={};
  assert.throws(()=>f.prepare(),/SOURCE_LABEL_INDEPENDENT_PROOF_REQUIRED/);assert.equal(f.work.pending_source_label,undefined);assert.equal(f.work.active_batch,undefined);
 });
+
+for(const fault of ['none','unknown-revision','opposite-view','extra-view','incompatible-method']as const)test('single-frame source evidence binds its report to the supplied image: '+fault,()=>{
+ const f=fixture(),paths=f.proposal.ids.map((id:string)=>f.index.items.find((i:any)=>i.id===id));f.evidence.report_schema_revision='clear-without-relocation/2';f.evidence.method='source-label-source-region/5';f.evidence.orientation_revision=fault==='unknown-revision'?'future/99':'single-source-frame/1';f.evidence.region_binding=sourceLabelRegionBinding(f.index.source.sha256,f.proposal,paths);
+ f.evidence.attempts=f.evidence.attempts.map((a:any,i:number)=>{const b=f.proposal.bounds,pad=i===0?3:1;return {...a,view:{crop:{left:b[0]-pad,top:b[1]-pad,width:b[2]-b[0]+2*pad,height:b[3]-b[1]+2*pad},display_scale:8},reading:{...a.reading,pure_text_region:true,orientation_view:'BASE',baseline_direction:'right'},numeric_preview:{source_sha256:f.index.source.sha256,paths_sha256:sourceDigest(paths),path_ids:paths.map((p:any)=>p.id),supplied_to_reader:false}};});
+ if(fault==='incompatible-method')f.evidence.method='source-label-context/2';
+ if(fault==='opposite-view')Object.assign(f.evidence.attempts[0].reading,{orientation_view:'READING_270',baseline_direction:'down'});if(fault==='extra-view')f.evidence.attempts[0].reading_views=[{id:'READING_270'}];
+ if(fault==='none')assert.throws(()=>f.prepare(),/SOURCE_LABEL_REGION_INK_PROOF_REQUIRED/,'Valid frame still requires independent ink proof');else{assert.throws(()=>f.prepare(),/SOURCE_LABEL_REGION_PROOF_REQUIRED/);assert.equal(f.work.pending_source_label,undefined);assert.equal(f.work.active_batch,undefined);}
+});

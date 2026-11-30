@@ -649,3 +649,7 @@ BUG193 / #20：原始大图实际竖向裁片0度有字、90/270放大图全白�
 
 ## BUG197 — 确定性墨迹检查uncertain被可选分支跳过
 2026-12-01 / #20。原始大图某混合框在两个源模型clear时被迁移；实际旧worker明确CUT_CONNECTED_INK_OR_EMPTY，程序仅在clear附proof、其它状态继续undefined。已改共享预审/编译的硬拒绝门，fixture验证无Native派发且不花费后续源读，现代报告缺inkProof不能编译。保留已发生副作用及其失败证据，不选择该试验副本为恢复基线。详见[记录](2026-12-01-local-label-location-isolation.md)。
+
+
+## BUG198 — 同时供应相反阅读视图导致源文字方向误绑定
+2026-12-01 / #20。实际源像素与传输哈希一致，两名读者仍选反向视图；迁移被程序拒绝无Native副作用。改唯一Schema报告框、审计版本和编译校验；原图真实双读一致正确，不代表整图质量。详见[专项记录](2026-12-01-single-source-reading-frame.md)。
