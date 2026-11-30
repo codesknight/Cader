@@ -1,7 +1,96 @@
 """Bounded, readonly source-pixel curve proposals. Never drawing authority."""
 
 import copy
+import heapq
 import math
+
+
+def connected_stroke_candidate(item, roi, left, top):
+    """Follow actual connected source ink between retained ordered anchors.
+
+    This bounded fallback is not a symbol recognizer. No white gap is bridged,
+    no anchor is removed, and no disconnected component is silently selected.
+    """
+    import cv2
+    import numpy as np
+
+    from .source_index import source_ink
+
+    ink, _ = source_ink(roi)
+    distance = cv2.distanceTransform(ink, cv2.DIST_L2, 3)
+
+    def anchor(point):
+        x, y = point[0] - left, point[1] - top
+        candidates = [
+            ((a - x) ** 2 + (b - y) ** 2, (a, b))
+            for b in range(max(0, math.floor(y) - 2), min(ink.shape[0], math.ceil(y) + 3))
+            for a in range(max(0, math.floor(x) - 2), min(ink.shape[1], math.ceil(x) + 3))
+            if ink[b, a] and (a - x) ** 2 + (b - y) ** 2 <= 4
+        ]
+        return min(candidates)[1] if candidates else None
+
+    def route(start, target):
+        pending = [(math.dist(start, target), 0.0, start)]
+        best, prior = {start: 0.0}, {}
+        while pending and len(best) <= 20000:
+            _, cost, point = heapq.heappop(pending)
+            if cost != best[point]:
+                continue
+            if point == target:
+                path = [point]
+                while point != start:
+                    point = prior[point]
+                    path.append(point)
+                return path[::-1]
+            if cost > max(32, 4 * math.dist(start, target) + 12):
+                continue
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    x, y = point[0] + dx, point[1] + dy
+                    if (
+                        not (dx or dy)
+                        or not (0 <= x < ink.shape[1] and 0 <= y < ink.shape[0])
+                        or not ink[y, x]
+                    ):
+                        continue
+                    next_point, next_cost = (x, y), cost + math.hypot(dx, dy)
+                    if next_cost < best.get(next_point, math.inf):
+                        best[next_point], prior[next_point] = next_cost, point
+                        heapq.heappush(
+                            pending,
+                            (next_cost + math.dist(next_point, target), next_cost, next_point),
+                        )
+        return None
+
+    anchors = [anchor(p) for p in item["points"]]
+    if any(p is None for p in anchors):
+        return None
+    output, widths = [item["points"][0]], []
+    ends = list(range(1, len(anchors))) + ([0] if item["closed"] else [])
+    for first, last in zip(range(len(anchors)), ends, strict=False):
+        pixels = route(anchors[first], anchors[last])
+        if not pixels:
+            return None
+        widths.extend(max(0.5, 2 * float(distance[y, x]) - 1) for x, y in pixels)
+        simplified = cv2.approxPolyDP(np.asarray(pixels, dtype=np.float32), 0.65, False).reshape(
+            -1, 2
+        )
+        for x, y in simplified:
+            p = [float(x + left), float(y + top)]
+            if p != output[-1]:
+                output.append(p)
+        p = item["points"][last]
+        if p != output[-1]:
+            output.append(p)
+    if item["closed"] and output[-1] == output[0] and item["points"][-1] != item["points"][0]:
+        output.pop()
+    if not len(item["points"]) <= len(output) <= 256:
+        return None
+    width = round(float(np.median(widths)), 3)
+    if abs(width - item["stroke_width"]) <= item["stroke_width"] * 0.2:
+        width = item["stroke_width"]
+    candidate = {**copy.deepcopy(item), "points": output, "stroke_width": width}
+    return candidate if candidate != item else None
 
 
 def curve_candidate(item, circles, step=3):
@@ -125,9 +214,13 @@ def fit_paths(image_path, request):
         candidate, count = curve_candidate(item, circles)
         if len(candidate["points"]) > 256:
             candidate, count = curve_candidate(item, circles, step=6)
+        strategy = "ordered-arc-densification/1"
         if count < 3 or len(candidate["points"]) > 256:
-            unavailable.append({"id": item["id"], "reason": "NO_BOUNDED_CANDIDATE"})
-            continue
+            candidate = connected_stroke_candidate(item, roi, left, top)
+            if candidate is None:
+                unavailable.append({"id": item["id"], "reason": "NO_BOUNDED_CANDIDATE"})
+                continue
+            count, strategy = 0, "source-connected-stroke/1"
         support = path_support(image_path, {"source": request["source"], "items": [candidate]})[
             "checks"
         ][0]
@@ -139,6 +232,7 @@ def fit_paths(image_path, request):
                 "id": item["id"],
                 "path": {key: candidate[key] for key in ["points", "closed", "stroke_width"]},
                 "curved_segments": count,
+                "fit_method": strategy,
                 "source_support": support,
             }
         )

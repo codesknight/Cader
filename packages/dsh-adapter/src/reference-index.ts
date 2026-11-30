@@ -100,11 +100,21 @@ export async function checkSourcePaths(root: string, workspace: string, runDirec
         throw new Error('SOURCE_SUPPORT_REPORT_BINDING_INVALID');
     return value;
 }
+export function retainsSourceAnchors(item:SourceItem,proposal:{points:number[][];closed:boolean}){
+ if(item.kind!=='path'||proposal.closed!==item.closed)return false;
+ let cursor=0;
+ for(const anchor of item.points){
+  while(cursor<proposal.points.length&&!proposal.points[cursor]!.every((n,i)=>Math.abs(n-anchor[i]!)<=1e-6))cursor++;
+  if(cursor++>=proposal.points.length)return false;
+ }
+ return true;
+}
 export async function fitSourcePaths(root:string,workspace:string,runDirectory:string,path:string,index:ReferenceIndex,items:SourceItem[],signal:AbortSignal){
     const value=await localSourceCheck(root,workspace,runDirectory,path,{source:index.source,items:items.map(i=>({...i,stroke_width:i.kind==='path'?i.stroke_width??1:undefined}))},signal,'fit-paths'),r=value.report;
     const rows=[...r.proposals??[],...r.unavailable??[]];
     if(r.method!=='source-curve-candidate/1'||!Array.isArray(r.proposals)||!Array.isArray(r.unavailable)||rows.length!==items.length||new Set(rows.map((row:any)=>row.id)).size!==items.length||rows.some((row:any)=>!items.some(i=>i.id===row.id))||r.proposals.some((row:any)=>!Array.isArray(row.path?.points)||row.path.points.length<3||row.path.points.length>256||row.path.points.some((p:any)=>!Array.isArray(p)||p.length!==2||p.some((v:unknown)=>typeof v!=='number'||!Number.isFinite(v)))||typeof row.path.closed!=='boolean'||!Number.isFinite(row.path.stroke_width)||row.source_support?.id!==row.id||row.source_support?.source_supported!==true))throw Error('SOURCE_CURVE_REPORT_INVALID');
-    return value as {path:string;report:{method:'source-curve-candidate/1';source_sha256:string;proposals:{id:string;path:{points:[number,number][];closed:boolean;stroke_width:number};source_support:unknown}[];unavailable:{id:string;reason:string}[];quality_accepted:false}};
+    if(r.proposals.some((row:any)=>!retainsSourceAnchors(items.find(i=>i.id===row.id)!,row.path)||row.fit_method!==undefined&&!['ordered-arc-densification/1','source-connected-stroke/1'].includes(row.fit_method)))throw Error('SOURCE_CURVE_ANCHORS_CHANGED');
+    return value as {path:string;report:{method:'source-curve-candidate/1';source_sha256:string;proposals:{id:string;path:{points:[number,number][];closed:boolean;stroke_width:number};fit_method?:'ordered-arc-densification/1'|'source-connected-stroke/1';source_support:unknown}[];unavailable:{id:string;reason:string}[];quality_accepted:false}};
 }
 export async function proposeSourceGaps(root:string,workspace:string,runDirectory:string,path:string,index:ReferenceIndex,input:Parameters<typeof compareSourceNative>[4],signal:AbortSignal){
  if(input.gap_scope&&(!/^[a-f0-9]{64}$/.test(input.gap_scope.evidence_sha256)||!input.gap_scope.boxes.length||input.gap_scope.boxes.length>64||input.gap_scope.boxes.some(b=>b.length!==4||b.some(n=>!Number.isSafeInteger(n))||b[0]<0||b[1]<0||b[2]>index.source.width||b[3]>index.source.height||b[2]<=b[0]||b[3]<=b[1]||Math.max(b[2]-b[0],b[3]-b[1])>512)))throw Error('SOURCE_GAP_SCOPE_INVALID');
