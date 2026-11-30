@@ -640,3 +640,6 @@ BUG193 / #20：原始大图实际竖向裁片0度有字、90/270放大图全白�
 
 ## BUG194 — 截图浮点负零与严格 JSON 输出不兼容
 2026-12-01 / #20。已复现MCP capture.plain舍入微小负数为-0.0，真实DSH输出管线拒绝；MCP仅规范已舍入的零，非有限数仍拒绝，Cader新增stdio回归。实际attempt60原请求回执成功，但完整被拒绝响应缺失，不能唯一归因；旧unknown、窗口和原PNG保持。代码回归通过，真实整图验收仍待完成。详见[记录](2026-12-01-capture-json-numbers.md)。
+
+## BUG195 — 源读者工具可用性与clear定位候选契约不一致
+2026-12-01 / #20。真实attempt61重复出现未开放view工具调用及MALFORMED_RESPONSE；clear附可选定位候选又被降级。源标注专用onlyTools只允许报告，图像目录结合实际工具可用性；Schema禁止clear与候选混填，复用有限仅格式重交，不允许判断/文字/方向漂移。缓存加入报告版本，旧拒绝保留；未提升真实不确定或绕过Native门。定向及Harness通过，真实整图待复验。见[专项记录](2026-12-01-source-reader-report-contract.md)。

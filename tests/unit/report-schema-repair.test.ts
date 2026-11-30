@@ -47,3 +47,22 @@ test('two actual DSH source-label readers each repair a late schema error withou
  runtime.ctx.on('llm/stream',async function*(request):AsyncGenerator<StreamChunk>{models++;assert.doesNotMatch(JSON.stringify(request),/SECRET_PRODUCER_LITERAL/);yield* call('cader_submit_source_label_observation',{status:'uncertain',text:'10kΩ',orientation_view:'BASE',baseline_direction:'right',pure_text_region:true,evidence:models%5===0?'Source remains uncertain':'x'.repeat(601)},models);});
  try{runtime.enableTaskBudget();const result=await runtime.observeSourceLabel(path,index,proposal,paths);assert.equal(models,10);assert.equal(runtime.budgetState().model_steps,10);assert.equal(result.attempts.length,2);assert.notEqual(result.attempts[0]!.id,result.attempts[1]!.id);assert.ok(result.attempts.every(a=>a.reading.status==='uncertain'));assert.equal(events.filter(e=>e.type==='agent.schema_repair').length,2);assert.equal(result.quality_accepted,false);}finally{await runtime.dispose();delete process.env.CADER_LABEL_SCHEMA_FIXTURE;}
 });
+
+for(const drift of [false,true])test('source-label clear report excludes relocation and actual DSH allows only bounded format repair: '+drift,async()=>{
+ const config=await loadConfig(process.cwd());const key='CADER_CANONICAL_LABEL_FIXTURE';process.env[key]='offline-fixture';const events:any[]=[];
+ const runtime=await createLiveRuntime({...config,root:process.cwd(),runDirectory:resolve('.cader/tests/label-canonical-'+drift),runtime:{...config.runtime,max_task_model_steps:20},profiles:config.profiles.map(p=>({...p,api_key_env:key})),onEvent:e=>events.push(e)});
+ const path='benchmark/fixtures/vision-calibration.png',image=await readReferenceImage(process.cwd(),path),sha=createHash('sha256').update(image.data).digest('hex'),index={source:{sha256:sha,width:image.width,height:image.height}}as ReferenceIndex;
+ const proposal={ids:['a'],bounds:[10,10,40,25]as[number,number,number,number],text:'SECRET_PRODUCER_LITERAL',rotation:0 as const},paths:SourceItem[]=[{id:'a',kind:'path',status:'proposal',bounds:[11,11,30,20],points:[[11,11],[30,20]],closed:false,pixel_length:20}];let models=0;
+ runtime.ctx.on('llm/stream',async function*(request):AsyncGenerator<StreamChunk>{
+  models++;assert.deepEqual(request.tools?.map(t=>t.name),['cader_submit_source_label_observation']);
+  const messages=JSON.stringify(request.messages);assert.doesNotMatch(messages,/SECRET_PRODUCER_LITERAL/);
+  const available=(request.messages as any[]).flatMap(m=>m.content).filter(b=>b.type==='text').flatMap(b=>b.text.split('\n')).flatMap((line:string)=>{try{return[JSON.parse(line)]}catch{return[]}}).find(v=>v.image_catalog);
+  assert.ok(available?.image_catalog.length>0);assert.ok(available.image_catalog.every((i:any)=>i.crop_allowed===false));assert.equal(available.remaining_image_views,0);
+  yield* call('cader_submit_source_label_observation',{status:'clear',text:drift&&models%5===0?'CHANGED':'X7',pure_text_region:true,orientation_view:'BASE',baseline_direction:'right',evidence:'Canonical independent source fixture',...models%5?{candidates:[{bounds:[.2,.2,.3,.3],text:'X7',rotation:0}]}:{}},models);
+ });
+ try{
+  runtime.enableTaskBudget();const action=()=>runtime.observeSourceLabel(path,index,proposal,paths);
+  if(drift){await assert.rejects(action());assert.equal(models,5);assert.ok(events.some(e=>e.type==='tool.result'&&e.error?.info?.code==='REPORT_SCHEMA_REPAIR_SEMANTIC_DRIFT'));return;}
+  const evidence=await action();assert.equal(models,10);assert.equal(evidence.report_schema_revision,'clear-without-relocation/2');assert.equal(evidence.attempts.length,2);assert.notEqual(evidence.attempts[0]!.id,evidence.attempts[1]!.id);assert.ok(evidence.attempts.every(a=>a.reading.status==='clear'&&!a.reading.candidates?.length));assert.equal(events.filter(e=>e.type==='agent.schema_repair').length,2);assert.equal(evidence.quality_accepted,false);
+ }finally{await runtime.dispose();delete process.env[key];}
+});

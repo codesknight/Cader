@@ -918,3 +918,5 @@ Label-literal readers receive only actual source pixels and their rotated views.
 
 
 Rotated views materialize the original-coordinate crop, rotate that local crop, then apply nearest-neighbor display enlargement. Original pixels and the source file are preserved. Audit records the preparation revision; rejected old measurements remain historical while corrected measurements may be reviewed again, without granting drawing or completion authority.
+
+Modern independent source-label observation exposes only its report submission tool. Source and available rotated views are attached directly; a zero image-view allowance never advertises additional cropping. A clear report cannot include relocation candidates and must be resubmitted consistently within bounded format repair. Judgment, literal and direction stay fixed; genuine rejection or uncertainty is not promoted. The revised report contract binds fresh cache entries while retaining previous failures and cumulative usage.

@@ -126,3 +126,10 @@ for(const visible of [false,true,undefined])test('source-only region evidence ne
  f.evidence.attempts=f.evidence.attempts.map((a:any,i:number)=>{const b=f.proposal.bounds,pad=i===0?3:1;return {...a,view:{crop:{left:b[0]-pad,top:b[1]-pad,width:b[2]-b[0]+2*pad,height:b[3]-b[1]+2*pad},display_scale:8},reading:{...a.reading,pure_text_region:true,orientation_view:'BASE',baseline_direction:'right'},numeric_preview:{source_sha256:f.index.source.sha256,paths_sha256:sourceDigest(paths),path_ids:paths.map((p:any)=>p.id),supplied_to_reader:visible}};});
  if(visible===false){assert.equal(f.prepare().operations.length,3);assert.equal(f.work.pending_source_label!.quality_accepted,false);}else assert.throws(()=>f.prepare(),/SOURCE_LABEL_REGION_PROOF_REQUIRED/);
 });
+
+for(const fault of ['relocation','unknown-version','bad-attempts'])test('canonical clear evidence cannot retain contradictory localization metadata: '+fault,()=>{
+ const f=fixture();f.evidence.report_schema_revision=fault==='unknown-version'?'future/999':'clear-without-relocation/2';
+ if(fault==='relocation')f.evidence.attempts[0].reading.candidates=[{bounds:[0,0,1,1],text:'OTHER',rotation:0}];
+ if(fault==='bad-attempts')f.evidence.attempts={};
+ assert.throws(()=>f.prepare(),/SOURCE_LABEL_INDEPENDENT_PROOF_REQUIRED/);assert.equal(f.work.pending_source_label,undefined);assert.equal(f.work.active_batch,undefined);
+});

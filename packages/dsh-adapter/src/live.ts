@@ -630,7 +630,7 @@ export async function createLiveRuntime(options: LiveOptions) {
                   return {image_ref:ref,...(sourceViewLimits?{source_sha256:source?.source_sha256}:source),
                     purposes:purposes.length?purposes:[cadImageSnapshots.get(path)?.purpose??'opened workspace image'],
                     ...(cadImageSnapshots.has(path)&&(!request.independentEvidence||request.cadReview)?{cad_capture_snapshot:cadImageSnapshots.get(path)}:{}),
-                    crop_allowed:!sourceViewLimits||path===request.image,
+                    crop_allowed:active.some(tool=>tool.name==='cader_view_image')&&(!sourceViewLimits||path===request.image),
                     crop_coordinates:sourceViewLimits?'normalized-BASE-0..1':'selected-image-original-pixel-edges'};
                 }),
                 remaining_image_views:request.maxImageViews===undefined?null:Math.max(0,request.maxImageViews-imageViews),

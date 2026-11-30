@@ -1,6 +1,6 @@
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {parseReferenceIndex,sourceLabelRegionBinding,sourceLabelOrientation} from '@cader/dsh-adapter';
+import {parseReferenceIndex,sourceLabelRegionBinding,sourceLabelOrientation,SOURCE_LABEL_REPORT_REVISION} from '@cader/dsh-adapter';
 import type {ReferenceIndex,SourceItem,SourceLabelProposal,SourceLabelEvidence} from '@cader/dsh-adapter';
 import {sourceDigest,assertSourceWorklist,sourceItemOwner,sourceItemOperation,verifySourceCheckpoint,cadRequestDigest} from './source-worklist.js';
 import type {SourceState,SourceWorklist,SourceTextInkProof} from './source-worklist.js';
@@ -67,6 +67,7 @@ export function sourceLabelCandidate(index:ReferenceIndex,work:SourceWorklist,pr
 }
 
 export function assertSourceLabelEvidence(index:ReferenceIndex,proposal:SourceLabelProposal,e:SourceLabelEvidence,paths?:SourceItem[]){
+ if(e?.report_schema_revision!==undefined&&(e.report_schema_revision!==SOURCE_LABEL_REPORT_REVISION||!Array.isArray(e.attempts)||e.attempts.some(a=>a.reading.candidates?.length)))throw Error('SOURCE_LABEL_INDEPENDENT_PROOF_REQUIRED');
  if(e?.contract!=='cader-source-label-observation/1'||e.source_sha256!==index.source.sha256||e.proposal_sha256!==sourceDigest(proposal)||e.quality_accepted!==false||e.method!==undefined&&!['source-label-context/2','source-label-path-preview/3','source-label-pure-region/4','source-label-source-region/5'].includes(e.method)||!Array.isArray(e.attempts)||e.attempts.length!==2||new Set(e.attempts.map(a=>a.id)).size!==2||e.attempts.some(a=>!a.id||a.reading.status!=='clear'||a.reading.exclusively_label!==true||a.reading.text!==proposal.text||a.reading.rotation!==proposal.rotation))throw Error('SOURCE_LABEL_INDEPENDENT_PROOF_REQUIRED');
  if(e.method==='source-label-pure-region/4'||e.method==='source-label-source-region/5'){
   let valid=false;
