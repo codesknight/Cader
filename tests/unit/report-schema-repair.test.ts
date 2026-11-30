@@ -11,6 +11,13 @@ function* call(name:string,args:unknown,n:number):Generator<StreamChunk>{
  yield {type:'block-start',index:0,blockType:'tool-call'};yield {type:'tool-call-delta',index:0,id,name,argumentsDelta:argumentsText};yield {type:'block-end',index:0,block:{type:'tool-call',id,name,arguments:argumentsText}};yield {type:'finish',reason:{kind:'tool-calls'}};
 }
 
+for(const mode of ['absent','present','added','removed','changed']as const)test('format repair preserves optional field presence and value: '+mode,async()=>{
+ const config=await loadConfig(process.cwd());process.env.CADER_OPTIONAL_SCHEMA_FIXTURE='offline-fixture';const runtime=await createLiveRuntime({...config,root:process.cwd(),runDirectory:resolve('.cader/tests/optional-report-'+mode),profiles:config.profiles.map(p=>({...p,api_key_env:'CADER_OPTIONAL_SCHEMA_FIXTURE'}))});let models=0,submitted=false;
+ const report:ToolDefinition={name:'cader_submit_optional_report',description:'Readonly optional-format fixture',parameters:{type:'object',additionalProperties:false,properties:{status:{type:'string'},evidence:{type:'string',maxLength:10},candidates:{type:'array',items:{type:'number'}}},required:['status','evidence']},output:{schema:{type:'string'},render:(_a,v)=>[{type:'text',text:String(v)}]},async execute(args,exec){assertToolArguments(report,args);submitted=true;exec.concludeTurn();return 'submitted';}};
+ runtime.ctx.on('llm/stream',async function*():AsyncGenerator<StreamChunk>{models++;const present=models===1?['present','removed','changed'].includes(mode):['present','added','changed'].includes(mode);yield* call(report.name,{status:'uncertain',evidence:models===1?'x'.repeat(11):'brief',...present?{candidates:[mode==='changed'&&models===2?2:1]}:{}},models);});
+ try{const result=await runtime.run(config.profiles.find(p=>p.role==='vision')!.id,'Readonly fixture',{maxModelSteps:1,schemaRepair:{tool:report.name,maxSteps:1,preserveFields:['status','candidates']},onlyTools:[report.name],extraTools:[report],resultText:()=>submitted?'submitted':undefined});assert.equal(models,2);assert.equal(submitted,['absent','present'].includes(mode));assert.equal(result.status,submitted?'succeeded':'failed');}finally{await runtime.dispose();delete process.env.CADER_OPTIONAL_SCHEMA_FIXTURE;}
+});
+
 // Actual DSH invocation/validation/budget hooks, deterministic provider only.
 // No paid model, image interpretation or CAD result is claimed here.
 for(const mode of ['repair','exhausted','other-tool','semantic-drift','semantic','valid','global-budget','invalid-role']as const)test('report schema repair is bounded and readonly: '+mode,async()=>{

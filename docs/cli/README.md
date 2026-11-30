@@ -881,3 +881,6 @@ Checkpoint continuation also routes retained source-region repair hints by actua
 Controlled label readers may receive a content-bound numeric preview of the selected paths, aligned to the unmodified source crop. This is explicitly neither source pixels nor an AutoCAD screenshot, and grants no approval. Exact source readings, path membership, Native verification and final quality gates remain mandatory; changed preview files cause rejection.
 
 During source-label repair, Main may call the dynamically offered cader_review_source_label with the complete IDs, original-pixel bounds, tentative literal and rotation. It consults independent source readers without creating or deleting CAD, even when Main has no image-view calls left. Source approval can be reused for an identical subsequent refine-source-label proposal; fresh Native, permission and final quality checks remain mandatory. Refusals return errors and source feedback; provider failures hand back to Scheduler.
+
+
+A refused source-label review may include localization_hypotheses: bounded single-label hypotheses mapped by Harness from each independent reader’s actual CONTEXT crop into original pixels. They grant no approval. Main must query the complete group and obtain independent reads for the new exact proposal before any mutation; missing reliable candidates leave the refusal unresolved.

@@ -7,6 +7,23 @@ import {readReferenceImage} from '@cader/config';
 import {observeSourceLabel} from '@cader/dsh-adapter';
 import type {SourceItem,ReferenceIndex} from '@cader/dsh-adapter';
 
+for(const scenario of ['mapped','out-of-range','inverted','unrelated','clear-candidate','blank-literal','excess-candidates']as const)test('source label localization stays a bounded source-only hypothesis: '+scenario,async()=>{
+ const file='benchmark/fixtures/vision-calibration.png',image=await readReferenceImage(process.cwd(),file),sha=createHash('sha256').update(image.data).digest('hex'),index={source:{sha256:sha,width:image.width,height:image.height}}as ReferenceIndex;
+ const proposal:any={ids:['a'],bounds:[40,40,70,60],text:'SECRET_PRODUCER_LITERAL',rotation:0},paths:SourceItem[]=[{id:'a',kind:'path',status:'proposal',bounds:[42,42,50,50],points:[[42,42],[50,50]],closed:false,pixel_length:12}];let calls=0;
+ const run=async(_p:string,instruction:string,r:any)=>{
+  calls++;assert.doesNotMatch(instruction,/SECRET_PRODUCER_LITERAL/);assert.match(instruction,/CONTEXT/);const crop=r.sourceDetails[0].view.crop;
+  const bounds=[(44-crop.left)/crop.width,(43-crop.top)/crop.height,(56-crop.left)/crop.width,(54-crop.top)/crop.height];
+  if(scenario==='out-of-range')bounds[0]=-0.1;if(scenario==='inverted')bounds[2]=bounds[0]!-0.01;if(scenario==='unrelated')bounds.splice(0,4,0,0,0.05,0.05);
+  const candidate={bounds,text:scenario==='blank-literal'?'   ':'X7',rotation:90},row={status:scenario==='clear-candidate'?'clear':'reject',text:'mixed source labels',rotation:90,exclusively_label:scenario==='clear-candidate',evidence:'Independent source fixture',candidates:scenario==='excess-candidates'?[candidate,candidate,candidate]:[candidate]};
+  await r.extraTools[0].execute(row,{concludeTurn(){}});return{id:'localization-reader-'+calls,status:'succeeded'}as any;
+ };
+ const action=()=>observeSourceLabel(run,'fixture',process.cwd(),file,index,proposal,paths);
+ if(scenario!=='mapped'){await assert.rejects(action());assert.equal(calls,1);return;}
+ const report=await action();assert.equal(calls,2);assert.equal(report.quality_accepted,false);
+ for(const attempt of report.attempts){assert.equal(attempt.reading.status,'reject');assert.equal(attempt.reading.exclusively_label,false);assert.deepEqual(attempt.localization_hypotheses,[{bounds:[44,43,56,54],text:'X7',rotation:90,coordinate_system:'original-pixels-top-left-y-down',quality_accepted:false}]);}
+ assert.notDeepEqual(report.attempts[0]!.reading.candidates![0]!.bounds,report.attempts[1]!.reading.candidates![0]!.bounds,'Each reader uses its own actual context frame');
+});
+
 for(const scenario of ['clear','single-path','disagree','diagram','uncertain','provider-failure','source-drift','duplicate-path']as const)test('label reads are independent source-only evidence: '+scenario,async()=>{
  const file='benchmark/fixtures/vision-calibration.png',image=await readReferenceImage(process.cwd(),file),sha=createHash('sha256').update(image.data).digest('hex'),index={source:{sha256:scenario==='source-drift'?'b'.repeat(64):sha,width:image.width,height:image.height}}as ReferenceIndex,proposal:any={ids:['a','b'],bounds:[10,10,40,25],text:'SECRET_PRODUCER_LITERAL',rotation:0};
  if(scenario==='single-path')proposal.ids=['a'];

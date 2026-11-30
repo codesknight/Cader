@@ -559,7 +559,7 @@ export async function createLiveRuntime(options: LiveOptions) {
             if (hidden.length) agentCtx.tools.restrict({ deny: hidden });
             agentCtx.tools.guard(exec => {
               if(schemaRepairActive&&exec.name!==request.schemaRepair!.tool)return {reason:'Only resubmit the same observation report during schema repair',info:{name:'CaderPolicyError',code:'REPORT_SCHEMA_REPAIR_ONLY'}};
-              if(schemaRepairActive&&(request.schemaRepair!.preserveFields??[]).some(k=>!exec.arguments||typeof exec.arguments!=='object'||!Object.hasOwn(exec.arguments,k)||JSON.stringify((exec.arguments as Record<string,unknown>)[k])!==JSON.stringify(schemaRepairBinding?.[k])))return {reason:'Format repair cannot change the observation judgment or literal',info:{name:'CaderPolicyError',code:'REPORT_SCHEMA_REPAIR_SEMANTIC_DRIFT'}};
+              if(schemaRepairActive&&(request.schemaRepair!.preserveFields??[]).some(k=>!exec.arguments||typeof exec.arguments!=='object'||Object.hasOwn(exec.arguments,k)!==Object.hasOwn(schemaRepairBinding??{},k)||JSON.stringify((exec.arguments as Record<string,unknown>)[k])!==JSON.stringify(schemaRepairBinding?.[k])))return {reason:'Format repair cannot change the observation judgment or literal',info:{name:'CaderPolicyError',code:'REPORT_SCHEMA_REPAIR_SEMANTIC_DRIFT'}};
               if (!allowed.includes(exec.name) || options.toolAvailable?.(exec.name) === false || (exec.name === 'cader_delegate' && !profile.can_delegate))
                 return { reason: 'Tool is unavailable to this role', info: { name: 'CaderPolicyError', code: 'PERMISSION_DENIED' } };
               if(handoff){
@@ -729,8 +729,8 @@ export async function createLiveRuntime(options: LiveOptions) {
               if(request.schemaRepair){
                 schemaFailureStep=undefined;schemaRepairBinding=undefined;
                 if(exec.name===request.schemaRepair.tool&&result.isError)try{
-                  const args=exec.arguments,fields=request.schemaRepair.preserveFields??[];
-                  if(JSON.parse(result.error.message).code==='TOOL_ARGUMENTS_INVALID'&&args&&typeof args==='object'&&!Array.isArray(args)&&fields.every(k=>Object.hasOwn(args,k))){schemaFailureStep=agentSteps;schemaRepairBinding=structuredClone(Object.fromEntries(fields.map(k=>[k,(args as Record<string,unknown>)[k]])));}
+                  const args=exec.arguments,fields=request.schemaRepair.preserveFields??[],required=(request.extraTools?.find(t=>t.name===request.schemaRepair!.tool)?.parameters as {required?:string[]}|undefined)?.required??[];
+                  if(JSON.parse(result.error.message).code==='TOOL_ARGUMENTS_INVALID'&&args&&typeof args==='object'&&!Array.isArray(args)&&fields.every(k=>Object.hasOwn(args,k)||!required.includes(k))){schemaFailureStep=agentSteps;schemaRepairBinding=structuredClone(Object.fromEntries(fields.filter(k=>Object.hasOwn(args,k)).map(k=>[k,(args as Record<string,unknown>)[k]])));}
                 }catch{/* Semantic/provider failures do not authorize format repair. */}
               }
               let cadFailure: unknown;

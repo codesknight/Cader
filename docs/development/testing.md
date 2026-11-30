@@ -601,3 +601,9 @@ BUG180 / #20（2026-11-30）：真实Main因自身看图额度耗尽且不确定
 BUG180最终复验：加入既有验证预留分类后，pnpm typecheck通过；pnpm test 842/842、0失败/0跳过；pnpm smoke通过。最终日志bug180-typecheck-final4.txt、bug180-full-test-final.txt、bug180-smoke-final.txt保留；未冒称新Python测试或真实新入口通过。当前实机继续旧已加载版本，0unknown，完整验收尚未通过。
 
 BUG180精确提案绑定补齐：有效证据缓存还绑定完整提案SHA，微小bounds变化不能误用四舍五入后相同的缓存键。新增0.0004源像素框变化必须重读的Harness用例；typecheck、标签定向71/71、pnpm test 843/843（0失败/跳过）及pnpm smoke通过。此前842项及早期失败保留。日志bug180-typecheck-exact-proposal.txt、bug180-targeted-exact-proposal.txt、bug180-full-test-exact-proposal.txt、bug180-smoke-exact-proposal.txt为实际输出。新入口未在旧实机进程热注入，仍待安全冷加载。
+
+
+2026-11-30 / BUG181 / #20：pnpm typecheck通过（bug181-typecheck-final2.txt）；node --test dist/tests/unit/source-label-observation.test.js dist/tests/unit/source-label-harness.test.js 44/44、0skip通过（bug181-targeted-final.txt）。首轮typecheck误替换legacy fixture、首轮定向浮点ceil多1px失败均保留并修复。定位测试及DSH/模型/Native确定性fixture，不是真实模型或CAD验收；Python未变。全量及smoke结果后补。
+
+
+BUG181最终复验 / #20：pnpm typecheck通过；58项标签/DSH/Schema定向通过；pnpm test 856/856、0失败/0跳过；pnpm smoke通过（真实DSH组件，确定性provider/Native，非付费模型/真实CAD/完整app profile）。初次全量850/851暴露可选保留字段导致格式修复无法触发，已修复为保留可选字段有无及值，新增5项禁止添加/删除/改写候选的用例。早期失败、修正及最终日志bug181-typecheck-final4.txt、bug181-targeted-final3.txt、bug181-full-test-final.txt、bug181-smoke-final.txt均保留。Python未改；真实新定位反馈及整图仍待验。
