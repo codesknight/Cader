@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {sourceLabelRegionBinding} from '@cader/dsh-adapter';
 import {createSourceWorklist,sourceItemOperation,sourceDigest,sourceLabelCandidate,sourceLabelGroup,prepareSourceLabelRevision,reconcileSourceBatch,verifySourceCheckpoint,finalizeSourceLabelRevision,reconcileKnownSourceCheckpoint} from '@cader/profile';
 
 function fixture(){
@@ -111,4 +112,11 @@ test('one complete glyph path uses the same two-reader proof, Native prefix and 
  const f=fixture();Object.assign(f.proposal,{ids:['p0'],bounds:[9,9,16,21],text:'3'});f.evidence.proposal_sha256=sourceDigest(f.proposal);for(const a of f.evidence.attempts)a.reading.text='3';
  assert.equal(f.prepare(f.entities,2).operations.length,2);reconcileSourceBatch(f.work,[f.ack(0),f.ack(1)]);const current=[f.entities[1]!,f.entities[2]!,f.textNative()];assert.equal(verifySourceCheckpoint(f.index,f.work,current).ok,true);
  const migration=await finalizeSourceLabelRevision(f.index,f.work,current,await mkdtemp(resolve('.cader/tests/label-single-glyph-')));assert.equal(migration.prior.length,1);assert.equal(f.index.items.length,3);assert.equal(f.work.items.p0,undefined);assert.deepEqual(f.work.items.p1!.entity_ids,[2]);assert.equal(migration.quality_accepted,false);
+});
+
+for(const fault of ['none','paths','bounds','pure','orientation','missing-view','crop','preview','literal','duplicate','mixed','no-paths']as const)test('damaged owned label region still requires bound independent source evidence: '+fault,()=>{
+ const f=fixture(),paths=f.proposal.ids.map((id:string)=>f.index.items.find((i:any)=>i.id===id));f.evidence.method='source-label-pure-region/4';f.evidence.region_binding=sourceLabelRegionBinding(f.index.source.sha256,f.proposal,paths);
+ f.evidence.attempts=f.evidence.attempts.map((a:any,i:number)=>{const b=f.proposal.bounds,pad=i===0?3:1,crop={left:b[0]-pad,top:b[1]-pad,width:b[2]-b[0]+2*pad,height:b[3]-b[1]+2*pad};return {...a,view:{crop,display_scale:8},reading:{...a.reading,pure_text_region:true,orientation_view:'BASE',baseline_direction:'right'},numeric_preview:{source_sha256:f.index.source.sha256,paths_sha256:sourceDigest(paths),path_ids:paths.map((p:any)=>p.id)}};});
+ if(fault==='paths')f.evidence.region_binding.paths_sha256='e'.repeat(64);if(fault==='bounds')f.evidence.region_binding.bounds[0]--;if(fault==='pure')f.evidence.attempts[1].reading.pure_text_region=false;if(fault==='orientation')f.evidence.attempts[1].reading.baseline_direction='up';if(fault==='missing-view'){f.evidence.attempts[1].reading.orientation_view='READING_90';f.evidence.attempts[1].reading.baseline_direction='down';}if(fault==='crop')f.evidence.attempts[1].view.crop.left--;if(fault==='preview')f.evidence.attempts[0].numeric_preview.paths_sha256='e'.repeat(64);if(fault==='literal')f.evidence.attempts[1].reading.text='10KΩ';if(fault==='duplicate')f.evidence.attempts[1].id=f.evidence.attempts[0].id;if(fault==='mixed')f.evidence.attempts[0].reading.status='reject';if(fault==='no-paths')f.evidence.region_binding=undefined;
+ if(fault==='none'){assert.equal(f.prepare().operations.length,3);assert.equal(f.work.pending_source_label!.evidence.method,'source-label-pure-region/4');assert.equal(f.work.pending_source_label!.quality_accepted,false);}else{assert.throws(()=>f.prepare(),/SOURCE_LABEL_/);assert.equal(f.work.pending_source_label,undefined);assert.equal(f.work.active_batch,undefined);}
 });

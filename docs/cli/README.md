@@ -909,3 +909,6 @@ For a verified checkpoint recovery with every source item confirmed and no unfin
 
 
 Completed path revisions restored through a verified checkpoint may await a new complete-window review when current fork ownership and source/target hashes match. Historical create IDs stay intact; the new mapping binds current entities. Old visual acceptance is never reused. Incomplete, unknown, unmapped or mismatched evidence still blocks.
+
+
+Damaged traced text can be repaired after program checks of the complete bounded task-owned path group and two independent observations of one complete text-only source label. Old fragments need not already resemble correct glyphs. Wires, symbols, neighboring labels and unclear literals still block. Actual rotated source views aid vertical reading; program converts character-order direction into CAD angle. Post-write and whole-drawing acceptance remain mandatory.

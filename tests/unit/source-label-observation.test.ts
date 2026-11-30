@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {mkdtemp,readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {readReferenceImage} from '@cader/config';
-import {observeSourceLabel} from '@cader/dsh-adapter';
+import {observeSourceLabel,sourceLabelOrientation,sourceLabelRegionBinding} from '@cader/dsh-adapter';
 import type {SourceItem,ReferenceIndex} from '@cader/dsh-adapter';
 
 for(const scenario of ['mapped','out-of-range','inverted','unrelated','clear-candidate','blank-literal','excess-candidates']as const)test('source label localization stays a bounded source-only hypothesis: '+scenario,async()=>{
@@ -46,10 +46,27 @@ for(const status of ['clear','reject','tampered']as const)test('independent labe
  const run=async(_profile:string,instruction:string,r:any)=>{
   calls++;assert.equal(r.image,file);assert.equal(r.independentEvidence,true);assert.doesNotMatch(instruction,/SECRET_PRODUCER_LITERAL/);assert.match(instruction,/不是实际CAD/);assert.equal(r.sourceDetails.length,2);assert.equal(r.sourceDetails[0].path,file);assert.match(r.sourceDetails[1].label,/not source pixels, not CAD, not approval/);
   const preview=await readReferenceImage(process.cwd(),r.sourceDetails[1].path);assert.equal(preview.width,r.imageView.crop.width);assert.equal(preview.height,r.imageView.crop.height);assert.equal(r.sourceDetails[1].view.display_scale,r.imageView.display_scale);
-  await r.extraTools[0].execute({status:status==='tampered'?'clear':status,text:'10kΩ',rotation:0,exclusively_label:status!=='reject',evidence:'Deterministic pixel/geometry check'}, {concludeTurn(){}});if(status==='tampered')await writeFile(r.sourceDetails[1].path,'Modified during reading');return{id:'independent-preview-reader-'+calls,status:'succeeded'}as any;
+  await r.extraTools[0].execute({status:status==='tampered'?'clear':status,text:'10kΩ',orientation_view:'BASE',baseline_direction:'right',pure_text_region:status!=='reject',evidence:'Deterministic pixel/geometry check'}, {concludeTurn(){}});if(status==='tampered')await writeFile(r.sourceDetails[1].path,'Modified during reading');return{id:'independent-preview-reader-'+calls,status:'succeeded'}as any;
  };
  const action=()=>observeSourceLabel(run,'fixture',process.cwd(),file,index,proposal,paths,undefined,()=>{},{pathPreviewDirectory:directory});if(status==='tampered'){await assert.rejects(action(),/SOURCE_LABEL_PREVIEW_CHANGED/);assert.equal(calls,1);return;}
- const report=await action();assert.equal(calls,2);assert.equal(report.method,'source-label-path-preview/3');assert.equal(report.quality_accepted,false);
+ const report=await action();assert.equal(calls,2);assert.equal(report.method,'source-label-pure-region/4');assert.equal(report.quality_accepted,false);
  for(const attempt of report.attempts){assert.equal(attempt.reading.status,status);assert.equal(attempt.numeric_preview!.source_sha256,sha);assert.deepEqual(attempt.numeric_preview!.path_ids,['a']);assert.equal(createHash('sha256').update(await readFile(attempt.numeric_preview!.path)).digest('hex'),attempt.numeric_preview!.sha256);}
  assert.notEqual(report.attempts[0]!.numeric_preview!.specification_sha256,report.attempts[1]!.numeric_preview!.specification_sha256);assert.equal(createHash('sha256').update((await readReferenceImage(process.cwd(),file)).data).digest('hex'),sha);
+});
+
+for(const [view,rotation]of [['BASE',0],['READING_90',90],['READING_270',270]]as const)for(const[direction,expected]of [['right',0],['up',90],['left',180],['down',270]]as const)test('source-view character direction maps to CAD angle: '+view+'/'+direction,()=>{
+ assert.equal(sourceLabelOrientation(direction,view),(expected+rotation)%360);
+});
+for(const wrong of ['direction','view']as const)test('invalid source orientation never silently normalizes: '+wrong,()=>assert.throws(()=>sourceLabelOrientation(wrong==='direction'?'diagonal'as any:'right',wrong==='view'?'missing'as any:'BASE'),/SOURCE_LABEL_ORIENTATION_INVALID/));
+for(const direction of ['right','left']as const)test('vertical source offers actual upright pixels without producer literal or CAD access: '+direction,async()=>{
+ const file='benchmark/fixtures/vision-calibration.png',image=await readReferenceImage(process.cwd(),file),sha=createHash('sha256').update(image.data).digest('hex'),index={source:{sha256:sha,width:image.width,height:image.height}}as ReferenceIndex,proposal:any={ids:['a'],bounds:[20,10,35,60],text:'SECRET_PRODUCER_LITERAL',rotation:90},paths:SourceItem[]=[{id:'a',kind:'path',status:'proposal',bounds:[22,12,30,50],points:[[22,12],[30,50]],closed:false,pixel_length:39}];let calls=0;
+ const directory=await mkdtemp(resolve('.cader/tests/label-reading-view-'));
+ const run=async(_profile:string,instruction:string,r:any)=>{calls++;assert.doesNotMatch(instruction,/SECRET_PRODUCER_LITERAL/);assert.equal(r.sourceDetails.length,4);assert.equal(r.sourceDetails[1].view.rotation,90);assert.equal(r.sourceDetails[2].view.rotation,270);assert.equal(r.sourceDetails[0].view.rotation,undefined);assert.equal(r.imageView.rotation,undefined);assert.equal(r.onlyTools.some((n:string)=>/mcp__|shell|patch/.test(n)&&!n.startsWith('cader_submit_source_label')),false);
+  await r.extraTools[0].execute({status:'clear',text:'X7',pure_text_region:true,orientation_view:'READING_90',baseline_direction:direction,evidence:'Synthetic source-only region fixture; old shapes may be damaged'}, {concludeTurn(){}});return{id:'upright-reader-'+calls,status:'succeeded'}as any;};
+ const e=await observeSourceLabel(run,'fixture',process.cwd(),file,index,proposal,paths,undefined,()=>{},{pathPreviewDirectory:directory});assert.equal(calls,2);assert.equal(e.method,'source-label-pure-region/4');assert.deepEqual(e.region_binding,sourceLabelRegionBinding(sha,proposal,paths));assert.equal(e.quality_accepted,false);
+ for(const a of e.attempts){assert.equal(a.reading.rotation,direction==='right'?90:270);assert.equal(a.reading.pure_text_region,true);assert.equal(a.reading_views!.length,2);assert.ok(a.reading_views!.every(v=>v.source_sha256===sha&&/^[a-f0-9]{64}$/.test(v.view_sha256)));}
+});
+test('pure-region adapter rejects an old numeric fragment outside the bounded replacement box before paid readers',async()=>{
+ const file='benchmark/fixtures/vision-calibration.png',image=await readReferenceImage(process.cwd(),file),sha=createHash('sha256').update(image.data).digest('hex');let calls=0;const p:any={ids:['a'],bounds:[10,10,40,25],text:'X',rotation:0},paths:any[]=[{id:'a',kind:'path',points:[[5,10],[20,20]],bounds:[5,10,20,20]}];
+ await assert.rejects(observeSourceLabel(async()=>{calls++;throw Error('Not allowed');},'fixture',process.cwd(),file,{source:{sha256:sha}}as ReferenceIndex,p,paths,undefined,()=>{},{pathPreviewDirectory:resolve('.cader/tests/not-created-region')}),/SOURCE_LABEL_REGION_BINDING_INVALID/);assert.equal(calls,0);
 });

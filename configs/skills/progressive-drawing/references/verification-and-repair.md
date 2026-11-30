@@ -101,3 +101,6 @@ When Harness schedules a bounded recovered repair slice followed by a fresh full
 
 
 A completed path revision restored with verified current fork ownership may await a NEW full source/CAD window rather than repeat a primitive census. Its historical create ID remains historical. This is only review eligibility: fresh Native/source evidence and independent visual acceptance are still required; pending, unknown, foreign or unmapped revisions cannot use it.
+
+
+For damaged traced labels, query the COMPLETE owned group in one actual source label box. A pure-text-region proof concerns original pixels, not whether damaged old paths already resemble perfect glyphs. Program binds the path group/box; two independent readers must agree on the complete literal and direction. Reject wires, symbols, adjacent labels, fractions or uncertain text. Reading views are actual rotated source pixels; orientation_view plus first-to-last baseline_direction is converted by program to CAD angle. Never substitute an image-rotation angle for CAD rotation or bypass Native/write/post-visual gates.

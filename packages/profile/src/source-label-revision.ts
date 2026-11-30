@@ -1,6 +1,6 @@
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {parseReferenceIndex} from '@cader/dsh-adapter';
+import {parseReferenceIndex,sourceLabelRegionBinding,sourceLabelOrientation} from '@cader/dsh-adapter';
 import type {ReferenceIndex,SourceItem,SourceLabelProposal,SourceLabelEvidence} from '@cader/dsh-adapter';
 import {sourceDigest,assertSourceWorklist,sourceItemOwner,sourceItemOperation,verifySourceCheckpoint,cadRequestDigest} from './source-worklist.js';
 import type {SourceState,SourceWorklist,SourceTextInkProof} from './source-worklist.js';
@@ -66,8 +66,22 @@ export function sourceLabelCandidate(index:ReferenceIndex,work:SourceWorklist,pr
  return {target,paths};
 }
 
-export function assertSourceLabelEvidence(index:ReferenceIndex,proposal:SourceLabelProposal,e:SourceLabelEvidence){
- if(e?.contract!=='cader-source-label-observation/1'||e.source_sha256!==index.source.sha256||e.proposal_sha256!==sourceDigest(proposal)||e.quality_accepted!==false||!Array.isArray(e.attempts)||e.attempts.length!==2||new Set(e.attempts.map(a=>a.id)).size!==2||e.attempts.some(a=>!a.id||a.reading.status!=='clear'||a.reading.exclusively_label!==true||a.reading.text!==proposal.text||a.reading.rotation!==proposal.rotation))throw Error('SOURCE_LABEL_INDEPENDENT_PROOF_REQUIRED');
+export function assertSourceLabelEvidence(index:ReferenceIndex,proposal:SourceLabelProposal,e:SourceLabelEvidence,paths?:SourceItem[]){
+ if(e?.contract!=='cader-source-label-observation/1'||e.source_sha256!==index.source.sha256||e.proposal_sha256!==sourceDigest(proposal)||e.quality_accepted!==false||e.method!==undefined&&!['source-label-context/2','source-label-path-preview/3','source-label-pure-region/4'].includes(e.method)||!Array.isArray(e.attempts)||e.attempts.length!==2||new Set(e.attempts.map(a=>a.id)).size!==2||e.attempts.some(a=>!a.id||a.reading.status!=='clear'||a.reading.exclusively_label!==true||a.reading.text!==proposal.text||a.reading.rotation!==proposal.rotation))throw Error('SOURCE_LABEL_INDEPENDENT_PROOF_REQUIRED');
+ if(e.method==='source-label-pure-region/4'){
+  let valid=false;
+  try{
+   const binding=paths&&sourceLabelRegionBinding(index.source.sha256,proposal,paths);
+   valid=Boolean(binding&&e.region_binding&&sourceDigest(e.region_binding)===sourceDigest(binding)&&e.attempts.every((a,i)=>{
+    const r=a.reading,preview=a.numeric_preview,b=proposal.bounds,pad=i===0?3:1,left=Math.max(0,Math.floor(b[0])-pad),top=Math.max(0,Math.floor(b[1])-pad),crop={left,top,width:Math.min(index.source.width,Math.ceil(b[2])+pad)-left,height:Math.min(index.source.height,Math.ceil(b[3])+pad)-top};
+    if(!r.pure_text_region||!r.baseline_direction||!r.orientation_view||r.rotation!==sourceLabelOrientation(r.baseline_direction,r.orientation_view)||sourceDigest(a.view.crop)!==sourceDigest(crop)||a.view.display_scale!==Math.min(8,Math.max(1,Math.ceil(768/Math.max(crop.width,crop.height))))||preview?.source_sha256!==index.source.sha256||preview.paths_sha256!==binding!.paths_sha256||sourceDigest(preview.path_ids)!==sourceDigest(paths!.map(p=>p.id)))return false;
+    if(r.orientation_view==='BASE')return true;
+    const v=a.reading_views?.find(v=>v.id===r.orientation_view),rotation=r.orientation_view==='READING_90'?90:270;
+    return Boolean(v&&v.source_sha256===index.source.sha256&&/^[a-f0-9]{64}$/.test(v.view_sha256)&&v.view.rotation===rotation&&sourceDigest(v.view.crop)===sourceDigest(crop)&&v.view.display_scale===a.view.display_scale&&v.width===crop.height*a.view.display_scale&&v.height===crop.width*a.view.display_scale);
+   }));
+  }catch{valid=false;}
+  if(!valid)throw Error('SOURCE_LABEL_REGION_PROOF_REQUIRED');
+ }
 }
 
 /** Intermediate projection is only exact Native consistency. It removes ONLY
@@ -76,8 +90,8 @@ export function assertSourceLabelEvidence(index:ReferenceIndex,proposal:SourceLa
 export function sourceLabelProjection(index:ReferenceIndex,work:SourceWorklist){
  const r=work.pending_source_label;
  if(!r||r.unknown||r.source_sha256!==index.source.sha256||r.parent_index_sha256!==work.index_sha256||r.parent_index_path!==work.index_path)throw Error('SOURCE_LABEL_PENDING_BINDING_INVALID');
- assertSourceLabelEvidence(index,r.proposal,r.evidence);
- const candidate=sourceLabelCandidate(index,work,r.proposal),oldIds=r.prior.map(p=>p.state.entity_ids[0]!);
+ const candidate=sourceLabelCandidate(index,work,r.proposal);assertSourceLabelEvidence(index,r.proposal,r.evidence,candidate.paths);
+ const oldIds=r.prior.map(p=>p.state.entity_ids[0]!);
  if(sourceDigest(candidate.target)!==sourceDigest(r.target)||r.target_state.text!==r.proposal.text||r.target_state.rotation!==r.proposal.rotation||sourceDigest(r.prior.map(p=>p.item.id))!==sourceDigest(r.proposal.ids)||r.prior.some(p=>sourceDigest(work.items[p.item.id])!==sourceDigest(p.state)||sourceDigest(index.items.find(i=>i.id===p.item.id))!==sourceDigest(p.item))||new Set(r.deleted_entity_ids).size!==r.deleted_entity_ids.length||r.deleted_entity_ids.some(id=>!oldIds.includes(id))||r.created_entity_id!==undefined&&(!Number.isSafeInteger(r.created_entity_id)||r.created_entity_id<=0||Object.values(work.items).some(s=>s.entity_ids.includes(r.created_entity_id!))))throw Error('SOURCE_LABEL_PENDING_TARGET_CHANGED');
  const retired=new Set(r.prior.filter(p=>r.deleted_entity_ids.includes(p.state.entity_ids[0]!)).map(p=>p.item.id));
  const projected={...index,items:[...index.items.filter(i=>!retired.has(i.id)),...r.created_entity_id?[r.target]:[]]},states={...work.items};for(const id of retired)delete states[id];
@@ -93,7 +107,7 @@ export function prepareSourceLabelRevision(index:ReferenceIndex,work:SourceWorkl
   if(r.complete||r.unknown||sourceDigest(r.proposal)!==sourceDigest(proposal))throw Error('SOURCE_LABEL_PENDING_TARGET_CHANGED');
   const projection=sourceLabelProjection(index,work);if(!verifySourceCheckpoint(projection.index,projection.work,entities).ok)throw Error('SOURCE_LABEL_PREFIX_NATIVE_MISMATCH');
  }else{
-  const {target}=sourceLabelCandidate(index,work,proposal);assertSourceLabelEvidence(index,proposal,evidence);
+  const {target,paths}=sourceLabelCandidate(index,work,proposal);assertSourceLabelEvidence(index,proposal,evidence,paths);
   if(!verifySourceCheckpoint(index,work,entities).ok||Object.values(work.items).some(s=>s.pending_path_revision))throw Error('SOURCE_LABEL_NATIVE_PRECONDITION');
   const target_state:SourceState={status:'accepted',entity_ids:[],operation_ids:[],rotation:proposal.rotation,text:proposal.text,...ink?{initial_typography:ink}:{},source_evidence:{kind:'independent-source-label-revision',source_sha256:index.source.sha256,evidence_sha256:sourceDigest(evidence),quality_accepted:false}};
   // Validate the existing ink proof/fit-box implementation before dispatch.
