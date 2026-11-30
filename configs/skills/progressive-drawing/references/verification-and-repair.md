@@ -104,3 +104,6 @@ A completed path revision restored with verified current fork ownership may awai
 
 
 For damaged traced labels, query the COMPLETE owned group in one actual source label box. A pure-text-region proof concerns original pixels, not whether damaged old paths already resemble perfect glyphs. Program binds the path group/box; two independent readers must agree on the complete literal and direction. Reject wires, symbols, adjacent labels, fractions or uncertain text. Reading views are actual rotated source pixels; orientation_view plus first-to-last baseline_direction is converted by program to CAD angle. Never substitute an image-rotation angle for CAD rotation or bypass Native/write/post-visual gates.
+
+
+Literal and pure-text readers must see actual source pixels only, not the damaged numeric-path preview or producer point list. Program retains that preview and its bounded ownership audit separately. Use the supplied BASE/context/reading views; a wrong box needs a new Main proposal, not repeated out-of-BASE looks. Contradictory clear-with-localization observations remain uncertain; discarded hints never approve a replacement.

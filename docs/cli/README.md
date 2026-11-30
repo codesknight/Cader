@@ -912,3 +912,6 @@ Completed path revisions restored through a verified checkpoint may await a new 
 
 
 Damaged traced text can be repaired after program checks of the complete bounded task-owned path group and two independent observations of one complete text-only source label. Old fragments need not already resemble correct glyphs. Wires, symbols, neighboring labels and unclear literals still block. Actual rotated source views aid vertical reading; program converts character-order direction into CAD angle. Post-write and whole-drawing acceptance remain mandatory.
+
+
+Label-literal readers receive only actual source pixels and their rotated views. Old numeric-path previews remain program audit artifacts, outside reader input. Dedicated readers use the supplied bounded images; contradictory localization remains uncertain and invalid optional spatial hints are discarded with a reason. Complete old-path ownership, fresh Native checks and independent-reader agreement remain mandatory.

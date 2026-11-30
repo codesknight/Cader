@@ -651,3 +651,6 @@ BUG186/187最终opt-in及隔离复验：pnpm test935/935、typecheck/smoke通过
 2026-12-01 / BUG190：pnpm typecheck、test954/954（0skip）、DSH smoke通过；新增9项完成修订恢复、历史ID保留、缺fork回执/外来/损坏/未完成/未映射拒绝和Native变化及有界组交接测试。Python未改。真实attempt56另完成1处有ACK局部替换与source-gap-batch通过，4121实体、0unknown；新分类实际冷加载/35窗/全局/DWG仍待验。
 
 2026-12-01 / BUG191：93项定向、最终pnpm typecheck、test984/984（0skip）、DSH smoke通过；真实DSH v4源区域证据预检/复用/串行写入及独立验收fixture通过。983/984旧Schema fixture失败和首次fixture语法错误保留，已修正输入，未削弱uncertain/额度断言。真实新版本冷加载及整图待验，Python未改。
+
+
+2026-12-01 / BUG192：typecheck、pnpm test992/992（0skip）、DSH smoke通过，新增源输入隔离、定位矛盾保留不确定/无效提示过滤、预览不可见证明及真实DSH v5预检到写入验收fixture。初次126/128标注定向失败为测试审计选到了前一padding PNG，已按当前尺寸选择，旧日志保留。Python未改。真实新版本冷续验及整图待验。

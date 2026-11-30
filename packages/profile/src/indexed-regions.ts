@@ -335,8 +335,8 @@ export async function runIndexedRegions(c: Context) {
             return normalized(input);
         };
         const labelRecord=(label:SourceLabelProposal,paths:SourceItem[])=>{
-            const binding={contract:'source-label-observation/1',observation:'source-label-pure-region/4',source:index.source.sha256,ids:[...label.ids].sort(),bounds:label.bounds.map(n=>Number(n.toFixed(3))),text:label.text,rotation:label.rotation},pathsHash=sourceDigest(paths),key=sourceDigest({...binding,paths_sha256:pathsHash,proposal_sha256:sourceDigest(label)}),legacyKey=sourceDigest(binding);
-            const rejected=work.source_label_rejections?.find(r=>r.key===key||r.key===legacyKey&&r.evidence.method==='source-label-pure-region/4'&&r.evidence.attempts.length===2&&r.evidence.attempts.every(a=>a.numeric_preview?.paths_sha256===pathsHash));
+            const binding={contract:'source-label-observation/1',observation:'source-label-source-region/5',source:index.source.sha256,ids:[...label.ids].sort(),bounds:label.bounds.map(n=>Number(n.toFixed(3))),text:label.text,rotation:label.rotation},pathsHash=sourceDigest(paths),key=sourceDigest({...binding,paths_sha256:pathsHash,proposal_sha256:sourceDigest(label)}),legacyKey=sourceDigest(binding);
+            const rejected=work.source_label_rejections?.find(r=>r.key===key||r.key===legacyKey&&r.evidence.method==='source-label-source-region/5'&&r.evidence.attempts.length===2&&r.evidence.attempts.every(a=>a.numeric_preview?.paths_sha256===pathsHash));
             if(rejected)throw Error(JSON.stringify({code:'SOURCE_LABEL_PREVIOUSLY_REJECTED',dispatched:false,source_sha256:index.source.sha256,source_feedback:rejected.evidence.attempts,hint:'Same source, geometry and proposal were already refused. localization_hypotheses, if present, are unapproved original-pixel source boxes. Main may choose one, query its complete group through cader_source_label_group, then request two fresh independent reads for that exact new proposal. Do not resample this rejected proposal until agreement.'}));
             return {key,pathsHash,cached:labelProofs.get(key)};
         };

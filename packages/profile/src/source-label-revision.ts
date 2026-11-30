@@ -67,13 +67,14 @@ export function sourceLabelCandidate(index:ReferenceIndex,work:SourceWorklist,pr
 }
 
 export function assertSourceLabelEvidence(index:ReferenceIndex,proposal:SourceLabelProposal,e:SourceLabelEvidence,paths?:SourceItem[]){
- if(e?.contract!=='cader-source-label-observation/1'||e.source_sha256!==index.source.sha256||e.proposal_sha256!==sourceDigest(proposal)||e.quality_accepted!==false||e.method!==undefined&&!['source-label-context/2','source-label-path-preview/3','source-label-pure-region/4'].includes(e.method)||!Array.isArray(e.attempts)||e.attempts.length!==2||new Set(e.attempts.map(a=>a.id)).size!==2||e.attempts.some(a=>!a.id||a.reading.status!=='clear'||a.reading.exclusively_label!==true||a.reading.text!==proposal.text||a.reading.rotation!==proposal.rotation))throw Error('SOURCE_LABEL_INDEPENDENT_PROOF_REQUIRED');
- if(e.method==='source-label-pure-region/4'){
+ if(e?.contract!=='cader-source-label-observation/1'||e.source_sha256!==index.source.sha256||e.proposal_sha256!==sourceDigest(proposal)||e.quality_accepted!==false||e.method!==undefined&&!['source-label-context/2','source-label-path-preview/3','source-label-pure-region/4','source-label-source-region/5'].includes(e.method)||!Array.isArray(e.attempts)||e.attempts.length!==2||new Set(e.attempts.map(a=>a.id)).size!==2||e.attempts.some(a=>!a.id||a.reading.status!=='clear'||a.reading.exclusively_label!==true||a.reading.text!==proposal.text||a.reading.rotation!==proposal.rotation))throw Error('SOURCE_LABEL_INDEPENDENT_PROOF_REQUIRED');
+ if(e.method==='source-label-pure-region/4'||e.method==='source-label-source-region/5'){
   let valid=false;
   try{
    const binding=paths&&sourceLabelRegionBinding(index.source.sha256,proposal,paths);
    valid=Boolean(binding&&e.region_binding&&sourceDigest(e.region_binding)===sourceDigest(binding)&&e.attempts.every((a,i)=>{
     const r=a.reading,preview=a.numeric_preview,b=proposal.bounds,pad=i===0?3:1,left=Math.max(0,Math.floor(b[0])-pad),top=Math.max(0,Math.floor(b[1])-pad),crop={left,top,width:Math.min(index.source.width,Math.ceil(b[2])+pad)-left,height:Math.min(index.source.height,Math.ceil(b[3])+pad)-top};
+    if(e.method==='source-label-source-region/5'&&preview?.supplied_to_reader!==false)return false;
     if(!r.pure_text_region||!r.baseline_direction||!r.orientation_view||r.rotation!==sourceLabelOrientation(r.baseline_direction,r.orientation_view)||sourceDigest(a.view.crop)!==sourceDigest(crop)||a.view.display_scale!==Math.min(8,Math.max(1,Math.ceil(768/Math.max(crop.width,crop.height))))||preview?.source_sha256!==index.source.sha256||preview.paths_sha256!==binding!.paths_sha256||sourceDigest(preview.path_ids)!==sourceDigest(paths!.map(p=>p.id)))return false;
     if(r.orientation_view==='BASE')return true;
     const v=a.reading_views?.find(v=>v.id===r.orientation_view),rotation=r.orientation_view==='READING_90'?90:270;
