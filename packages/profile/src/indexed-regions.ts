@@ -110,6 +110,26 @@ export async function runIndexedRegions(c: Context) {
     const canAwaitWindow = (item: SourceItem) => { const state = work.items[item.id]!; if(work.pending_source_label?.proposal.ids.includes(item.id)||state.pending_path_revision||state.path_revision&&state.status!=='verified'||state.status!=='verified'&&work.pending_review_ids?.includes(item.id))return false;return sourceGapMayAwaitWindow(index,work,item,p.document!) || state.status === 'verified' || state.status === 'committed' && !state.path_revision && (!state.typography?.operation_id || state.typography.restored_by===restoredFork?.operation_id) && state.entity_ids.length > 0 && state.entity_ids.every(id => restoredIds.has(id)); };
     const refitTool = names.find(name=>name.endsWith('__refit_text'));
     const repairCycle = c.textRepairCycle ?? 0,maxRounds=runtime.repairRoundLimit?.()??3;
+    // A restored/older checkpoint may retain only its observation-window
+    // marker. Requeue its SOURCE ROI hints by actual owner exactly once; they
+    // grant no Native or visual pass, and never replace an admitted prefix.
+    if(!c.verifyPendingOnly&&!owner.facts().frozen&&!work.active_batch&&!work.pending_source_label&&!Object.values(work.items).some(s=>s.pending_path_revision)){
+        const retained=p.regions.filter(r=>r.source_path_repair_requested&&r.source_path_pending_review).map(r=>({id:r.id,window_review:r.source_path_pending_review}));
+        const routes=sourceRepairOwnerRoutes(index,work,retained,p.regions,maxRounds);let queued=false;
+        for(const route of routes){
+            const source=retained.find(r=>r.id===route.observed_region)!,report_sha256=sourceDigest(source.window_review),key=sourceDigest({owner:route.owner_region,report_sha256});
+            if(work.repair_owner_routes?.some(r=>r.key===key))continue;
+            (work.repair_owner_routes??=[]).push({key,observed_region:route.observed_region,owner_region:route.owner_region,report_sha256,quality_accepted:false});
+            const target=p.regions.find(r=>r.id===route.owner_region)!;
+            if(!target.source_path_repair_requested){target.source_path_repair_requested=true;target.source_path_pending_review=structuredClone(source.window_review);}
+            queued=true;c.emit({type:'task.source_repair_routed',...route,retained_source_hint:true,quality_accepted:false});
+        }
+        for(const source of retained)if(routes.some(r=>r.observed_region===source.id)&&!routes.some(r=>r.observed_region===source.id&&r.owner_region===source.id)){
+            const region=p.regions.find(r=>r.id===source.id)!;region.source_path_repair_requested=false;
+            c.emit({type:'task.source_review_handoff',reason:'SOURCE_REPAIR_ROUTED_TO_PATH_OWNER',region:region.id,quality_accepted:false});queued=true;
+        }
+        if(queued)await c.persist();
+    }
     if(!c.verifyPendingOnly&&runtime.inspectSourceTypography && repairCycle < maxRounds) {
         const knownText=index.items.filter(i=>i.kind==='text'&&['committed','verified'].includes(work.items[i.id]!.status));
         for(let offset=0;offset<knownText.length;offset+=128){
@@ -734,7 +754,7 @@ export async function runIndexedRegions(c: Context) {
         const routes=sourceRepairOwnerRoutes(index,work,failed,p.regions,maxRounds);
         for(const region of failed)if(!routes.some(r=>r.observed_region===region.id))c.emit({type:'task.source_review_handoff',reason:'SOURCE_PATH_REFINEMENT_NO_LOCAL_TARGET',region:region.id,quality_accepted:false});
         if(routes.length){
-            for(const route of routes){const region=p.regions.find(r=>r.id===route.owner_region)!,source=p.regions.find(r=>r.id===route.observed_region)!;region.source_path_repair_requested=true;region.source_path_pending_review=structuredClone(source.window_review);c.emit({type:'task.source_repair_routed',...route,quality_accepted:false});}
+            for(const route of routes){const region=p.regions.find(r=>r.id===route.owner_region)!,source=p.regions.find(r=>r.id===route.observed_region)!;region.source_path_repair_requested=true;region.source_path_pending_review=structuredClone(source.window_review);const report_sha256=sourceDigest(source.window_review),key=sourceDigest({owner:route.owner_region,report_sha256});if(!work.repair_owner_routes?.some(r=>r.key===key))(work.repair_owner_routes??=[]).push({key,observed_region:source.id,owner_region:region.id,report_sha256,quality_accepted:false});c.emit({type:'task.source_repair_routed',...route,quality_accepted:false});}
             await c.persist();return runIndexedRegions(c);
         }
     }
