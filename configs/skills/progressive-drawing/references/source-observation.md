@@ -27,3 +27,5 @@ A localized failed residual-batch report may be provided as repair input, explic
 
 
 For a numeric source-path review, a SOURCE COPY + NUMERIC OVERLAY may accompany the unmodified BASE and standalone numeric candidate. Magenta is the candidate only; check it against actual BASE ink, not its color or the producer score. No overlay is CAD or acceptance. Keep named lookup coordinates separate from BASE. When Harness requests an independent confirmation, read the current pixels independently and retain uncertainty; never match another reader or guess a connection.
+
+Select image_ref from the attached Image coordinate evidence and current Available.image_catalog by purpose and the coordinate convention visible to your role. Main crop pixel edges belong to that selected file, not every image in the task; source copies, numeric previews and CAD crops can have different dimensions. For a scoped independent observer, only the primary BASE reference permits normalized crops. A rejected crop grants no replacement reference or inferred coordinate conversion; inspect the catalog and request the correct authorized image. Do not switch to a diagnostic overlay as source truth.

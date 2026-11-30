@@ -628,3 +628,5 @@ BUG183验证补记 / #20：最终typecheck通过；100定向通过；显式 node
 
 
 BUG183启动诊断补记：提交核对发现此前替换未命中同一行的测试断言，已用精确计数替换实际补齐CLI子进程args/status/signal/error/stdout/stderr；产品逻辑不变。pnpm typecheck及受影响CLI定向1/1通过（bug183-typecheck-cli-diagnostic.txt、bug183-cli-diagnostic-targeted.txt）；默认并发完整命令由新CI再验。旧默认并发失败和890低并发通过记录保持。
+
+2026-11-30 / #20 / BUG184：pnpm typecheck通过；65项DSH/参考重绘定向、10项图像引用/BASE坐标契约定向通过；最终pnpm test 893/893、0失败/跳过，pnpm smoke通过。smoke仅真实DSH组件＋确定性provider/Native，非真实付费模型/AutoCAD/完整app profile。首次全量892/893的局部坐标回归已修，旧失败保留；最后用途字段补齐后再次全量和smoke通过。私有证据bug184-typecheck-final3.txt、bug184-full-test-final3.txt、bug184-smoke-final3.txt；实际新目录入口尚未冷加载，原图真实整图未通过。

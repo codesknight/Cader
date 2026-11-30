@@ -148,8 +148,11 @@ export async function createLiveRuntime(options: LiveOptions) {
           request_to_source: attachmentToSource(source.matrix, source.width, source.height, version.width, version.height) })) });
       return version;
     };
+    const imageSources=new Map<string,{source_sha256:string;original_pixels:{width:number;height:number}}>();
+    const imageRefFor=(path:string)=>[...images].find(([,value])=>value===path)?.[0];
     async function attachView(path: string, view: ImageView, agentId: string) {
       const prepared = await prepareImageView(options.workspaceRoot ?? options.root, path, view);
+      imageSources.set(path,{source_sha256:prepared.audit.source_sha256,original_pixels:{width:prepared.audit.source_width,height:prepared.audit.source_height}});
       const attachment = await ctx.attachments.saveImage({ data: prepared.data, mediaType: prepared.mediaType });
       const normalized = await ctx.attachments.readImage(attachment);
       const key = String(attachment.attachmentId);
@@ -158,7 +161,7 @@ export async function createLiveRuntime(options: LiveOptions) {
       const mappings = sourceViews.get(key) ?? [];
       if (!mappings.some(item => JSON.stringify(item) === JSON.stringify(mapping))) mappings.push(mapping);
       sourceViews.set(key, mappings);
-      const audit = { ...prepared.audit, attachment_id: attachment.attachmentId,
+      const audit = { ...prepared.audit, image_ref:imageRefFor(path), attachment_id: attachment.attachmentId,
         attachment_sha256: createHash('sha256').update(normalized.data).digest('hex'),
         attachment_width: attachment.width, attachment_height: attachment.height, attachment_media_type: attachment.mediaType,
         attachment_to_source: attachmentToSource(prepared.audit.view_to_source, prepared.audit.view_width,
@@ -167,9 +170,9 @@ export async function createLiveRuntime(options: LiveOptions) {
       return { attachment, audit };
     }
     function viewCoordinates(audit:Awaited<ReturnType<typeof attachView>>['audit'],frame?:[[number,number],[number,number]],viewAware=false){
-      if(frame&&viewAware)return {source_sha256:audit.source_sha256,coordinate_system:'normalized-current-view-top-left-y-down',rule:'Use this named image own normalized 0..1 coordinates with its view_ref. Harness owns all transforms. Root content_bounds and provided indices use BASE. Cropping tool coordinates use BASE 0..1. A crop edge is not a broken wire.'};
+      if(frame&&viewAware)return {image_ref:audit.image_ref,source_sha256:audit.source_sha256,coordinate_system:'normalized-current-view-top-left-y-down',rule:'Use this named image own normalized 0..1 coordinates with its view_ref. Harness owns all transforms. Root content_bounds and provided indices use BASE. Cropping tool coordinates use BASE 0..1. A crop edge is not a broken wire.'};
       const [a,b,c,d,e,f]=audit.view_to_source,w=audit.view_width,h=audit.view_height,sw=audit.source_width,sh=audit.source_height;
-      return {original_pixels:{width:sw,height:sh},source_sha256:audit.source_sha256,crop_original_pixels:audit.crop,rotation:audit.rotation,
+      return {image_ref:audit.image_ref,original_pixels:{width:sw,height:sh},source_sha256:audit.source_sha256,crop_original_pixels:audit.crop,rotation:audit.rotation,
         ...(frame?{submission_frame:'normalized-crop-top-left-y-down',base_crop_normalized_original:frame,...(viewAware?{}:{normalized_view_to_submission:[a!*w/sw/(frame[1][0]-frame[0][0]),b!*h/sw/(frame[1][0]-frame[0][0]),(c!/sw-frame[0][0])/(frame[1][0]-frame[0][0]),d!*w/sh/(frame[1][1]-frame[0][1]),e!*h/sh/(frame[1][1]-frame[0][1]),(f!/sh-frame[0][1])/(frame[1][1]-frame[0][1])]} )}:{}),
         ...(frame?{}:{normalized_view_to_original:[a!*w/sw,b!*h/sw,c!/sw,d!*w/sh,e!*h/sh,f!/sh]}),
         rule:frame?(viewAware?'Positional items use their named view_ref (BASE or DETAIL_n) in that attachment normalized 0..1 coordinates. Harness converts to BASE and original. Root content_bounds and supplied indices remain BASE. Do not hand-calculate offsets. A crop edge is not a broken wire.':'Observation tool submissions MUST use normalized BASE crop coordinates. The Harness transforms them to the original frame. Original-pixel crop tools still use original pixels. Detail views have a supplied mapping to this base crop. A crop edge is not a broken wire.'):'Coordinates refer to the ORIGINAL image. For this displayed view use normalized (u,v) in 0..1 and the supplied affine transform. A crop edge is not a broken wire. Do not interpret local crop coordinates as original coordinates.'};
@@ -507,6 +510,7 @@ export async function createLiveRuntime(options: LiveOptions) {
                   const full=await workspacePath(options.workspaceRoot??options.root,args.path);
                   if(relative(options.workspaceRoot??options.root,full).split(/[\\/]/).some(part=>['.cader','.git'].includes(part))&&![...images.values()].includes(full))throw new Error('IMAGE_REFERENCE_DENIED');
                   await readReferenceImage(options.workspaceRoot??options.root,full);
+                  authorizedImages.add(full);
                   let ref=[...images].find(([,path])=>path===full)?.[0];
                   if(!ref){ref=`image-${randomUUID()}`;images.set(ref,full);imageRefs.push(ref);}
                   enableImageView();
@@ -518,13 +522,13 @@ export async function createLiveRuntime(options: LiveOptions) {
               if(allowed.includes('cader_view_image'))return;
               const viewTool:ToolDefinition={ name: 'cader_view_image',
                 isConcurrencySafe:()=>false,
-                description: sourceViewLimits?'Inspect a high-resolution crop within the attached BASE. left/top/width/height are BASE normalized 0..1 coordinates, with left+width and top+height at most 1. Return names LOOKUP_n identify the resulting image own normalized coordinates. No CAD writes.':'Inspect a crop from an authorized ORIGINAL image. Crop uses original pixel edges; optional rotation is clockwise. No CAD writes.',
-                parameters: {type:'object',additionalProperties:false,required:['image_ref','left','top','width','height'],properties:{ image_ref: { type: 'string', enum: imageRefs },
+                description: sourceViewLimits?'Inspect a high-resolution crop within the attached BASE. left/top/width/height are BASE normalized 0..1 coordinates, with left+width and top+height at most 1. Only the primary BASE image_ref permits this crop. Return names LOOKUP_n identify the resulting image own normalized coordinates. No CAD writes.':'Inspect a crop from an authorized image. Select image_ref by Available.image_catalog or the attached Image coordinate evidence. Pixel edges belong to THAT image original_pixels, not another source/detail/CAD image; optional rotation is clockwise. No CAD writes.',
+                parameters: {type:'object',additionalProperties:false,required:['image_ref','left','top','width','height'],properties:{ image_ref: { type: 'string', enum: sourceViewLimits?imageRefs.filter(ref=>images.get(ref)===request.image):imageRefs },
                   left: sourceViewLimits?{type:'number',minimum:0,maximum:1}:{type:'integer'}, top: sourceViewLimits?{type:'number',minimum:0,maximum:1}:{type:'integer'},
                   width: sourceViewLimits?{type:'number',exclusiveMinimum:0,maximum:1}:{type:'integer',minimum:1}, height: sourceViewLimits?{type:'number',exclusiveMinimum:0,maximum:1}:{type:'integer',minimum:1},
                   rotation: { type: 'integer', enum: sourceViewLimits?[0]:[0, 90, 180, 270] } }},
                 output: { schema: { type: 'string' }, render: (_args, value) => {
-                  const result = JSON.parse(String(value)) as { attachment: Awaited<ReturnType<typeof ctx.attachments.saveImage>>; audit: Awaited<ReturnType<typeof attachView>>['audit']; view_ref?:string };
+                  const result = JSON.parse(String(value)) as { image_ref:string;attachment: Awaited<ReturnType<typeof ctx.attachments.saveImage>>; audit: Awaited<ReturnType<typeof attachView>>['audit']; view_ref?:string };
                   return [{ type: 'text', text: JSON.stringify(sourceViewLimits?{view_ref:result.view_ref,...viewCoordinates(result.audit,request.observationFrame,true)}:result.audit) }, { type: 'image', attachment: result.attachment }];
                 } },
                 async execute(args:any) {
@@ -537,12 +541,14 @@ export async function createLiveRuntime(options: LiveOptions) {
                     crop={left,top,width:Math.ceil(sourceViewLimits.left+(args.left+args.width)*sourceViewLimits.width)-left,height:Math.ceil(sourceViewLimits.top+(args.top+args.height)*sourceViewLimits.height)-top};
                     if(crop.width<1||crop.height<1)throw new Error('SOURCE_VIEW_EMPTY');
                   }
+                  const source=imageSources.get(images.get(args.image_ref)!);
+                  if(source&&(crop.left<0||crop.top<0||crop.left+crop.width>source.original_pixels.width||crop.top+crop.height>source.original_pixels.height)){if(sourceViewLimits)throw new Error('SOURCE_VIEW_OUTSIDE_BASE');throw new Error(JSON.stringify({code:'IMAGE_CROP_OUT_OF_BOUNDS',image_ref:args.image_ref,...source,requested_original_pixels:crop,guidance:'Choose the matching current image_ref from Available.image_catalog. Never apply full-source coordinates to a detail or CAD image. No crop was performed; do not guess a coordinate conversion.'}));}
                   const result=await attachView(images.get(args.image_ref)!, { rotation: args.rotation as 0 | 90 | 180 | 270,
                     crop,...request.reviewPurpose==='repair-observation'?{display_scale:Math.min(8,Math.max(1,Math.ceil(768/Math.max(crop.width,crop.height))))}:{} }, id);
                   const view_ref=sourceViewLimits?'LOOKUP_'+imageViews:undefined;
                   if(view_ref){request.registerObservationView?.(view_ref,crop);emit({type:'source.view_registered',agentId:id,view_ref,crop,source_sha256:result.audit.source_sha256});}
                   imageViews++;
-                  return JSON.stringify({...result,view_ref});
+                  return JSON.stringify({...result,image_ref:args.image_ref,view_ref});
                 },
               };agentCtx.tools.register(viewTool,{when:()=>imageViews<(request.maxImageViews??Infinity)});
               allowed.push('cader_view_image');
@@ -610,6 +616,16 @@ export async function createLiveRuntime(options: LiveOptions) {
                   .map(worker => ({ id: worker.id, role: worker.role, model: worker.model, input: worker.input,
                     description: worker.description, when_to_use: worker.when_to_use })) : [],
                 image_refs: imageRefs,
+                image_catalog:imageRefs.filter(ref=>authorizedImages.has(images.get(ref))).map(ref=>{
+                  const path=images.get(ref)!,source=imageSources.get(path);
+                  const purposes=[request.image===path?'primary':null,request.comparisonImage===path?'comparison':null,
+                    ...request.sourceDetails?.filter(d=>d.path===path).map(d=>d.label)??[],
+                    ...request.cadDetails?.filter(d=>d.path===path||d.sourcePath===path).map(d=>d.path===path?'CAD detail':'paired source detail')??[]].filter(Boolean);
+                  return {image_ref:ref,...(sourceViewLimits?{source_sha256:source?.source_sha256}:source),
+                    purposes:purposes.length?purposes:['opened workspace image'],
+                    crop_allowed:!sourceViewLimits||path===request.image,
+                    crop_coordinates:sourceViewLimits?'normalized-BASE-0..1':'selected-image-original-pixel-edges'};
+                }),
                 remaining_image_views:request.maxImageViews===undefined?null:Math.max(0,request.maxImageViews-imageViews),
                 permission_mode: profile.role==='main'?(options.permissionMode ?? 'read-only'):'read-only',
                 execution_state: request.independentEvidence ? null : modelExecutionState(options.executionState?.()),

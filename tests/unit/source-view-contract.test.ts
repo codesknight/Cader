@@ -52,23 +52,23 @@ test('actual DSH source inventory declares detail IDs and stores canonical label
  const parent=resolve('.cader/tests');await mkdir(parent,{recursive:true});const dir=await mkdtemp(join(parent,'source-views-'));
  const chunk=(name:string,data:Buffer)=>{const type=Buffer.from(name),size=Buffer.alloc(4),crc=Buffer.alloc(4);size.writeUInt32BE(data.length);crc.writeUInt32BE(crc32(Buffer.concat([type,data])));return Buffer.concat([size,type,data,crc]);};
  const header=Buffer.alloc(13);header.writeUInt32BE(6400,0);header.writeUInt32BE(400,4);header[8]=8;header[9]=2;const row=Buffer.alloc(6400*3+1,255);row[0]=0;const file=join(dir,'synthetic-wide.png');await writeFile(file,Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',header),chunk('IDAT',deflateSync(Buffer.concat(Array.from({length:400},()=>row)))),chunk('IEND',Buffer.alloc(0))]));
- const config=await loadConfig(process.cwd());process.env.CADER_VIEW_PROTOCOL='offline-fixture';config.profiles=config.profiles.map(p=>({...p,api_key_env:'CADER_VIEW_PROTOCOL'}));const events:PublicEvent[]=[];let step=0,initial=0,cropDone=false;
+ const config=await loadConfig(process.cwd());process.env.CADER_VIEW_PROTOCOL='offline-fixture';config.profiles=config.profiles.map(p=>({...p,api_key_env:'CADER_VIEW_PROTOCOL'}));const events:PublicEvent[]=[];let step=0,initial=0,cropDone=false;let providerFailure:unknown;
  const runtime=await createLiveRuntime({...config,root:process.cwd(),runDirectory:dir,onEvent:e=>events.push(e)});
- runtime.ctx.on('llm/stream',async function*(request):AsyncGenerator<StreamChunk>{
+ runtime.ctx.on('llm/stream',async function*(request):AsyncGenerator<StreamChunk>{try{
   step++;const names=request.tools?.map(t=>t.name)??[],first=names.includes('cader_submit_reference_observation'),inventory=names.includes('cader_submit_reference_label_inventory');let name:string,args:unknown;
   if(first||inventory){
    name=first?'cader_submit_reference_observation':'cader_submit_reference_label_inventory';const schema=request.tools!.find(t=>t.name===name)!.parameters as any;assert.ok(schema.properties.visible_text.items.required.includes('view_ref'));
    const sourceState=JSON.stringify(request.messages);
-   assert.ok(!sourceState.includes('original_pixels'));assert.ok(!sourceState.includes('crop_original_pixels'));assert.ok(!sourceState.includes('base_crop_normalized_original'));
+   assert.ok(!sourceState.includes('original_pixels'),sourceState.slice(Math.max(0,sourceState.indexOf('original_pixels')-120),sourceState.indexOf('original_pixels')+300));assert.ok(!sourceState.includes('crop_original_pixels'));assert.ok(!sourceState.includes('base_crop_normalized_original'));
    const cropTool=request.tools!.find(t=>t.name==='cader_view_image')!;if(first)assert.equal((cropTool.parameters as any).properties.left.type,'number');
    if(first&&!cropDone){cropDone=true;const cropId=('lookup-fixture-'+step) as Extract<StreamChunk,{type:'tool-call-delta'}>['id'];const cropArgs=JSON.stringify({image_ref:(cropTool.parameters as any).properties.image_ref.enum[0],left:0.5,top:0,width:0.25,height:1});yield {type:'block-start',index:0,blockType:'tool-call'};yield {type:'tool-call-delta',index:0,id:cropId,name:'cader_view_image',argumentsDelta:cropArgs};yield {type:'block-end',index:0,block:{type:'tool-call',id:cropId,name:'cader_view_image',arguments:cropArgs}};yield {type:'finish',reason:{kind:'tool-calls'}};return;}
    const label={text:'A',bounds:[[0.25,0.2],[0.5,0.4]],certainty:'clear',view_ref:first&&++initial===1?'OLD_REGION':'DETAIL_3'};
    args=first?{version:1,drawing_kind:'layout',summary:'Synthetic view protocol fixture',coordinate_system:'normalized-crop-top-left-y-down',content_bounds:[[0,0],[1,1]],objects:[],visible_text:[label],connections:[],unknowns:[]}:{coordinate_system:'normalized-crop-top-left-y-down',visible_text:[label]};
   }else{name='cader_submit_reference_labels';args={coordinate_system:'normalized-crop-top-left-y-down',labels:[{index:0,text:'A',certainty:'clear'}]};}
   const id=('view-fixture-'+step) as Extract<StreamChunk,{type:'tool-call-delta'}>['id'],text=JSON.stringify(args);yield {type:'block-start',index:0,blockType:'tool-call'};yield {type:'tool-call-delta',index:0,id,name,argumentsDelta:text};yield {type:'block-end',index:0,block:{type:'tool-call',id,name,arguments:text}};yield {type:'finish',reason:{kind:'tool-calls'}};
- });
+ }catch(error){providerFailure=error;throw error;}});
  try{
-  runtime.enableTaskBudget();const report=await runtime.inspectReference(file,'Synthetic protocol test',undefined,{id:'wide',bounds:[[0,0],[1,1]]});assert.equal(report.valid,true);assert.equal(initial,2);assert.equal(events.filter(e=>e.type==='source.view_registered').length,1);
+  runtime.enableTaskBudget();const report=await runtime.inspectReference(file,'Synthetic protocol test',undefined,{id:'wide',bounds:[[0,0],[1,1]]});assert.equal(report.valid,true,String(providerFailure));assert.equal(initial,2);assert.equal(events.filter(e=>e.type==='source.view_registered').length,1);
   const contract=events.find(e=>e.type==='source.view_contract')!;const d=(contract.details as {view_ref:string;crop:{left:number;width:number}}[]).find(d=>d.view_ref==='DETAIL_3')!;
   close(report.structured!.visible_text[0]!.bounds[0][0],(d.crop.left+0.25*d.crop.width)/6400);close(report.structured!.visible_text[0]!.bounds[0][1],0.2);assert.ok(!('view_ref' in report.structured!.visible_text[0]!));assert.ok(events.some(e=>e.type==='tool.result'&&e.isError));assert.ok(!events.some(e=>e.type==='tool.dispatch'&&String(e.tool).startsWith('mcp__')));
  }finally{await runtime.dispose();assert.ok(dir.startsWith(parent+sep));await rm(dir,{recursive:true});}
