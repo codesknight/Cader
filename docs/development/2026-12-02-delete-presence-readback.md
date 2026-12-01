@@ -27,3 +27,5 @@ Node24：`pnpm typecheck`、`pnpm test`1388/1388（0skip）、`pnpm smoke`通过
 Cader be06c18两组CI、MCP831554a推送及PR CI均通过，协同草稿[MCP PR51](https://github.com/codesknight/AutoCAD-MCP/pull/51)未合并。正常dispose旧writer/正常Quit已保存专用CAD，0附加Save；第一次发grant因正常退出尚未结束被`CHECKPOINT_OWNER_STILL_RUNNING`拒绝，未创建grant、未恢复或派发CAD。待确认退出后才发一次性grant84。2363受保护路径0变更/0错误，仅原明确授权的2个临时DWL消失；六个历史保护CAD进程未触碰。
 
 84已用新代码/独立MCP工作树启动唯一恢复请求，保留152858325 tokens、4141步骤、第60/64修正轮、原始起点及256M/12月2日23:00:48上限。恢复未返回前保留backend且不重发。当前126项文字墨迹报告的只读诊断实际无typography候选，不能将先前5个pending窗口直接推断成排版候选循环；本轮未据该假设修改调度或放宽64上限。原始35窗、全局与最终DWG仍待验，未宣称任务通过。
+
+07:54实机补记：85经instance绑定的实际MCP6模块与163b444匹配后，真实Main选择新TEXT与旧字形删除，`affected_entity_absence`已在真实Native ACK→MCP观察→Cader严格解析链路使用。最先两次完整删除+读回15462ms/17605ms，ID枚举计数3941/3940、目标缺失/同文档/ACK均匹配，未刷新全图缓存，0unknown。证据仍在原`attempt-85/.cader/runs/execution-*/execution.jsonl`，不把开发端helper测量当作本次链路测量。批次仍执行中，局部视觉和原35窗/全局/DWG尚未通过，不以每条ACK冒充整体完成。

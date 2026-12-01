@@ -753,3 +753,7 @@ Node24 `pnpm typecheck`、`pnpm test`1388/1388（0skip）、`pnpm smoke`通过�
 Node24 `pnpm typecheck`、`pnpm test`1399/1399（0skip）、`pnpm smoke`通过；73项定向。新增9项纯只读分区/保护/范围/能力编译边界及2项真实DSH/Scheduler确定性模型/源/Native fixture：从实际工具拒绝结果选建议、重查、源证据批准后宽2→1且TEXT字段不变；混入TEXT成员0源读/0Native拒绝。第一次新fixture尝试读取虚构source路径，补明确隔离的墨迹fixture后又被严格SourceIndex Text缺quad/score/alternatives拒绝，修正合法fixture与Native旋转后通过，未放宽产品校验。日志bug222-typecheck*/targeted*/full.log/smoke.log保留。Python/MCP本轮无代码变更未重测；真实新入口及原35窗/全局/DWG仍待验。见[记录](2026-12-02-text-free-geometry-queries.md)。
 
 CI905e98a两组46768179807/46768169916成功。真实84Saved3941全字段current/只读重开一致、260250ms、0unknown，非整图pass。85真实MCP导入的6模块与163b444路径/哈希及当前instance匹配（不是Native/质量证据）；私有日志单wx文件冲突导致的pre-Native启动失败保留，0operations/未发restore/claim不存在、实际专用CAD0文档后另发一次性授权恢复；原未消费授权字节封存撤回。详见BUG222记录。新产品功能真实Main/Native调用及整图仍待验。
+
+## 2026-12-02 / BUG223 / #20
+
+Node24 typecheck、133/133定向、`pnpm test`1412/1412（0skip）、`pnpm smoke`通过。新增13项覆盖一次只读format/length恢复、失败限额、reject/分歧、已有tool/report、quota/取消/图变/预算、现代纯源及实际DSH失败run/全部usage保留与禁止失败碎片priming。最初错误码字段需类型收窄；新fixture误禁既有只读view/skill并把无停止值误写null，修正后通过，未改权限或接受规则。旧bug223-*失败日志保留。Python/MCP无产品代码变化未重测；真实新自动重试待冷加载，现85已同ownerwarm继续实际源/Native操作，不能以此代替新功能实测。BUG221真实删除+读回前两次15.462s/17.605s，scope与ACK/缺失/同文档匹配，不是整体质量通过。

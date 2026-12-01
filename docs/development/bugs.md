@@ -738,3 +738,7 @@ BUG220（真实误路由与Schema缺口已证实，修复待冷加载）：82缩
 ## BUG222 — 正确文字保护拒绝缺少可执行子查询，Main误判线宽能力不存在
 
 2026-12-02 / #20。实际84两次SOURCE_GEOMETRY_LITERAL_TEXT_PROTECTED，0Native；Main误说全Harness无法改线宽，实际几何primitive已有width。新增同框内保守不含文字分区、原完整group逐一预检与下一步只读入口，保留文字保护和全部执行/验收门；不是新写工具。1399/1399全量、73定向、typecheck/smoke通过；新fixture两类失败保留。新版本尚未真实模型/CAD加载，整图仍未通过。见[记录](2026-12-02-text-free-geometry-queries.md)。
+
+## BUG223 — 未提交报告的MALFORMED_RESPONSE未覆盖只读格式恢复
+
+2026-12-02 / #20。实际85 source-reader0工具/0report即因无效结束JSON失败，输出293且无新CAD修改；原schemaRepair未进入。仅SourceLabel观察在MALFORMED/length、无report/工具、同源SHA/未取消/原预算下重读1次。语义reject/uncertain、已有报告和写请求不重试，耗尽仍Scheduler安全暂停。1412全量/133定向/typecheck/smoke通过，新版本尚未真实加载；原owner的人工warm恢复已继续真实Native迁移，0unknown，不冒充自动重试成功。见[记录](2026-12-02-source-report-format-retry.md)。
