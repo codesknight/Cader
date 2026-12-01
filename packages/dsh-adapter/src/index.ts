@@ -76,3 +76,6 @@ export {parseSourceGeometrySupport} from './source-geometry-support.js';
 export type {SourceGeometrySupportInput,SourceGeometryPrimitive,SourceGeometryProposal,SourceGeometrySupportReport,SourceGeometryPort} from './source-geometry-support.js';
 export {observeSourceGeometry,SOURCE_GEOMETRY_ROLE_REVISION} from './source-geometry-observation.js';
 export type {SourceGeometryRoleEvidence,SourceGeometryRoleReading} from './source-geometry-observation.js';
+
+export {SOURCE_GROUNDING_REVISION,sourceGridCells,sourceGroundingBounds,groundingClaim,locateSourceDefect}from'./source-grounding.js';
+export type{SourceGroundingEvidence,GroundingClaim,GroundingCrop}from'./source-grounding.js';

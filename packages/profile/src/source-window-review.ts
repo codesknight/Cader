@@ -1,3 +1,5 @@
+import {SOURCE_GROUNDING_REVISION,sourceGroundingBounds,groundingClaim}from'@cader/dsh-adapter';
+import type{SourceGroundingEvidence}from'@cader/dsh-adapter';
 import type {ReferenceIndex,createLiveRuntime} from '@cader/dsh-adapter';
 import {sourceWindowReviewScope,sourceDigest,sourceBatchReviewAccepted} from './source-worklist.js';
 import {scopedNativeWindowContainsTargets} from './cad-review-scope.js';
@@ -5,9 +7,9 @@ import {scopedNativeWindowContainsTargets} from './cad-review-scope.js';
 type Runtime=Awaited<ReturnType<typeof createLiveRuntime>>;
 type Review=Awaited<ReturnType<Runtime['reviewCadView']>>;
 type WindowScope=ReturnType<typeof sourceWindowReviewScope>;
-type PairPart={scope:WindowScope['binding'];review:Review;initial_review?:Review;local_reviews?:{defect_index:number;scope:WindowScope['binding'];review:Review}[]};
+type PairPart={scope:WindowScope['binding'];review:Review;initial_review?:Review;source_groundings?:{defect_index:number;evidence:SourceGroundingEvidence}[];local_reviews?:{defect_index:number;scope:WindowScope['binding'];review:Review}[]};
 export interface SourceWindowPairBundle {
- contract:'cader-source-window-pairs/1';parent_scope:WindowScope['binding'];
+ contract:'cader-source-window-pairs/1';grounding_revision?:typeof SOURCE_GROUNDING_REVISION;parent_scope:WindowScope['binding'];
  parts:PairPart[];
  provenance:'Harness conjunction of independent real model reports; no synthesized model verdict or screenshot';
 }
@@ -46,9 +48,9 @@ export function sourceWindowPairScopes(index:ReferenceIndex,tile:number,entities
  return {parent,parts};
 }
 
-export async function reviewSourceWindowPairs(options:{runtime:Pick<Runtime,'setVerificationScope'|'reviewCadView'>&Partial<Pick<Runtime,'reassessCadView'>>;index:ReferenceIndex;tile:number;entities:Record<string,any>[];document:string;snapshot:string;sourcePath:string;task:string;signal?:AbortSignal;onReview?:(review:Review,part:number,bundle:SourceWindowPairBundle)=>Promise<void>|void}):Promise<SourceWindowPairBundle>{
+export async function reviewSourceWindowPairs(options:{runtime:Pick<Runtime,'setVerificationScope'|'reviewCadView'>&Partial<Pick<Runtime,'reassessCadView'|'locateSourceDefect'|'invalidateSourceGrounding'>>;index:ReferenceIndex;tile:number;entities:Record<string,any>[];document:string;snapshot:string;sourcePath:string;task:string;signal?:AbortSignal;onReview?:(review:Review,part:number,bundle:SourceWindowPairBundle)=>Promise<void>|void}):Promise<SourceWindowPairBundle>{
  const {parent,parts}=sourceWindowPairScopes(options.index,options.tile,options.entities,options.document,options.snapshot);
- const result:SourceWindowPairBundle={contract:'cader-source-window-pairs/1',parent_scope:parent.binding,parts:[],provenance:'Harness conjunction of independent real model reports; no synthesized model verdict or screenshot'};
+ const result:SourceWindowPairBundle={contract:'cader-source-window-pairs/1',...options.runtime.locateSourceDefect?{grounding_revision:SOURCE_GROUNDING_REVISION}:{},parent_scope:parent.binding,parts:[],provenance:'Harness conjunction of independent real model reports; no synthesized model verdict or screenshot'};
  for(let i=0;i<parts.length;i++){
   // A corrected Native epoch needs fresh evidence. Reusing a region/index key
   // spends its old retry allowance even when the actual drawing has changed.
@@ -62,13 +64,17 @@ export async function reviewSourceWindowPairs(options:{runtime:Pick<Runtime,'set
   if(review.review_valid&&review.structured?.verdict!=='pass'&&defects.length&&defects.every(d=>d.source_bounds)&&options.runtime.reassessCadView){
    entry.initial_review=review;entry.local_reviews=[];
    for(let d=0;d<defects.length;d++){
-    options.signal?.throwIfAborted();const local=sourceDefectScope(options.index,options.tile,options.entities,options.document,options.snapshot,part.binding,defects[d]!.source_bounds,d);
+    options.signal?.throwIfAborted();let box=defects[d]!.source_bounds;
+    if(options.runtime.locateSourceDefect){options.runtime.setVerificationScope('source-grounding:'+sourceDigest({source:options.index.source.sha256,crop:part.binding.view.sourceView.crop,claim:groundingClaim(defects[d]!)}));const evidence=await options.runtime.locateSourceDefect(options.sourcePath,options.index.source.sha256,part.binding.view.sourceView.crop,defects[d]!,options.signal);(entry.source_groundings??=[]).push({defect_index:d,evidence});const grounded=sourceGroundingBounds(evidence,options.index.source.sha256,part.binding.view.sourceView.crop,defects[d]!);await options.onReview?.(review,i,result);if(!grounded)continue;box=grounded;}
+    const local=sourceDefectScope(options.index,options.tile,options.entities,options.document,options.snapshot,part.binding,box,d);
     options.runtime.setVerificationScope('source-defect:'+local.binding.id);
-    const checked=await options.runtime.reviewCadView(JSON.stringify({review_scope:local.binding,requirements,original_request:options.task,entity_snapshot:[],native_snapshot_summary:local.binding.native_window_catalog,verification_scope:'source-defect-closeup',disputed_claim:{type:defects[d]!.type,evidence:defects[d]!.evidence,authoritative:false},note:'Inspect this exact local source/CAD pair independently. The prior claim is unverified. Compare actual source strokes and meaning, not an idealized symbol or font. Keep real differences fail and unresolved evidence uncertain; no CAD edits are authorized by this observation.'}),options.signal,options.sourcePath,undefined,local.view);
+    const localRequirements=entry.source_groundings?[...requirements,{id:'localized_source_target',description:'只核对原图A中是否确实包含被指称的参考对象/位置：'+JSON.stringify(groundingClaim(defects[d]!))+'。这里不是判断CAD好坏。若该源裁片实际是另一对象，或不能确认指定参考位置，标fail/uncertain，不把无关对象当成原缺陷。'}]:requirements;
+    const checked=await options.runtime.reviewCadView(JSON.stringify({review_scope:local.binding,requirements:localRequirements,original_request:options.task,entity_snapshot:[],native_snapshot_summary:local.binding.native_window_catalog,verification_scope:'source-defect-closeup',disputed_claim:{type:defects[d]!.type,evidence:defects[d]!.evidence,authoritative:false},note:'Inspect this exact local source/CAD pair independently. The prior claim is unverified. Compare actual source strokes and meaning, not an idealized symbol or font. Keep real differences fail and unresolved evidence uncertain; no CAD edits are authorized by this observation.'}),options.signal,options.sourcePath,undefined,local.view);
+    if(entry.source_groundings&&!checked.structured?.checklist.some(c=>c.requirement_id==='localized_source_target'&&c.status==='pass')){const g=entry.source_groundings.find(g=>g.defect_index===d);if(g)options.runtime.invalidateSourceGrounding?.(g.evidence);}
     entry.local_reviews.push({defect_index:d,scope:local.binding,review:checked});await options.onReview?.(checked,i,result);
    }
    options.runtime.setVerificationScope('source-reconciliation:'+part.binding.id);
-   entry.review=await options.runtime.reassessCadView(JSON.stringify({...question,local_evidence:entry.local_reviews.map(l=>({defect_index:l.defect_index,scope_id:l.scope.id,image_ref:l.review.image_ref,source_crop:l.scope.view.sourceView.crop,valid:l.review.review_valid,report:l.review.structured})),reconciliation_rule:'Reinspect the full original A/B pair, considering these actual separately captured closeups. They do not prove unreviewed content or override a real defect. Keep unresolved required conditions fail/uncertain. The program independently requires every local report and this whole pair to pass; do not force pass.'}),review.image_ref,options.signal,options.sourcePath,undefined,part.view);
+   entry.review=await options.runtime.reassessCadView(JSON.stringify({...question,source_localization:entry.source_groundings?.map(g=>({defect_index:g.defect_index,status:g.evidence.bounds?'source-grid-bound':'unresolved',bounds:g.evidence.bounds,claim_sha256:g.evidence.claim_sha256,not_CAD_approval:true})),local_evidence:entry.local_reviews.map(l=>({defect_index:l.defect_index,scope_id:l.scope.id,image_ref:l.review.image_ref,source_crop:l.scope.view.sourceView.crop,valid:l.review.review_valid,report:l.review.structured})),reconciliation_rule:'Reinspect the full original A/B pair, considering these actual separately captured closeups. They do not prove unreviewed content or override a real defect. Keep unresolved required conditions fail/uncertain. The program independently requires every local report and this whole pair to pass; do not force pass.'}),review.image_ref,options.signal,options.sourcePath,undefined,part.view);
    await options.onReview?.(entry.review,i,result);
   }
  }
@@ -86,7 +92,14 @@ export function sourceWindowPairsAccepted(bundle:SourceWindowPairBundle,index:Re
   const initial=part.initial_review,defects=initial.structured?.defects;
   if(!initial.review_valid||initial.structured?.verdict==='pass'||!defects?.length||part.local_reviews?.length!==defects.length||initial.image_ref!==part.review.image_ref||(initial.evidence as any).sha256!==(part.review.evidence as any).sha256||sourceDigest((initial.evidence as any).review_scope)!==sourceDigest(part.scope))return false;
   return part.local_reviews.every((local,d)=>{
-   try{const wanted=sourceDefectScope(index,tile,entities,document,before,part.scope,defects[d]!.source_bounds,d);return local.defect_index===d&&sourceDigest(local.scope)===sourceDigest(wanted.binding)&&accepted(local.review,local.scope);}catch{return false;}
+   try{let box=defects[d]!.source_bounds;if(bundle.grounding_revision===SOURCE_GROUNDING_REVISION){if(part.source_groundings?.length!==defects.length)return false;const g=part.source_groundings[d];if(!g||g.defect_index!==d)return false;const grounded=sourceGroundingBounds(g.evidence,index.source.sha256,part.scope.view.sourceView.crop,defects[d]!);if(!grounded||!local.review.structured?.checklist.some(c=>c.requirement_id==='localized_source_target'&&c.status==='pass'))return false;box=grounded;}const wanted=sourceDefectScope(index,tile,entities,document,before,part.scope,box,d);return local.defect_index===d&&sourceDigest(local.scope)===sourceDigest(wanted.binding)&&accepted(local.review,local.scope);}catch{return false;}
   });
  });
+}
+
+/** A parent model box is an untrusted search hint. Only independently source-
+ * grounded closeups may nominate CAD repair targets in the new format. */
+export function groundedSourceRepairReports(part:any,source:string){
+ const defects=part.initial_review?.structured?.defects??[];
+ return(part.local_reviews??[]).filter((local:any)=>{try{const d=local.defect_index,g=part.source_groundings?.find((g:any)=>g.defect_index===d);if(!Number.isSafeInteger(d)||!defects[d]||!g)return false;const bounds=sourceGroundingBounds(g.evidence,source,part.scope.view.sourceView.crop,defects[d]);return bounds&&local.review?.structured?.checklist?.some((c:any)=>c.requirement_id==='localized_source_target'&&c.status==='pass')&&local.scope?.source_window?.parent_scope_id===part.scope.id&&local.scope.source_window.defect_index===d&&sourceDigest(local.scope.source_window.source_bounds)===sourceDigest(bounds);}catch{return false;}}).map((local:any)=>({scope:local.scope,review:local.review}));
 }

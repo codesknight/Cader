@@ -1,3 +1,5 @@
+import{SOURCE_GROUNDING_REVISION}from'@cader/dsh-adapter';
+import{groundedSourceRepairReports}from'./source-window-review.js';
 import type { ReferenceIndex, SourceItem } from '@cader/dsh-adapter';
 import type { CadOperationRecord } from './execution.js';
 import type { SourceState, SourceWorklist } from './source-worklist.js';
@@ -81,7 +83,7 @@ export function sourcePathRepairContext(index:ReferenceIndex,work:SourceWorklist
   const pending=index.items.find(i=>work.items[i.id]?.pending_path_revision&&sourceItemOwner(index,i)===tile);
   if(pending){const [x,y,a,b]=pending.bounds;crop={left:Math.max(view[0],x-8),top:Math.max(view[1],y-8),width:Math.min(view[2],a+8)-Math.max(view[0],x-8),height:Math.min(view[3],b+8)-Math.max(view[1],y-8)};}
   for(const part of pending?[]:bundle?.parts??[]){
-    const reports=[...(part.local_reviews??[]).map((r:any)=>({scope:r.scope,review:r.review})),{scope:part.scope,review:part.review}];
+    const reports=bundle.grounding_revision===SOURCE_GROUNDING_REVISION?groundedSourceRepairReports(part,index.source.sha256):[...(part.local_reviews??[]).map((r:any)=>({scope:r.scope,review:r.review})),{scope:part.scope,review:part.review}];
     for(const hit of reports.filter((r:any)=>r.review?.review_valid&&r.review.structured?.verdict==='fail'))for(const d of hit.review.structured.defects??[]){
     const b=d?.source_bounds,c=hit.scope?.view?.sourceView?.crop;
     if(!Array.isArray(b)||b.length!==2)continue;
@@ -110,7 +112,7 @@ export function sourcePathRepairContext(index:ReferenceIndex,work:SourceWorklist
     if(paths.length&&!seen.has(key)){seen.add(key);groups.push({key,crop,defect,paths,source_ids:paths.map(p=>p.item.id)});}
     if(groups.length>=64)break;
   }
-  if(!groups.length){const paths=select();groups.push({key:sourceDigest(paths.map(p=>p.item.id)),crop,defect,paths,source_ids:paths.map(p=>p.item.id)});}
+  if(!groups.length){const paths=!pending&&bundle?.grounding_revision===SOURCE_GROUNDING_REVISION?[]:select();groups.push({key:sourceDigest(paths.map(p=>p.item.id)),crop,defect,paths,source_ids:paths.map(p=>p.item.id)});}
   if(!Number.isSafeInteger(cursor)||cursor<0||cursor>=groups.length)throw Error('SOURCE_REPAIR_GROUP_CURSOR_INVALID');
   const chosen=groups[cursor]!;
   const alternatives=groups.map((g,i)=>({cursor:i,key:g.key,path_count:g.paths.length,score:Math.max(0,...g.paths.filter(p=>p.item.points.length>=8&&Math.max(p.item.bounds[2]-p.item.bounds[0],p.item.bounds[3]-p.item.bounds[1])<=503).map(p=>Math.min(p.item.bounds[2]-p.item.bounds[0],p.item.bounds[3]-p.item.bounds[1])))})).filter(g=>g.cursor!==cursor).sort((a,b)=>b.score-a.score||a.cursor-b.cursor);

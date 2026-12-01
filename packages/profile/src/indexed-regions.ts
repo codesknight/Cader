@@ -1,3 +1,4 @@
+import{SOURCE_GROUNDING_REVISION}from'@cader/dsh-adapter';
 import {sourceQueryBounds,sourceQueryFrame,sourceNormalizedPorts} from './source-query-frame.js';
 import {MAX_SOURCE_GEOMETRY_SHAPES} from './source-geometry-primitives.js';
 import {matchingSourceLabelConfirmation,pendingSourceLabelQuestions,sourceLabelConfirmationMemberships,pendingConfirmedSourceLabelOwner} from './source-label-confirmation.js';
@@ -636,6 +637,7 @@ export async function runIndexedRegions(c: Context) {
         if(region.source_path_repair_requested&&!c.verifyPendingOnly){
             const continuingPrefix=Boolean(work.pending_source_geometry?.repair_round===(c.textRepairCycle??0))||Boolean(work.pending_source_label?.repair_round===(c.textRepairCycle??0))||local.some(i=>{const pending=work.items[i.id]!.pending_path_revision;return pending&&pending.repair_round===(c.textRepairCycle??0);});
             const savedPass=region.source_path_group_state,repairReport=region.source_path_pending_review??region.window_review,repairEvidence=sourcePathRepairEvidenceKey(index,work,tile,repairReport,savedPass?.evidence_sha256);
+            if(typeof runtime.locateSourceDefect==='function'&&!continuingPrefix&&(repairReport as any)?.contract==='cader-source-window-pairs/1'&&(repairReport as any)?.grounding_revision!==SOURCE_GROUNDING_REVISION){(region.source_path_review_history??=[]).push({reason:'SOURCE_LEGACY_LOCATION_UNVERIFIED',review:structuredClone(repairReport),group_state:structuredClone(savedPass??null),quality_accepted:false});region.source_path_repair_requested=false;delete region.source_path_pending_review;delete region.source_path_group_state;region.status='awaiting_region_review';c.emit({type:'task.source_review_handoff',reason:'SOURCE_FRESH_TARGET_LOCALIZATION_REQUIRED',region:region.id,quality_accepted:false});await c.persist();continue;}
             if(savedPass?.groups?.length&&savedPass.round===(c.textRepairCycle??0)&&savedPass.evidence_sha256===repairEvidence&&savedPass.groups.some((_,i)=>!savedPass.attempted.includes(i)))c.pathRepairPassActive=true;
             const samePass=c.pathRepairPassActive&&region.source_path_group_state?.round===(c.textRepairCycle??0);
             if((!sourceBatch.canRefinePath&&!sourceBatch.canRefineText)||!continuingPrefix&&(!c.pathRepairPassActive&&(c.textRepairCycle??0)>=maxRounds||!samePass&&(region.source_path_repair_attempts??0)>=maxRounds)){region.status='blocked';region.failure='SOURCE_PATH_REFINEMENT_LIMIT_OR_UNAVAILABLE';await c.persist();continue;}
@@ -646,6 +648,7 @@ export async function runIndexedRegions(c: Context) {
             const group=region.source_path_group_state!,mark=owner.facts().operations.length;
             if(!continuingPrefix&&newPass)region.source_path_repair_attempts=(region.source_path_repair_attempts??0)+1;await c.persist();
             const {group_scopes,...repair}=sourcePathRepairContext(index,work,tile,repairReport,group.cursor,region.source_path_repair_item_ids,group.groups);group.groups??=group_scopes;group.native_progress??=0;await c.persist();
+            if((repairReport as any)?.grounding_revision===SOURCE_GROUNDING_REVISION&&!repair.paths.length){region.status='blocked';region.failure='SOURCE_TARGET_LOCALIZATION_PENDING';region.source_path_repair_requested=false;c.emit({type:'task.source_review_handoff',reason:'SOURCE_TARGET_LOCALIZATION_PENDING',region:region.id,quality_accepted:false});await c.persist();continue;}
             let queryCrop={...repair.crop};
             const queryFrame=()=>({...sourceQueryFrame(queryCrop,repair.crop),source_sha256:index.source.sha256,index_sha256:work.index_sha256,owner_view:index.tiles[tile]!.view});
             const queryRefusal=(error:unknown)=>Error(JSON.stringify({code:(error as Error).message,dispatched:false,source_query_frame:queryFrame(),next:'Use source-pixels, or repair-normalized in the PRIMARY supplied source image (not CAD or a later lookup). The selected box must still meet current defect/owner/membership limits. No scope is widened.'}));
