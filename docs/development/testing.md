@@ -705,3 +705,9 @@ pnpm typecheck、pnpm test **1191/1191**、pnpm smoke最终通过。真实stdio/
 
 ## 2026-12-01 BUG211 / #20
 pnpm typecheck、pnpm test **1210/1210**、pnpm smoke通过；最终实际日志为私有bug211-final-{typecheck,tests,smoke}.txt。恢复边界32项（19个新增分支）含原unknown/manifest字节保留、明确审核后新映射、错审核/哈希/身份/终态/恢复ACK/实体变更/额外未知/图元未知、活动批次/未完标注/路径及新Native不符均拒绝。首次fixture漏retention导致严格回执拒绝，补齐fixture后通过；一次旧测试日志仍被占用，新重定向未执行，不把残留退出码当通过，改独立final日志完整重跑。待审操作员脚本无审批/执行参数时退出，AST检查通过，0CAD调用；该检查不是实际保存或恢复。原始73当前4057/Saved=false/原unknown1保留，修复后真实模型、全部35窗/全局/DWG待审核后执行。
+
+## 2026-12-01 / BUG212 / #20 — 路径字形独立复核回退
+
+`pnpm typecheck`、`pnpm test` **1222/1222**（0skip）及`pnpm smoke`通过；定向DSH/Scheduler源标注测试 **50/50**。新增12个确定性fixture覆盖有效曲线不触发回退、孤立假设、切边/不确定/方向冲突、跨范围拒绝、双读分歧、Main选择后源证据复用、重复查询缓存与资源/服务错误立即交接。首次服务错误仍多调用一次Main的测试失败保留；补齐额外工具错误的Runtime交接后复验通过。Python/MCP未改未重测。
+
+提交989c190的CI 46650100023 / 46650089744均完成且success。真实原始大图保存检查点独立严格Native核对：4057实体，保存文件与哈希相同只读重开图完整字段相等；前一恢复基线4057实体字段未变，0新实体写入，0unknown。只读超时不解释为写入失败或允许重放。受控新恢复已派发一次，原始35窗口/全局/最终DWG视觉仍未通过；不可用fixture或单次重开检查替代。详见[记录](2026-12-01-path-label-role-fallback.md)。
