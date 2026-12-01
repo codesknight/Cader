@@ -1,4 +1,4 @@
-import{createHash}from'node:crypto';import{SOURCE_LABEL_REPORT_REVISION}from'@cader/dsh-adapter';import type{CheckpointFork,ReferenceIndex}from'@cader/dsh-adapter';import{sourceDigest,assertSourceWorklist,verifySourceItem,verifySourceCheckpoint,sourceTextBounds}from'./source-worklist.js';
+import{createHash}from'node:crypto';import{SOURCE_LABEL_REPORT_REVISION,parseExecutionEnvelope}from'@cader/dsh-adapter';import type{CheckpointFork,ReferenceIndex}from'@cader/dsh-adapter';import{sourceDigest,assertSourceWorklist,verifySourceItem,verifySourceCheckpoint,sourceTextBounds}from'./source-worklist.js';
 import{importReferenceImage}from'./reference-input.js';
 
 /** Copies the already authorized reference into the new workspace. No broader
@@ -12,11 +12,36 @@ export async function stageCheckpointReference(state:any,workspace:string){
  next.recovery_origin.reference_import={original_path:task.image.path,local_path:image.path,sha256:image.sha256,old_visual_evidence_reused:false};return next;
 }
 
+
+export interface OperatorCaptureBaselineReview {
+ contract:'cader-operator-capture-baseline/1';origin:'explicit_user_review';review_receipt_sha256:string;
+ original_manifest_sha256:string;source_dwg_sha256:string;snapshot_sha256:string;
+ original_request:import('@cader/dsh-adapter').ObservedRequest;original_terminal_receipt:unknown;
+ native_and_layout_reviewed:true;saved_native_before_after_equal:true;
+}
+/** Trusted local reviewer input only, never an Agent tool. This authorizes a
+ * NEW verified saved baseline; it never clears or rewrites the old barrier. */
+function reviewedCaptureBaseline(original:any,review:OperatorCaptureBaselineReview|undefined,expected:{original_manifest_sha256:string;source_dwg_sha256:string;snapshot_sha256:string}){
+ if(!review)return false;
+ const fail=():never=>{throw Error('CHECKPOINT_RESUME_OPERATOR_CAPTURE_REVIEW_INVALID');};
+ if(review.contract!=='cader-operator-capture-baseline/1'||review.origin!=='explicit_user_review'||!/^[a-f0-9]{64}$/.test(review.review_receipt_sha256)||review.original_manifest_sha256!==expected.original_manifest_sha256||review.source_dwg_sha256!==expected.source_dwg_sha256||review.snapshot_sha256!==expected.snapshot_sha256||review.native_and_layout_reviewed!==true||review.saved_native_before_after_equal!==true)fail();
+ const work=original.progressive?.source_worklist;if(!work||work.active_batch||work.pending_source_label||work.pending_source_geometry||Object.values(work.items??{}).some((s:any)=>s.pending_path_revision||s.status==='unknown'))fail();
+ const operations=[...original.execution.operations,...original.execution.file_operations??[]],bad=operations.filter((op:any)=>op.outcome!=='committed');
+ const op=bad[0],request=review.original_request,target=original.execution.native_target;
+ if(!original.execution.frozen||bad.length!==1||op?.outcome!=='unknown'||op.tool!=='export_current_view'||op.dispatched!==true||!String(op.stage).startsWith('capture')||original.execution.freeze?.operation_id!==op.operation_id||!target||request?.operation!=='export_current_view'||request.request_id!==op.operation_id||request.instance_id!==target.instance_id||request.document_id!==target.document_id)fail();
+ let receipt:import('@cader/dsh-adapter').ExecutionReceipt;
+ try{receipt=parseExecutionEnvelope({receipt:review.original_terminal_receipt},request).receipt;}catch{fail();}
+ const effects=receipt!.affected_entities,actions=receipt!.native_actions;
+ if(receipt!.status!=='succeeded'||receipt!.stage!=='completed'||!receipt!.native_acknowledged||receipt!.observation!=='succeeded'||!effects.complete||effects.created.length||effects.modified.length||effects.deleted.length||!actions.length||actions.some(a=>!a.acknowledged)||['restore_layout','restore_background','restore_quiet','delete_backup'].some(name=>!actions.some(a=>a.name===name)))fail();
+ return true;
+}
+
 /** Trusted Harness migration after explicit NEW-baseline approval and verified
  * MCP fork. Historical Native/visual evidence remains in the old run, unchanged. */
-export function prepareCheckpointResume(original:any,input:{task_id:string;approval:{approved:true;source_dwg_sha256:string;new_snapshot_sha256:string};bridge:{projection_bijective:boolean;unique_projection_candidates:{legacy_object_id:string;observed_handle:string;observed_object_id:string;type:string}[]};fork:CheckpointFork;execution:any;entities:Record<string,any>[];index:ReferenceIndex;original_manifest_sha256:string}){
+export function prepareCheckpointResume(original:any,input:{task_id:string;approval:{approved:true;source_dwg_sha256:string;new_snapshot_sha256:string;operator_capture_review?:OperatorCaptureBaselineReview};bridge:{projection_bijective:boolean;unique_projection_candidates:{legacy_object_id:string;observed_handle:string;observed_object_id:string;type:string}[]};fork:CheckpointFork;execution:any;entities:Record<string,any>[];index:ReferenceIndex;original_manifest_sha256:string}){
  const fail=(code:string):never=>{throw Error('CHECKPOINT_RESUME_'+code);};const {fork,execution,index}=input;
- if(input.approval.approved!==true||input.approval.source_dwg_sha256!==fork.source.sha256||input.approval.new_snapshot_sha256!==fork.snapshot_sha256||!input.bridge.projection_bijective||original.quality_accepted||original.execution.frozen||original.execution.operations.some((op:any)=>['unknown','committed_observation_failed'].includes(op.outcome)))fail('REVIEW_OR_HISTORY');
+ const operatorCapture=reviewedCaptureBaseline(original,input.approval.operator_capture_review,{original_manifest_sha256:input.original_manifest_sha256,source_dwg_sha256:fork.source.sha256,snapshot_sha256:fork.snapshot_sha256});
+ if(input.approval.approved!==true||input.approval.source_dwg_sha256!==fork.source.sha256||input.approval.new_snapshot_sha256!==fork.snapshot_sha256||!input.bridge.projection_bijective||original.quality_accepted||!operatorCapture&&(original.execution.frozen||original.execution.operations.some((op:any)=>['unknown','committed_observation_failed'].includes(op.outcome))))fail('REVIEW_OR_HISTORY');
  if(!input.task_id||input.task_id===original.task_id||!execution.local_connection_id||execution.local_connection_id===original.execution.local_connection_id||execution.frozen||execution.native_target?.document_id!==fork.document_id||execution.native_target?.instance_id!==fork.instance_id)fail('NEW_OWNER_REQUIRED');
  const restore=execution.operations.find((op:any)=>op.tool==='fork_checkpoint'&&op.outcome==='committed');if(!restore||execution.operations.length!==1||restore.execution_receipt?.result_document_id!==fork.document_id)fail('RESTORE_RECEIPT_REQUIRED');
  const q=structuredClone(original),work=q.progressive?.source_worklist;if(!work)fail('SOURCE_INDEX_REQUIRED');assertSourceWorklist(index,work);
@@ -42,6 +67,7 @@ export function prepareCheckpointResume(original:any,input:{task_id:string;appro
  work.active_batch=null;work.observation_rounds={};
  q.task_id=input.task_id;q.phase='pending_verification';q.quality_accepted=false;q.failure=null;q.artifact=null;q.execution=structuredClone(execution);q.checks=[];q.visual=null;q.visual_calls=[];q.reviews=[];q.visual_error=null;q.visual_attempt_count=0;q.visual_model_call_count=0;q.model_runs=[];q.transitions=[];q.checkpoints=[];delete q.budget;
  q.recovery_origin={original_task_id:original.task_id,original_manifest_sha256:input.original_manifest_sha256,original_budget:original.budget,original_quality_accepted:false,baseline:'explicitly_user_reviewed_new_observation',snapshot_sha256:fork.snapshot_sha256,grant_sha256:fork.grant_sha256,native_proof:proof,old_visual_evidence_reused:false};
+ if(operatorCapture)q.recovery_origin.operator_capture_baseline={review:structuredClone(input.approval.operator_capture_review),original_unknown_and_barrier_retained:true,old_image_accepted:false,authority:'explicit local reviewer, not machine proof from arbitrary JSONL'};
  const p=q.progressive;p.connection=execution.local_connection_id;p.document=execution.scratch;p.observed_sha256=sourceDigest(input.entities);p.confirmed_operation_ids=[restore.operation_id];p.resume_count=0;p.active_region=null;p.recovered_checkpoint={original_task_id:original.task_id,original_manifest_sha256:input.original_manifest_sha256};delete p.last_tool_error;
  for(const region of p.regions){region.status='pending';region.entity_ids=[];region.batches=[];region.failure=null;region.repairs=0;delete region.last_review;delete region.window_review;delete region.final_sha256;delete region.checks;}
  // Original request/hash/plan and all source IDs remain unchanged.

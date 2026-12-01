@@ -701,3 +701,7 @@ pnpm typecheck、pnpm test **1182/1182**、pnpm smoke通过。实际DSH/确定�
 
 ## 2026-12-01 BUG210 / #20
 pnpm typecheck、pnpm test **1191/1191**、pnpm smoke最终通过。真实stdio/DSH确定性fixture覆盖截图迟到终态、处理中后原连接恢复、缺失/未恢复/错请求/错路径/非空实体变更拒绝、普通断连不额外查，所有路径只一次截图，原unknown审计保留且旧图不验收。新增fixture最初类型访问不完整联合类型导致typecheck失败，改为类型守卫后全量通过；未放宽生产校验。独立MCP worktree `python -m pytest -q tests` **396通过/34跳过**，成功capture详情深拷贝与不重放通过。Cader Python未修改未重测。旧73实机4057实体/4056未修改基线严格字段一致、新文字和布局正确、Saved=false；原capture unknown保留。修复版真实模型/35窗口/全局/DWG尚未重跑，不能标通过。
+
+
+## 2026-12-01 BUG211 / #20
+pnpm typecheck、pnpm test **1210/1210**、pnpm smoke通过；最终实际日志为私有bug211-final-{typecheck,tests,smoke}.txt。恢复边界32项（19个新增分支）含原unknown/manifest字节保留、明确审核后新映射、错审核/哈希/身份/终态/恢复ACK/实体变更/额外未知/图元未知、活动批次/未完标注/路径及新Native不符均拒绝。首次fixture漏retention导致严格回执拒绝，补齐fixture后通过；一次旧测试日志仍被占用，新重定向未执行，不把残留退出码当通过，改独立final日志完整重跑。待审操作员脚本无审批/执行参数时退出，AST检查通过，0CAD调用；该检查不是实际保存或恢复。原始73当前4057/Saved=false/原unknown1保留，修复后真实模型、全部35窗/全局/DWG待审核后执行。
