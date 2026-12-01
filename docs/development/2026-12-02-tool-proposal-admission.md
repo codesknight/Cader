@@ -11,7 +11,7 @@
 ## 实施
 
 - `cader_source_label_group`的自动定位没有OCR候选时，程序重新校验完整当前组、所有者/范围和事务状态，再返回结构化`next_readonly_action`。它绑定原图SHA、索引SHA、完整IDs与bounds，指向现有`cader_review_source_label`；Main仍须依据实际源图提出字面值和方向。
-- 状态明确为“这个假设尚未独立读取”，保留`unresolved`与0写入/非验收标记。不把组件框当文字、不自动生成候选、不批准字面值、不调用写工具。不能提供完整组时不发出该入口；真正的源拒绝、资源失败、pending与unknown维持原处理。
+- 状态明确为“本次定位fallback未执行独立读取”，不对旧读取历史作未读取断言，保留`unresolved`与0写入/非验收标记。不把组件框当文字、不自动生成候选、不批准字面值、不调用写工具。不能提供完整组时不发出该入口；真正的源拒绝、资源失败、pending与unknown维持原处理。
 - 几何Schema按line/rectangle/circle/arc/polyline完整区分必填字段和允许字段。polyline必须显式给`closed`，闭合路径至少3点；角度、半径、线宽与编译器限制一致。程序不补默认闭合、不改坐标。Schema前检失败仍在Native派发之前。
 - 复用DSH、原SourceLabelRevision/SourceGeometryRevision与所有Native/权限/批次/恢复/视觉/全部原图验收入口；未新增AgentLoop或CAD写入路线。
 
@@ -24,3 +24,5 @@ typecheck及82项定向测试通过，包含真实DSH/Harness装配但provider/�
 最终Node24 `pnpm typecheck`、`pnpm test`1363/1363（0skip）、`pnpm smoke`通过；相对a2583eb新增19项，均属于新参数契约与空OCR复核路由，和BUG219撤下的写入试验无关。私有日志为`bug220-typecheck-retry.log`、`bug220-node-final.log`、`bug220-smoke-final.log`，定向修正后的82/82另存`bug220-targeted-retry.log`。本轮Python/MCP无代码变更，未重测。
 
 真实82仍加载a2583eb，已实际完成另一单路径替换的2次Native确认，0unknown，但局部及整图仍有失败；本修复未热更新，待已知事务完成、严格保存核对和安全冷加载后验证。原35窗口、全局与最终DWG未全部通过，Issue20保持打开。
+
+路由另明确保留历史源拒绝。分歧fixture再次发起完全相同的只读probe，旧拒绝立即返回、独立读者仍只执行1组，0 Native写入；不会把没有OCR候选用作重采样至通过的理由。
