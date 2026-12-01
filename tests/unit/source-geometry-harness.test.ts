@@ -5,8 +5,9 @@ import{geometryFixture}from'./source-geometry-fixture.js';import{fixtureWindowEv
 
 // Real DSH/Scheduler, explicitly deterministic model/source/Native fixtures.
 // No fixture result is evidence of real AutoCAD or original-sheet acceptance.
-for(const scenario of ['accepted','current-observation-fail','current-observation-pass','source-fail','literal','quota','native-drift','capacity','unknown','visual-fail']as const)test('DSH bounded geometry migration: '+scenario,async()=>{
+for(const scenario of ['accepted','confirmed-text','current-observation-fail','current-observation-pass','source-fail','literal','quota','native-drift','capacity','unknown','visual-fail']as const)test('DSH bounded geometry migration: '+scenario,async()=>{
  const current=scenario.startsWith('current-observation');const f=geometryFixture(),directory=await mkdtemp(resolve('.cader/tests/geometry-harness-'));f.work.items.safe.status='verified';if(scenario==='current-observation-pass')f.work.items.old.status='verified';
+ if(scenario==='confirmed-text'){const body={contract:'cader-source-label-confirmation/1',origin:'interactive-user-command',task_id:'fixture',request_sha256:'a'.repeat(64),manifest_sha256:'b'.repeat(64),source_sha256:f.index.source.sha256,bounds:[50,50,90,90],text:'3S',rotation:0,raw_input:JSON.stringify({bounds:[50,50,90,90],text:'3S',rotation:0}),at:'2026-01-01T00:00:00Z',quality_accepted:false,not_ocr_success:true};f.work.source_label_confirmations=[{...body,receipt_id:sourceDigest(body)}];}
  let entities=structuredClone(f.entities),models=0,readers=0,visuals=0,frozen=false;const operations:any[]=[],writes:string[]=[],events:any[]=[];
  const facts=()=>({operations,frozen,local_connection_id:'fixture-owned',scratch:'owned',native_target:{instance_id:'instance',document_id:'doc'}});
  const definitions:ToolDefinition[]=['draw_polyline','delete_entity'].map(name=>({name:'mcp__autocad__'+name,description:'Deterministic Native fixture',parameters:{type:'object'},output:{schema:{type:'string'},render:(_a,v)=>[{type:'text',text:String(v)}]},async execute(args,exec){
@@ -34,6 +35,7 @@ for(const scenario of ['accepted','current-observation-fail','current-observatio
  try{
   if(scenario==='unknown'){await assert.rejects(runIndexedRegions(context),/CAD_WRITE_FROZEN/);assert.deepEqual(writes,['create:path']);assert.equal(f.work.pending_source_geometry.unknown,true);return;}
   await runIndexedRegions(context);
+  if(scenario==='confirmed-text'){assert.deepEqual(writes,[]);assert.equal(readers,0);assert.equal(f.work.pending_source_geometry,undefined);assert.ok(events.some(e=>e.type==='tool.result'&&e.isError&&JSON.stringify(e.error).includes('SOURCE_GEOMETRY_EXPLICIT_TEXT_PROTECTED')));return;}
   if(scenario==='current-observation-pass'){assert.deepEqual(writes,[]);assert.equal(models,0);assert.equal(readers,0);assert.ok(visuals>=3,'Local scope pass still requires original windows');return;}
   if(['source-fail','literal','quota','native-drift','capacity'].includes(scenario)){assert.deepEqual(writes,[]);assert.equal(f.work.pending_source_geometry,undefined);assert.equal(readers,['source-fail','capacity'].includes(scenario)?0:1);assert.ok(events.some(e=>e.type==='tool.result'&&e.tool==='cader_apply_source_batch'&&e.isError));return;}
   assert.deepEqual(writes,['create:path','delete:1']);assert.equal(f.work.source_geometry_revisions.length,1);assert.equal(f.work.pending_source_geometry,undefined);assert.equal(verifySourceCheckpoint(f.index,f.work,entities).ok,true);assert.equal(f.work.source_geometry_revisions[0].quality_accepted,false);assert.ok(visuals>=1);

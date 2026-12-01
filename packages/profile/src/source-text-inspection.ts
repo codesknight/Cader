@@ -24,5 +24,5 @@ export function assertSourceTextRefitScope(index:ReferenceIndex,ids:string[],loc
  if(ids.some(id=>!localIds.has(id)))throw Error('SOURCE_TEXT_REFIT_REGION_REQUIRED');
  if(!scope)return;
  const c=scope.crop,v=index.tiles[scope.tile]!.view;
- if(ids.some(id=>{const i=index.items.find(i=>i.id===id);return !i||i.kind!=='text'||sourceItemOwner(index,i)!==scope.tile||i.bounds[0]<v[0]||i.bounds[1]<v[1]||i.bounds[2]>v[2]||i.bounds[3]>v[3]||!intersects(i.bounds,[c.left,c.top,c.left+c.width,c.top+c.height]);}))throw Error('SOURCE_TEXT_REFIT_OUTSIDE_REPAIR_SCOPE');
+ if(ids.some(id=>{const i=index.items.find(i=>i.id===id);return !i||i.kind!=='text'||sourceItemOwner(index,i)!==scope.tile||i.bounds[0]<v[0]||i.bounds[1]<v[1]||i.bounds[2]>v[2]||i.bounds[3]>v[3]||!intersects(i.bounds,[c.left,c.top,c.left+c.width,c.top+c.height])||(i.bounds[0]+i.bounds[2])/2<c.left||(i.bounds[0]+i.bounds[2])/2>c.left+c.width||(i.bounds[1]+i.bounds[3])/2<c.top||(i.bounds[1]+i.bounds[3])/2>c.top+c.height;}))throw Error('SOURCE_TEXT_REFIT_OUTSIDE_REPAIR_SCOPE');
 }

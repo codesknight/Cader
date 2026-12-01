@@ -693,3 +693,7 @@ pnpm typecheck、pnpm test1170/1170、pnpm smoke通过。实际DSH确定性fixtu
 
 ## 2026-12-01 BUG208 / #20
 pnpm typecheck、pnpm test1177/1177、pnpm smoke通过。同完整源路径组的小幅裁片变化可复用已确认事实；错ID、漏成员、旧索引、过远或无绑定拒绝。实际DSH确定性用户确认裁片变化迁移、已答复优先但Native前缀不越过通过。原始71实际路径替换ACK/Native/批次视觉pass，保存4061，0unknown；独立完整严格Native/重开核对进行中。修复版用户确认复用及35/全局/DWG实机未通过。
+
+
+## 2026-12-01 BUG209 / #20
+pnpm typecheck、pnpm test **1182/1182**、pnpm smoke通过。实际DSH/确定性模型与Native fixture覆盖完整源字形与邻近TEXT并列、确认迁移且邻近实体不变、明确文字图形路由零派发拒绝；局部交叠读上下文但禁止邻字refit、零路径诊断、路由升级单次局部重开且预算不变通过。初次新增fixture缺少合法源TEXT字段及合法确认raw_input而失败，修正fixture后全量通过；没有放宽生产门。72真实Main/AutoCAD保存4061、0unknown，独立完整Native/保存重开仍在核对；新版本原始整图验收未通过。Python/MCP未改未重测。

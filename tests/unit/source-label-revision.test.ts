@@ -146,3 +146,5 @@ for(const fault of ['none','unknown-revision','opposite-view','extra-view','inco
  if(fault==='opposite-view')Object.assign(f.evidence.attempts[0].reading,{orientation_view:'READING_270',baseline_direction:'down'});if(fault==='extra-view')f.evidence.attempts[0].reading_views=[{id:'READING_270'}];
  if(fault==='none')assert.throws(()=>f.prepare(),/SOURCE_LABEL_REGION_INK_PROOF_REQUIRED/,'Valid frame still requires independent ink proof');else{assert.throws(()=>f.prepare(),/SOURCE_LABEL_REGION_PROOF_REQUIRED/);assert.equal(f.work.pending_source_label,undefined);assert.equal(f.work.active_batch,undefined);}
 });
+
+test('empty label membership reports zero paths for the Native-context fallback',()=>{const f=fixture();assert.throws(()=>sourceLabelGroup(f.index,f.work,[1,1,4,4],{tile:0,crop:{left:0,top:0,width:40,height:30},source_ids:['p0']}),error=>{assert.equal((error as Error).message,'SOURCE_LABEL_GROUP_CAPACITY_OR_INCOMPLETE');assert.deepEqual((error as Error).cause,{path_count:0,vertex_count:0});return true;});});

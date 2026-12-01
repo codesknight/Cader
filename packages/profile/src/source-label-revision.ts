@@ -27,7 +27,7 @@ export function sourceLabelGroup(index:ReferenceIndex,work:SourceWorklist,b:numb
  const items=index.items.filter((i):i is Extract<SourceItem,{kind:'path'}>=>i.kind==='path').map(i=>effectiveSourcePath(index,i,work.items[i.id]!)).filter(i=>i.points.every(([x,y])=>x>=b[0]!-1&&y>=b[1]!-1&&x<=b[2]!+1&&y<=b[3]!+1));
  if(items.some(i=>!['committed','verified'].includes(work.items[i.id]!.status)||work.items[i.id]!.pending_path_revision))throw Error('SOURCE_LABEL_OWNED_PATH_REQUIRED');
  items.sort((a,z)=>Number(sourceItemOwner(index,z)===scope.tile)-Number(sourceItemOwner(index,a)===scope.tile));
- if(items.length<1||items.length>63||items.reduce((n,i)=>n+i.points.length,0)>4096)throw Error('SOURCE_LABEL_GROUP_CAPACITY_OR_INCOMPLETE');
+ if(items.length<1||items.length>63||items.reduce((n,i)=>n+i.points.length,0)>4096)throw Error('SOURCE_LABEL_GROUP_CAPACITY_OR_INCOMPLETE',{cause:{path_count:items.length,vertex_count:items.reduce((n,i)=>n+i.points.length,0)}});
  // The same canonical validator also checks pending revisions, exact ownership,
  // complete membership and perception bounds; this is NOT a source reading.
  sourceLabelCandidate(index,work,{ids:items.map(i=>i.id),bounds:b as [number,number,number,number],text:'?',rotation:0},scope);

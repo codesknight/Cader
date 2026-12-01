@@ -90,7 +90,7 @@ export async function loadSourceLabelConfirmations(manifest:string,saved:any){
  const result=structuredClone(saved),next=result.progressive.source_worklist;next.source_label_confirmations=facts;
  const sourceIndex=JSON.parse(await readFile(work.index_path,'utf8'));if(sourceIndex.source.sha256!==work.source_sha256)throw Error('SOURCE_LABEL_CONFIRMATION_SOURCE_CHANGED');
  next.source_label_confirmation_memberships=sourceLabelConfirmationMemberships(sourceIndex,facts);
- const applied=new Set<string>(next.source_label_confirmation_applied_ids??[]),fresh=facts.filter(f=>!applied.has(f.receipt_id)||next.source_label_confirmation_binding_revision!=='complete-source-membership/1');
+ const applied=new Set<string>(next.source_label_confirmation_applied_ids??[]),fresh=facts.filter(f=>!applied.has(f.receipt_id)||next.source_label_confirmation_binding_revision!=='complete-source-membership/2');
  if(fresh.length){
   const index=JSON.parse(await readFile(work.index_path,'utf8'));
   if(index.source.sha256!==work.source_sha256)throw Error('SOURCE_LABEL_CONFIRMATION_SOURCE_CHANGED');
@@ -109,5 +109,5 @@ export async function loadSourceLabelConfirmations(manifest:string,saved:any){
    applied.add(fact.receipt_id);
   }
  }
- next.source_label_confirmation_applied_ids=[...applied];next.source_label_confirmation_binding_revision='complete-source-membership/1';return result;
+ next.source_label_confirmation_applied_ids=[...applied];next.source_label_confirmation_binding_revision='complete-source-membership/2';return result;
 }
