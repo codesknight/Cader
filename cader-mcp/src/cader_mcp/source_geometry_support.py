@@ -44,7 +44,7 @@ def geometry_support(image_path, request):
             not 2 <= len(p.get("points", [])) <= 256
             or type(p.get("closed")) is not bool
             or not math.isfinite(p.get("stroke_width", 0))
-            or not 0.25 <= p["stroke_width"] <= 20
+            or p["stroke_width"] <= 0
             or any(
                 len(point) != 2
                 or not all(math.isfinite(v) for v in point)
@@ -55,8 +55,10 @@ def geometry_support(image_path, request):
         ):
             raise ValueError("SOURCE_GEOMETRY_SUPPORT_PATH_INVALID")
     for p in items:
-        if p.get("kind") != "path" or any(
-            not box[0] <= x <= box[2] or not box[1] <= y <= box[3] for x, y in p["points"]
+        if (
+            not 0.25 <= p["stroke_width"] <= 20
+            or p.get("kind") != "path"
+            or any(not box[0] <= x <= box[2] or not box[1] <= y <= box[3] for x, y in p["points"])
         ):
             raise ValueError("SOURCE_GEOMETRY_SUPPORT_TARGET_OUTSIDE")
     # Preserved context must not secretly supply missing replacement geometry.

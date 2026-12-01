@@ -43,7 +43,9 @@ export function sourceSegmentInterval(a: SourcePoint, b: SourcePoint, box: Pixel
  * exterior centreline segment and its width is retained in these fragments.
  * This preserves geometry, not object IDs or visual acceptance. */
 export function splitSourceGeometry(path: SourceGeometryPath, box: PixelBox) {
-    if (!Array.isArray(path.points) || path.points.length < 2 || path.points.some(p => !Array.isArray(p) || p.length !== 2 || p.some(n => !Number.isFinite(n))) || !Number.isFinite(path.stroke_width) || path.stroke_width < .25 || path.stroke_width > 20)
+    // Existing indexed paths allow any finite positive width. Proposal limits
+    // belong to sourceGeometryTargets, never to this lossless exterior split.
+    if (!Array.isArray(path.points) || path.points.length < 2 || path.points.some(p => !Array.isArray(p) || p.length !== 2 || p.some(n => !Number.isFinite(n))) || !Number.isFinite(path.stroke_width) || path.stroke_width <= 0)
         throw Error('SOURCE_GEOMETRY_PATH_INVALID');
     const runs: SourcePoint[][] = [];
     let current: SourcePoint[] = [];

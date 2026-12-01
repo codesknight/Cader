@@ -88,6 +88,28 @@ def fixture(tmp_path):
     )
 
 
+def test_preserved_outside_width_is_not_a_new_candidate_limit(tmp_path):
+    _, path, request = fixture(tmp_path)
+    request["outside"] = [
+        {
+            "id": "legacy-wide",
+            "kind": "path",
+            "points": [[5, 10], [20, 10]],
+            "closed": False,
+            "stroke_width": 24.532,
+        }
+    ]
+    report = geometry_support(path, request)
+    assert report["geometry_supported"]
+
+
+def test_new_inside_candidate_still_rejects_excessive_width(tmp_path):
+    _, path, request = fixture(tmp_path)
+    request["items"][0]["stroke_width"] = 24.532
+    with pytest.raises(ValueError, match="SOURCE_GEOMETRY_SUPPORT_TARGET_OUTSIDE"):
+        geometry_support(path, request)
+
+
 def test_local_geometry_support_is_a_proposal_and_keeps_graph_structure(tmp_path):
     _, path, request = fixture(tmp_path)
     prior = copy.deepcopy(request)
