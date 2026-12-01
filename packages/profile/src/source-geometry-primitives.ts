@@ -31,6 +31,26 @@ export type SourceGeometryPrimitive = {
 };
 const digest = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const finitePoint = (p: unknown): p is SourcePoint => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
+/** Explicit normalized proposals are relative to the queried original-source
+ * group. Width stays in source pixels; circle/arc radius uses the shorter side.
+ * Never guess a frame or clamp an unsupported proposal into its scope. */
+export function sourceGeometryPixelShapes(bounds: PixelBox, shapes: SourceGeometryPrimitive[], space?: 'source-pixels' | 'group-normalized'): SourceGeometryPrimitive[] {
+    if (space === undefined || space === 'source-pixels') return structuredClone(shapes);
+    if (space !== 'group-normalized' || bounds.length !== 4 || !bounds.every(Number.isFinite) || bounds[2] <= bounds[0] || bounds[3] <= bounds[1] || !Array.isArray(shapes) || shapes.length > MAX_SOURCE_GEOMETRY_SHAPES) throw Error('SOURCE_GEOMETRY_FRAME_INVALID');
+    const width = bounds[2] - bounds[0], height = bounds[3] - bounds[1];
+    const point = (p: SourcePoint): SourcePoint => { if (!finitePoint(p) || p.some(n => n < 0 || n > 1)) throw Error('SOURCE_GEOMETRY_NORMALIZED_POINT_INVALID'); return [bounds[0] + p[0] * width, bounds[1] + p[1] * height]; };
+    const radius = (r: number) => { if (!Number.isFinite(r) || r <= 0 || r > 1) throw Error('SOURCE_GEOMETRY_NORMALIZED_RADIUS_INVALID'); return r * Math.min(width, height); };
+    return shapes.map(shape => {
+        switch (shape.kind) {
+            case 'line': return { ...shape, start: point(shape.start), end: point(shape.end) };
+            case 'rectangle': { if (!Array.isArray(shape.bounds) || shape.bounds.length !== 4 || shape.bounds[2] <= shape.bounds[0] || shape.bounds[3] <= shape.bounds[1]) throw Error('SOURCE_GEOMETRY_NORMALIZED_POINT_INVALID'); const a = point([shape.bounds[0], shape.bounds[1]]), b = point([shape.bounds[2], shape.bounds[3]]); return { ...shape, bounds: [...a, ...b] as PixelBox }; }
+            case 'circle': return { ...shape, center: point(shape.center), radius: radius(shape.radius) };
+            case 'arc': return { ...shape, center: point(shape.center), radius: radius(shape.radius) };
+            case 'polyline': return { ...shape, points: shape.points.map(point) };
+            default: throw Error('SOURCE_GEOMETRY_PRIMITIVE_INVALID');
+        }
+    });
+}
 export function sourceGeometryBounds(path: SourceGeometryPath): PixelBox { return [Math.min(...path.points.map(p => p[0])), Math.min(...path.points.map(p => p[1])), Math.max(...path.points.map(p => p[0])), Math.max(...path.points.map(p => p[1]))]; }
 /** Bound the pen's endpoints/joins as well as its centreline. Backtracking
  * walks are not a replacement representation: use separate primitives. */

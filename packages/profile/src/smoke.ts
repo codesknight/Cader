@@ -107,7 +107,7 @@ export {sourcePathCandidate,sourcePathRejectionKey,sourcePathRepairEvidenceKey,s
 export {sourceLabelCandidate,sourceLabelGroup,prepareSourceLabelRevision,reconcileSourceLabelRevision,sourceLabelProjection,finalizeSourceLabelRevision} from './source-label-revision.js';
 export{normalizeLegacyVisionTimeout}from'./interrupted-source-resume.js';
 export {sourceSegmentInterval,splitSourceGeometry,sourceExteriorSegments} from './source-geometry-clip.js';
-export {sourcePrimitivePath,sourceGeometryTargets,sourceGeometryPenBounds} from './source-geometry-primitives.js';
+export {sourceGeometryPixelShapes,sourcePrimitivePath,sourceGeometryTargets,sourceGeometryPenBounds} from './source-geometry-primitives.js';
 export {sourceGeometryGroup} from './source-geometry-group.js';
 
 export {sourceGeometryMigrationBudget,sourceGeometryCandidate,prepareSourceGeometryRevision,reconcileSourceGeometryRevision,sourceGeometryProjection,finalizeSourceGeometryRevision} from './source-geometry-revision.js';
@@ -119,3 +119,5 @@ export {knownSourceTexts,knownSourceTextObservation,assertSourceTextRefitScope} 
 export {recordSourceLabelConfirmation,loadSourceLabelConfirmations,matchingSourceLabelConfirmation,assertSourceLabelConfirmation,pendingSourceLabelQuestions,sourceLabelConfirmationMemberships,pendingConfirmedSourceLabelOwner} from './source-label-confirmation.js';
 
 export {assertSourceLabelEvidence} from './source-label-revision.js';
+
+export {sourceQueryBounds,sourceQueryFrame,sourceNormalizedPorts} from './source-query-frame.js';

@@ -34,6 +34,7 @@ export interface SourceGeometryProposal {
     group_ref: string;
     bounds: PixelBox;
     shapes: SourceGeometryPrimitive[];
+    coordinate_space?: 'source-pixels' | 'group-normalized';
 }
 export interface SourceGeometryPort {
     side: 'top' | 'bottom' | 'left' | 'right';
