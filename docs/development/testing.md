@@ -697,3 +697,7 @@ pnpm typecheck、pnpm test1177/1177、pnpm smoke通过。同完整源路径组�
 
 ## 2026-12-01 BUG209 / #20
 pnpm typecheck、pnpm test **1182/1182**、pnpm smoke通过。实际DSH/确定性模型与Native fixture覆盖完整源字形与邻近TEXT并列、确认迁移且邻近实体不变、明确文字图形路由零派发拒绝；局部交叠读上下文但禁止邻字refit、零路径诊断、路由升级单次局部重开且预算不变通过。初次新增fixture缺少合法源TEXT字段及合法确认raw_input而失败，修正fixture后全量通过；没有放宽生产门。72真实Main/AutoCAD保存4061、0unknown，独立完整Native/保存重开仍在核对；新版本原始整图验收未通过。Python/MCP未改未重测。
+
+
+## 2026-12-01 BUG210 / #20
+pnpm typecheck、pnpm test **1191/1191**、pnpm smoke最终通过。真实stdio/DSH确定性fixture覆盖截图迟到终态、处理中后原连接恢复、缺失/未恢复/错请求/错路径/非空实体变更拒绝、普通断连不额外查，所有路径只一次截图，原unknown审计保留且旧图不验收。新增fixture最初类型访问不完整联合类型导致typecheck失败，改为类型守卫后全量通过；未放宽生产校验。独立MCP worktree `python -m pytest -q tests` **396通过/34跳过**，成功capture详情深拷贝与不重放通过。Cader Python未修改未重测。旧73实机4057实体/4056未修改基线严格字段一致、新文字和布局正确、Saved=false；原capture unknown保留。修复版真实模型/35窗口/全局/DWG尚未重跑，不能标通过。

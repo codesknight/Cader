@@ -592,7 +592,7 @@ CLI 功能变更须在同一提交中同步两种语言手册、帮助与示例�
 `0.4.0-dev.1` 引入以下可靠性行为；当前 dev.2 的质量调度见下节，仍不是 v0.4 全量验收发布。
 
 - `/mcp doctor`：通过实际查询诊断读能力，分别报告传输、缓存观察、工作图与冻结状态。当前COM可能惰性启动CAD，空文档时可能由后端创建默认图；不是独立的原生无副作用health接口。
-- `/mcp recover`：仅在**同一原连接**收到明确写入成功响应、随后postflight读回失败时，重读并对账后恢复。结果未知、超时、重连、旧锁、截图未知均不自动解除，不重放写入。命令不会删除旧锁、关闭或重启AutoCAD。
+- `/mcp recover`：在**同一原连接**对账已确认写入后的postflight读回失败。截图超时还可查询该原后端的同一请求：必须具备匹配终态身份、完整 `autocad-capture/1` 恢复/清理证明、当前文档绑定及新鲜Native读回。截图刚超时时也自动只查一次原状态。此过程不重拍、不重放、不采纳旧图片，视觉仍待验。缺失/处理中/过期证明、其它未知写入、重连和历史屏障均保留；命令不会删锁、关闭或重启AutoCAD。
 - `cader_cad_health` / `cader_cad_recover`：模型可调用相同诊断/恢复能力。冻结后写工具从后续模型步骤移除；同批已排队请求返回 `blocked_not_dispatched`，不同于首个已派发操作的 `unknown`。
 - 写入分别记录preflight、dispatch、acknowledgement、postflight、artifact verification。原MCP错误、HRESULT（可提取时）、调用/操作ID及异常栈留在私有执行JSONL。当前后端没有提供的COM线程ID、权威revision与MCP wire ID不伪造。
 - 实体操作优先通过实际返回ObjectID调用get_entity核验，响应标记 `observation_scope=affected_entity`；它不是全图实体列表。文档级操作和显式最终查询仍读全图。健康状态里的全图数量是带时间戳的缓存。

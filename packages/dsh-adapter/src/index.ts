@@ -13,7 +13,7 @@ export type { StreamChunk } from '@deepseek-ai/dsh-llm';
 export { LlmError } from '@deepseek-ai/dsh-llm';
 export { ChildPool } from './pool.js';
 export { ExecutionBudget } from './budget.js';
-export { createManagedClient, createMcpClient, MANAGED_TOOLS } from './managed-client.js';
+export { createManagedClient, createMcpClient, MANAGED_TOOLS, McpCallError } from './managed-client.js';
 export { NativeCreateNotInvokedError } from './managed-client.js';
 export { NativeCaptureSafeError } from './managed-client.js';
 export { captureEvidence } from './capture-evidence.js';

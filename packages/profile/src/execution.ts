@@ -3,7 +3,7 @@ import { modelExecutionControlResult } from '@cader/dsh-adapter';
 import { mkdir, open, readFile, writeFile, unlink, lstat, readdir } from 'node:fs/promises';
 import { resolve, relative, dirname, basename, extname, matchesGlob } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { nativeEntityRendererAvailable, entityCaptureEvidence, renderNativeEntityWmf, createMcpClient, defineTool, inspectCadImageBorder, assertToolArguments, ToolArgumentsError, NativeCreateNotInvokedError, NativeCaptureSafeError, captureEvidence,createToolRuntime, invokeTool } from '@cader/dsh-adapter';
+import { nativeEntityRendererAvailable, entityCaptureEvidence, renderNativeEntityWmf, createMcpClient, defineTool, inspectCadImageBorder, assertToolArguments, ToolArgumentsError, McpCallError, NativeCreateNotInvokedError, NativeCaptureSafeError, captureEvidence,createToolRuntime, invokeTool } from '@cader/dsh-adapter';
 import { comEvidence, parseNativeBinding, observedArguments, parseExecutionEnvelope, receiptOutcome, legacyObservedResult, ObservedMcpCallError, ExecutionReceiptError,parseFileResult } from '@cader/dsh-adapter';
 import type { ComEvidence, NativeBinding, ObservedRequest, ExecutionReceipt,ComFileArtifact,VerificationDocument,VerificationQuery } from '@cader/dsh-adapter';
 import type { ToolDefinition } from '@cader/dsh-adapter';
@@ -275,7 +275,7 @@ export class ExecutionSession {
     const output = { schema: { type: 'string' as const }, render: (_args: unknown, value: unknown) => [{ type: 'text' as const, text: String(value) }] };
     return [...(this.evidence?.file_artifacts?[defineTool({name:'cader_verify_dwg_artifact',description:'Read-only reopen and query the saved artifact of this authorized task, using registered identities only. Reuses its verification document; never accepts arbitrary file paths or grants write authority. Compare supported summaries, not full DWG semantics. Scheduler also requires this delivery check.',parameters:{},output,execute:async(_args,exec)=>{if(!this.taskGrant)throw new Error('AUTHORIZED_TASK_REQUIRED');return JSON.stringify(await this.verifyTaskArtifact(this.taskGrant.id,exec.signal));}})]:[]),defineTool({name:'cader_cad_execution_status',description:'Read the original current-session observed request journal, without dispatching or replaying a write. Missing/expired/foreign records do not prove non-execution. This does not lift a write barrier.',parameters:{},output,execute:async()=>JSON.stringify(modelExecutionControlResult(await this.executionStatus()))}),defineTool({ name: 'cader_cad_health', description: 'Read authoritative Cader execution/lock state. COM null status fields mean unavailable metadata, not missing binding.', parameters: {}, output,
       execute: async () => JSON.stringify(modelExecutionControlResult(await this.status())) }),
-    defineTool({ name: 'cader_cad_recover', description: 'Reconcile a mutation already acknowledged on this original connection after a failed observation. Never replays. Unknown dispatch, reconnect and legacy barriers remain frozen.', parameters: {}, output,
+    defineTool({ name: 'cader_cad_recover', description: 'Read-only reconciliation on the original connection: acknowledged mutation/readback failure, or original timed-out capture with matching terminal receipt plus full restoration/cleanup proof and fresh Native readback. Never replays or accepts an old image. Missing proof, other unknown writes, reconnect and historical barriers remain frozen.', parameters: {}, output,
       execute: async () => JSON.stringify(modelExecutionControlResult(await this.recover())) })].filter(tool=>tool.name!=='cader_cad_execution_status'||Boolean(this.evidence));
   }
   async captureView(signal: AbortSignal, confirm?: Approval, view?:import('@cader/dsh-adapter').CadCaptureRequest) {
@@ -412,10 +412,11 @@ export class ExecutionSession {
       recovery:this.recoveryEligibility() };
   }
   private recoveryEligibility(){
-    const eligible=Boolean(this.frozen&&this.client&&this.freeze?.sameConnection&&this.freeze.outcome==='committed_observation_failed'&&this.freeze.stage==='postflight'&&(!this.evidence||Boolean(this.nativeTarget&&this.scratch)));
+    const captureReview=Boolean(this.frozen&&this.client&&this.evidence&&this.freeze?.sameConnection&&this.freeze.outcome==='unknown'&&this.freeze.stage.startsWith('capture')&&this.observedRequests.get(this.freeze.operation_id)?.operation==='export_current_view');
+    const eligible=captureReview||Boolean(this.frozen&&this.client&&this.freeze?.sameConnection&&this.freeze.outcome==='committed_observation_failed'&&this.freeze.stage==='postflight'&&(!this.evidence||Boolean(this.nativeTarget&&this.scratch)));
     const fileBarrier=Boolean(this.freeze?.stage.startsWith('file_'));
-    return {eligible,reason:!this.frozen?'NOT_FROZEN':fileBarrier?(this.freeze?.outcome==='committed_observation_failed'?'FILE_ACKNOWLEDGED_VERIFICATION_FAILED':'FILE_DISPATCH_OUTCOME_UNCONFIRMED'):eligible?'ACKNOWLEDGED_WRITE_READBACK_FAILED':!this.client||!this.freeze?.sameConnection?'ORIGINAL_CONNECTION_REQUIRED':'DISPATCH_OUTCOME_UNCONFIRMED',
-      guidance:!this.frozen?'No recovery is needed.':fileBarrier?'File effects require their original receipt and file/document evidence. Geometry recovery cannot clear this barrier; preserve files and verification documents, never replay SaveAs/Open.':eligible?'Only re-query on the original connection; never replay.':'Repeated recovery, reconnecting or restarting CAD cannot establish a missing acknowledgement. Preserve the barrier; controlled reads remain available.'};
+    return {eligible,reason:!this.frozen?'NOT_FROZEN':captureReview?'ORIGINAL_CAPTURE_TERMINAL_REVIEW_REQUIRED':fileBarrier?(this.freeze?.outcome==='committed_observation_failed'?'FILE_ACKNOWLEDGED_VERIFICATION_FAILED':'FILE_DISPATCH_OUTCOME_UNCONFIRMED'):eligible?'ACKNOWLEDGED_WRITE_READBACK_FAILED':!this.client||!this.freeze?.sameConnection?'ORIGINAL_CONNECTION_REQUIRED':'DISPATCH_OUTCOME_UNCONFIRMED',
+      guidance:!this.frozen?'No recovery is needed.':captureReview?'Only query this original backend request. Matching completed receipt plus full capture restoration/cleanup proof and fresh Native binding/readback are required. Missing/pending proof keeps the barrier. Never replay the export or accept the old image.':fileBarrier?'File effects require their original receipt and file/document evidence. Geometry recovery cannot clear this barrier; preserve files and verification documents, never replay SaveAs/Open.':eligible?'Only re-query on the original connection; never replay.':'Repeated recovery, reconnecting or restarting CAD cannot establish a missing acknowledgement. Preserve the barrier; controlled reads remain available.'};
   }
   diagnosticSummary(){
     const facts=this.facts(),observation=facts.cad_observation;
@@ -463,13 +464,30 @@ export class ExecutionSession {
     if(mapped.operation!=='new_document'&&!this.nativeTarget)return; // read-only attached drawing is not adopted.
     return {instance_id:this.evidence.instance_id,request_id:requestId,...mapped,document_id:mapped.operation==='new_document'?null:this.nativeTarget!.document_id};
   }
+  /** Resolve only the original live backend's complete capture restoration proof.
+   * The late PNG is never accepted here; no export or mutation is retried. */
+  private async lateCaptureReceipt(request:ObservedRequest,error?:unknown){
+    const failure=error instanceof McpCallError?error.failure as {error?:{message?:string}}:undefined;
+    if(request.operation!=='export_current_view'||error!==undefined&&!/^TimeoutError:/.test(failure?.error?.message??'')||!this.client||request.instance_id!==this.evidence?.instance_id)return;
+    await this.audit({phase:error===undefined?'capture_terminal_review_requested':'capture_timeout_observed',operation_id:request.request_id,outcome:'unknown',...(error===undefined?{}:{error:this.diagnostic(error)})});
+    try{
+      const raw=await this.client.call('get_execution_status',{instance_id:request.instance_id,request_id:request.request_id});
+      const {receipt}=parseExecutionEnvelope({receipt:raw},request);
+      const proof=captureEvidence(receipt.native_detail,request.request_id,String(request.arguments.file_path),this.lastBinding?.name??this.scratch??undefined);
+      const effects=receipt.affected_entities;
+      if(receipt.status==='succeeded'&&receipt.stage==='completed'&&receipt.native_acknowledged&&receipt.observation==='succeeded'&&effects.complete&&!effects.created.length&&!effects.modified.length&&!effects.deleted.length&&proof?.stage==='complete'){
+        await this.audit({phase:'capture_late_terminal_restoration_observed',operation_id:request.request_id,receipt,capture_receipt:proof,replayed:false,image_accepted:false});return receipt;
+      }
+      await this.audit({phase:'capture_late_terminal_insufficient',operation_id:request.request_id,receipt,replayed:false});
+    }catch(statusError){await this.audit({phase:'capture_late_status_failed',operation_id:request.request_id,error:this.diagnostic(statusError),replayed:false});}
+  }
   private async cadCall(name:string,payload:Record<string,unknown>,requestId:string,prepared?:ObservedRequest){
     const request=prepared??this.observedRequest(name,payload,requestId);
     if(!request)return {value:await this.client!.call(name,payload,requestId),route:'legacy',receipt:undefined as ExecutionReceipt|undefined};
     if(!prepared){const json=JSON.stringify(request);await this.audit({phase:'evidence_request_prepared',request_json:json,request_sha256:createHash('sha256').update(json).digest('hex')});}
     let envelope:unknown,failed=false;
     try{envelope=await this.client!.call('execute_observed_operation',request as unknown as Record<string,unknown>,requestId);}
-    catch(error){if(!(error instanceof ObservedMcpCallError))throw error;envelope=error.envelope;failed=true;}
+    catch(error){if(!(error instanceof ObservedMcpCallError)){const late=await this.lateCaptureReceipt(request,error);if(late)throw new ExecutionReceiptError(late,'committed_observation_failed','CAD_CAPTURE_LATE_TERMINAL_RESTORED_IMAGE_PENDING');throw error;}envelope=error.envelope;failed=true;}
     const result=parseExecutionEnvelope(envelope,request,failed);
     if(result.receipt.stage!=='completed')throw new ExecutionReceiptError(result.receipt,receiptOutcome(result.receipt));
     let value:unknown;
@@ -518,6 +536,22 @@ export class ExecutionSession {
   async recover() {
     return this.serial(async () => {
       if (!this.frozen) {await this.audit({phase:'recovery_refused',reason:'NOT_FROZEN'});return { recovered: false, reason: 'NOT_FROZEN', ...this.facts() };}
+      const originalCapture=this.freeze?.sameConnection&&this.freeze.outcome==='unknown'&&this.freeze.stage.startsWith('capture')?this.observedRequests.get(this.freeze.operation_id):undefined;
+      if(originalCapture?.operation==='export_current_view'){
+        const receipt=await this.lateCaptureReceipt(originalCapture);
+        if(receipt){
+          try{
+            await this.checkIdentity(true);const observed=await this.readBack('query_entities',{});
+            const op=this.operations.find(op=>op.operation_id===originalCapture.request_id);if(!op||op.tool!=='export_current_view'||op.outcome!=='unknown')throw Error('CAPTURE_ORIGINAL_UNKNOWN_RECORD_REQUIRED');
+            await this.audit({phase:'capture_terminal_reconciled',operation_id:originalCapture.request_id,previous_record:structuredClone(op),receipt,observed,replayed:false,image_accepted:false});
+            await writeFile(this.lock!,JSON.stringify({runDirectory:this.runDirectory,pid:process.pid,frozen:false}));
+            op.outcome='committed_observation_failed';op.stage='capture_restored';op.execution_receipt=receipt;op.evidence_route='autocad-execution/1';
+            this.observedAt=new Date().toISOString();this.observedCount=Array.isArray(observed)?observed.length:null;this.observedOperationMark=this.operations.length;this.frozen=false;this.freeze=undefined;
+            return {recovered:true,replayed:false,reason:'CAPTURE_TERMINAL_RESTORATION_PROVEN_IMAGE_PENDING',...this.facts()};
+          }catch(error){await this.audit({phase:'capture_terminal_reconcile_failed',error:this.diagnostic(error),replayed:false});}
+        }
+        return {recovered:false,reason:'CAPTURE_TERMINAL_RESTORATION_NOT_PROVEN',...this.facts()};
+      }
       // Only a successful mutation acknowledgement plus a later failed read can be
       // reconciled through this still-owned connection. Dispatch errors/timeouts cannot.
       if (!this.client || !this.freeze?.sameConnection || this.freeze.outcome !== 'committed_observation_failed' || this.freeze.stage !== 'postflight'||this.evidence&&(!this.nativeTarget||!this.scratch)){
