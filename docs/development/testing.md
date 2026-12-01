@@ -737,3 +737,5 @@ pnpm typecheck、pnpm test **1210/1210**、pnpm smoke通过；最终实际日志
 2026-12-02 BUG218：Node24 pnpm typecheck、pnpm test1324/1324（0skip）、pnpm smoke通过；Python ruff/check format、pytest155/155及cader-mcp smoke离线3/3通过。新增13项Node严格schema+1项实际DSH切边反馈fixture、9项Python；真实原图通过新隔离Node/Python桥产生只读范围建议，原提案仍uncertain，0模型/CAD。实机80仍加载0e007f6，另一组Native文字迁移进行中；BUG218待安全冷加载，不把源码/fixture或离线源图观察当CAD验收。
 
 2026-12-02 03:45 / BUG218真实联合部分复验：实际Main使用新component-box建议修正被拒框，重新查询7路径组；初始文字经独立源读者拒绝后依据源反馈更正并取得新证据。1原生TEXT+7旧路径删除8Native ACK、完整Native读回、真实affected-batch视觉pass、0unknown。不是fixture或整图通过。另有Saved4044严格Native/current+只读重开验证：4043旧字段未变、1新TEXT与源修订匹配、7旧实体删除。辅助脚本首轮路径错误失败保留，未计通过；修正后从头双份读取通过。81累计起点、256M/96h、142,781,506既用tokens和第53轮均保留；新修复进展继续累计。代码检查1324Node/155Python属于5e015a4；MCP未改、未重跑。35窗、全局、最终保存DWG未通过。
+
+2026-12-02 BUG219最终交付：pnpm typecheck、pnpm test1344/1344（0skip）、pnpm smoke；uv run --project cader-mcp ruff check cader-mcp、ruff format --check cader-mcp、pytest167/167、cader-mcp smoke离线3/3全部通过。新增18Node schema+2DSH局部查询/越界拒绝+12Python组件数值检查。实际源图新Node/Python桥返回128组件/57行框、显式截断true，0模型/CAD。中间框内写入原型的1363项结果与失败保留为未交付试验，撤下源码及孤立编译产物后重新全套检查；当前交付不含该写入机制。MCP独立服务未修改、未重跑。新分析待冷加载，原35窗/全局/DWG尚未验收。
