@@ -658,13 +658,13 @@ export async function runIndexedRegions(c: Context) {
                 return {...result.report,proposals,source_index_sha256:work.index_sha256,report_path:result.path,note:'Select candidate_ref through refine-source-path; host retains exact coordinates. No source-model or CAD acceptance granted.'};
             };
             const fitTool:ToolDefinition|undefined=typeof runtime.fitSourcePaths==='function'&&repair.paths.some(p=>!p.pending_path_revision)?{
-                name:'cader_fit_source_path',description:'Read-only local source-pixel path candidate for ONE offered path ID. Fits source curves/connected strokes or a continuous-ink chord. Arc/connected fits retain ordered anchors; a chord may remove only small internal digitization kinks while keeping endpoints/direction. No white gap bridging or semantic reconstruction. Returns a proposed path or unavailable; never writes CAD or grants source/visual acceptance. Main may submit a chosen candidate through the existing refine-source-path tool.',
+                name:'cader_fit_source_path',description:'Read-only local source-pixel path candidate for ONE offered path ID. Fits source curves/connected strokes or a continuous-ink chord. Arc/connected fits retain ordered anchors; a chord may remove only small internal digitization kinks while keeping endpoints/direction. No white gap bridging or semantic reconstruction. If no curve fits, Harness may inspect ONE isolated source-label hypothesis using independent readers. Paths and missing Native TEXT do not establish non-text semantics. A supported source_label_alternative may be selected by Main through refine-source-label. No CAD writes or quality acceptance.',
                 parameters:{type:'object',properties:{id:{type:'string',enum:repair.paths.filter(p=>!p.pending_path_revision).map(p=>p.item.id)}},required:['id'],additionalProperties:false},
                 output:{schema:{type:'string'},render:(_args,value)=>[{type:'text',text:String(value)}]},
                 async execute(args,exec){
                     const id=(args as {id:string}).id;
                     if(!repair.paths.some(row=>row.item.id===id)||!work.items[id]||work.items[id]!.pending_path_revision)throw Error('SOURCE_CURVE_SCOPE_INVALID');
-                    try{return JSON.stringify(await prepareCurveCandidates([id],'agent-tool'));}
+                    try{const result=await prepareCurveCandidates([id],'agent-tool');return JSON.stringify({...result,...!result.proposals.length?{source_label_alternative:await reviewUnclassifiedInk(id,()=>exec.concludeTurn())}:{}});}
                     catch(error){markEvidenceError(error);exec.concludeTurn();throw error;}
                 }
             }:undefined;
@@ -680,6 +680,35 @@ export async function runIndexedRegions(c: Context) {
                     if(/IMAGE_CHANGED|REFERENCE_CHANGED|RESOURCE_EXHAUSTED|READONLY_FRONTIER_CHANGED/.test(reason)){markEvidenceError(error);onFatal();throw error;}
                     return {available:false,reason,quality_accepted:false};
                 }
+            };
+            // Native representation is not a semantic role. A failed curve fit
+            // may be a damaged traced glyph. Try ONE source-only label hypothesis;
+            // neither OCR nor absence of Native TEXT authorizes a replacement.
+            const labelFallbacks=new Map<string,unknown>();
+            const reviewUnclassifiedInk=async(id:string,onFatal:()=>void)=>{
+                const key=sourceDigest({id,state:curveState(id),crop:repair.crop,revision:'unclassified-source-ink/1'});
+                if(labelFallbacks.has(key))return labelFallbacks.get(key);
+                const remember=(result:unknown)=>{labelFallbacks.set(key,result);c.emit({type:'source.label_role_fallback',region:region.id,id,source_sha256:index.source.sha256,source_index_sha256:work.index_sha256,result,read_only:true,native_writes_dispatched:0,quality_accepted:false});return result;};
+                const unresolved=(reason:string)=>remember({status:'unresolved',reason,classification:'unclassified-source-ink',read_only:true,native_writes_dispatched:0,quality_accepted:false});
+                if(!sourceBatch.canRefineLabel||work.pending_source_label)return unresolved('SOURCE_LABEL_REVIEW_NOT_AVAILABLE');
+                const item=itemMap.get(id)!;const locations=await localizeLabels(item.bounds,onFatal);
+                if(!('candidates'in locations))return unresolved('LOCAL_OCR_NOT_AVAILABLE');
+                let proposal:SourceLabelProposal|undefined;
+                for(const h of locations.candidates){
+                    if(h.isolation_status!=='clear'||h.touches_crop_edge)continue;
+                    let paths:ReturnType<typeof sourceLabelGroup>;
+                    try{paths=sourceLabelGroup(index,work,h.bounds,{tile,crop:repair.crop,source_ids:repair.source_ids});}
+                    catch(error){if(/^SOURCE_LABEL_(?:GROUP_|OUTSIDE_|SCOPE_|REGION_)/.test((error as Error).message))continue;throw error;}
+                    if(!paths.some(p=>p.id===id))continue;
+                    const ids=paths.map(p=>p.id),confirmation=matchingSourceLabelConfirmation(work.source_label_confirmations??[],index.source.sha256,h.bounds,{ids,memberships:sourceLabelConfirmationMemberships(index,work.source_label_confirmations??[]),index_sha256:work.index_sha256});
+                    // Reading rotation is only a proposal. Independent source
+                    // readers must confirm the literal AND actual CAD direction.
+                    proposal=labelProposal({ids,bounds:h.bounds,text:confirmation?.text??h.text_hypothesis,rotation:confirmation?.rotation??h.input_rotation_clockwise});break;
+                }
+                if(!proposal)return unresolved('NO_COMPLETE_ISOLATED_LABEL_HYPOTHESIS');
+                const candidate=sourceLabelCandidate(index,work,proposal,{tile,crop:repair.crop,source_ids:repair.source_ids});
+                try{const evidence=await inspectLabel(proposal,candidate.paths,onFatal);return remember({status:'source_supported',source_approved:true,proposal,evidence_sha256:sourceDigest(evidence),read_only:true,native_writes_dispatched:0,quality_accepted:false,next:'Main may select this exact proposal through refine-source-label. Fresh Native, permissions, serial receipts and local/full visual gates still apply.'});}
+                catch(error){if(evidenceFailed)throw error;let code:string;try{code=JSON.parse((error as Error).message).code;}catch{throw error;}if(!['SOURCE_LABEL_SOURCE_PROOF_REQUIRED','SOURCE_LABEL_REGION_NOT_ISOLATED','SOURCE_LABEL_PREVIOUSLY_REJECTED'].includes(code))throw error;return unresolved((error as Error).message);}
             };
             const labelLocationTool:ToolDefinition|undefined=sourceBatch.canRefineLabel&&typeof runtime.locateSourceLabels==='function'?{
                 name:'cader_locate_source_labels',description:'Read-only bounded local OCR near THIS source repair group. Returns original-source pixel label-box/literal hypotheses, including vertical reading aids. No global inventory, CAD, approval or new source fact. Use candidates to query cader_source_label_group again; both independent source readers and fresh Native checks remain mandatory. Input rotation is NOT CAD angle.',parameters:{type:'object',properties:{},additionalProperties:false},output:{schema:{type:'string'},render:(_a,v)=>[{type:'text',text:String(v)}]},execute:async(args,exec)=>{assertToolArguments(labelLocationTool!,args);const report=await localizeLabels([repair.crop.left,repair.crop.top,repair.crop.left+repair.crop.width,repair.crop.top+repair.crop.height],()=>exec.concludeTurn());if('available'in report&&report.available===false)throw Error(JSON.stringify({code:'SOURCE_LABEL_LOCALIZATION_UNAVAILABLE',...report}));return JSON.stringify(report);}
@@ -702,7 +731,7 @@ export async function runIndexedRegions(c: Context) {
                         throw error;
                     }
                     const ids=items.map(i=>i.id),confirmation=matchingSourceLabelConfirmation(work.source_label_confirmations??[],index.source.sha256,b,{ids,memberships:sourceLabelConfirmationMemberships(index,work.source_label_confirmations??[]),index_sha256:work.index_sha256});
-                    return JSON.stringify({kind:'complete-source-path-group',ids,owners:items.map(i=>({id:i.id,tile:sourceItemOwner(index,i)})),target_owner:tile,bounds:b,source_sha256:index.source.sha256,index_sha256:work.index_sha256,nearby_native_text:context,...confirmation?{explicit_user_source_label:{text:confirmation.text,rotation:confirmation.rotation,confirmation_id:confirmation.receipt_id,not_ocr_success:true}}:{},machine_localization:await localizeLabels(b,()=>exec.concludeTurn()),meaning:'Complete path group retained even if another Native TEXT bounding box slightly intersects. Nearby Native TEXT is a separate object, not a classification of these paths. A confirmed source label uses refine-source-label with these exact IDs/bounds/literal/rotation, still requiring two independent pure-region observations, source isolation, Native and visual gates.',quality_accepted:false});
+                    return JSON.stringify({kind:'complete-source-path-group',semantic_role:'unclassified-source-ink',ids,owners:items.map(i=>({id:i.id,tile:sourceItemOwner(index,i)})),target_owner:tile,bounds:b,source_sha256:index.source.sha256,index_sha256:work.index_sha256,nearby_native_text:context,...confirmation?{explicit_user_source_label:{text:confirmation.text,rotation:confirmation.rotation,confirmation_id:confirmation.receipt_id,not_ocr_success:true}}:{},machine_localization:await localizeLabels(b,()=>exec.concludeTurn()),meaning:'Complete path group retained even if another Native TEXT bounding box slightly intersects. Nearby Native TEXT is a separate object, not a classification of these paths. A confirmed source label uses refine-source-label with these exact IDs/bounds/literal/rotation, still requiring two independent pure-region observations, source isolation, Native and visual gates.',quality_accepted:false});
 
                 }
             }:undefined;
