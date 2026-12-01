@@ -23,3 +23,15 @@ Node24 typecheck与73项定向测试通过，含纯只读分区、文字/全遮�
 完整测试/smoke及CI另补。当前真实84仍加载be06c18，0unknown，本轮新代码未热加载；已请求原有Host在已知终态安全保存。必须严格核对Saved基线后冷加载，再验证Main实际使用新入口和真实Native/视觉结果。原始35窗、全局与最终DWG尚未通过，Issue20保持打开。MCP本轮无代码修改，BUG221的163b444隔离工作树与完整证据保留。
 
 全量补记：Node24 `pnpm typecheck`、`pnpm test`1399/1399（0skip）、`pnpm smoke`通过；源几何定向73/73。相对BUG221新增11项，不以fixture代替真实模型/CAD。当前84已暂停于安全保存终态，独立Saved基线核对进行中。新代码提交后仍须CI通过再冷加载。
+
+## 07:35 交接与回归驱动器证据修正
+
+905e98a两组CI（46768179807/46768169916）通过。84严格双Native核对260250ms：3941实体全部原字段不变，Saved/current/只读重开一致，0unknown；没有任何新增实体修正，原批次视觉pass不替代全窗。正常封存84、退出其专用writer和已保存CAD，2561受保护路径0变化/0错误（仍仅2个原审核临时DWL例外）。85启动时保留155117921tokens/4245步骤/61轮、原起点、256M及12月2日时限。
+
+审计发现私有回归模板的`regression-options.mcp_code_base`读取了旧工作树，84旧字段无资格证明实际加载版本；保留原文件，另存`attempt84-runtime-metadata-correction.json`。本次改为按实际MCP instance记录导入模块路径、原始字节哈希及LF规范化哈希，Cader驱动器在fork前匹配当前服务instance和审核Git commit的6个模块，不能仅据配置声明通过。85新backend的实际6模块与163b444匹配，证据`attempt-85/mcp-runtime-provenance.json`；它不是Native执行或质量回执。
+
+首版新增日志使用单一wx文件，未处理启动时两次连接，导致FileExistsError。这是开发Agent加入回归驱动器的错误，不是CAD屏障：实际facts为0operations、native_target=null、未派发restore、grant claim不存在；旧失败进程正常退出，专用CAD实际Documents.Count=0。旧日志/失败文件保留，原未消费授权原字节移到撤回档案；经本地复核另发新一次性授权，只重新启动未进入CAD执行的连接，不重放任何请求或unknown。改为instance专属wx日志后，通过实际服务instance选择对应记录。复核/撤回/新授权见`attempt85-pre-native-startup-review.json`及`attempt85-unused-grant-revocation.json`，新轨迹为`attempt-85/regression-events-startup-retry1.jsonl`。历史未知窗口未触碰。
+
+另量化私有manifest开销：83的恢复来源递归复制约47.65MB，生产恢复模块并不消费该`previous_origin`嵌套。新回归驱动器用原封存manifest路径+SHA引用完整历史，原文件不改写，不裁减任务状态、累计用量、Native映射或验收条件；实际内存/文件大小变化待运行测量。此次仅私有驱动器调整，未修改MCP产品代码或放宽产品验收。
+
+当前85恢复请求进行中，必须等待原回执，不重发。新几何查询是否被真实Main选用、是否形成真实Native修正和视觉通过仍未证明；完整35窗/global/最终DWG仍未通过，Issue20与草稿PR保持打开。

@@ -751,3 +751,5 @@ Node24 `pnpm typecheck`、`pnpm test`1388/1388（0skip）、`pnpm smoke`通过�
 ## 2026-12-02 / BUG222 / #20
 
 Node24 `pnpm typecheck`、`pnpm test`1399/1399（0skip）、`pnpm smoke`通过；73项定向。新增9项纯只读分区/保护/范围/能力编译边界及2项真实DSH/Scheduler确定性模型/源/Native fixture：从实际工具拒绝结果选建议、重查、源证据批准后宽2→1且TEXT字段不变；混入TEXT成员0源读/0Native拒绝。第一次新fixture尝试读取虚构source路径，补明确隔离的墨迹fixture后又被严格SourceIndex Text缺quad/score/alternatives拒绝，修正合法fixture与Native旋转后通过，未放宽产品校验。日志bug222-typecheck*/targeted*/full.log/smoke.log保留。Python/MCP本轮无代码变更未重测；真实新入口及原35窗/全局/DWG仍待验。见[记录](2026-12-02-text-free-geometry-queries.md)。
+
+CI905e98a两组46768179807/46768169916成功。真实84Saved3941全字段current/只读重开一致、260250ms、0unknown，非整图pass。85真实MCP导入的6模块与163b444路径/哈希及当前instance匹配（不是Native/质量证据）；私有日志单wx文件冲突导致的pre-Native启动失败保留，0operations/未发restore/claim不存在、实际专用CAD0文档后另发一次性授权恢复；原未消费授权字节封存撤回。详见BUG222记录。新产品功能真实Main/Native调用及整图仍待验。
