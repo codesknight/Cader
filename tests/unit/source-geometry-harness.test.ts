@@ -36,6 +36,7 @@ for(const scenario of ['accepted','confirmed-text','current-observation-fail','c
  try{
   if(scenario==='unknown'){await assert.rejects(runIndexedRegions(context),/CAD_WRITE_FROZEN/);assert.deepEqual(writes,['create:path']);assert.equal(f.work.pending_source_geometry.unknown,true);return;}
   await runIndexedRegions(context);
+  if(models>0)assert.ok(events.some(e=>e.type==='agent.tools_active'&&e.role==='main'&&e.can_refine_geometry===true&&e.stage_tools.includes('cader_source_geometry_group')&&e.tools.includes('cader_source_geometry_group')),'Actual active schemas must be recorded, separately from model claims');
   if(scenario==='confirmed-text'){assert.deepEqual(writes,[]);assert.equal(readers,0);assert.equal(f.work.pending_source_geometry,undefined);assert.ok(events.some(e=>e.type==='tool.result'&&e.isError&&JSON.stringify(e.error).includes('SOURCE_GEOMETRY_EXPLICIT_TEXT_PROTECTED')));return;}
   if(scenario==='current-observation-pass'){assert.deepEqual(writes,[]);assert.equal(models,0);assert.equal(readers,0);assert.ok(visuals>=3,'Local scope pass still requires original windows');return;}
   if(['source-fail','literal','quota','native-drift','capacity'].includes(scenario)){assert.deepEqual(writes,[]);assert.equal(f.work.pending_source_geometry,undefined);assert.equal(readers,['source-fail','capacity'].includes(scenario)?0:1);assert.ok(events.some(e=>e.type==='tool.result'&&e.tool==='cader_apply_source_batch'&&e.isError));return;}
