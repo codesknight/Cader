@@ -1,0 +1,187 @@
+import copy
+import hashlib
+
+import pytest
+
+from cader_mcp.source_geometry_support import geometry_support
+
+np = pytest.importorskip("numpy")
+cv2 = pytest.importorskip("cv2")
+
+
+def test_same_port_positions_and_component_counts_cannot_hide_rewiring(tmp_path):
+    image = np.full((120, 160), 255, np.uint8)
+    image[30:90, 50] = 0
+    image[30:90, 90] = 0
+    path = tmp_path / "parallel-source.png"
+    cv2.imwrite(str(path), image)
+    request = {
+        "source": {
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "width": 160,
+            "height": 120,
+        },
+        "bounds": [30, 30, 110, 90],
+        "items": [
+            {
+                "id": "upper",
+                "kind": "path",
+                "points": [[50, 30], [50, 50], [90, 50], [90, 30]],
+                "closed": False,
+                "stroke_width": 1,
+            },
+            {
+                "id": "lower",
+                "kind": "path",
+                "points": [[50, 89], [50, 70], [90, 70], [90, 89]],
+                "closed": False,
+                "stroke_width": 1,
+            },
+        ],
+    }
+    report = geometry_support(path, request)
+    assert report["ports_match"]
+    assert report["source_topology"]["components"] == report["proposal_topology"]["components"] == 2
+    assert report["source_topology"]["holes"] == report["proposal_topology"]["holes"] == 0
+    assert not report["port_groups_match"]
+    assert not report["geometry_supported"]
+
+
+def fixture(tmp_path):
+    image = np.full((120, 160), 255, np.uint8)
+    # Independent source pixel fixture: a frame and a disconnected short stroke.
+    image[40, 40:101] = 0
+    image[80, 40:101] = 0
+    image[40:81, 40] = 0
+    image[40:81, 100] = 0
+    image[50:71, 60] = 0
+    path = tmp_path / "source.png"
+    cv2.imwrite(str(path), image)
+    items = [
+        {
+            "id": "frame",
+            "kind": "path",
+            "points": [[40, 40], [100, 40], [100, 80], [40, 80]],
+            "closed": True,
+            "stroke_width": 1,
+        },
+        {
+            "id": "stroke",
+            "kind": "path",
+            "points": [[60, 50], [60, 70]],
+            "closed": False,
+            "stroke_width": 1,
+        },
+    ]
+    return (
+        image,
+        path,
+        {
+            "source": {
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                "width": 160,
+                "height": 120,
+            },
+            "bounds": [30, 30, 110, 90],
+            "items": items,
+        },
+    )
+
+
+def test_local_geometry_support_is_a_proposal_and_keeps_graph_structure(tmp_path):
+    _, path, request = fixture(tmp_path)
+    prior = copy.deepcopy(request)
+    report = geometry_support(path, request)
+    assert request == prior
+    assert report["geometry_supported"]
+    assert report["source_topology"]["components"] == 2
+    assert report["source_topology"]["holes"] == 1
+    assert report["quality_accepted"] is False
+    assert report["semantics"] == "not_verified"
+
+
+@pytest.mark.parametrize("fault", ["missing", "bridge", "broken_frame", "extra"])
+def test_false_local_geometry_cannot_pass_coverage_or_topology(tmp_path, fault):
+    _, path, request = fixture(tmp_path)
+    if fault == "missing":
+        request["items"].pop()
+    if fault == "bridge":
+        request["items"][1]["points"] = [[60, 40], [60, 70]]
+    if fault == "broken_frame":
+        request["items"][0]["closed"] = False
+    if fault == "extra":
+        request["items"].append(
+            {
+                "id": "extra",
+                "kind": "path",
+                "points": [[80, 50], [80, 60]],
+                "closed": False,
+                "stroke_width": 1,
+            }
+        )
+    assert not geometry_support(path, request)["geometry_supported"]
+
+
+def test_empty_geometry_is_supported_only_by_an_actually_blank_source(tmp_path):
+    _, path, request = fixture(tmp_path)
+    request["items"] = []
+    assert not geometry_support(path, request)["geometry_supported"]
+    cv2.imwrite(str(path), np.full((120, 160), 255, np.uint8))
+    request["source"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    report = geometry_support(path, request)
+    assert report["source_blank"] and report["geometry_supported"]
+    assert report["quality_accepted"] is False
+
+
+@pytest.mark.parametrize("bad_port", [False, True])
+def test_preserved_boundary_port_must_match_real_source_ink(tmp_path, bad_port):
+    image, path, request = fixture(tmp_path)
+    image[:] = 255
+    image[60, 20:121] = 0
+    cv2.imwrite(str(path), image)
+    request["source"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    request["items"] = [
+        {
+            "id": "wire",
+            "kind": "path",
+            "points": [[30, 60], [110, 60]],
+            "closed": False,
+            "stroke_width": 1,
+        }
+    ]
+    request["outside"] = [
+        {"points": [[20, 60], [30, 60]], "closed": False, "stroke_width": 1},
+        {"points": [[110, 60], [120, 60]], "closed": False, "stroke_width": 1},
+    ]
+    request["ports"] = [
+        {"side": "left", "coordinate": 72 if bad_port else 60},
+        {"side": "right", "coordinate": 60},
+    ]
+    report = geometry_support(path, request)
+    assert report["geometry_supported"] is not bad_port
+    assert report["protected_ports_match"] is not bad_port
+
+
+@pytest.mark.parametrize("fault", ["hash", "scope", "nan", "unknown_port", "outside"])
+def test_geometry_support_refuses_invalid_input_before_authority(tmp_path, fault):
+    _, path, request = fixture(tmp_path)
+    if fault == "hash":
+        request["source"]["sha256"] = "f" * 64
+    if fault == "scope":
+        request["bounds"] = [30, 30, 30, 40]
+    if fault == "nan":
+        request["items"][0]["points"][0][0] = float("nan")
+    if fault == "unknown_port":
+        request["ports"] = [{"side": "bad", "coordinate": 20}]
+    if fault == "outside":
+        request["items"][0]["points"][0] = [0, 0]
+    with pytest.raises(ValueError):
+        geometry_support(path, request)
+
+
+def test_exterior_context_cannot_supply_all_missing_proposed_geometry(tmp_path):
+    _, path, request = fixture(tmp_path)
+    request["outside"] = request["items"]
+    request["items"] = []
+    with pytest.raises(ValueError, match="EXTERIOR_CONTAINS_INTERIOR"):
+        geometry_support(path, request)

@@ -931,3 +931,6 @@ The readonly fitter may offer `source-ink-chord/1` for a short, nearly straight 
 
 
 Full-source window checks prioritize windows without an existing report. A refusal for unchanged Native/source/owner evidence remains blocked and is not resampled; other pending windows can still be checked. No failure is promoted to acceptance.
+
+
+For a reported local graphic whose old path representation is wrong, dynamic Available may expose read-only `cader_source_geometry_group` and `cader_apply_source_batch` mode `refine-source-geometry`. Bounded original-pixel line/rectangle/circle/arc/polyline proposals compile into editable polylines; Native circle types, text, fills and colors are outside this mode. Crossing paths retain exact exterior centerlines/widths, with old indexes and counters preserved. Source pixel coverage, holes/components/boundary-port connectivity, two independent source-only role readings, full Native brackets, whole-Patch capacity, permissions, serial receipts and automatic actual local CAD visual review remain mandatory. Overlapping or related migrations are limited to3; acknowledged prefixes continue only missing operations. Unknown outcomes require reconciliation, and an unfinished migration cannot cold-fork. Local acceptance never substitutes for the original full windows, global review or saved-DWG acceptance.

@@ -330,11 +330,20 @@ def main():
     parser.add_argument("--path-support", action="store_true")
     parser.add_argument("--propose-gaps", action="store_true")
     parser.add_argument("--fit-paths", action="store_true")
+    parser.add_argument("--geometry-support", action="store_true")
     args = parser.parse_args()
     raw = args.native.read_bytes()
     request = json.loads(raw)
-    if sum([args.path_support, args.propose_gaps, args.fit_paths]) > 1:
+    if sum([args.path_support, args.propose_gaps, args.fit_paths, args.geometry_support]) > 1:
         raise ValueError("SOURCE_RESIDUAL_MODE_CONFLICT")
+    if args.geometry_support:
+        from .source_geometry_support import geometry_support
+
+        result = geometry_support(args.image, request)
+        result["input_sha256"] = hashlib.sha256(raw).hexdigest()
+        with args.output.open("x", encoding="utf-8") as output:
+            json.dump(result, output, ensure_ascii=False, separators=(",", ":"))
+        return
     if args.fit_paths:
         from .source_curve_fit import fit_paths
 

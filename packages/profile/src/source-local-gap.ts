@@ -16,7 +16,7 @@ export async function restoreArchivedSourceRepairs(o:{index:ReferenceIndex;progr
  const {index,progressive:p}=o,work=p.source_worklist!;
  if(!p.regions.some(r=>r.source_path_review_history?.some((h:any)=>h?.reason==='additive_reported_gap_discovery'&&h.source_hint_requeued!==true)))return false;
  const facts=o.owner.facts();if(!Array.isArray(facts.operations))return false;
- if(facts.frozen||facts.operations.some(op=>['unknown','committed_observation_failed'].includes(op.outcome))||work.active_batch||work.pending_source_label||Object.values(work.items).some(s=>!['committed','verified'].includes(s.status)||s.pending_path_revision))return false;
+ if(facts.frozen||facts.operations.some(op=>['unknown','committed_observation_failed'].includes(op.outcome))||work.active_batch||work.pending_source_label||work.pending_source_geometry||Object.values(work.items).some(s=>!['committed','verified'].includes(s.status)||s.pending_path_revision))return false;
  let changed=false;
  for(const region of p.regions){
   if(region.source_path_repair_requested)continue;
@@ -80,7 +80,7 @@ export async function reportedGapScopes(index:ReferenceIndex,p:ProgressiveState)
 
 export async function discoverReportedSourceGaps(o:{index:ReferenceIndex;progressive:ProgressiveState;runtime:Pick<Runtime,'proposeSourceGaps'|'executionStop'>;owner:Pick<ExecutionSession,'facts'|'runDirectory'>;sourcePath:string;signal?:AbortSignal;observe:()=>Promise<Snapshot>;assertSource:()=>Promise<void>;persist:()=>Promise<void>;emit:(event:{type:string;[key:string]:unknown})=>void}){
  const {index,progressive:p,runtime,owner}=o,work=p.source_worklist!;
- if(!runtime.proposeSourceGaps||!p.document||work.active_batch||work.pending_source_label||Object.values(work.items).some(s=>!['committed','verified'].includes(s.status)||s.pending_path_revision))return false;
+ if(!runtime.proposeSourceGaps||!p.document||work.active_batch||work.pending_source_label||work.pending_source_geometry||Object.values(work.items).some(s=>!['committed','verified'].includes(s.status)||s.pending_path_revision))return false;
  const scopes=await reportedGapScopes(index,p);if(!scopes.length)return false;
  const stop=runtime.executionStop?.();if(stop)throw Error(stop);
  await o.assertSource();const before=await o.observe(),facts=owner.facts(),frontier=sourceDigest(facts.operations),hash=sourceDigest(before.entities);

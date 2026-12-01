@@ -671,3 +671,5 @@ BUG197补充：检查点迁移必须拒绝现代源标注缺初始墨迹证明�
 
 
 2026-12-01 / BUG199/200 / #20：pnpm typecheck、pnpm test1049/1049（0skip）、pnpm smoke通过；Python ruff check/format --check、pytest112 passed、cader-mcp smoke通过（已有pydantic前向引用警告保留）。原图生产Node adapter/固定Python worker/严格parser返回source-ink-chord/1未批准候选，0CAD/0模型；DSH fixture验证两点候选自主选择、源复核、串行先建后删；完整窗口Harness证明未变失败不饿死未查窗口、不重采样、不提升旧失败。首轮TS测试fixture可空索引错误保留并修复。真实attempt64两处TEXT迁移（一次竖排），2批视觉pass；保存4074实体、严格Native/重开DWG一致、0unknown，完整图仍失败。修复版冷续验待执行。
+
+2026-12-01 / BUG201 / #20：`pnpm typecheck`、`pnpm test`1123/1123（0skip）、`pnpm smoke`通过；`uv run --project cader-mcp ruff check cader-mcp`、`ruff format --check cader-mcp`、`pytest -q cader-mcp/tests`127 passed及`cader-mcp smoke`通过（已有pydantic警告保留）。新增实际DSH/确定性模型与Native fixture：局部几何迁移自主查询/提交、源拒绝/文字/QUOTA/Native变化/容量不足0写入、unknown不重放、视觉失败红色工具结果且不完成；组件测试含精确外部连接、端口接法、不可变索引、已确认部分续跑、Core恢复限定及计数保留。实际Node生产适配器→Python CV worker→严格Node parser合成源图通过，0模型/0CAD。首轮Schema条件漏array type、测试单tile/缺kind与格式错误均修正，原失败日志留私有运行目录。CI的vision组件作业显式覆盖新增CV测试。原始65仍Saved暂停、117664863tokens/3421steps/round43/0unknown，新增代码的真实模型/CAD/完整大图验收尚未执行，不能将离线结果算整图通过。详见[记录](2026-12-01-bounded-geometry-reconstruction.md)。

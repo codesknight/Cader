@@ -8,6 +8,8 @@ description: Plan and incrementally draw or reconstruct complex CAD drawings usi
 ## Current Cader bindings
 The Harness selects this skill for large references or complex/staged drawing. Use only entries actually present in Available. `cader_submit_progressive_plan` declares scope/dependencies/shared anchors; `cader_split_progressive_region` refines an unexecuted region. `cader_quality_diagnostics` exposes task-scoped errors without reading private directories. `cader_finish_drawing_unit` requests regional checks, not task completion. `cader_review_cad_view` and mandatory Harness checks share eligible regional evidence.
 
+For an actually reported local graphic representation defect, Available may expose `cader_source_geometry_group` and `cader_apply_source_batch` mode `refine-source-geometry`. Consult `references/verification-and-repair.md`; these bounded primitives use the same controlled execution and independent gates, preserve exterior geometry and all prior history, and cannot approve text or the whole drawing.
+
 Source observers submit an explicit normalized BASE-crop frame; the Harness performs crop-to-source and source-to-CAD transforms. Main CAD operations use the supplied shared CAD frame, never locally rescaled coordinates. An independently agreed geometric subset is a **partial draft**, with omitted content and topology still pending; `partial_verified` cannot satisfy complete source coverage. A Skill grants no execution rights.
 
 ## Activation

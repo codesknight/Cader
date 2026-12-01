@@ -21,6 +21,7 @@ export function prepareCheckpointResume(original:any,input:{task_id:string;appro
  const restore=execution.operations.find((op:any)=>op.tool==='fork_checkpoint'&&op.outcome==='committed');if(!restore||execution.operations.length!==1||restore.execution_receipt?.result_document_id!==fork.document_id)fail('RESTORE_RECEIPT_REQUIRED');
  const q=structuredClone(original),work=q.progressive?.source_worklist;if(!work)fail('SOURCE_INDEX_REQUIRED');assertSourceWorklist(index,work);
  if(work.pending_source_label)fail('SOURCE_LABEL_MIGRATION_PENDING');
+ if(work.pending_source_geometry)fail('SOURCE_GEOMETRY_MIGRATION_PENDING');
  for(const revision of work.source_label_revisions??[]){
   if(revision.evidence?.report_schema_revision!==SOURCE_LABEL_REPORT_REVISION)continue;
   try{if(!revision.target_state?.initial_typography)fail('SOURCE_LABEL_ISOLATION_UNVERIFIED');sourceTextBounds(index,revision.target,revision.target_state);}catch{fail('SOURCE_LABEL_ISOLATION_UNVERIFIED');}

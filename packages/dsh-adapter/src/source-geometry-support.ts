@@ -1,0 +1,107 @@
+import type { PixelBox, ReferenceIndex, SourceItem } from './reference-index.js';
+type Point = [
+    number,
+    number
+];
+export type SourceGeometryPrimitive = {
+    kind: 'line';
+    start: Point;
+    end: Point;
+    width?: number;
+} | {
+    kind: 'rectangle';
+    bounds: PixelBox;
+    width?: number;
+} | {
+    kind: 'circle';
+    center: Point;
+    radius: number;
+    width?: number;
+} | {
+    kind: 'arc';
+    center: Point;
+    radius: number;
+    start_degrees: number;
+    sweep_degrees: number;
+    width?: number;
+} | {
+    kind: 'polyline';
+    points: Point[];
+    closed: boolean;
+    width?: number;
+};
+export interface SourceGeometryProposal {
+    group_ref: string;
+    bounds: PixelBox;
+    shapes: SourceGeometryPrimitive[];
+}
+export interface SourceGeometryPort {
+    side: 'top' | 'bottom' | 'left' | 'right';
+    coordinate: number;
+}
+export interface SourceGeometryTopology {
+    components: number;
+    holes: number;
+    ports: SourceGeometryPort[];
+    port_groups: number[][];
+}
+export interface SourceGeometrySupportReport {
+    method: 'source-geometry-candidate-support/1';
+    source_sha256: string;
+    input_sha256: string;
+    bounds: PixelBox;
+    proposed_item_ids: string[];
+    geometry_supported: boolean;
+    source_blank: boolean;
+    source_pixels: number;
+    proposal_pixels: number;
+    missing_pixels: number;
+    unexplained_pixels: number;
+    source_topology: SourceGeometryTopology;
+    proposal_topology: SourceGeometryTopology;
+    ports_match: boolean;
+    port_groups_match: boolean;
+    protected_ports_match: boolean;
+    path_checks: {
+        id: string;
+        source_supported: boolean;
+        rendered_pixels: number;
+        unexplained_pixels: number;
+        width_envelope_pixels: number;
+        width_envelope_unexplained_pixels: number;
+    }[];
+    quality_accepted: false;
+    semantics: 'not_verified';
+}
+export interface SourceGeometrySupportInput {
+    source: ReferenceIndex['source'];
+    bounds: PixelBox;
+    items: SourceItem[];
+    outside: Extract<SourceItem, {
+        kind: 'path';
+    }>[];
+    ports: SourceGeometryPort[];
+    context_sha256: string;
+}
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const near = (a: SourceGeometryPort, b: SourceGeometryPort) => a.side === b.side && Math.abs(a.coordinate - b.coordinate) <= 1.5;
+/** Validate the host worker's proposal evidence, never turn it into a CAD or
+ * semantic verdict. Exact source and input hashes are checked by its runner. */
+export function parseSourceGeometrySupport(value: unknown, input: SourceGeometrySupportInput): SourceGeometrySupportReport {
+    const r = value as SourceGeometrySupportReport, b = input.bounds, area = (b[2] - b[0]) * (b[3] - b[1]), integer = (n: unknown) => Number.isSafeInteger(n) && Number(n) >= 0;
+    const groups = (t: SourceGeometryTopology) => Array.isArray(t.port_groups) && t.port_groups.length <= t.ports.length && t.port_groups.every(g => Array.isArray(g) && g.length > 0 && g.every(n => Number.isSafeInteger(n) && n >= 0 && n < t.ports.length)) && same(t.port_groups.flat().sort((a, b) => a - b), t.ports.map((_, i) => i));
+    const topology = (t: SourceGeometryTopology) => t && integer(t.components) && integer(t.holes) && Array.isArray(t.ports) && t.ports.length <= 2048 && t.ports.every(p => ['top', 'bottom', 'left', 'right'].includes(p.side) && Number.isFinite(p.coordinate) && p.coordinate >= b[p.side === 'top' || p.side === 'bottom' ? 0 : 1] && p.coordinate <= b[p.side === 'top' || p.side === 'bottom' ? 2 : 3]) && groups(t);
+    if (!r || r.method !== 'source-geometry-candidate-support/1' || r.source_sha256 !== input.source.sha256 || !same(r.bounds, b) || !same(r.proposed_item_ids, input.items.map(i => i.id)) || r.quality_accepted !== false || r.semantics !== 'not_verified' || typeof r.geometry_supported !== 'boolean' || typeof r.source_blank !== 'boolean' || r.source_blank !== (r.source_pixels === 0) || ![r.source_pixels, r.proposal_pixels, r.missing_pixels, r.unexplained_pixels].every(integer) || r.source_pixels > area || r.proposal_pixels > area || r.missing_pixels > r.source_pixels || r.unexplained_pixels > r.proposal_pixels || !topology(r.source_topology) || !topology(r.proposal_topology) || !Array.isArray(r.path_checks) || r.path_checks.length !== input.items.length || r.path_checks.some((c, i) => c.id !== input.items[i]!.id || typeof c.source_supported !== 'boolean' || ![c.rendered_pixels, c.unexplained_pixels, c.width_envelope_pixels, c.width_envelope_unexplained_pixels].every(integer)))
+        throw Error('SOURCE_GEOMETRY_SUPPORT_REPORT_INVALID');
+    const a = r.source_topology.ports, z = r.proposal_topology.ports, ports = a.length === z.length && a.every(p => z.filter(q => near(p, q)).length === 1) && z.every(q => a.filter(p => near(p, q)).length === 1), protectedPorts = input.ports.every(p => a.some(q => near(p, q)));
+    const canonical = (g: number[][]) => g.map(r => [...r].sort((a, b) => a - b)).sort((a, b) => a[0]! - b[0]!);
+    const mapping = z.map(q => a.findIndex(p => near(p, q))), portGroups = ports && same(canonical(r.source_topology.port_groups), canonical(r.proposal_topology.port_groups.map(g => g.map(i => mapping[i]!))));
+    if (r.port_groups_match !== portGroups)
+        throw Error('SOURCE_GEOMETRY_SUPPORT_CONNECTIONS_INVALID');
+    if (r.ports_match !== ports || r.protected_ports_match !== protectedPorts)
+        throw Error('SOURCE_GEOMETRY_SUPPORT_PORTS_INVALID');
+    const supported = r.missing_pixels <= Math.max(1, Math.floor(r.source_pixels * .015)) && r.unexplained_pixels <= Math.max(1, Math.floor(r.proposal_pixels * .01)) && r.source_topology.components === r.proposal_topology.components && r.source_topology.holes === r.proposal_topology.holes && ports && portGroups && protectedPorts && r.path_checks.every(c => c.source_supported && c.width_envelope_unexplained_pixels <= Math.max(1, Math.floor(c.width_envelope_pixels * .01)));
+    if (r.geometry_supported && !supported)
+        throw Error('SOURCE_GEOMETRY_FALSE_SUPPORT');
+    return r;
+}

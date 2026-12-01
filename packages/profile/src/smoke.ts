@@ -106,3 +106,9 @@ export {sourceTypographyInputs,inkProof,prepareTextRefitBatch,typographyCandidat
 export {sourcePathCandidate,sourcePathRejectionKey,sourcePathRepairEvidenceKey,sourceRepairOwnerOrder,prepareSourcePathRefinement,reconcileSourcePathRefinement,sourcePathRepairContext,currentSourceRepairReports} from './source-path-refinement.js';
 export {sourceLabelCandidate,sourceLabelGroup,prepareSourceLabelRevision,reconcileSourceLabelRevision,sourceLabelProjection,finalizeSourceLabelRevision} from './source-label-revision.js';
 export{normalizeLegacyVisionTimeout}from'./interrupted-source-resume.js';
+export {sourceSegmentInterval,splitSourceGeometry,sourceExteriorSegments} from './source-geometry-clip.js';
+export {sourcePrimitivePath,sourceGeometryTargets,sourceGeometryPenBounds} from './source-geometry-primitives.js';
+export {sourceGeometryGroup} from './source-geometry-group.js';
+
+export {sourceGeometryCandidate,prepareSourceGeometryRevision,reconcileSourceGeometryRevision,sourceGeometryProjection,finalizeSourceGeometryRevision} from './source-geometry-revision.js';
+export {sourceGeometrySupportInput,assertSourceGeometryEvidence} from './source-geometry-evidence.js';
