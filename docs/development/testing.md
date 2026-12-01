@@ -733,3 +733,5 @@ pnpm typecheck、pnpm test **1210/1210**、pnpm smoke通过；最终实际日志
 2026-12-02 / #20 BUG216：`pnpm typecheck`、`pnpm test`1298/1298（0skip）、`pnpm smoke`通过；定向89项及新增程序网格/实际DSH读者/错误目标路由/已知前缀用例通过。32项新增验证定位不能授予CAD写入、未知ID/跨source/crop/claim/伪造框拒绝、未决不进行局部CAD图请求且无整窗候选、原父框保留、正确定位后仍需独立局部和全窗通过。初次TS根包sharp依赖错误改为独立PNG fixture；AJV分支缺array类型被拒；fixture忽略双窗、旧测试使用旧报告被新保护隔离，均保留失败并修正/显式区分旧格式fixture。Python/MCP未改未重测。真实79数值观测已采用，首个复合修改正在执行，不能以fixture代替新定位实机验收。
 
 2026-12-02 BUG217：Node24 pnpm typecheck、pnpm test 1310/1310（0skip）、pnpm smoke通过；uv run --project cader-mcp ruff check cader-mcp、ruff format --check cader-mcp、pytest -q cader-mcp/tests 146/146，以及cader-mcp smoke离线协议3/3通过。既有Pydantic lifespan警告保留。首轮fixture误把端点额外2像素断言为0，修正为旧容限内并全套通过；Ruff初次格式失败已修正。新增12项Node、9项Python，DSH fixture验证修复局部范围及原始全窗仍需检查。原始源图/候选离线重算比1.448拒绝，没有模型/CAD派发。真实79Saved4050实体，独立Native复核与新代码真实模型/CAD仍待完成；不作为整图验收证据。
+
+2026-12-02 BUG218：Node24 pnpm typecheck、pnpm test1324/1324（0skip）、pnpm smoke通过；Python ruff/check format、pytest155/155及cader-mcp smoke离线3/3通过。新增13项Node严格schema+1项实际DSH切边反馈fixture、9项Python；真实原图通过新隔离Node/Python桥产生只读范围建议，原提案仍uncertain，0模型/CAD。实机80仍加载0e007f6，另一组Native文字迁移进行中；BUG218待安全冷加载，不把源码/fixture或离线源图观察当CAD验收。
