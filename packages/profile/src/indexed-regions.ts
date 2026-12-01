@@ -91,7 +91,10 @@ export async function runIndexedRegions(c: Context) {
         await c.persist();c.emit({type:'source.geometry_revision_committed',retired_ids:migration.group.prior.map(p=>p.item.id),new_source_ids:migration.targets.map(t=>t.item.id),exterior_certificate:migration.group.exterior_certificate,index_sha256:work.index_sha256,quality_accepted:false});
         // This temporary crop can accept ONLY this local repair. The immutable
         // index retains every original full-window view for final acceptance.
-        const roi={...index,tiles:index.tiles.map((t,i)=>i===tile?{...t,view:migration.group.effect_bounds}:t)};
+        // The halo is immutable context, not a promised repair. Its Native
+        // fields remain checked across this review and all original windows
+        // still require independent final acceptance.
+        const roi={...index,tiles:index.tiles.map((t,i)=>i===tile?{...t,view:migration.group.bounds}:t)};
         const before=await c.observe(),frontier=sourceDigest(owner.facts().operations);
         if(!verifySourceCheckpoint(index,work,before.entities).ok)throw Error('SOURCE_GEOMETRY_LOCAL_NATIVE_MISMATCH');
         const review=await reviewSourceWindowPairs({runtime,index:roi,tile,entities:before.entities,document:p.document!,snapshot:sourceDigest(before.entities),sourcePath:c.sourcePath,task:c.task,signal:c.signal,onReview:r=>c.onVisual(r,sourceDigest(before.entities))});

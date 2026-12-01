@@ -63,7 +63,8 @@ export interface SourceGeometrySupportReport {
     ports_match: boolean;
     port_groups_match: boolean;
     protected_ports_match: boolean;
-    source_observations?: {contract:'source-axis-observations/1';coordinate_system:'original-source-pixels';min_run_pixels:number;truncated:boolean;runs:{axis:'horizontal'|'vertical';start:Point;end:Point;thickness:number;pixels:number}[];not_source_approval:true};
+    source_observations?: {contract:'source-axis-observations/1';coordinate_system:'original-source-pixels';min_run_pixels:number;truncated:boolean;runs:{axis:'horizontal'|'vertical';start:Point;end:Point;thickness:number;pixels:number;effective_ink_width?:number}[];not_source_approval:true};
+    ink_fidelity?: {contract:'source-grayscale-ink-mass/1';source_mass:number;proposal_mass:number;ratio:number|null;interior_margin:number;supersampling:16;matched:boolean;not_source_approval:true};
     path_checks: {
         id: string;
         source_supported: boolean;
@@ -99,6 +100,10 @@ export function parseSourceGeometrySupport(value: unknown, input: SourceGeometry
     if(r.source_observations!==undefined){
         const m=r.source_observations,point=(p:Point)=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&p[0]>=b[0]&&p[0]<b[2]&&p[1]>=b[1]&&p[1]<b[3];
         if(!m||m.contract!=='source-axis-observations/1'||m.coordinate_system!=='original-source-pixels'||m.not_source_approval!==true||!Number.isSafeInteger(m.min_run_pixels)||m.min_run_pixels<3||m.min_run_pixels>11||typeof m.truncated!=='boolean'||!Array.isArray(m.runs)||m.runs.length>64||m.runs.some(v=>!['horizontal','vertical'].includes(v.axis)||!point(v.start)||!point(v.end)||!Number.isSafeInteger(v.thickness)||v.thickness<1||v.thickness>Math.max(b[2]-b[0],b[3]-b[1])||!integer(v.pixels)||v.pixels>area||v.pixels===0||(v.axis==='horizontal'?(v.start[1]!==v.end[1]||v.end[0]-v.start[0]+1<m.min_run_pixels):(v.start[0]!==v.end[0]||v.end[1]-v.start[1]+1<m.min_run_pixels))))throw Error('SOURCE_GEOMETRY_OBSERVATIONS_INVALID');
+        if(m.runs.some(v=>v.effective_ink_width!==undefined&&(!Number.isFinite(v.effective_ink_width)||v.effective_ink_width<=0||v.effective_ink_width>v.thickness)))throw Error('SOURCE_GEOMETRY_EFFECTIVE_WIDTH_INVALID');
+    }
+    if(r.ink_fidelity!==undefined){const f=r.ink_fidelity,finite=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=area;
+        if(!f||f.contract!=='source-grayscale-ink-mass/1'||f.not_source_approval!==true||f.supersampling!==16||!finite(f.source_mass)||!finite(f.proposal_mass)||!integer(f.interior_margin)||f.interior_margin*2>=Math.min(b[2]-b[0],b[3]-b[1])||typeof f.matched!=='boolean'||(f.source_mass===0?f.ratio!==null:typeof f.ratio!=='number'||!Number.isFinite(f.ratio)||Math.abs(f.ratio-f.proposal_mass/f.source_mass)>1e-9)||f.matched!==(f.ratio!==null&&f.ratio>=.7&&f.ratio<=1.35)||r.geometry_supported&&!f.matched)throw Error('SOURCE_GEOMETRY_INK_FIDELITY_INVALID');
     }
     const a = r.source_topology.ports, z = r.proposal_topology.ports, ports = a.length === z.length && a.every(p => z.filter(q => near(p, q)).length === 1) && z.every(q => a.filter(p => near(p, q)).length === 1), protectedPorts = input.ports.every(p => a.some(q => near(p, q)));
     const canonical = (g: number[][]) => g.map(r => [...r].sort((a, b) => a - b)).sort((a, b) => a[0]! - b[0]!);
