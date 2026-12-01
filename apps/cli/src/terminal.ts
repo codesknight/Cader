@@ -90,6 +90,7 @@ export async function runTerminal(options: { workspace?: string; stdio?: boolean
           if (event.type === 'assistant.delta' && event.role === 'main') stream.push(String(event.text ?? ''));
           else if(event.type==='task.phase') write(`\n  阶段：${({reference:'读取手稿',planning:'规划',drawing:'绘制',geometry:'几何验证',topology:'拓扑验证',vision:event.has_reference?'源图对照验证':'视觉验证',correcting:'局部修正',saving:'保存DWG',complete:'验收完成',pending_verification:'待验证',blocked:'阻塞'} as Record<string,string>)[String(event.phase)]??String(event.phase)}\n`);
           else if(event.type==='task.visual_adjudication')write('\n  视觉证据仲裁：复用同一截图，核对未决必要条件。\n');
+          else if(event.type==='task.source_clarification_required')write(`\n  需要确认原图标注：${JSON.stringify(event.questions)}\n  确认前保留待验；/quality clarify JSON 记录源事实，/quality resume 安全续跑。\n`);
           else if(event.type==='task.user_review_required')write(`\n  待人工复核：${JSON.stringify(event.artifact)}\n`);
           else if(event.type==='task.visual') write(`\n  视觉检查 · ${event.source==='agent'?'Agent主动调用':'Harness验收'} · ${event.reused?'复用有效报告':`第${event.call_count}次`} · ${event.review_valid?String(event.verdict):'报告无效，待验证'}\n`);
           else if(event.type==='task.planning_retry')write('\n  规划输出被截断，正在进行一次紧凑重试（尚未绘图）。\n');

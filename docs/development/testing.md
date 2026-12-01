@@ -685,3 +685,7 @@ BUG197补充：检查点迁移必须拒绝现代源标注缺初始墨迹证明�
 
 ## 2026-12-01 BUG205 / #20
 pnpm typecheck、pnpm test1151/1151、pnpm smoke通过。配对范围、各自像素坐标、较大可复用源框、缺文件/框/尺寸/WCS、错WCS/越界/源不足/invalid拒绝及DSH装配fixture通过；69保留的3份实际观察与原PNG哈希只读兼容验证通过，0新API/CAD。真实新Main配对观察和原图全部验收待续。
+
+
+## 2026-12-01 BUG206–207 / #20
+pnpm typecheck、pnpm test1170/1170、pnpm smoke通过。实际DSH确定性fixture覆盖Native TEXT诊断/受控refit/禁止绕过，以及用户事实解决字面值冲突而原读数不改、反向提案拒绝、源/成员/路径/假回执拒绝。CLI明确源事实零模型/CAD、不改原manifest，问题汇总/幂等/显式替代/跨检查点单次局部重开通过。原始实机70完整Native/保存重开4061一致、0unknown；修复版真实Main仍待71验证。Python/MCP未改未重测。

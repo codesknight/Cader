@@ -113,3 +113,9 @@ export {sourceGeometryGroup} from './source-geometry-group.js';
 export {sourceGeometryCandidate,prepareSourceGeometryRevision,reconcileSourceGeometryRevision,sourceGeometryProjection,finalizeSourceGeometryRevision} from './source-geometry-revision.js';
 export {sourceGeometrySupportInput,assertSourceGeometryEvidence} from './source-geometry-evidence.js';
 export {inspectSourceRepair,sourceRepairPlanningViews} from './source-repair-inspection.js';
+
+export {knownSourceTexts,knownSourceTextObservation,assertSourceTextRefitScope} from './source-text-inspection.js';
+
+export {recordSourceLabelConfirmation,loadSourceLabelConfirmations,matchingSourceLabelConfirmation,assertSourceLabelConfirmation,pendingSourceLabelQuestions} from './source-label-confirmation.js';
+
+export {assertSourceLabelEvidence} from './source-label-revision.js';

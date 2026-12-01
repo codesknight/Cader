@@ -942,3 +942,16 @@ Available同时给主Agent提供当前区域待绘、待本批检查和待完整
 
 
 修正主Agent会直接收到同一当前观察范围的原图A与CAD B。原图使用报告源裁片，CAD使用已观测plot_frame像素裁片；不由模型手算原始PNG偏移，也不把原图坐标用于CAD像素。缺少可靠配对范围或证据变化时保持待验。
+
+
+复杂重绘的源标注读取冲突会主动显示原图框、候选读数和 /quality clarify 回复入口；相关项保持待验，可继续其它区域。命令只登记源事实，不是整图人工验收：
+
+```text
+/quality clarify
+/quality clarify {"bounds":[100,100,140,160],"text":"R1","rotation":90,"note":"已人工核对原图"}
+/quality resume
+```
+
+bounds为原图左上原点、y向下的像素边界；rotation为CAD WCS角度：0向右、90向上、180向左、270向下。确认仅绑定相同源图/原请求，保留旧OCR和视觉失败；同值幂等，改值必须在JSON中明确supersedes旧receipt_id。模型不能自行调用用户命令或修改确认值。跨检查点仅重开对应标注，旧Native操作不重放；两次独立纯文字成员证明、权限、Native及视觉门仍必须通过。
+
+已知Native TEXT与路径字形分开诊断。标签框与已知TEXT相交时返回新Native字符串/方向/范围，而不是空路径组。Main可在当前owner和实际缺陷范围内选择refine-text-layout；只调整源墨迹支持的布局，保持字符串与实体ID，所有批次和完整图纸验收仍保留。

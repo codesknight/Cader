@@ -1,3 +1,4 @@
+import {recordSourceLabelConfirmation,loadSourceLabelConfirmations,pendingSourceLabelQuestions} from './source-label-confirmation.js';
 import { readFile, stat, realpath, readdir, writeFile } from 'node:fs/promises';
 import { resolve, relative, extname, join, basename } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
@@ -23,7 +24,7 @@ export const SLASH_COMMANDS = [
   ['/status', '工作区与CAD状态'], ['/model', '查看或切换配置模型'], ['/mcp', 'list / use <配置> / tools / doctor / recover / barrier / resolve / off'],
   ['/skills', 'list / use <技能> / off'], ['/domain', '查看或切换专业'], ['/context', '上下文统计'],
   ['/compact', '用模型总结上下文，保留原始对话'], ['/clear', '保存并新建空白会话'], ['/resume', '列出或恢复会话ID'],
-  ['/quality','查看质量；resume 安全重验；accept [说明] 人工复核DWG，不授予写权'],
+  ['/quality','查看质量；resume 安全重验；clarify JSON 记录源标注事实；accept [说明] 人工复核DWG，不授予写权'],
   ['/undo', '检查受控撤销能力'], ['/checkpoint', '创建会话与工程引用检查点'], ['/permissions', 'read-only | ask | workspace-write | full-access；shell ask|deny'], ['/exit', '保存并退出'],
 ] as const;
 const Domains = z.object({ version: z.literal(1), domains: z.array(z.object({ id: z.string().regex(/^[a-z][a-z0-9-]*$/),
@@ -164,6 +165,8 @@ export class InteractiveSession {
           const {saved}=await readQualityManifest(path);
           const userReview=await userReviewStatus(this.state.workspace,path,this.state.qualityReview);
           if(!arg)return {text:this.clean(JSON.stringify({...qualityTaskContext(saved),acceptance:userReview.accepted?'accepted_by_user':qualityTaskContext(saved).acceptance,user_review:userReview,path},null,2))};
+          if(arg==='clarify'){const confirmed=await loadSourceLabelConfirmations(path,saved);return {text:this.clean(JSON.stringify({source_label_confirmations:confirmed.progressive?.source_worklist?.source_label_confirmations??[],pending_source_clarifications:pendingSourceLabelQuestions(confirmed.progressive?.source_worklist),usage:'/quality clarify {"bounds":[left,top,right,bottom],"text":"literal","rotation":0}',note:'仅用户源图事实，不是OCR、写权限或验收通过'},null,2))};}
+          if(arg.startsWith('clarify ')){const receipt=await recordSourceLabelConfirmation(this.state.workspace,path,JSON.parse(arg.slice(8)));await this.store.event(this.state,{kind:'source-label-user-confirmation',receipt_id:receipt.receipt_id,source_sha256:receipt.source_sha256});return {text:this.clean(JSON.stringify({recorded:true,receipt_id:receipt.receipt_id,bounds:receipt.bounds,text:receipt.text,rotation:receipt.rotation,not_ocr_success:true,quality_accepted:false,next:'源图事实已单独记录，原始OCR/视觉结果保留；使用 /quality resume 继续原任务，所有Native/权限/视觉门仍须通过。'},null,2))};}
           if(arg==='accept'||arg.startsWith('accept ')){
             if(userReview.accepted)return {text:'该DWG已由用户人工验收，文件与证据摘要仍匹配。'};
             this.state.qualityReview=await acceptQualityByUser(this.state.workspace,path,this.execution,callbacks.review??callbacks.confirm,arg.slice(6).trim()||undefined);
@@ -171,7 +174,7 @@ export class InteractiveSession {
             return {text:'本任务DWG已记录为用户人工验收通过；原自动视觉结果保留。此确认仅绑定该文件，不解除屏障、不授予继续写入权限。'};
           }
           if(userReview.accepted)return {text:'该文件已人工验收；若需要修改请明确提出新需求，原确认不授予续写权限。'};
-          if(arg!=='resume')return {text:'/quality /quality resume /quality accept [复核说明]',error:true};
+          if(arg!=='resume')return {text:'/quality /quality resume /quality clarify [JSON] /quality accept [复核说明]',error:true};
           if(saved.phase==='complete')return {text:'该任务已验收，无需重放。'};
           return this.converse(saved.original_request,callbacks,saved as QualityResume);
         }
@@ -286,6 +289,7 @@ export class InteractiveSession {
     if(this.state.qualityRun){
       const path=await workspacePath(this.state.workspace,this.state.qualityRun);
       priorQuality=qualityResume??(await readQualityManifest(path)).saved;
+      priorQuality=await loadSourceLabelConfirmations(path,priorQuality);if(qualityResume)qualityResume=priorQuality;
       if(!priorQuality?.task_id||!Array.isArray(priorQuality.checks))throw new Error('QUALITY_MANIFEST_INVALID');
     }
     const remember=async(text:string)=>{
@@ -378,6 +382,7 @@ export class InteractiveSession {
       status: report.run_status, at: new Date().toISOString() });
     await this.store.save(this.state);
     let reviewNote='';
+    const sourceQuestions=pendingSourceLabelQuestions(report.quality?.progressive?.source_worklist);if(sourceQuestions.length){callbacks.onEvent?.({type:'task.source_clarification_required',questions:sourceQuestions,quality_accepted:false});reviewNote+='\n需确认源图标注（先保留待验）：'+JSON.stringify(sourceQuestions)+'\n用 /quality clarify JSON 记录确认，再 /quality resume；不是整图人工验收。';}
     if(report.quality?.phase==='pending_verification'&&!this.execution.facts().frozen){
       try{
         const candidate=await userReviewCandidate(this.state.workspace,this.state.qualityRun!);

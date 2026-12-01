@@ -944,3 +944,16 @@ Before repair planning, the Scheduler verifies pending acknowledged batches and 
 
 
 Repair planning receives the current paired reference A and CAD B directly. The source uses the observed source window; CAD uses its observed plot-frame pixel crop. The model need not guess raw PNG offsets, and source coordinates are never applied as CAD pixels. Missing frames or changed evidence remain pending.
+
+
+Conflicting indexed-source label readings produce a visible clarification request with original-pixel bounds and candidate readings. That fact remains pending while other regions may proceed. This user-only command records source facts; it is separate from whole-artifact human acceptance:
+
+```text
+/quality clarify
+/quality clarify {"bounds":[100,100,140,160],"text":"R1","rotation":90,"note":"Checked the original source"}
+/quality resume
+```
+
+Bounds use original pixels, top-left origin and downward y. Rotation uses CAD WCS degrees:0 right,90 up,180 left,270 down. Facts bind the same source/request and retain original OCR/failed reviews. Repeated identical facts are idempotent; corrections explicitly reference the prior receipt_id using supersedes. Models cannot invoke this user command or override confirmed values. Reviewed checkpoint continuation reopens only the corresponding label; independent pure-text membership, Native, permission and visual gates remain mandatory.
+
+Known Native TEXT queries return fresh literal/rotation/bounds instead of an empty glyph group. Main may choose the existing refine-text-layout path only for current-owner text intersecting the actual defect, preserving literal and entity ID. Source-ink measurement, serial Patch and complete drawing acceptance still apply.

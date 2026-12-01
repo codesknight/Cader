@@ -24,6 +24,7 @@ export function sourceLabelRegionBinding(source:string,proposal:SourceLabelPropo
 }
 export interface SourceLabelReading {localization_notes?:string[];pure_text_region?:boolean;orientation_view?:LabelOrientationView;baseline_direction?:LabelDirection|null;status:'clear'|'uncertain'|'reject';text:string|null;rotation:0|90|180|270|null;exclusively_label:boolean;evidence:string;candidates?:LabelLocation[]}
 export interface SourceLabelEvidence {
+ user_resolution?:{source:'explicit_user_confirmation';confirmation_id:string};
  contract:'cader-source-label-observation/1';orientation_revision?:string;image_preparation_revision?:string;report_schema_revision?:string;method?:'source-label-context/2'|'source-label-path-preview/3'|'source-label-pure-region/4'|'source-label-source-region/5';region_binding?:ReturnType<typeof sourceLabelRegionBinding>;source_sha256:string;proposal_sha256:string;quality_accepted:false;
  attempts:{id:string;reading:SourceLabelReading;view:{crop:{left:number;top:number;width:number;height:number};display_scale:number};context_view?:{crop:{left:number;top:number;width:number;height:number};display_scale:number};localization_hypotheses?:(LabelLocation&{coordinate_system:'original-pixels-top-left-y-down';quality_accepted:false})[];reading_views?:{id:LabelOrientationView;view:ImageView;source_sha256:string;view_sha256:string;width:number;height:number}[];numeric_preview?:Awaited<ReturnType<typeof sourceLabelPathPreview>>['evidence']&{supplied_to_reader?:boolean}}[];
 }

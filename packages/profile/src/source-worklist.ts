@@ -37,6 +37,8 @@ export type SourceState = {
     visual_deferred?: {reason:'gap_pattern_uncertain';source_sha256:string;source_item_sha256:string;index_sha256:string;document:string;entity_ids_sha256:string;scope_id:string;review_sha256:string;accepted:false};
 };
 export interface SourceWorklist {
+    source_label_confirmation_applied_ids?:string[];
+    source_label_confirmations?:import('./source-label-confirmation.js').SourceLabelConfirmation[];
     version: 1;
     index_path: string;
     index_sha256: string;
