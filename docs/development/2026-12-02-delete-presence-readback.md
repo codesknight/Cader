@@ -17,3 +17,13 @@ Node24：`pnpm typecheck`、`pnpm test`1388/1388（0skip）、`pnpm smoke`通过
 协同MCP隔离工作树：定向68项通过；完整`python -m pytest -q`420通过、34跳过。第一次完整测试因从Cader目录启动而无法导入MCP仓库`scripts`/`benchmarks`，保留失败日志，切到正确工作目录重跑后通过；不是修改产品绕过测试。Cader最初typecheck因新fixture误用缓存字段名失败，纠正为实际`stale_due_to_mutations`后通过。Cader自带Python服务本轮未修改、未重测。
 
 私有日志位于`.cader/runs/whole-sheet-20261127/bug221-*`。当前实机83仍加载旧版本cc2f477及旧MCP adf8f45；新优化未热加载，尚无真实时延测量，不能宣称已加速或整图完成。必须等已知事务完成、严格Saved检查点核对和安全冷加载后验证新操作。原35窗口、全局与最终DWG仍未全部通过，Issue20及相关草稿PR保持打开。
+
+## 06:42 实机交接补记
+
+原连接续跑5个剩余删除完成，61旧路径全部删除、1个TEXT创建均有确认，0unknown。既有Host仅在事务终态消费检查点请求；保存后独立观察当前稿与既有只读重开副本，完整严格Native字段一致，实际3941实体，原3940保留实体字段未变，新文字的源归属/字面值/方向/实际bbox均对应已完成修订。双份独立核对297250ms；未调用额外Open/SaveAs/Close/Activate，不继承视觉通过。第一次中断的pause0与部分保存稿仍保留；核对显式选择完成后的pause1，不能混用旧前缀稿。
+
+在该Saved/暂停的专用AutoCAD上单独实测新只读helper：完整3941个Native ID枚举17688ms，正确区分一个保留目标和一个已删除目标；Saved及文件哈希不变，0写入/视图/打开操作。这是真实COM helper测量，尚不是完整MCP传输/回执/自动删除链路测量。旧链路实际逐删除约30–40秒，不能将两种不同范围的测量描述成完整工具加速比。证据：`attempt-83/entity-presence-native-measurement.json`及`saved-checkpoint-proof-before84/report.json`。
+
+Cader be06c18两组CI、MCP831554a推送及PR CI均通过，协同草稿[MCP PR51](https://github.com/codesknight/AutoCAD-MCP/pull/51)未合并。正常dispose旧writer/正常Quit已保存专用CAD，0附加Save；第一次发grant因正常退出尚未结束被`CHECKPOINT_OWNER_STILL_RUNNING`拒绝，未创建grant、未恢复或派发CAD。待确认退出后才发一次性grant84。2363受保护路径0变更/0错误，仅原明确授权的2个临时DWL消失；六个历史保护CAD进程未触碰。
+
+84已用新代码/独立MCP工作树启动唯一恢复请求，保留152858325 tokens、4141步骤、第60/64修正轮、原始起点及256M/12月2日23:00:48上限。恢复未返回前保留backend且不重发。当前126项文字墨迹报告的只读诊断实际无typography候选，不能将先前5个pending窗口直接推断成排版候选循环；本轮未据该假设修改调度或放宽64上限。原始35窗、全局与最终DWG仍待验，未宣称任务通过。

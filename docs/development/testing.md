@@ -745,3 +745,5 @@ BUG220后续历史保护：将新路由状态限定为“本次locator fallback�
 ## 2026-12-02 / BUG221 / #20
 
 Node24 `pnpm typecheck`、`pnpm test`1388/1388（0skip）、`pnpm smoke`通过；定向90项覆盖strict presence/真实stdio与DSH装配、旧服务回退、损坏/异文档/仍在/读取错误、缓存不刷新及同连接恢复不重放。MCP隔离工作树定向68项；正确MCP工作目录执行完整pytest420通过/34跳过。初次错误工作目录collection失败及新fixture缓存字段typecheck失败均保留，修正后全量通过。Cader Python未改未重测。新优化尚未实际CAD部署或测时；已有83真实61路径迁移超时后0unknown，同所有者续跑，不代表整图通过。详见[记录](2026-12-02-delete-presence-readback.md)。
+
+后续实机：83终态Saved3941，双份严格Native/current/既有只读重开一致，297250ms；3940未改实体字段不变，1新文字与源修订匹配，0unknown。新helper实际COM只读枚举3941 IDs为17688ms，准确present/absent，Saved/hash不变；不是完整MCP/自动工具时延，也不是视觉验收。be06c18 CI46759956757/46759943584、MCP831554a CI46759953923/46760273875全部success。未更新任何Python/CAD代码后重复离线测试。84原始模型/CAD回归进行中，全35窗/global/最终DWG未通过。证据与边界见同上记录。
