@@ -698,10 +698,20 @@ export async function runIndexedRegions(c: Context) {
             // neither OCR nor absence of Native TEXT authorizes a replacement.
             const labelFallbacks=new Map<string,unknown>();
             const reviewUnclassifiedInk=async(id:string,onFatal:()=>void,anchors:string[]=[id],searchBounds:number[]=itemMap.get(id)!.bounds)=>{
-                const key=sourceDigest({anchors:anchors.map(id=>({id,state:curveState(id)})),searchBounds,crop:repair.crop,revision:'unclassified-source-ink/2'});
+                const key=sourceDigest({anchors:anchors.map(id=>({id,state:curveState(id)})),searchBounds,crop:repair.crop,revision:'unclassified-source-ink/3'});
                 if(labelFallbacks.has(key))return labelFallbacks.get(key);
                 const remember=(result:unknown)=>{labelFallbacks.set(key,result);c.emit({type:'source.label_role_fallback',region:region.id,id,source_sha256:index.source.sha256,source_index_sha256:work.index_sha256,result,read_only:true,native_writes_dispatched:0,quality_accepted:false});return result;};
-                const unresolved=(reason:string)=>remember({status:'unresolved',reason,classification:'unclassified-source-ink',read_only:true,native_writes_dispatched:0,quality_accepted:false});
+                const unresolved=(reason:string)=>{
+                    let next_readonly_action:unknown;
+                    if(['LOCAL_OCR_NOT_AVAILABLE','NO_COMPLETE_ISOLATED_LABEL_HYPOTHESIS'].includes(reason)&&sourceBatch.canRefineLabel&&!work.pending_source_label&&!work.pending_source_geometry){
+                        // A machine locator failing to offer a label is not an
+                        // independent source rejection. Offer the existing probe
+                        // only after validating the COMPLETE current group.
+                        try{const paths=sourceLabelGroup(index,work,searchBounds,{tile,crop:repair.crop,source_ids:repair.source_ids});next_readonly_action={tool:'cader_review_source_label',arguments:{ids:paths.map(p=>p.id),bounds:[...searchBounds]},agent_must_supply:['text','rotation'],source_sha256:index.source.sha256,index_sha256:work.index_sha256,source_reading:'not_attempted_for_this_hypothesis',instruction:'If the actual source is readable, propose ONE complete literal and CAD direction to this independent read-only probe. An empty OCR list is not a prohibition. A cut box must still be corrected and its complete current IDs queried. Do not infer a literal from component shapes.',native_writes_dispatched:0,quality_accepted:false};}
+                        catch(error){if(!/^SOURCE_LABEL_(?:GROUP_|OUTSIDE_|SCOPE_|REGION_)/.test((error as Error).message)&&!['SOURCE_LABEL_OWNED_PATH_REQUIRED','SOURCE_LABEL_PATH_OUTSIDE_BOX','SOURCE_LABEL_CROSS_OWNER_VIEW_REQUIRED','SOURCE_LABEL_TARGET_OUTSIDE_OWNER_VIEW','SOURCE_LABEL_TARGET_OWNER_INVALID'].includes((error as Error).message))throw error;}
+                    }
+                    return remember({status:'unresolved',reason,classification:'unclassified-source-ink',...next_readonly_action?{next_readonly_action}:{},read_only:true,native_writes_dispatched:0,quality_accepted:false});
+                };
                 if(!sourceBatch.canRefineLabel||work.pending_source_label)return unresolved('SOURCE_LABEL_REVIEW_NOT_AVAILABLE');
                 const locations=await localizeLabels(searchBounds,onFatal);
                 if(!('candidates'in locations))return unresolved('LOCAL_OCR_NOT_AVAILABLE');
