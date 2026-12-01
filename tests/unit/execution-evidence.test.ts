@@ -15,6 +15,7 @@ const [mode,log,audit,png]=process.argv.slice(2);let bindings=0,label='Fixture.d
 const identity={instance_id:'instance-A',document_id:'document-A'};
 const cap={contract:'autocad-backend-evidence/1',document_identity:{supported:true,scope:'python_com_session',mechanism:'canonical_iunknown_lifecycle',entity_ids_scope:'document'},revision:{authoritative:false,manual_edits_observed:false,mode:'unsupported'},execution_receipts:{supported:true,contract:'autocad-execution/1',entrypoint:'execute_observed_operation',native_action_ack:true,automatic_write_replay:false,operations:['new_document','draw_line','draw_circle','draw_text','move_entity','delete_entity','save_drawing','get_entity','query_entities','export_current_view']},reconciliation:{supported:true,scope:'python_backend_lifetime',survives_python_restart:false,missing_record_proves_not_executed:false}};
 if(mode==='bad-cap')cap.contract='invented/9';
+if(mode.startsWith('presence-')&&mode!=='presence-no-cap')cap.execution_receipts.operations.push('query_entity_presence');
 if(mode==='capture-local-paper-ok')cap.capture={state_restoration:true,plot_paper_observations:true};
 const fields={new_drawing:{request_id:{type:'string'}},draw_line:Object.fromEntries(['start_x','start_y','start_z','end_x','end_y','end_z'].map(k=>[k,{type:'number'}])),draw_polyline:{points:{type:'array'},closed:{type:'boolean'}},query_entities:{entity_type:{type:'string'}},get_entity:{object_id:{type:'integer'}},move_entity:{object_id:{type:'integer'},offset_x:{type:'number'},offset_y:{type:'number'},offset_z:{type:'number'}},delete_entity:{object_id:{type:'integer'}},execute_observed_operation:{instance_id:{type:'string'},request_id:{type:'string'},operation:{type:'string'},arguments:{type:'object'},document_id:{anyOf:[{type:'string'},{type:'null'}]}},export_current_view:{file_path:{type:'string'},request_id:{type:'string'}},get_execution_status:{instance_id:{type:'string'},request_id:{type:'string'}}};
 const names=['new_drawing','draw_line','draw_polyline','move_entity','delete_entity','query_entities','get_entity','get_backend_status','get_document_binding','execute_observed_operation','get_execution_status','export_current_view'];
@@ -23,7 +24,7 @@ if(mode==='capture-local-paper-ok')fields.export_current_view.include_plot_paper
 if(mode==='entity-authority')Object.assign(fields.export_current_view,{world_window:{type:'array'},entity_ids:{type:'array',items:{type:'integer'}}});
 const binding=()=>{bindings++;return {...identity,name:label,managed:!(mode==='unmanaged'&&bindings>2),read_only:mode==='readonly'&&bindings>2,revision:null,revision_mode:'unsupported',...(mode==='changed'&&bindings>2?{document_id:'document-B'}:{}),...(mode==='instance-changed'&&bindings>2?{instance_id:'instance-B'}:{})};};
 const result=(q,data,error=false)=>q({isError:error,...(data&&typeof data==='object'&&!Array.isArray(data)?{structuredContent:data}:{}),content:[{type:'text',text:JSON.stringify(data)}]});
-const receipt=(a)=>{const reading=['query_entities','get_entity'].includes(a.operation);return {contract:'autocad-execution/1',backend:'com',instance_id:'instance-A',request_instance_id:a.instance_id,request_id:a.request_id,operation:a.operation,request_document_id:a.document_id,result_document_id:'document-A',status:'succeeded',stage:'completed',revision:null,revision_mode:'unsupported',native_actions:reading?[]:[{name:'native-'+a.operation,acknowledged:true}],native_invoked:!reading,native_acknowledged:!reading,observation:'succeeded',affected_entities:{created:a.operation==='draw_line'?['42']:[],modified:a.operation==='move_entity'?[String(a.arguments.object_id)]:[],deleted:a.operation==='delete_entity'?[String(a.arguments.object_id)]:[],complete:true},service_request_fingerprint:'a'.repeat(64),fingerprint_algorithm:'sha256-canonical-com-request-v1',retention:{scope:'python_backend_lifetime',terminal_ttl_seconds:600,capacity:2048},error:null};};
+const receipt=(a)=>{const reading=['query_entities','get_entity','query_entity_presence'].includes(a.operation);return {contract:'autocad-execution/1',backend:'com',instance_id:'instance-A',request_instance_id:a.instance_id,request_id:a.request_id,operation:a.operation,request_document_id:a.document_id,result_document_id:'document-A',status:'succeeded',stage:'completed',revision:null,revision_mode:'unsupported',native_actions:reading?[]:[{name:'native-'+a.operation,acknowledged:true}],native_invoked:!reading,native_acknowledged:!reading,observation:'succeeded',affected_entities:{created:a.operation==='draw_line'?['42']:[],modified:a.operation==='move_entity'?[String(a.arguments.object_id)]:[],deleted:a.operation==='delete_entity'?[String(a.arguments.object_id)]:[],complete:true},service_request_fingerprint:'a'.repeat(64),fingerprint_algorithm:'sha256-canonical-com-request-v1',retention:{scope:'python_backend_lifetime',terminal_ttl_seconds:600,capacity:2048},error:null};};
 createInterface({input:process.stdin}).on('line',line=>{
  const m=JSON.parse(line);if(m.id===undefined)return;const reply=v=>process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result:v})+'\n');
  if(m.method==='initialize')return reply({protocolVersion:m.params.protocolVersion,capabilities:{tools:{}},serverInfo:{name:'offline-evidence-fixture',version:'1'}});
@@ -40,6 +41,16 @@ createInterface({input:process.stdin}).on('line',line=>{
  }
  if(name==='execute_observed_operation'){
    const r=receipt(a);let value=a.operation==='new_document'?'Fixture.dwg':a.operation==='query_entities'?[]:a.operation==='get_entity'?{object_id:a.arguments.object_id,type:'AcDbLine'}:a.operation==='draw_line'?42:null;
+   if(mode.startsWith('presence-')){
+     if(a.operation==='query_entities')value=mode==='presence-recovery-malformed'&&count===0&&records.size>3?[{object_id:'99',type:'AcDbLine'}]:count?[{object_id:42,type:'AcDbLine'}]:[];
+     if(a.operation==='delete_entity')count=mode==='presence-still-present'?1:0;
+     if(a.operation==='query_entity_presence'){
+       value={contract:'autocad-entity-presence/1',method:'complete-model-space-id-enumeration/1',document_id:'document-A',scope:'model_space',requested_object_ids:a.arguments.object_ids.map(String),present_object_ids:count?['42']:[],absent_object_ids:count?[]:['42'],complete:true,scanned_entity_count:count,native_count_before:count,native_count_after:count,revision:null,revision_mode:'unsupported'};
+       if(mode==='presence-malformed'||mode==='presence-recovery-malformed')value.absent_object_ids=[];
+       if(mode==='presence-wrong-doc')value.document_id='foreign-document';
+       if(mode==='presence-read-error'){r.status='failed';r.stage='observation_failed';r.observation='failed';r.affected_entities.complete=false;r.error={message:'Read error is not absence'};value=null;}
+     }
+   }
    if(a.operation==='new_document'&&mode==='new-unbound'){r.status='failed';r.stage='observation_failed';r.result_document_id=null;r.observation='failed';r.affected_entities.complete=false;r.error={message:'binding read failed'};records.set(a.request_id,r);return result(reply,{receipt:r,result:null},true);}
    if(a.operation==='draw_line'){
      count++;
@@ -163,3 +174,28 @@ test('uncovered legacy dispatch errors remain unknown; no observed fallback is i
 for(const mode of ['capture-late-ok','capture-late-missing-proof','capture-late-wrong-request','capture-late-pending','capture-late-unrestored','capture-late-wrong-path','capture-late-effects','capture-late-ordinary-error'])test('late capture original-status reconciliation never exports twice: '+mode,async()=>{const f=await fixture(mode);try{await f.connect();f.install();await invokeTool(f.ctx,'mcp__autocad__new_drawing',{});await assert.rejects(f.owner.captureView(new AbortController().signal),mode==='capture-late-ok'?/PENDING_VERIFICATION/:/FROZEN/);const facts=f.owner.facts(),calls=await f.calls(),captures=calls.filter(c=>c.name==='execute_observed_operation'&&c.args.operation==='export_current_view'),statuses=calls.filter(c=>c.name==='get_execution_status');assert.equal(captures.length,1);assert.equal(statuses.length,mode==='capture-late-ordinary-error'?0:1);if(statuses.length)assert.equal(statuses[0].args.request_id,captures[0].args.request_id);assert.equal(facts.frozen,mode!=='capture-late-ok');assert.equal(facts.session_counts.unknown,mode==='capture-late-ok'?0:1);if(mode==='capture-late-ok'){assert.equal(facts.operations.at(-1)!.outcome,'committed_observation_failed');assert.match(await readFile(f.audit,'utf8'),/capture_timeout_observed/);assert.match(await readFile(f.audit,'utf8'),/capture_late_terminal_restoration_observed/);}}finally{await f.cleanup();}});
 
 test('a pending timed-out capture can reconcile later only on its original connection and never reuses its image',async()=>{const f=await fixture('capture-late-then-terminal');try{await f.connect();f.install();await invokeTool(f.ctx,'mcp__autocad__new_drawing',{});await assert.rejects(f.owner.captureView(new AbortController().signal),/FROZEN/);assert.equal(f.owner.facts().session_counts.unknown,1);assert.equal(f.owner.facts().recovery.reason,'ORIGINAL_CAPTURE_TERMINAL_REVIEW_REQUIRED');const result=await f.owner.recover();assert.equal(result.recovered,true);assert.equal('reason'in result?result.reason:undefined,'CAPTURE_TERMINAL_RESTORATION_PROVEN_IMAGE_PENDING');assert.equal(f.owner.facts().frozen,false);assert.equal(f.owner.facts().session_counts.unknown,0);assert.equal(f.owner.facts().operations.at(-1)!.outcome,'committed_observation_failed');const calls=await f.calls();assert.equal(calls.filter(c=>c.name==='execute_observed_operation'&&c.args.operation==='export_current_view').length,1);assert.equal(calls.filter(c=>c.name==='get_execution_status').length,2);const journal=await readFile(f.audit,'utf8');assert.match(journal,/capture_failed/);assert.match(journal,/capture_terminal_reconciled/);assert.match(journal,/previous_record/);}finally{await f.cleanup();}});
+
+
+for(const mode of ['presence-ok','presence-no-cap','presence-still-present','presence-malformed','presence-wrong-doc','presence-read-error','presence-recovery-malformed'])test('actual owner delete readback: '+mode,async()=>{
+ const f=await fixture(mode);try{
+  await f.connect();f.install();await f.owner.authorizeTask('delete-presence-task',{version:1,domain:'generic',components:[],requirements:[],visual_required:false});
+  assert.equal((await invokeTool(f.ctx,'mcp__autocad__new_drawing',{})).isError,false);
+  assert.equal((await invokeTool(f.ctx,'mcp__autocad__draw_line',line)).isError,false);
+  const full=await f.owner.snapshot();assert.equal(full.entities.length,1);assert.equal(f.owner.facts().cad_observation.entity_count,1);
+  const start=(await f.calls()).length;
+  const result=await invokeTool(f.ctx,'mcp__autocad__delete_entity',{object_id:42});
+  const calls=(await f.calls()).slice(start).filter(c=>c.name==='execute_observed_operation').map(c=>c.args.operation);
+  const success=['presence-ok','presence-no-cap'].includes(mode);assert.equal(result.isError,!success);
+  if(mode==='presence-no-cap'){assert.ok(calls.includes('query_entities'));assert.ok(!calls.includes('query_entity_presence'));}
+  else{assert.ok(calls.includes('query_entity_presence'));assert.ok(!calls.includes('query_entities'),'advertised read errors must not silently fall back');}
+  if(success){
+   assert.equal(f.owner.facts().frozen,false);
+   if(mode==='presence-ok'){assert.equal(f.owner.facts().cad_observation.entity_count,1,'ID-only evidence cannot overwrite the full cache');assert.equal(f.owner.facts().cad_observation.stale_due_to_mutations,true);}
+   const before=(await f.calls()).length;const after=await f.owner.snapshot();assert.deepEqual(after.entities,[]);assert.equal(after.scope,'full_document');assert.ok((await f.calls()).slice(before).some(c=>c.args?.operation==='query_entities'),'full batch/quality snapshots remain complete');assert.equal(f.owner.facts().cad_observation.entity_count,0);
+  }else{
+   assert.equal(f.owner.facts().freeze!.outcome,'committed_observation_failed');assert.equal(f.owner.facts().session_counts.unknown,0);
+   const recovered=await f.owner.recover();assert.equal(recovered.recovered,!['presence-still-present','presence-recovery-malformed'].includes(mode));
+   assert.equal((await f.calls()).filter(c=>c.args?.operation==='delete_entity').length,1,'Native delete is never replayed');
+  }
+ }finally{await f.cleanup();}
+});

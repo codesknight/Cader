@@ -741,3 +741,7 @@ pnpm typecheck、pnpm test **1210/1210**、pnpm smoke通过；最终实际日志
 2026-12-02 BUG219最终交付：pnpm typecheck、pnpm test1344/1344（0skip）、pnpm smoke；uv run --project cader-mcp ruff check cader-mcp、ruff format --check cader-mcp、pytest167/167、cader-mcp smoke离线3/3全部通过。新增18Node schema+2DSH局部查询/越界拒绝+12Python组件数值检查。实际源图新Node/Python桥返回128组件/57行框、显式截断true，0模型/CAD。中间框内写入原型的1363项结果与失败保留为未交付试验，撤下源码及孤立编译产物后重新全套检查；当前交付不含该写入机制。MCP独立服务未修改、未重跑。新分析待冷加载，原35窗/全局/DWG尚未验收。
 2026-12-02 / #20 / BUG220：Node24 pnpm typecheck、pnpm test1363/1363（0skip）、pnpm smoke通过；新增17项primitive参数/实际DSH派发前校验和2项空OCR后的实际DSH/Harness只读probe一致/分歧fixture，定向82/82。首个新DSH fixture遗漏启用CAD工具的注册前置，只执行1步导致断言失败；补齐禁止Native执行的注册fixture后通过，旧失败日志保留。Python/MCP未改未重测。真实82仍加载a2583eb、新代码待冷加载，原35窗/全局/最终DWG未通过。详见2026-12-02-tool-proposal-admission.md；1363为本提交实际完整套件，和此前撤下写入原型的同数量试验无关。
 BUG220后续历史保护：将新路由状态限定为“本次locator fallback未读取”，不覆盖过往源读取/拒绝；增加相同被拒probe重试的实际DSH负例，仍只有1组独立读者、0 Native。typecheck、63项定向、完整1363/1363（0skip）与smoke重新通过；日志bug220-history-typecheck.log、bug220-history-targeted.log、bug220-history-node-final.log、bug220-history-smoke-final.log。实际82仍为旧装配，未把fixture结论当成实机修复通过。
+
+## 2026-12-02 / BUG221 / #20
+
+Node24 `pnpm typecheck`、`pnpm test`1388/1388（0skip）、`pnpm smoke`通过；定向90项覆盖strict presence/真实stdio与DSH装配、旧服务回退、损坏/异文档/仍在/读取错误、缓存不刷新及同连接恢复不重放。MCP隔离工作树定向68项；正确MCP工作目录执行完整pytest420通过/34跳过。初次错误工作目录collection失败及新fixture缓存字段typecheck失败均保留，修正后全量通过。Cader Python未改未重测。新优化尚未实际CAD部署或测时；已有83真实61路径迁移超时后0unknown，同所有者续跑，不代表整图通过。详见[记录](2026-12-02-delete-presence-readback.md)。

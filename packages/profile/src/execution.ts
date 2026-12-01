@@ -1,3 +1,4 @@
+import {parseEntityPresence} from '@cader/dsh-adapter';
 import {nominalPlotFrame} from '@cader/dsh-adapter';
 import { modelExecutionControlResult } from '@cader/dsh-adapter';
 import { mkdir, open, readFile, writeFile, unlink, lstat, readdir } from 'node:fs/promises';
@@ -510,7 +511,7 @@ export class ExecutionSession {
     await this.audit({phase:'execution_status_observed',request_id:request.request_id,receipt});
     return {recovered:false,replayed:false,reason:'OBSERVATION_ONLY_BARRIER_UNCHANGED',receipt};
   });}
-  private async readBack(name:'query_entities'|'get_entity',args:Record<string,unknown>,correlation?:string){
+  private async readBack(name:'query_entities'|'get_entity'|'query_entity_presence',args:Record<string,unknown>,correlation?:string){
     if(!this.client)throw new Error('MCP_NOT_CONNECTED');
     const baseId=correlation??randomUUID();
     for(let attempt=0;;attempt++){
@@ -561,10 +562,14 @@ export class ExecutionSession {
       try {
         await this.checkIdentity(true);
         const observed = await this.readBack('query_entities', {});
+        const op = this.operations.find(op => op.operation_id === this.freeze!.operation_id);
+        if(op?.tool==='delete_entity'){
+          const id=op.subject_entity_id??Number(op.execution_receipt?.affected_entities.deleted[0]);
+          if(!Number.isSafeInteger(id)||id<=0||!Array.isArray(observed)||observed.some(row=>!row||!Number.isSafeInteger(row.object_id)||row.object_id<=0||row.object_id===id)||new Set(observed.map(row=>row.object_id)).size!==observed.length)throw Error('CAD_DELETION_ABSENCE_NOT_VERIFIED');
+        }
         await this.audit({ phase: 'reconciled', operation_id: this.freeze.operation_id, outcome: 'committed', observed });
         this.observedAt = new Date().toISOString(); this.observedCount = Array.isArray(observed) ? observed.length : null;
         this.observedOperationMark=this.operations.length;
-        const op = this.operations.find(op => op.operation_id === this.freeze!.operation_id);
         if (op) { op.outcome = 'committed'; op.stage = 'reconciled'; }
         // Persist ready while retaining our lock until the connection is disposed.
         await writeFile(this.lock!, JSON.stringify({ runDirectory: this.runDirectory, pid: process.pid, frozen: false }));
@@ -723,10 +728,20 @@ export class ExecutionSession {
             await this.checkIdentity(true);
             const objectId = Number(payload.object_id ?? String(result).match(/object_id=(\d+)/)?.[1]);
             const targeted = name !== 'delete_entity' && Number.isSafeInteger(objectId) && objectId > 0;
-            const observed = targeted ? [await this.readBack('get_entity', { object_id: objectId }, operationId + '-query')]
-              : await this.readBack('query_entities', {}, operationId + '-query');
-            const observation_scope = targeted ? 'affected_entity' : 'full_document';
-            if (!targeted) { this.observedAt = new Date().toISOString(); this.observedCount = Array.isArray(observed) ? observed.length : null; this.observedOperationMark=this.operations.length+1; }
+            const presenceSupported = name === 'delete_entity' && this.evidence?.operations.includes('query_entity_presence');
+            let deletion_presence:ReturnType<typeof parseEntityPresence>|undefined;
+            let observed:unknown, observation_scope:'affected_entity'|'affected_entity_absence'|'full_document';
+            if(presenceSupported){
+              const receipt=dispatched.receipt,affected=receipt?.affected_entities;
+              if(!Number.isSafeInteger(objectId)||objectId<=0||!this.nativeTarget||receipt?.status!=='succeeded'||!receipt.native_acknowledged||!affected?.complete||affected.created.length||affected.modified.length||affected.deleted.length!==1||affected.deleted[0]!==String(objectId))throw Error('CAD_DELETE_ACK_REQUIRED');
+              deletion_presence=parseEntityPresence(await this.readBack('query_entity_presence',{object_ids:[objectId]},operationId+'-query'),[objectId],this.nativeTarget.document_id);
+              if(deletion_presence.present_object_ids.length||deletion_presence.absent_object_ids[0]!==String(objectId))throw Error('CAD_DELETED_ENTITY_STILL_PRESENT');
+              observed={requested_object_ids:deletion_presence.requested_object_ids,absent_object_ids:deletion_presence.absent_object_ids};observation_scope='affected_entity_absence';
+            }else{
+              observed=targeted?[await this.readBack('get_entity',{object_id:objectId},operationId+'-query')]:await this.readBack('query_entities',{},operationId+'-query');
+              observation_scope=targeted?'affected_entity':'full_document';
+            }
+            if (observation_scope==='full_document') { this.observedAt = new Date().toISOString(); this.observedCount = Array.isArray(observed) ? observed.length : null; this.observedOperationMark=this.operations.length+1; }
             if(output&&evidenceRequest?.operation==='save_document_artifact')output=(result as ComFileArtifact).path;
             if (output) {
               record.stage = 'artifact_verification';
@@ -737,10 +752,10 @@ export class ExecutionSession {
               this.artifactOwner=this.taskGrant?{task:this.taskGrant.id,connection:this.localConnectionId,target:this.scratch}:undefined;
             }
             record.stage = 'confirmed'; record.duration_ms = Date.now() - started;
-            await this.audit({ ...record, phase: 'confirmed', request: operationId, result, observed, observation_scope, artifact: output ? this.lastArtifact : null });
+            await this.audit({ ...record, phase: 'confirmed', request: operationId, result, observed, observation_scope, ...(deletion_presence?{deletion_presence}:{}), artifact: output ? this.lastArtifact : null });
             this.operations.push(record);
-            return JSON.stringify({ operation: record, result, observed, observation_scope, artifact: output ? this.lastArtifact : null,
-              verification: 'queried-after-write; geometric/semantic/visual/file-reopen acceptance is separate' });
+            return JSON.stringify({ operation: record, result, observed, observation_scope, ...(deletion_presence?{deletion_presence}:{}), artifact: output ? this.lastArtifact : null,
+              verification: observation_scope==='affected_entity_absence'?'Native delete ACK plus complete requested-ID absence readback only; full drawing cache is not refreshed; batch/geometric/semantic/visual/file-reopen acceptance is separate':'queried-after-write; geometric/semantic/visual/file-reopen acceptance is separate' });
           } catch (error) {
             if(error instanceof ExecutionReceiptError&&error.receipt.request_id===operationId){
               record.execution_receipt=error.receipt;record.evidence_route='autocad-execution/1';record.native_dispatched=error.receipt.native_invoked;

@@ -47,7 +47,7 @@ export function parseNativeBinding(value:unknown,expected:{instance_id:string;do
   return structuredClone(b);
 }
 export function observedArguments(name:string,p:Record<string,unknown>):{operation:string;arguments:Record<string,unknown>}|undefined{
-  const fields:Record<string,string[]>={new_drawing:['request_id'],draw_line:['start_x','start_y','start_z','end_x','end_y','end_z','layer'],draw_circle:['center_x','center_y','center_z','radius','layer'],draw_text:['position_x','position_y','position_z','text','height','layer','rotation','width_factor','fit_box'],draw_polyline:['points','closed','layer','width'],refit_text:['object_id','fit_box','expected_text'],move_entity:['object_id','offset_x','offset_y','offset_z'],delete_entity:['object_id'],get_entity:['object_id'],save_drawing:['file_path','overwrite'],query_entities:['entity_type'],export_current_view:['file_path','request_id','world_window','min_long_edge','entity_ids','include_plot_paper']};
+  const fields:Record<string,string[]>={new_drawing:['request_id'],draw_line:['start_x','start_y','start_z','end_x','end_y','end_z','layer'],draw_circle:['center_x','center_y','center_z','radius','layer'],draw_text:['position_x','position_y','position_z','text','height','layer','rotation','width_factor','fit_box'],draw_polyline:['points','closed','layer','width'],refit_text:['object_id','fit_box','expected_text'],move_entity:['object_id','offset_x','offset_y','offset_z'],delete_entity:['object_id'],get_entity:['object_id'],save_drawing:['file_path','overwrite'],query_entities:['entity_type'],query_entity_presence:['object_ids'],export_current_view:['file_path','request_id','world_window','min_long_edge','entity_ids','include_plot_paper']};
   if(fields[name]&&Object.keys(p).some(key=>!fields[name]!.includes(key)))throw new ToolArgumentsError(name,[{path:'/',keyword:'mapping',message:'Argument has no observed-operation mapping; no request sent'}]);
   const point=(prefix:string)=>['x','y','z'].map(axis=>p[`${prefix}_${axis}`]);
   const layer=p.layer?{layer:p.layer}:{};
@@ -62,6 +62,7 @@ export function observedArguments(name:string,p:Record<string,unknown>):{operati
     case 'delete_entity':case 'get_entity':return {operation:name,arguments:{object_id:p.object_id}};
     case 'save_drawing':return {operation:name,arguments:{file_path:p.file_path,overwrite:p.overwrite??false}};
     case 'query_entities':return {operation:name,arguments:p.entity_type?{entity_type:p.entity_type}:{}};
+    case 'query_entity_presence':return {operation:name,arguments:{object_ids:p.object_ids}};
     case 'export_current_view':return {operation:name,arguments:{file_path:p.file_path,request_id:p.request_id,...(p.world_window!==undefined?{world_window:p.world_window}:{}),...(p.min_long_edge!==undefined?{min_long_edge:p.min_long_edge}:{}),...(p.entity_ids!==undefined?{entity_ids:p.entity_ids}:{}),...(p.include_plot_paper!==undefined?{include_plot_paper:p.include_plot_paper}:{})}};
     default:return undefined;
   }
@@ -72,7 +73,7 @@ export function parseExecutionEnvelope(value:unknown,request:ObservedRequest,isE
   try{assertToolArguments(receiptSchema,envelope?.receipt);}catch{throw new EvidenceProtocolError('MCP_EXECUTION_RECEIPT_INVALID');}
   const r=envelope!.receipt as ExecutionReceipt;
   if(r.instance_id!==request.instance_id||r.request_instance_id!==request.instance_id||r.request_id!==request.request_id||r.operation!==request.operation||r.request_document_id!==request.document_id||r.result_document_id!==null&&request.document_id!==null&&r.result_document_id!==request.document_id&&request.operation!=='reopen_document_artifact')throw new EvidenceProtocolError('MCP_EXECUTION_IDENTITY_MISMATCH');
-  const invoked=r.native_actions.length>0,ack=invoked&&r.native_actions.every(a=>a.acknowledged),reading=['get_entity','query_entities','query_verification_entities','get_checkpoint_snapshot'].includes(request.operation);
+  const invoked=r.native_actions.length>0,ack=invoked&&r.native_actions.every(a=>a.acknowledged),reading=['get_entity','query_entities','query_entity_presence','query_verification_entities','get_checkpoint_snapshot'].includes(request.operation);
   if(r.native_invoked!==invoked||r.native_acknowledged!==ack||reading&&invoked)throw new EvidenceProtocolError('MCP_NATIVE_ACK_CONTRADICTION');
   if(r.stage==='not_dispatched'&&(r.status!=='failed'||invoked||r.result_document_id!==null||r.affected_entities.complete||['created','modified','deleted'].some(k=>(r.affected_entities[k as 'created']).length>0)||!['not_started','failed'].includes(r.observation)||r.error===null))throw new EvidenceProtocolError('MCP_NOT_DISPATCHED_CONTRADICTION');
   if(r.stage==='completed'&&(r.status!=='succeeded'||r.observation!=='succeeded'||!r.affected_entities.complete||!r.result_document_id||!reading&&!ack||r.error!==null||isError))throw new EvidenceProtocolError('MCP_COMPLETION_CONTRADICTION');

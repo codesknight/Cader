@@ -8,6 +8,8 @@ export { Context, defineTool };
 export { invokeTool } from './tool-call.js';
 export { assertToolArguments, ToolArgumentsError } from './tool-validation.js';
 export { sourceGeometryPrimitiveSchema } from './source-geometry-schema.js';
+export { parseEntityPresence } from './entity-presence.js';
+export type { EntityPresence } from './entity-presence.js';
 export { createLiveRuntime } from './live.js';
 export type { AgentResult, PublicEvent } from './live.js';
 export type { StreamChunk } from '@deepseek-ai/dsh-llm';

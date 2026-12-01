@@ -987,3 +987,5 @@ bounds为原图左上原点、y向下的像素边界；rotation为CAD WCS角度�
 
 源图局部修正时，Agent的`cader_locate_source_labels`可用可选`bounds`与`coordinate_space`缩小当前缺陷附近的只读查询。`source_ink_regions`提供最多128个连通墨迹框、64个横/纵行框假设及独立截断标记；它们不是文字、CAD实体或写入批准。原图框线也可能是一个大组件。Agent应结合实际原图，选择一个完整可读的字符串，重新查询其全部路径并通过原有两次独立源读取和全部执行/验收门。局部列表截断无需阻止已观察小块的渐进绘图，未观察区域仍待验。
 局部文字查询缺少完整OCR候选时，程序可在核对完整当前归属组后，通过`next_readonly_action`提供已有的`cader_review_source_label`独立只读复核入口。Main仍须据实际原图提出字面值和方向；定位器为空不等于源模型已拒绝，也不授予写入批准。图形修复的Schema明确各类形状的必填字段，多段线须显式提供`closed`；错误参数在源编译和Native派发前拒绝。
+
+MCP明确声明`query_entity_presence`能力时，删除成功的Native ACK后可用完整ModelSpace ID枚举核对准确目标已缺失，避免读取每个实体的几何摘要。它不刷新全图缓存，不替代批次、几何、视觉及保存/重开DWG检查。旧服务仍使用原全图读回。已声明的新观察无效或失败时保留写屏障；COM查找报错不能证明实体不存在。
