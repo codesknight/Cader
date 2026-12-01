@@ -1,4 +1,4 @@
-import {matchingSourceLabelConfirmation,pendingSourceLabelQuestions} from './source-label-confirmation.js';
+import {matchingSourceLabelConfirmation,pendingSourceLabelQuestions,sourceLabelConfirmationMemberships,pendingConfirmedSourceLabelOwner} from './source-label-confirmation.js';
 import {knownSourceTexts,knownSourceTextObservation,assertSourceTextRefitScope} from './source-text-inspection.js';
 import {SOURCE_LABEL_REPORT_REVISION,SOURCE_LABEL_ORIENTATION_REVISION,sourceLabelSearchCrop,assertToolArguments} from '@cader/dsh-adapter';
 import {inspectSourceRepair,sourceRepairPlanningViews} from './source-repair-inspection.js';
@@ -73,6 +73,7 @@ export async function runIndexedRegions(c: Context) {
     const commitLabelRevision=async(snapshot:Snapshot,livePatch=false)=>{
         if(owner.facts().frozen)throw Error('CAD_WRITE_FROZEN');
         const migration=await finalizeSourceLabelRevision(index,work,snapshot.entities,owner.runDirectory);
+        if(work.source_label_confirmations?.length)work.source_label_confirmation_memberships=sourceLabelConfirmationMemberships(index,work.source_label_confirmations);
         for(const other of p.regions){(other.source_path_review_history??=[]).push({window:other.window_review,last_review:other.last_review,final_sha256:other.final_sha256,retired_batches:other.batches,reason:'source_label_representation_revision',quality_accepted:false});other.batches=[];other.status='pending';other.failure=null;other.source_path_repair_requested=false;delete other.source_path_pending_review;delete other.source_path_repair_item_ids;delete other.window_review;delete other.last_review;delete other.final_sha256;}
         const state=work.items[migration.target.id]!,region=p.regions.find(r=>r.id==='source_tile_'+sourceItemOwner(index,migration.target));state.native_checks=verifySourceItem(index,migration.target,state,snapshot.entities);if(region){region.checks=state.native_checks;if(livePatch)region.source_label_migrated=true;}
         await c.persist();c.emit({type:'source.label_revision_committed',retired_ids:migration.proposal.ids,new_source_id:migration.target.id,index_sha256:work.index_sha256,source_sha256:index.source.sha256,quality_accepted:false});return migration;
@@ -80,6 +81,7 @@ export async function runIndexedRegions(c: Context) {
     const commitGeometryRevision=async(snapshot:Snapshot,livePatch=false)=>{
         if(owner.facts().frozen)throw Error('CAD_WRITE_FROZEN');
         const migration=await finalizeSourceGeometryRevision(index,work,snapshot.entities,owner.runDirectory);
+        if(work.source_label_confirmations?.length)work.source_label_confirmation_memberships=sourceLabelConfirmationMemberships(index,work.source_label_confirmations);
         for(const other of p.regions){(other.source_path_review_history??=[]).push({window:other.window_review,last_review:other.last_review,final_sha256:other.final_sha256,retired_batches:other.batches,reason:'source_geometry_representation_revision',quality_accepted:false});other.batches=[];other.status='pending';other.failure=null;other.source_path_repair_requested=false;delete other.source_path_pending_review;delete other.source_path_repair_item_ids;delete other.window_review;delete other.last_review;delete other.final_sha256;other.entity_ids=index.items.filter(i=>sourceItemOwner(index,i)===Number(other.id.replace('source_tile_',''))).flatMap(i=>work.items[i.id]!.entity_ids);}
         const tile=migration.group.owner,region=p.regions.find(r=>r.id==='source_tile_'+tile)!;
         if(livePatch)region.source_geometry_migrated=true;
@@ -199,8 +201,9 @@ export async function runIndexedRegions(c: Context) {
         }
         await c.persist();
     }
-    const prefixItem=work.pending_source_geometry?.group.prior[0]?.item??work.pending_source_label?.prior[0]?.item??work.active_batch?.ids.map(id=>index.items.find(i=>i.id===id)).find(i=>i!==undefined)??index.items.find(i=>work.items[i.id]?.pending_path_revision),prefixOwner=prefixItem?'source_tile_'+sourceItemOwner(index,prefixItem):undefined;
-    if(work.active_batch&&!prefixOwner)throw Error('SOURCE_REPAIR_PREFIX_OWNER_MISSING');
+    const prefixItem=work.pending_source_geometry?.group.prior[0]?.item??work.pending_source_label?.prior[0]?.item??work.active_batch?.ids.map(id=>index.items.find(i=>i.id===id)).find(i=>i!==undefined)??index.items.find(i=>work.items[i.id]?.pending_path_revision),nativePrefixOwner=prefixItem?'source_tile_'+sourceItemOwner(index,prefixItem):undefined;
+    const prefixOwner=nativePrefixOwner??pendingConfirmedSourceLabelOwner(index,work);
+    if(work.active_batch&&!nativePrefixOwner)throw Error('SOURCE_REPAIR_PREFIX_OWNER_MISSING');
     const orderedRegions=sourceRepairOwnerOrder(p.regions,work.repair_owner_cursor,prefixOwner);
     const regions = recovered ? orderedRegions.sort((a, b) => {
         const pending = (r: ProgressiveRegion) => index.items.some(i => sourceItemOwner(index, i) === Number(r.id.replace('source_tile_', '')) && !['committed', 'verified'].includes(work.items[i.id]!.status));
@@ -389,7 +392,7 @@ export async function runIndexedRegions(c: Context) {
             return normalized(input);
         };
         const labelRecord=(label:SourceLabelProposal,paths:SourceItem[])=>{
-            const confirmation=matchingSourceLabelConfirmation(work.source_label_confirmations??[],index.source.sha256,label.bounds);
+            const confirmation=matchingSourceLabelConfirmation(work.source_label_confirmations??[],index.source.sha256,label.bounds,{ids:label.ids,memberships:sourceLabelConfirmationMemberships(index,work.source_label_confirmations??[]),index_sha256:work.index_sha256});
             if(confirmation&&(confirmation.text!==label.text||confirmation.rotation!==label.rotation))throw Error(JSON.stringify({code:'SOURCE_LABEL_EXPLICIT_CONFIRMATION_MISMATCH',dispatched:false,bounds:confirmation.bounds,text:confirmation.text,rotation:confirmation.rotation,confirmation_id:confirmation.receipt_id,not_ocr_success:true}));
             const binding={...confirmation?{user_confirmation_id:confirmation.receipt_id}:{},image_preparation_revision:IMAGE_VIEW_PREPARATION,report_schema_revision:SOURCE_LABEL_REPORT_REVISION,orientation_revision:SOURCE_LABEL_ORIENTATION_REVISION,contract:'source-label-observation/1',observation:'source-label-source-region/5',source:index.source.sha256,ids:[...label.ids].sort(),bounds:label.bounds.map(n=>Number(n.toFixed(3))),text:label.text,rotation:label.rotation},pathsHash=sourceDigest(paths),key=sourceDigest({...binding,paths_sha256:pathsHash,proposal_sha256:sourceDigest(label)}),legacyKey=sourceDigest(binding);
             const rejected=work.source_label_rejections?.find(r=>r.key===key||r.key===legacyKey&&r.evidence.method==='source-label-source-region/5'&&r.evidence.attempts.length===2&&r.evidence.attempts.every(a=>a.numeric_preview?.paths_sha256===pathsHash));
@@ -407,8 +410,8 @@ export async function runIndexedRegions(c: Context) {
             if(cached){assertSourceLabelEvidence(index,label,cached,paths,work.source_label_confirmations);c.emit({type:'source.label_evidence_reused',source_sha256:index.source.sha256,paths_sha256:pathsHash,evidence_sha256:sourceDigest(cached),quality_accepted:false});return cached;}
             const guard=readOnlyGuard();let evidence:SourceLabelEvidence;
             try{await c.assertSource();runtime.setVerificationScope('source-label:'+sourceDigest({source:index.source.sha256,proposal:label,image_preparation_revision:IMAGE_VIEW_PREPARATION,report_schema_revision:SOURCE_LABEL_REPORT_REVISION,orientation_revision:SOURCE_LABEL_ORIENTATION_REVISION}));evidence=await runtime.observeSourceLabel(c.sourcePath,index,label,paths,c.signal);await c.assertSource();guard();}catch(error){markEvidenceError(error);onFatal();throw error;}
-            const confirmation=matchingSourceLabelConfirmation(work.source_label_confirmations??[],index.source.sha256,label.bounds);
-            if(confirmation&&confirmation.text===label.text&&confirmation.rotation===label.rotation){evidence.user_resolution={source:'explicit_user_confirmation',confirmation_id:confirmation.receipt_id};c.emit({type:'source.label_explicit_user_resolution',confirmation_id:confirmation.receipt_id,source_sha256:index.source.sha256,not_ocr_success:true,quality_accepted:false});}
+            const confirmation=matchingSourceLabelConfirmation(work.source_label_confirmations??[],index.source.sha256,label.bounds,{ids:label.ids,memberships:sourceLabelConfirmationMemberships(index,work.source_label_confirmations??[]),index_sha256:work.index_sha256});
+            if(confirmation&&confirmation.text===label.text&&confirmation.rotation===label.rotation){evidence.user_resolution={source:'explicit_user_confirmation',confirmation_id:confirmation.receipt_id};c.emit({type:'source.label_explicit_user_resolution',confirmation_id:confirmation.receipt_id,source_sha256:index.source.sha256,membership_binding:{kind:'current-source-index-observation',index_sha256:work.index_sha256,path_ids_sha256:sourceDigest([...label.ids].sort()),confirmed_bounds:confirmation.bounds,proposal_bounds:label.bounds,historical_membership_not_claimed:true},not_ocr_success:true,quality_accepted:false});}
             try{assertSourceLabelEvidence(index,label,evidence,paths,work.source_label_confirmations);}catch{
                 (work.source_label_rejections??=[]).push({key,source_sha256:index.source.sha256,evidence});await c.persist();const questions=pendingSourceLabelQuestions(work);if(questions.length)c.emit({type:'task.source_clarification_required',questions,quality_accepted:false});c.emit({type:'source.label_revision_rejected',ids:label.ids,label_evidence:evidence,quality_accepted:false});throw Error(JSON.stringify({code:'SOURCE_LABEL_SOURCE_PROOF_REQUIRED',dispatched:false,source_sha256:index.source.sha256,source_feedback:evidence.attempts,hint:'Preserve exact case, units and geometry. localization_hypotheses, if present, are unapproved source-only original-pixel boxes mapped by Harness. Main may choose one, query its complete group through cader_source_label_group, then request independent reads for the exact new proposal. These suggestions do not approve deletion, text or CAD.'}));
             }

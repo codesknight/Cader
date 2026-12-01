@@ -38,6 +38,8 @@ export type SourceState = {
 };
 export interface SourceWorklist {
     source_label_confirmation_applied_ids?:string[];
+    source_label_confirmation_binding_revision?:string;
+    source_label_confirmation_memberships?:import('./source-label-confirmation.js').SourceLabelConfirmationMembership[];
     source_label_confirmations?:import('./source-label-confirmation.js').SourceLabelConfirmation[];
     version: 1;
     index_path: string;

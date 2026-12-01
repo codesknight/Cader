@@ -1,4 +1,4 @@
-import {matchingSourceLabelConfirmation} from './source-label-confirmation.js';
+import {matchingSourceLabelConfirmation,sourceLabelConfirmationMemberships} from './source-label-confirmation.js';
 import type {SourceLabelConfirmation} from './source-label-confirmation.js';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -69,7 +69,7 @@ export function sourceLabelCandidate(index:ReferenceIndex,work:SourceWorklist,pr
 }
 
 export function assertSourceLabelEvidence(index:ReferenceIndex,proposal:SourceLabelProposal,e:SourceLabelEvidence,paths?:SourceItem[],confirmations:SourceLabelConfirmation[]=[]){
- const confirmation=matchingSourceLabelConfirmation(confirmations,index.source.sha256,proposal.bounds);
+ const confirmation=matchingSourceLabelConfirmation(confirmations,index.source.sha256,proposal.bounds,{ids:proposal.ids,memberships:sourceLabelConfirmationMemberships(index,confirmations),index_sha256:sourceDigest(index)});
  const confirmed=Boolean(confirmation&&e.user_resolution?.source==='explicit_user_confirmation'&&confirmation.receipt_id===e.user_resolution.confirmation_id&&confirmation.text===proposal.text&&confirmation.rotation===proposal.rotation);
  if((e?.user_resolution||confirmation)&&!confirmed)throw Error('SOURCE_LABEL_USER_CONFIRMATION_REQUIRED');
  if(confirmed&&(e.method!=='source-label-source-region/5'||e.report_schema_revision!==SOURCE_LABEL_REPORT_REVISION||e.orientation_revision!==SOURCE_LABEL_ORIENTATION_REVISION))throw Error('SOURCE_LABEL_USER_MEMBERSHIP_PROOF_REQUIRED');

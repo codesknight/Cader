@@ -116,6 +116,6 @@ export {inspectSourceRepair,sourceRepairPlanningViews} from './source-repair-ins
 
 export {knownSourceTexts,knownSourceTextObservation,assertSourceTextRefitScope} from './source-text-inspection.js';
 
-export {recordSourceLabelConfirmation,loadSourceLabelConfirmations,matchingSourceLabelConfirmation,assertSourceLabelConfirmation,pendingSourceLabelQuestions} from './source-label-confirmation.js';
+export {recordSourceLabelConfirmation,loadSourceLabelConfirmations,matchingSourceLabelConfirmation,assertSourceLabelConfirmation,pendingSourceLabelQuestions,sourceLabelConfirmationMemberships,pendingConfirmedSourceLabelOwner} from './source-label-confirmation.js';
 
 export {assertSourceLabelEvidence} from './source-label-revision.js';

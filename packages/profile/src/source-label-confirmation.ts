@@ -5,6 +5,7 @@ import {z} from 'zod';
 import {readReferenceImage} from '@cader/config';
 import {sourceItemOwner} from './source-worklist.js';
 import {readQualityManifest} from './quality-store.js';
+import type {ReferenceIndex} from '@cader/dsh-adapter';
 
 const inputSchema=z.object({bounds:z.tuple([z.number().int().nonnegative(),z.number().int().nonnegative(),z.number().int().positive(),z.number().int().positive()]),text:z.string().min(1).max(256),rotation:z.union([z.literal(0),z.literal(90),z.literal(180),z.literal(270)]),note:z.string().max(2000).optional(),supersedes:z.string().regex(/^[a-f0-9]{64}$/).optional()}).strict();
 const hash=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
@@ -12,17 +13,35 @@ export interface SourceLabelConfirmation {
  contract:'cader-source-label-confirmation/1';origin:'interactive-user-command';task_id:string;request_sha256:string;manifest_sha256:string;source_sha256:string;
  bounds:[number,number,number,number];text:string;rotation:0|90|180|270;raw_input:string;at:string;supersedes?:string;receipt_id:string;quality_accepted:false;not_ocr_success:true;
 }
+export interface SourceLabelConfirmationMembership {confirmation_id:string;source_sha256:string;index_sha256:string;ids:string[];kind:'current-source-index-observation';historical_membership_not_claimed:true;quality_accepted:false}
+export function sourceLabelConfirmationMemberships(index:ReferenceIndex,facts:SourceLabelConfirmation[]):SourceLabelConfirmationMembership[]{
+ const indexHash=hash(index);
+ return facts.map(f=>{assertSourceLabelConfirmation(f);if(f.source_sha256!==index.source.sha256)throw Error('SOURCE_LABEL_CONFIRMATION_SOURCE_CHANGED');return{confirmation_id:f.receipt_id,source_sha256:f.source_sha256,index_sha256:indexHash,ids:index.items.filter(i=>i.kind==='path'&&i.points.every(([x,y])=>x>=f.bounds[0]-1&&y>=f.bounds[1]-1&&x<=f.bounds[2]+1&&y<=f.bounds[3]+1)).map(i=>i.id).sort(),kind:'current-source-index-observation',historical_membership_not_claimed:true,quality_accepted:false};});
+}
+export function pendingConfirmedSourceLabelOwner(index:ReferenceIndex,work:any){
+ const facts:SourceLabelConfirmation[]=work.source_label_confirmations??[],retired=new Set(facts.map(f=>f.supersedes));
+ for(const f of facts){assertSourceLabelConfirmation(f);if(f.source_sha256!==index.source.sha256||retired.has(f.receipt_id)||(work.source_label_revisions??[]).some((r:any)=>r.complete&&r.evidence.user_resolution?.confirmation_id===f.receipt_id))continue;
+  const item=index.items.find(i=>i.kind==='path'&&['committed','verified'].includes(work.items[i.id]?.status)&&i.points.every(([x,y])=>x>=f.bounds[0]-1&&y>=f.bounds[1]-1&&x<=f.bounds[2]+1&&y<=f.bounds[3]+1));
+  if(item)return 'source_tile_'+sourceItemOwner(index,item);
+ }
+ return undefined;
+}
 export function assertSourceLabelConfirmation(value:SourceLabelConfirmation){
  const {receipt_id,...body}=value??{};let input:z.infer<typeof inputSchema>;
  try{input=inputSchema.parse(JSON.parse(value.raw_input));}catch{throw Error('SOURCE_LABEL_CONFIRMATION_INVALID');}
  if(value.contract!=='cader-source-label-confirmation/1'||value.origin!=='interactive-user-command'||value.quality_accepted!==false||value.not_ocr_success!==true||!value.task_id||![value.source_sha256,value.request_sha256,value.manifest_sha256].every(s=>/^[a-f0-9]{64}$/.test(s))||!Number.isFinite(Date.parse(value.at))||hash(body)!==receipt_id||hash(input.bounds)!==hash(value.bounds)||input.text!==value.text||input.rotation!==value.rotation||input.supersedes!==value.supersedes||value.bounds[2]<=value.bounds[0]||value.bounds[3]<=value.bounds[1])throw Error('SOURCE_LABEL_CONFIRMATION_INVALID');
  return value;
 }
-export function matchingSourceLabelConfirmation(confirmations:SourceLabelConfirmation[],source:string,bounds:number[]){
+export function matchingSourceLabelConfirmation(confirmations:SourceLabelConfirmation[],source:string,bounds:number[],membership?:{ids:readonly string[];memberships:SourceLabelConfirmationMembership[];index_sha256:string}){
  if(confirmations.length>256)throw Error('SOURCE_LABEL_CONFIRMATION_CAPACITY');
  for(const c of confirmations)assertSourceLabelConfirmation(c);
  const retired=new Set(confirmations.map(c=>c.supersedes).filter(Boolean));
- const matches=confirmations.filter(c=>c.source_sha256===source&&hash(c.bounds)===hash(bounds)&&!retired.has(c.receipt_id));
+ const sameGroup=(c:SourceLabelConfirmation)=>{
+  if(!membership||!membership.ids.length||new Set(membership.ids).size!==membership.ids.length||bounds.length!==4||!bounds.every(Number.isFinite)||bounds.some((v,i)=>Math.abs(v-c.bounds[i]!)>8)||bounds[0]!>=c.bounds[2]||bounds[2]!<=c.bounds[0]||bounds[1]!>=c.bounds[3]||bounds[3]!<=c.bounds[1])return false;
+  const observed=membership.memberships.find(m=>m.confirmation_id===c.receipt_id&&m.source_sha256===source&&m.index_sha256===membership.index_sha256&&m.kind==='current-source-index-observation'&&m.historical_membership_not_claimed===true&&m.quality_accepted===false);
+  return Boolean(observed&&observed.ids.length<=63&&hash(observed.ids)===hash([...membership.ids].sort()));
+ };
+ const matches=confirmations.filter(c=>c.source_sha256===source&&(hash(c.bounds)===hash(bounds)||sameGroup(c))&&!retired.has(c.receipt_id));
  if(matches.length>1&&matches.some(c=>c.text!==matches[0]!.text||c.rotation!==matches[0]!.rotation))throw Error('SOURCE_LABEL_CONFIRMATION_CONFLICT');
  return matches.at(-1);
 }
@@ -30,7 +49,8 @@ export function pendingSourceLabelQuestions(work:any){
  const questions:any[]=[],seen=new Set<string>();
  for(const rejection of [...work?.source_label_rejections??[]].reverse()){
   const e=rejection.evidence,bounds=e?.region_binding?.bounds,readers=e?.attempts;
-  if(rejection.source_sha256!==work.source_sha256||!Array.isArray(bounds)||bounds.length!==4||!Array.isArray(readers)||readers.length!==2||readers.some((a:any)=>a.reading?.pure_text_region!==true||a.reading?.exclusively_label!==true)||matchingSourceLabelConfirmation(work.source_label_confirmations??[],work.source_sha256,bounds))continue;
+  if(rejection.source_sha256!==work.source_sha256||!Array.isArray(bounds)||bounds.length!==4||!Array.isArray(readers)||readers.length!==2||readers.some((a:any)=>a.reading?.pure_text_region!==true||a.reading?.exclusively_label!==true)||matchingSourceLabelConfirmation(work.source_label_confirmations??[],work.source_sha256,bounds,{ids:readers[0]?.numeric_preview?.path_ids??[],memberships:work.source_label_confirmation_memberships??[],index_sha256:work.index_sha256}))continue;
+  const readIds=readers[0]?.numeric_preview?.path_ids??[];if(readIds.length&&(work.source_label_revisions??[]).some((r:any)=>r.complete&&r.source_sha256===work.source_sha256&&r.evidence?.user_resolution&&(work.source_label_confirmations??[]).some((f:SourceLabelConfirmation)=>f.receipt_id===r.evidence.user_resolution.confirmation_id)&&hash([...r.proposal.ids].sort())===hash([...readIds].sort())))continue;
   if(readers[0].reading.text===readers[1].reading.text&&readers[0].reading.rotation===readers[1].reading.rotation)continue;
   const key=hash(bounds);if(seen.has(key))continue;seen.add(key);
   questions.push({source_sha256:work.source_sha256,bounds,readings:readers.map((a:any)=>({text:a.reading.text,rotation:a.reading.rotation,status:a.reading.status})),question:'请确认此原图框中的准确文字和阅读方向；确认仅解决源事实，不是CAD或视觉通过。',reply_command:'/quality clarify '+JSON.stringify({bounds,text:'<请填写准确文字>',rotation:0}),quality_accepted:false});if(questions.length>=8)break;
@@ -68,7 +88,9 @@ export async function loadSourceLabelConfirmations(manifest:string,saved:any){
  for(const fact of facts)matchingSourceLabelConfirmation(facts,work.source_sha256,fact.bounds);
  if(!facts.length)return saved;
  const result=structuredClone(saved),next=result.progressive.source_worklist;next.source_label_confirmations=facts;
- const applied=new Set<string>(next.source_label_confirmation_applied_ids??[]),fresh=facts.filter(f=>!applied.has(f.receipt_id));
+ const sourceIndex=JSON.parse(await readFile(work.index_path,'utf8'));if(sourceIndex.source.sha256!==work.source_sha256)throw Error('SOURCE_LABEL_CONFIRMATION_SOURCE_CHANGED');
+ next.source_label_confirmation_memberships=sourceLabelConfirmationMemberships(sourceIndex,facts);
+ const applied=new Set<string>(next.source_label_confirmation_applied_ids??[]),fresh=facts.filter(f=>!applied.has(f.receipt_id)||next.source_label_confirmation_binding_revision!=='complete-source-membership/1');
  if(fresh.length){
   const index=JSON.parse(await readFile(work.index_path,'utf8'));
   if(index.source.sha256!==work.source_sha256)throw Error('SOURCE_LABEL_CONFIRMATION_SOURCE_CHANGED');
@@ -87,5 +109,5 @@ export async function loadSourceLabelConfirmations(manifest:string,saved:any){
    applied.add(fact.receipt_id);
   }
  }
- next.source_label_confirmation_applied_ids=[...applied];return result;
+ next.source_label_confirmation_applied_ids=[...applied];next.source_label_confirmation_binding_revision='complete-source-membership/1';return result;
 }
