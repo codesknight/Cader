@@ -1,0 +1,48 @@
+import type {ReferenceIndex,createLiveRuntime} from '@cader/dsh-adapter';
+import {sourceDigest,verifySourceCheckpoint,sourceWindowReviewScope} from './source-worklist.js';
+import type {SourceWorklist} from './source-worklist.js';
+import {currentSourceRepairReports} from './source-path-refinement.js';
+
+type Runtime=Awaited<ReturnType<typeof createLiveRuntime>>;
+type Review=Awaited<ReturnType<Runtime['reviewCadView']>>;
+type Crop={left:number;top:number;width:number;height:number};
+export interface SourceRepairInspection {
+ contract:'cader-source-repair-inspection/1';crop:Crop;before_sha256:string;after_sha256?:string;
+ review:Review;usable_for_replanning:boolean;quality_accepted:false;
+}
+
+/** One controlled entry: reuse eligible actual pixels or capture a fresh local
+ * source/CAD pair. A valid failed verdict is useful repair evidence, never task
+ * acceptance. The final original-window definitions are not changed. */
+export async function inspectSourceRepair(options:{
+ index:ReferenceIndex;work:SourceWorklist;tile:number;crop:Crop;document:string;sourcePath:string;task:string;signal?:AbortSignal;
+ runtime:Pick<Runtime,'setVerificationScope'|'reviewCadView'|'isCadReviewCurrent'>;
+ reports:Review[];history:SourceRepairInspection[];
+ observe:()=>Promise<{entities:Record<string,any>[]}>;
+ assertSource:()=>Promise<void>;guard:()=>()=>void;onReview:(review:Review,snapshot:string)=>void;
+}){
+ const {index,work,crop,tile,runtime,document}=options,view=index.tiles[tile]?.view;
+ if(!view||![crop.left,crop.top,crop.width,crop.height].every(Number.isSafeInteger)||crop.width<=0||crop.height<=0||crop.left<view[0]||crop.top<view[1]||crop.left+crop.width>view[2]||crop.top+crop.height>view[3])throw Error('SOURCE_REPAIR_INSPECTION_SCOPE_INVALID');
+ await options.assertSource();const before=await options.observe(),guard=options.guard(),beforeSha=sourceDigest(before.entities);
+ if(!verifySourceCheckpoint(index,work,before.entities).ok)throw Error('SOURCE_REPAIR_INSPECTION_NATIVE_CHANGED');
+ const covers=(r:Review)=>{const e=r.evidence as any,c=e?.review_scope?.view?.sourceView?.crop,required=Math.min(8,Math.max(1,Math.ceil(768/Math.max(crop.width,crop.height))));return c&&c.left<=crop.left&&c.top<=crop.top&&c.left+c.width>=crop.left+crop.width&&c.top+c.height>=crop.top+crop.height&&Math.max(e.width??0,e.height??0)/Math.max(c.width,c.height)>=required;};
+ const reports=[...options.history.filter(h=>h.usable_for_replanning).slice().reverse().map(h=>h.review),...options.reports];
+ for(const review of currentSourceRepairReports(index,document,before.entities,reports)){
+  // A render-only primitive check cannot replace source comparison for a
+  // semantic graphic repair. Its original result remains in its own batch.
+  if((review.evidence as any)?.reference?.sha256!==index.source.sha256||!covers(review)||!await runtime.isCadReviewCurrent(review))continue;
+  guard();await options.assertSource();return {review,reused:true,before_sha256:beforeSha};
+ }
+ const local={...index,tiles:index.tiles.map((t,i)=>i===tile?{...t,view:[crop.left,crop.top,crop.left+crop.width,crop.top+crop.height]as[number,number,number,number]}:t)};
+ const scoped=sourceWindowReviewScope(local,tile,before.entities,document,beforeSha,false);
+ runtime.setVerificationScope('source-repair-inspection:'+scoped.binding.id);
+ const review=await runtime.reviewCadView(JSON.stringify({review_scope:scoped.binding,requirements:[{id:'indexed_repair_observation',description:'只观察当前局部原图与实际CAD图的可见差异，给出明确缺陷、位置、依据、修正建议和不确定性；不推断不可见内容，不授权修改，也不验收整个窗口或任务。'}],original_request:options.task,entity_snapshot:[],native_snapshot_summary:scoped.binding.native_window_catalog,verification_scope:'independent-source-window-pair',purpose:'bounded-repair-observation-only',note:'Only this source/CAD crop is supplied. No individual pixel/entity mapping is claimed. checked_entity_ids and defect entity_ids must be empty. Return observed defects honestly; a valid failed report remains useful for replanning.'}),options.signal,options.sourcePath,undefined,scoped.view);
+ const entry:SourceRepairInspection={contract:'cader-source-repair-inspection/1',crop:structuredClone(crop),before_sha256:beforeSha,review,usable_for_replanning:false,quality_accepted:false};options.history.push(entry);
+ options.onReview(review,beforeSha);
+ if(!review.review_valid)throw Error('SOURCE_REPAIR_INSPECTION_INVALID');
+ const after=await options.observe();entry.after_sha256=sourceDigest(after.entities);await options.assertSource();guard();
+ if(entry.after_sha256!==beforeSha||!verifySourceCheckpoint(index,work,after.entities).ok)throw Error('SOURCE_REPAIR_INSPECTION_NATIVE_CHANGED');
+ if(sourceDigest((review.evidence as any)?.review_scope)!==sourceDigest(scoped.binding)||currentSourceRepairReports(index,document,after.entities,[review]).length!==1||!await runtime.isCadReviewCurrent(review))throw Error('SOURCE_REPAIR_INSPECTION_EVIDENCE_INVALID');
+ entry.usable_for_replanning=true;
+ return {review,reused:false,before_sha256:beforeSha,after_sha256:entry.after_sha256};
+}

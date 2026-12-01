@@ -467,9 +467,10 @@ export async function createLiveRuntime(options: LiveOptions) {
                       if(!request.controlledReview)throw error;
                       // Control handoff succeeded; the visual review has NOT passed.
                       handoff={kind:'verification',code:'VISUAL_REVIEW_FAILED'};
-                      emit({type:'task.review_handoff',...handoff,verification_pending:true});
+                      const cause=(error as Error).message,failure_code=/^[A-Z][A-Z0-9_]{1,119}$/.test(cause)?cause:'VISUAL_REVIEW_FAILED';
+                      emit({type:'task.review_handoff',...handoff,failure_code,verification_pending:true});
                       exec.concludeTurn();
-                      return JSON.stringify({review_valid:false,verification_pending:true,code:handoff.code});
+                      return JSON.stringify({review_valid:false,verification_pending:true,code:handoff.code,failure_code});
                     }
                   },
                 }), { when: () => options.toolAvailable?.('cader_review_cad_view') ?? true });
@@ -769,7 +770,7 @@ export async function createLiveRuntime(options: LiveOptions) {
                 if(!result.isError)try{
                   const value=JSON.parse(String(result.value));
                   const verdict=value.structured?.verdict;
-                  businessOutcome=value.verification_pending?{status:'pending',reason:value.code??'VISUAL_REVIEW_PENDING'}:
+                  businessOutcome=value.verification_pending?{status:'pending',reason:value.failure_code??value.code??'VISUAL_REVIEW_PENDING'}:
                     value.evidence?.image_bounds?.possible_clipping?{status:'pending',reason:'CAPTURE_BOUNDS_PENDING'}:
                     !value.review_valid?{status:'pending',reason:'VISUAL_REPORT_INVALID'}:
                     verdict==='pass'?{status:'succeeded',reason:'VISUAL_REPORT_PASS'}:

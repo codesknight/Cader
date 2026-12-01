@@ -112,3 +112,4 @@ export {sourceGeometryGroup} from './source-geometry-group.js';
 
 export {sourceGeometryCandidate,prepareSourceGeometryRevision,reconcileSourceGeometryRevision,sourceGeometryProjection,finalizeSourceGeometryRevision} from './source-geometry-revision.js';
 export {sourceGeometrySupportInput,assertSourceGeometryEvidence} from './source-geometry-evidence.js';
+export {inspectSourceRepair} from './source-repair-inspection.js';

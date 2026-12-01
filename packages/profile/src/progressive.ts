@@ -49,6 +49,7 @@ export interface ProgressiveRegion {
   source_path_repair_requested?:boolean;
   source_path_repair_item_ids?:string[];
   source_label_migrated?:boolean;
+  source_path_inspection_history?:import('./source-repair-inspection.js').SourceRepairInspection[];
   source_geometry_migrated?:boolean;
   source_path_repair_attempts?:number;
   source_path_group_state?:{evidence_sha256:string;round:number;cursor:number;attempted:number[];pass_attempts?:number;groups?:import('./source-path-refinement.js').SourceRepairGroupScope[];native_progress?:number};

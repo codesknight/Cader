@@ -1,4 +1,5 @@
 import {SOURCE_LABEL_REPORT_REVISION,SOURCE_LABEL_ORIENTATION_REVISION,sourceLabelSearchCrop,assertToolArguments} from '@cader/dsh-adapter';
+import {inspectSourceRepair} from './source-repair-inspection.js';
 import { sourceTypographyInputs, inkProof, prepareTextRefitBatch, typographyCandidates } from './source-typography.js';
 import {sourcePathCandidate,prepareSourcePathRefinement,sourcePathRepairContext,sourceRepairOwnerRoutes,currentSourceRepairReports,effectiveSourcePath,sourcePathRejectionKey,sourcePathRepairEvidenceKey,sourceRepairOwnerOrder} from './source-path-refinement.js';
 import {IMAGE_VIEW_PREPARATION} from '@cader/dsh-adapter';
@@ -687,14 +688,13 @@ export async function runIndexedRegions(c: Context) {
                 }
             }:undefined;
             const inspectRepair=async()=>{
-                await c.assertSource();const snapshot=await c.observe(),assertReadOnly=readOnlyGuard();
-                if(!verifySourceCheckpoint(index,work,snapshot.entities).ok)throw Error('SOURCE_REPAIR_INSPECTION_NATIVE_CHANGED');
-                const reports=[...region.batches.slice().reverse().flatMap(b=>[...b.review_history??[],b.review]),...region.window_review?.parts.flatMap(part=>[...part.local_reviews?.map(v=>v.review)??[],part.review])??[]];
-                for(const report of currentSourceRepairReports(index,p.document!,snapshot.entities,reports)){
-                    if(!await runtime.isCadReviewCurrent(report))continue;
-                    assertReadOnly();return {...report,inspection_only:true,quality_accepted:false,reused_for_replanning:true};
-                }
-                throw Error('SOURCE_REPAIR_INSPECTION_EVIDENCE_UNAVAILABLE');
+                try{
+                    const pending=region.source_path_pending_review as SourceWindowPairBundle|undefined;
+                    const reports=[...Array.isArray(pending?.parts)?pending.parts.flatMap(part=>[...part.local_reviews?.map(v=>v.review)??[],part.review]):[],...region.batches.slice().reverse().flatMap(b=>[...b.review_history??[],b.review]),...region.window_review?.parts.flatMap(part=>[...part.local_reviews?.map(v=>v.review)??[],part.review])??[]].filter((r):r is Review=>Boolean(r));
+                    const result=await inspectSourceRepair({index,work,tile,crop:repair.crop,document:p.document!,sourcePath:c.sourcePath,task:c.task,signal:c.signal,runtime,reports,history:region.source_path_inspection_history??=[],observe:c.observe,assertSource:c.assertSource,guard:readOnlyGuard,onReview:(review,hash)=>c.onVisual(review,hash)});
+                    c.emit({type:'source.repair_inspection',region:region.id,reused:result.reused,source_sha256:index.source.sha256,snapshot_sha256:result.before_sha256,review_sha256:sourceDigest(result.review),quality_accepted:false});
+                    return {...result.review,inspection_only:true,requested_source_crop:repair.crop,quality_accepted:false,reused_for_replanning:result.reused};
+                }catch(error){markEvidenceError(error);throw error;}finally{await c.persist();}
             };
             await c.enter('correcting');
             const preparable=fitTool?repair.paths.filter(p=>!p.pending_path_revision&&p.item.points.length>=8&&Math.min(p.item.bounds[2]-p.item.bounds[0],p.item.bounds[3]-p.item.bounds[1])>=8&&Math.max(p.item.bounds[2]-p.item.bounds[0],p.item.bounds[3]-p.item.bounds[1])<=503).sort((a,b)=>Math.min(b.item.bounds[2]-b.item.bounds[0],b.item.bounds[3]-b.item.bounds[1])-Math.min(a.item.bounds[2]-a.item.bounds[0],a.item.bounds[3]-a.item.bounds[1])).slice(0,8).map(p=>p.item.id):[];
