@@ -1,0 +1,47 @@
+import type {PixelBox,ReferenceIndex} from '@cader/dsh-adapter';
+import type {SourceWorklist} from './source-worklist.js';
+import {sourceGeometryGroup} from './source-geometry-group.js';
+import type {SourceGeometryRepairScope} from './source-geometry-group.js';
+
+export const SOURCE_GEOMETRY_WIDTH_CAPABILITY={shape_width_supported:true,width_field:'geometry.shapes[].width',width_unit:'original source pixels',minimum:.25,maximum:20,requires:'A complete freshly queried text-free group and all unchanged source-role, ink/gray coverage, topology, Native and visual checks',not_write_approval:true} as const;
+const overlaps=(a:PixelBox,b:PixelBox)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];
+const area=(b:PixelBox)=>(b[2]-b[0])*(b[3]-b[1]);
+
+/** A refused mixed ROI stays refused. These are bounded readonly queries only;
+ * every offered subbox has passed the ORIGINAL complete membership gate. */
+export function sourceGeometryQueryAlternatives(index:ReferenceIndex,work:SourceWorklist,bounds:PixelBox,scope:SourceGeometryRepairScope){
+    try{sourceGeometryGroup(index,work,bounds,scope);throw Error('SOURCE_GEOMETRY_TEXT_REFUSAL_REQUIRED');}
+    catch(error){if((error as Error).message!=='SOURCE_GEOMETRY_LITERAL_TEXT_PROTECTED')throw error;}
+    const texts=index.items.filter(i=>i.kind==='text'&&overlaps(i.bounds,bounds));
+    let cells:PixelBox[]=[[...bounds]],partitionLimited=false;
+    for(const text of texts){
+        const box:PixelBox=[Math.floor(text.bounds[0]),Math.floor(text.bounds[1]),Math.ceil(text.bounds[2]),Math.ceil(text.bounds[3])];
+        const next:PixelBox[]=[];
+        for(const cell of cells){
+            if(!overlaps(cell,box)){next.push(cell);continue;}
+            const x0=Math.max(cell[0],box[0]),y0=Math.max(cell[1],box[1]),x1=Math.min(cell[2],box[2]),y1=Math.min(cell[3],box[3]);
+            const parts:PixelBox[]=[[cell[0],cell[1],x0,cell[3]],[x1,cell[1],cell[2],cell[3]],[x0,cell[1],x1,y0],[x0,y1,x1,cell[3]]];
+            next.push(...parts.filter(p=>area(p)>0));
+        }
+        if(next.length>512){partitionLimited=true;cells=[];break;}
+        cells=next;
+    }
+    cells.sort((a,b)=>area(b)-area(a)||a[0]-b[0]||a[1]-b[1]||a[2]-b[2]||a[3]-b[3]);
+    const suggestions:{bounds:PixelBox;group_ref:string;path_count:number;next_readonly_action:{tool:'cader_source_geometry_group';arguments:{bounds:PixelBox;coordinate_space:'source-pixels'}}}[]=[];
+    let examined=0;
+    for(const cell of cells){
+        if(examined>=12||suggestions.length>=4)break;
+        examined++;
+        try{
+            const group=sourceGeometryGroup(index,work,cell,scope);
+            suggestions.push({bounds:[...cell],group_ref:group.group_ref,path_count:group.prior.length,next_readonly_action:{tool:'cader_source_geometry_group',arguments:{bounds:[...cell],coordinate_space:'source-pixels'}}});
+        }catch(error){
+            if(!/^SOURCE_GEOMETRY_(GROUP_SCOPE|OUTSIDE_PERCEPTION|LITERAL_TEXT_PROTECTED|GROUP_CAPACITY_OR_UNRELATED|EXTERIOR_CAPACITY|PORT_CAPACITY|OWNED_NATIVE_REQUIRED)$/.test((error as Error).message))throw error;
+        }
+    }
+    return {contract:'source-geometry-query-alternatives/1' as const,source_sha256:index.source.sha256,index_sha256:work.index_sha256,requested_bounds:[...bounds],original_query_still_refused:true,
+        protected_source_text:texts.slice(0,32).map(i=>({id:i.id,bounds:[...i.bounds],editable:false})),protected_source_text_count:texts.length,protected_source_text_truncated:texts.length>32,
+        suggestions,examined_candidates:examined,omitted_candidates:cells.length-examined,partition_limit_reached:partitionLimited,
+        source_geometry_capabilities:SOURCE_GEOMETRY_WIDTH_CAPABILITY,read_only:true,native_writes_dispatched:0,quality_accepted:false,
+        meaning:'Optional text-free subqueries inside the refused box only, not a complete defect inventory, geometry proposal or source approval. Main must inspect the source and freshly query a relevant offered box; unchanged 480px/14px halo/perception/complete membership/exterior gates still apply. No text mask, excluded acceptance condition, widened scope, or fallback write.'};
+}

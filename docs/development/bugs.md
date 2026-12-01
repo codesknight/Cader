@@ -734,3 +734,7 @@ BUG220（真实误路由与Schema缺口已证实，修复待冷加载）：82缩
 ## BUG221 — 逐删除完整几何读回导致大图批次超时
 
 2026-12-02 / #20。已证实每个删除均查询约四千实体几何，实际约30秒；已知前缀超时不等同未知Native执行。新增明确能力协商的ModelSpace ID-only完整枚举，严格ACK/目标缺失验证；观察失败仍冻结、不重放、不用COM异常作缺失依据，不刷新全图缓存。Node1388/0skip与MCP420/34skip通过；原83仍旧版，真实优化及整体验收未完成。见[记录](2026-12-02-delete-presence-readback.md)。
+
+## BUG222 — 正确文字保护拒绝缺少可执行子查询，Main误判线宽能力不存在
+
+2026-12-02 / #20。实际84两次SOURCE_GEOMETRY_LITERAL_TEXT_PROTECTED，0Native；Main误说全Harness无法改线宽，实际几何primitive已有width。新增同框内保守不含文字分区、原完整group逐一预检与下一步只读入口，保留文字保护和全部执行/验收门；不是新写工具。1399/1399全量、73定向、typecheck/smoke通过；新fixture两类失败保留。新版本尚未真实模型/CAD加载，整图仍未通过。见[记录](2026-12-02-text-free-geometry-queries.md)。

@@ -3,11 +3,12 @@ import {mkdtemp,readFile} from 'node:fs/promises';import {resolve} from 'node:pa
 import {IMAGE_VIEW_PREPARATION,SOURCE_GEOMETRY_ROLE_REVISION} from '@cader/dsh-adapter';
 import {sourceGeometryGroup,sourceGeometryCandidate,sourceGeometrySupportInput,assertSourceGeometryEvidence,prepareSourceGeometryRevision,reconcileSourceBatch,verifySourceCheckpoint,finalizeSourceGeometryRevision,sourceItemOperation,createSourceWorklist,sourceDigest,reconcileKnownSourceCheckpoint} from '@cader/profile';
 
-export function geometryFixture():any{
- const items=[{id:'old',kind:'path',status:'proposal',points:[[60,60],[70,59],[80,60]],closed:false,stroke_width:1,bounds:[60,59,80,60],pixel_length:21},{id:'safe',kind:'path',status:'proposal',points:[[150,150],[160,150]],closed:false,stroke_width:1,bounds:[150,150,160,150],pixel_length:10}];
+export function geometryFixture(options?:{protectedText?:boolean;historicalWidth?:number}):any{
+ const items:any[]=[{id:'old',kind:'path',status:'proposal',points:[[60,60],[70,59],[80,60]],closed:false,stroke_width:options?.historicalWidth??1,bounds:[60,59,80,60],pixel_length:21},{id:'safe',kind:'path',status:'proposal',points:[[150,150],[160,150]],closed:false,stroke_width:1,bounds:[150,150,160,150],pixel_length:10}];
+ if(options?.protectedText)items.push({id:'label',kind:'text',status:'proposal',text:'SAFE',bounds:[90,50,110,90],quad:[[90,50],[110,50],[110,90],[90,90]],score:1,alternatives:[]});
  const index:any={version:1,source:{sha256:'a'.repeat(64),width:200,height:200},engine:{coordinate_system:'original-pixels-top-left-y-down'},coverage:{},semantics:'not_verified',quality_accepted:false,tiles:[{owner:[0,0,100,200],view:[0,0,130,200]},{owner:[100,0,200,200],view:[70,0,200,200]}],items};
  const work=createSourceWorklist(index,'immutable-old');for(const [i,s]of Object.values(work.items).entries())Object.assign(s,{status:'committed',entity_ids:[i+1],operation_ids:['old-'+i]});
- const native=(item:any,state:any,id:number)=>{const a:any=sourceItemOperation(index,item,state).arguments;return {object_id:id,type:'AcDb2dPolyline',coordinates:a.points.flat(),coordinate_dimension:3,constant_width:a.width,normal:[0,0,1],elevation:0,closed:a.closed,bulges:a.points.map(()=>0)};};
+ const native=(item:any,state:any,id:number)=>{const a:any=sourceItemOperation(index,item,state).arguments;if(item.kind==='text')return {object_id:id,type:'AcDbText',text_string:item.text,rotation:a.rotation,bounding_box:{min:[a.fit_box[0],a.fit_box[1],0],max:[a.fit_box[2],a.fit_box[3],0]}};return {object_id:id,type:'AcDb2dPolyline',coordinates:a.points.flat(),coordinate_dimension:3,constant_width:a.width,normal:[0,0,1],elevation:0,closed:a.closed,bulges:a.points.map(()=>0)};};
  const entities=items.map((item,i)=>native(item,work.items[item.id],i+1));
  const group=sourceGeometryGroup(index,work,[50,50,90,90],{tile:0,crop:{left:50,top:50,width:40,height:40},source_ids:['old']});
  const proposal:any={group_ref:group.group_ref,bounds:group.bounds,shapes:[{kind:'line',start:[60,60],end:[80,60]}]},candidate=sourceGeometryCandidate(index,work,group,proposal),input=sourceGeometrySupportInput(index,group,candidate.inside);
