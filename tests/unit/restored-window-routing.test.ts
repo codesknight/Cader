@@ -3,9 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runIndexedRegions, createSourceWorklist, sourceItemOperation, sourceDigest } from '@cader/profile';
 
-function fixture(options: { changedBefore?: boolean; changedAfter?: boolean; uncertain?: boolean; missing?: boolean; noReceipt?: boolean; newCommitted?: boolean; revision?:'complete'|'incomplete'|'foreign'|'hash'|'unmapped' } = {}) {
+function fixture(options: { twoRegions?: boolean; changedBefore?: boolean; changedAfter?: boolean; uncertain?: boolean; missing?: boolean; noReceipt?: boolean; newCommitted?: boolean; revision?:'complete'|'incomplete'|'foreign'|'hash'|'unmapped' } = {}) {
   const index: any = { source: { sha256: 'a'.repeat(64), width: 100, height: 100 }, tiles: [{ owner: [0,0,100,100], view: [0,0,100,100] }],
     items: Array.from({length:201}, (_,i) => ({id:'path'+i,kind:'path',bounds:[10,20,20,20],points:[[10,20],[20,20]],closed:false,stroke_width:1})) };
+  if(options.twoRegions)index.tiles=[{owner:[0,0,50,100],view:[0,0,50,100]},{owner:[50,0,100,100],view:[50,0,100,100]}];
   if(options.missing){ index.tiles=[{owner:[0,0,50,100],view:[0,0,50,100]},{owner:[50,0,100,100],view:[50,0,100,100]}];index.items.push({id:'missing',kind:'path',bounds:[60,20,70,20],points:[[60,20],[70,20]],closed:false,stroke_width:1}); }
   const work=createSourceWorklist(index,'frozen'), entities=index.items.slice(0,201).map((item:any,i:number)=>{
     const state=work.items[item.id]!; Object.assign(state,{status:'committed',entity_ids:[i+1],operation_ids:['fork'],native_checks:[{id:'source_'+item.id,status:'pass',evidence:'historical Native only'}]});
@@ -88,3 +89,13 @@ test('completed restored revision still rejects changed Native before visual',as
 });
 
 test('completed revision without a validated fork receipt cannot defer primitive verification',async()=>{const {c,observed}=fixture({revision:'complete',noReceipt:true});await assert.rejects(runIndexedRegions(c),/PER_PRIMITIVE_CENSUS_NOT_EXPECTED/);assert.equal(observed.questions.length,0);});
+
+
+test('an unchanged failed first window does not starve an unseen window or gain acceptance',async()=>{
+ const {c,p,work,observed}=fixture({twoRegions:true}),original=c.runtime.reviewCadView;
+ c.runtime.reviewCadView=async(question:string)=>({...await original(question),review_valid:false});
+ await runIndexedRegions(c);assert.equal(observed.questions.length,1);assert.equal(p.regions[0].status,'blocked');assert.notEqual(p.regions[1].status,'verified');const failed=sourceDigest(p.regions[0].window_review);
+ p.regions[0].failure='SOURCE_PATH_REFINEMENT_NO_PROGRESS'; // Repair status must not erase review scheduling history.
+ c.runtime.reviewCadView=original;await runIndexedRegions(c);
+ assert.equal(observed.questions.length,2,'Only the unseen second window is newly sampled');assert.equal(p.regions[0].status,'blocked');assert.equal(sourceDigest(p.regions[0].window_review),failed);assert.equal(p.regions[1].status,'verified');assert.equal(observed.models,0);assert.ok(Object.values(work.items).every(s=>s.status==='committed'),'A different empty window cannot approve failed owner content');
+});

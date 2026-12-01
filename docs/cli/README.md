@@ -925,3 +925,9 @@ Scoped traced-label repair may offer read-only cader_locate_source_labels; cader
 
 
 Source label readers report character order in one program-selected image frame (READING_90 for a tall box, otherwise BASE). The Schema rejects other frame names; Harness maps the observed direction back to CAD. The original unrotated context remains the location authority. This does not approve the label or bypass independent reviews.
+
+
+The readonly fitter may offer `source-ink-chord/1` for a short, nearly straight open path. It keeps endpoints and direction, removes at most 1.25px internal digitization deviations and requires continuous actual source ink along the chord. It never joins whitespace, changes a branch/closed path or approves geometry. Main must choose the candidate; independent source, Native and visual gates remain. Curves and branching components may remain unresolved.
+
+
+Full-source window checks prioritize windows without an existing report. A refusal for unchanged Native/source/owner evidence remains blocked and is not resampled; other pending windows can still be checked. No failure is promoted to acceptance.

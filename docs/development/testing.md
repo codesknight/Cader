@@ -668,3 +668,6 @@ BUG197补充：检查点迁移必须拒绝现代源标注缺初始墨迹证明�
 
 
 2026-12-01 / BUG198 / #20：pnpm typecheck、pnpm test1038/1038（0skip）、pnpm smoke通过。增加唯一报告框错误名称、相反方向映射、新证据版本/方法与视图数量拒绝测试；有效方向证据仍不能越过墨迹证明。第一次扩展fixture未提供现代墨迹证明被正确拒绝，已将该断言明确为后续硬门，而非放松程序。原图生产adapter真实双读均clear且角度与独立源像素期望一致，新增10652tokens/2步另记；0CAD调用，不代表全图验收。Python未改。
+
+
+2026-12-01 / BUG199/200 / #20：pnpm typecheck、pnpm test1049/1049（0skip）、pnpm smoke通过；Python ruff check/format --check、pytest112 passed、cader-mcp smoke通过（已有pydantic前向引用警告保留）。原图生产Node adapter/固定Python worker/严格parser返回source-ink-chord/1未批准候选，0CAD/0模型；DSH fixture验证两点候选自主选择、源复核、串行先建后删；完整窗口Harness证明未变失败不饿死未查窗口、不重采样、不提升旧失败。首轮TS测试fixture可空索引错误保留并修复。真实attempt64两处TEXT迁移（一次竖排），2批视觉pass；保存4074实体、严格Native/重开DWG一致、0unknown，完整图仍失败。修复版冷续验待执行。

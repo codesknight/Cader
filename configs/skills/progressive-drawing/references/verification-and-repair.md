@@ -118,3 +118,6 @@ A source box cutting connected ink or an empty region is a hard refusal before n
 
 
 Source-only readers use a single program-selected report frame. Do not confuse the clockwise image reading rotation with the CAD text angle; use only the reported, source-bound direction converted by Harness. A previously refused orientation remains historical evidence, not permission to force a replacement.
+
+
+The readonly fitter may offer `source-ink-chord/1` for a short, nearly straight open path. It keeps endpoints and direction, removes at most 1.25px internal digitization deviations and requires continuous actual source ink along the chord. It never joins whitespace, changes a branch/closed path or approves geometry. Main must choose the candidate; independent source, Native and visual gates remain. Curves and branching components may remain unresolved.

@@ -162,3 +162,99 @@ def test_correct_straight_frame_is_not_replaced_to_manufacture_progress(tmp_path
     request["source"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
     request["items"][0].update(points=points, closed=True, stroke_width=1)
     assert not fit_paths(path, request)["proposals"]
+
+
+@pytest.mark.parametrize("vertical", [False, True])
+@pytest.mark.parametrize("gap", [False, True])
+def test_thin_straight_ink_can_remove_a_small_old_kink_but_never_bridge_gap(
+    tmp_path, vertical, gap
+):
+    from cader_mcp.source_curve_fit import straight_stroke_candidate
+
+    image = np.full((48, 64), 255, np.uint8)
+    points = [[18, 17], [20, 18], [29, 18], [30, 17]]
+    cv2.line(image, (18, 17), (30, 17), 0, 1)
+    if gap:
+        image[17, 24] = 255
+    if vertical:
+        image = image.T.copy()
+        points = [[y, x] for x, y in points]
+    item = {
+        "id": "thin-source",
+        "kind": "path",
+        "points": points,
+        "closed": False,
+        "stroke_width": 1,
+    }
+    prior = copy.deepcopy(item)
+    result = straight_stroke_candidate(item, image, 0, 0)
+    assert item == prior
+    if gap:
+        assert result is None
+    else:
+        assert result["points"] == [points[0], points[-1]]
+        path = tmp_path / "thin.png"
+        cv2.imwrite(str(path), image)
+        report = fit_paths(
+            path,
+            {
+                "source": {
+                    "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                    "width": image.shape[1],
+                    "height": image.shape[0],
+                },
+                "items": [item],
+            },
+        )
+        assert report["proposals"][0]["fit_method"] == "source-ink-chord/1"
+        assert report["proposals"][0]["source_support"]["unexplained_pixels"] == 0
+        assert report["quality_accepted"] is False
+
+
+@pytest.mark.parametrize("fault", ["branch", "backtrack", "closed", "unchanged"])
+def test_source_chord_does_not_erase_branch_loop_or_rebuild_correct_geometry(fault):
+    from cader_mcp.source_curve_fit import straight_stroke_candidate
+
+    image = np.zeros((40, 60), np.uint8)
+    item = {"points": [[10, 20], [20, 21], [30, 20]], "closed": False, "stroke_width": 1}
+    if fault == "branch":
+        item["points"][1] = [20, 25]
+    if fault == "backtrack":
+        item["points"] = [[10, 20], [25, 20], [20, 20], [30, 20]]
+    if fault == "closed":
+        item["closed"] = True
+    if fault == "unchanged":
+        image[:] = 255
+        image[20, 10:31] = 0
+        item["points"][1] = [20, 20]
+    assert straight_stroke_candidate(item, image, 0, 0) is None
+
+
+def test_two_point_source_stroke_can_correct_measured_width_without_rebuilding_correct_line(
+    tmp_path,
+):
+    image = np.full((40, 60), 255, np.uint8)
+    cv2.line(image, (12, 18), (32, 18), 0, 1)
+    path = tmp_path / "width.png"
+    cv2.imwrite(str(path), image)
+    item = {
+        "id": "width-only",
+        "kind": "path",
+        "points": [[12, 18], [32, 18]],
+        "closed": False,
+        "stroke_width": 3,
+    }
+    request = {
+        "source": {
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "width": 60,
+            "height": 40,
+        },
+        "items": [item],
+    }
+    proposal = fit_paths(path, request)["proposals"][0]
+    assert proposal["fit_method"] == "source-ink-chord/1"
+    assert proposal["path"]["points"] == item["points"]
+    assert 0.5 <= proposal["path"]["stroke_width"] <= 1.1
+    item["stroke_width"] = 1
+    assert fit_paths(path, request)["proposals"] == []

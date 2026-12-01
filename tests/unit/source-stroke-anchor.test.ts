@@ -12,3 +12,18 @@ for(const mode of ['reordered','removed','lost-repeat','closure']as const)test('
  if(mode==='closure')proposal.closed=true;
  assert.equal(retainsSourceAnchors(item,proposal),false);
 });
+
+const {sourceChordPreservesScope}=await import(pathToFileURL(resolve('packages/dsh-adapter/dist/reference-index.js')).href);
+for(const fault of ['none','endpoint','branch','backtrack','closed','width','extra-point','unchanged']as const)test('source chord parser preserves bounded endpoint/direction contract: '+fault,()=>{
+ const source:any={kind:'path',points:[[10,20],[20,21],[30,20]],closed:false,stroke_width:1},proposal={points:[[10,20],[30,20]],closed:false,stroke_width:1};
+ if(fault==='endpoint')proposal.points[0]![0]=proposal.points[0]![0]!+1;
+ if(fault==='branch')source.points[1][1]=25;
+ if(fault==='backtrack')source.points.splice(2,0,[15,20]);
+ if(fault==='closed')proposal.closed=true;
+ if(fault==='width')proposal.stroke_width=21;
+ if(fault==='extra-point')proposal.points.splice(1,0,[20,20]);
+ if(fault==='unchanged')source.points[1][1]=20;
+ assert.equal(sourceChordPreservesScope(source,proposal),fault==='none');
+});
+
+test('source chord width-only proposal keeps both original endpoints',()=>{assert.equal(sourceChordPreservesScope({kind:'path',points:[[10,20],[30,20]],closed:false,stroke_width:3},{points:[[10,20],[30,20]],closed:false,stroke_width:1}),true);});

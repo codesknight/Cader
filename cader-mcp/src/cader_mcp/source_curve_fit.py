@@ -5,6 +5,55 @@ import heapq
 import math
 
 
+def straight_stroke_candidate(item, roi, left, top):
+    """Offer a chord only when every sampled source pixel contains ink.
+
+    Keep endpoints and direction; a small internal digitization kink may be
+    removed. This is a proposal, never evidence of topology or CAD authority.
+    Closed/branching/backtracking paths and source whitespace are not bridged.
+    """
+    import cv2
+    import numpy as np
+
+    from .source_index import source_ink
+
+    if item["closed"] or len(item["points"]) < 2:
+        return None
+    points = np.asarray(item["points"], dtype=float)
+    first, last = points[0], points[-1]
+    vector = last - first
+    length = float(np.linalg.norm(vector))
+    if length < 4:
+        return None
+    projection = (points - first) @ vector / length**2
+    perpendicular = np.linalg.norm(points - first - projection[:, None] * vector, axis=1)
+    if (
+        float(perpendicular.max()) > 1.25
+        or float(projection.min()) < -0.01
+        or float(projection.max()) > 1.01
+        or np.any(np.diff(projection) < -0.01)
+    ):
+        return None
+    ink, _ = source_ink(roi)
+    distance = cv2.distanceTransform(ink, cv2.DIST_L2, 3)
+    pixels = np.rint(
+        first + np.linspace(0, 1, math.ceil(length * 4) + 1)[:, None] * vector - [left, top]
+    ).astype(int)
+    if any(
+        not (0 <= x < ink.shape[1] and 0 <= y < ink.shape[0]) or not ink[y, x] for x, y in pixels
+    ):
+        return None
+    width = round(float(np.median([max(0.5, 2 * distance[y, x] - 1) for x, y in pixels])), 3)
+    if not 0.25 <= width <= 20:
+        return None
+    width_changed = abs(width - item["stroke_width"]) > item["stroke_width"] * 0.2
+    if not width_changed:
+        width = item["stroke_width"]
+    if float(perpendicular.max()) < 0.35 and not width_changed:
+        return None  # No visible change: do not rebuild a correct straight path.
+    return {**copy.deepcopy(item), "points": [first.tolist(), last.tolist()], "stroke_width": width}
+
+
 def connected_stroke_candidate(item, roi, left, top):
     """Follow actual connected source ink between retained ordered anchors.
 
@@ -175,7 +224,9 @@ def fit_paths(image_path, request):
     proposals, unavailable = [], []
     for item in items:
         points = np.asarray(item["points"], dtype=float)
-        if len(points) < 3:
+        if len(points) < 3 and (
+            item["closed"] or float(np.linalg.norm(points[-1] - points[0])) < 4
+        ):
             unavailable.append({"id": item["id"], "reason": "INSUFFICIENT_CURVE_VERTICES"})
             continue
         if len(points) > 256:
@@ -190,18 +241,23 @@ def fit_paths(image_path, request):
             continue
         roi = image[top:bottom, left:right]
         size = min(roi.shape)
-        if size < 12:
+        straight = straight_stroke_candidate(item, roi, left, top)
+        if size < 12 and straight is None:
             unavailable.append({"id": item["id"], "reason": "INSUFFICIENT_CURVE_EXTENT"})
             continue
-        detected = cv2.HoughCircles(
-            cv2.GaussianBlur(roi, (3, 3), 0.7),
-            cv2.HOUGH_GRADIENT,
-            1,
-            max(5, size / 8),
-            param1=80,
-            param2=13,
-            minRadius=max(4, int(size / 10)),
-            maxRadius=max(5, int(size / 2)),
+        detected = (
+            None
+            if size < 12
+            else cv2.HoughCircles(
+                cv2.GaussianBlur(roi, (3, 3), 0.7),
+                cv2.HOUGH_GRADIENT,
+                1,
+                max(5, size / 8),
+                param1=80,
+                param2=13,
+                minRadius=max(4, int(size / 10)),
+                maxRadius=max(5, int(size / 2)),
+            )
         )
         circles = (
             []
@@ -216,11 +272,14 @@ def fit_paths(image_path, request):
             candidate, count = curve_candidate(item, circles, step=6)
         strategy = "ordered-arc-densification/1"
         if count < 3 or len(candidate["points"]) > 256:
-            candidate = connected_stroke_candidate(item, roi, left, top)
+            candidate = straight or connected_stroke_candidate(item, roi, left, top)
             if candidate is None:
                 unavailable.append({"id": item["id"], "reason": "NO_BOUNDED_CANDIDATE"})
                 continue
-            count, strategy = 0, "source-connected-stroke/1"
+            count, strategy = (
+                0,
+                ("source-ink-chord/1" if straight is not None else "source-connected-stroke/1"),
+            )
         support = path_support(image_path, {"source": request["source"], "items": [candidate]})[
             "checks"
         ][0]
@@ -246,7 +305,8 @@ def fit_paths(image_path, request):
         "quality_accepted": False,
         "scope": (
             "Readonly proposals only; Main chooses, existing independent source-model, Native, "
-            "Patch and full visual gates remain mandatory. No vertices/endpoints removed or "
-            "CAD writes performed."
+            "Patch and full visual gates remain mandatory. Arc/connected fits retain ordered "
+            "anchors; source-ink-chord may remove <=1.25px internal deviations only along "
+            "continuous actual ink, keeping endpoints/direction. No CAD writes performed."
         ),
     }

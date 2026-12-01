@@ -109,12 +109,23 @@ export function retainsSourceAnchors(item:SourceItem,proposal:{points:number[][]
  }
  return true;
 }
+/** Source-pixel chord proposals have a different, strictly bounded invariant.
+ * Independent source support/review still runs before any Native dispatch. */
+export function sourceChordPreservesScope(item:SourceItem,proposal:{points:number[][];closed:boolean;stroke_width:number}){
+ if(item.kind!=='path'||item.closed||proposal.closed||item.points.length<2||proposal.points.length!==2||!Number.isFinite(proposal.stroke_width)||proposal.stroke_width<.25||proposal.stroke_width>20)return false;
+ const first=item.points[0]!,last=item.points.at(-1)!;
+ if(!proposal.points.every((p,i)=>p.length===2&&p.every((v,j)=>Number.isFinite(v)&&Math.abs(v-(i?last:first)[j]!)<=1e-6)))return false;
+ const dx=last[0]-first[0],dy=last[1]-first[1],length=Math.hypot(dx,dy);if(length<4)return false;
+ let previous=-Infinity,deviation=0;
+ for(const [x,y]of item.points){const t=((x-first[0])*dx+(y-first[1])*dy)/length**2,d=Math.hypot(x-first[0]-t*dx,y-first[1]-t*dy);if(!Number.isFinite(t)||!Number.isFinite(d)||t<-.01||t>1.01||t<previous-.01||d>1.25+1e-9)return false;previous=t;deviation=Math.max(deviation,d);}
+ return deviation>=.35||Math.abs(proposal.stroke_width-(item.stroke_width??1))>(item.stroke_width??1)*.2;
+}
 export async function fitSourcePaths(root:string,workspace:string,runDirectory:string,path:string,index:ReferenceIndex,items:SourceItem[],signal:AbortSignal){
     const value=await localSourceCheck(root,workspace,runDirectory,path,{source:index.source,items:items.map(i=>({...i,stroke_width:i.kind==='path'?i.stroke_width??1:undefined}))},signal,'fit-paths'),r=value.report;
     const rows=[...r.proposals??[],...r.unavailable??[]];
-    if(r.method!=='source-curve-candidate/1'||!Array.isArray(r.proposals)||!Array.isArray(r.unavailable)||rows.length!==items.length||new Set(rows.map((row:any)=>row.id)).size!==items.length||rows.some((row:any)=>!items.some(i=>i.id===row.id))||r.proposals.some((row:any)=>!Array.isArray(row.path?.points)||row.path.points.length<3||row.path.points.length>256||row.path.points.some((p:any)=>!Array.isArray(p)||p.length!==2||p.some((v:unknown)=>typeof v!=='number'||!Number.isFinite(v)))||typeof row.path.closed!=='boolean'||!Number.isFinite(row.path.stroke_width)||row.source_support?.id!==row.id||row.source_support?.source_supported!==true))throw Error('SOURCE_CURVE_REPORT_INVALID');
-    if(r.proposals.some((row:any)=>!retainsSourceAnchors(items.find(i=>i.id===row.id)!,row.path)||row.fit_method!==undefined&&!['ordered-arc-densification/1','source-connected-stroke/1'].includes(row.fit_method)))throw Error('SOURCE_CURVE_ANCHORS_CHANGED');
-    return value as {path:string;report:{method:'source-curve-candidate/1';source_sha256:string;proposals:{id:string;path:{points:[number,number][];closed:boolean;stroke_width:number};fit_method?:'ordered-arc-densification/1'|'source-connected-stroke/1';source_support:unknown}[];unavailable:{id:string;reason:string}[];quality_accepted:false}};
+    if(r.method!=='source-curve-candidate/1'||!Array.isArray(r.proposals)||!Array.isArray(r.unavailable)||rows.length!==items.length||new Set(rows.map((row:any)=>row.id)).size!==items.length||rows.some((row:any)=>!items.some(i=>i.id===row.id))||r.proposals.some((row:any)=>!Array.isArray(row.path?.points)||row.path.points.length<(row.fit_method==='source-ink-chord/1'?2:3)||row.path.points.length>256||row.path.points.some((p:any)=>!Array.isArray(p)||p.length!==2||p.some((v:unknown)=>typeof v!=='number'||!Number.isFinite(v)))||typeof row.path.closed!=='boolean'||!Number.isFinite(row.path.stroke_width)||row.source_support?.id!==row.id||row.source_support?.source_supported!==true))throw Error('SOURCE_CURVE_REPORT_INVALID');
+    if(r.proposals.some((row:any)=>row.fit_method==='source-ink-chord/1'?!sourceChordPreservesScope(items.find(i=>i.id===row.id)!,row.path):!retainsSourceAnchors(items.find(i=>i.id===row.id)!,row.path)||row.fit_method!==undefined&&!['ordered-arc-densification/1','source-connected-stroke/1'].includes(row.fit_method)))throw Error('SOURCE_CURVE_ANCHORS_CHANGED');
+    return value as {path:string;report:{method:'source-curve-candidate/1';source_sha256:string;proposals:{id:string;path:{points:[number,number][];closed:boolean;stroke_width:number};fit_method?:'ordered-arc-densification/1'|'source-connected-stroke/1'|'source-ink-chord/1';source_support:unknown}[];unavailable:{id:string;reason:string}[];quality_accepted:false}};
 }
 export async function proposeSourceGaps(root:string,workspace:string,runDirectory:string,path:string,index:ReferenceIndex,input:Parameters<typeof compareSourceNative>[4],signal:AbortSignal){
  if(input.gap_scope&&(!/^[a-f0-9]{64}$/.test(input.gap_scope.evidence_sha256)||!input.gap_scope.boxes.length||input.gap_scope.boxes.length>64||input.gap_scope.boxes.some(b=>b.length!==4||b.some(n=>!Number.isSafeInteger(n))||b[0]<0||b[1]<0||b[2]>index.source.width||b[3]>index.source.height||b[2]<=b[0]||b[3]<=b[1]||Math.max(b[2]-b[0],b[3]-b[1])>512)))throw Error('SOURCE_GAP_SCOPE_INVALID');
