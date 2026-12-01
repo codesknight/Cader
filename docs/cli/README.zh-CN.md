@@ -974,3 +974,5 @@ bounds为原图左上原点、y向下的像素边界；rotation为CAD WCS角度�
 复杂源图修正的组查询默认使用原图像素，也可显式设置`coordinate_space=repair-normalized`，以本轮最初附带的主原图裁片为0..1坐标框。它不指CAD图或后续查看裁片。几何提案可用`geometry.coordinate_space=group-normalized`，相对于查询返回的`source_crop`；仍须复制原始`bounds/group_ref`，圆/弧半径按短边归一化，线宽仍为原图像素。程序先转换，再执行原有范围、归属、端口、权限与验收检查；越界不会被自动钳入允许范围。错误反馈包含实际源图框和当前缺陷框，二者不可混用。
 
 几何组查询还区分报告成员与额外局部/穿越成员。仅在`bounds`内提案，`effect_bounds`为只读验证halo；框外段由程序精确保留。不完整成员列表在派发前返回`expected_ids`，允许同一受控回合纠正；独立源图、Native、权限与视觉检查继续执行。
+
+几何组查询可返回受限的`source_observations`：原图像素坐标的横竖墨迹跨度。裁片可能切断笔画，交点可能合并，曲线/斜线可能无结果；可见墨迹厚度不是已批准的CAD线宽。模型仍须自主选择完整的源支持提案，并通过独立源角色、覆盖、拓扑、Native和视觉检查。源处理程序资源失败时不写CAD，交回Scheduler。

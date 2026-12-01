@@ -62,7 +62,7 @@ export interface ReferenceIndex {
 async function localSourceCheck(root: string, workspace: string, runDirectory: string, path: string, input: {
     source: ReferenceIndex['source'];
     [key: string]: unknown;
-}, signal: AbortSignal, mode: 'native' | 'paths' | 'gaps' | 'fit-paths' | 'geometry') {
+}, signal: AbortSignal, mode: 'native' | 'paths' | 'gaps' | 'fit-paths' | 'geometry' | 'geometry-observations') {
     const source = await readReferenceImage(workspace, path);
     if (createHash('sha256').update(source.data).digest('hex') !== input.source.sha256)
         throw new Error('REFERENCE_CHANGED_RESELECT_REQUIRED');
@@ -71,7 +71,7 @@ async function localSourceCheck(root: string, workspace: string, runDirectory: s
     const native = join(directory, id + '-input.json'), output = join(directory, id + '-result.json'), raw = JSON.stringify(input);
     await writeFile(native, raw, { flag: 'wx' });
     const python = resolve(root, 'cader-mcp/.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-    await runSourceHelper({python,args:['-m','cader_mcp.source_residual',path,native,output,...mode==='paths'?['--path-support']:mode==='gaps'?['--propose-gaps']:mode==='fit-paths'?['--fit-paths']:mode==='geometry'?['--geometry-support']:[]],root,signal,diagnostic:join(directory,id+'-failure.json'),metadata:{mode,source_sha256:input.source.sha256,input_sha256:createHash('sha256').update(raw).digest('hex')}});
+    await runSourceHelper({python,args:['-m',mode==='geometry-observations'?'cader_mcp.source_geometry_observations':'cader_mcp.source_residual',path,native,output,...mode==='paths'?['--path-support']:mode==='gaps'?['--propose-gaps']:mode==='fit-paths'?['--fit-paths']:mode==='geometry'?['--geometry-support']:[]],root,signal,diagnostic:join(directory,id+'-failure.json'),metadata:{mode,source_sha256:input.source.sha256,input_sha256:createHash('sha256').update(raw).digest('hex')}});
     const report = JSON.parse(await readFile(output, 'utf8'));
     if (report.source_sha256 !== input.source.sha256 || report.input_sha256 !== createHash('sha256').update(raw).digest('hex') || report.quality_accepted !== false || report.semantics !== 'not_verified')
         throw new Error('SOURCE_RESIDUAL_REPORT_BINDING_INVALID');
@@ -228,5 +228,5 @@ export async function indexReferenceSource(root: string, workspace: string, path
 
 
 export async function checkSourceGeometry(root:string,workspace:string,runDirectory:string,path:string,input:SourceGeometrySupportInput,signal:AbortSignal){
- const result=await localSourceCheck(root,workspace,runDirectory,path,{...input},signal,'geometry');return {path:result.path,report:parseSourceGeometrySupport(result.report,input)};
+ const result=await localSourceCheck(root,workspace,runDirectory,path,{...input},signal,input.observations_only?'geometry-observations':'geometry');return {path:result.path,report:parseSourceGeometrySupport(result.report,input)};
 }

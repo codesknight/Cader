@@ -63,6 +63,7 @@ export interface SourceGeometrySupportReport {
     ports_match: boolean;
     port_groups_match: boolean;
     protected_ports_match: boolean;
+    source_observations?: {contract:'source-axis-observations/1';coordinate_system:'original-source-pixels';min_run_pixels:number;truncated:boolean;runs:{axis:'horizontal'|'vertical';start:Point;end:Point;thickness:number;pixels:number}[];not_source_approval:true};
     path_checks: {
         id: string;
         source_supported: boolean;
@@ -75,6 +76,7 @@ export interface SourceGeometrySupportReport {
     semantics: 'not_verified';
 }
 export interface SourceGeometrySupportInput {
+    observations_only?:true;
     source: ReferenceIndex['source'];
     bounds: PixelBox;
     items: SourceItem[];
@@ -94,6 +96,10 @@ export function parseSourceGeometrySupport(value: unknown, input: SourceGeometry
     const topology = (t: SourceGeometryTopology) => t && integer(t.components) && integer(t.holes) && Array.isArray(t.ports) && t.ports.length <= 2048 && t.ports.every(p => ['top', 'bottom', 'left', 'right'].includes(p.side) && Number.isFinite(p.coordinate) && p.coordinate >= b[p.side === 'top' || p.side === 'bottom' ? 0 : 1] && p.coordinate <= b[p.side === 'top' || p.side === 'bottom' ? 2 : 3]) && groups(t);
     if (!r || r.method !== 'source-geometry-candidate-support/1' || r.source_sha256 !== input.source.sha256 || !same(r.bounds, b) || !same(r.proposed_item_ids, input.items.map(i => i.id)) || r.quality_accepted !== false || r.semantics !== 'not_verified' || typeof r.geometry_supported !== 'boolean' || typeof r.source_blank !== 'boolean' || r.source_blank !== (r.source_pixels === 0) || ![r.source_pixels, r.proposal_pixels, r.missing_pixels, r.unexplained_pixels].every(integer) || r.source_pixels > area || r.proposal_pixels > area || r.missing_pixels > r.source_pixels || r.unexplained_pixels > r.proposal_pixels || !topology(r.source_topology) || !topology(r.proposal_topology) || !Array.isArray(r.path_checks) || r.path_checks.length !== input.items.length || r.path_checks.some((c, i) => c.id !== input.items[i]!.id || typeof c.source_supported !== 'boolean' || ![c.rendered_pixels, c.unexplained_pixels, c.width_envelope_pixels, c.width_envelope_unexplained_pixels].every(integer)))
         throw Error('SOURCE_GEOMETRY_SUPPORT_REPORT_INVALID');
+    if(r.source_observations!==undefined){
+        const m=r.source_observations,point=(p:Point)=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&p[0]>=b[0]&&p[0]<b[2]&&p[1]>=b[1]&&p[1]<b[3];
+        if(!m||m.contract!=='source-axis-observations/1'||m.coordinate_system!=='original-source-pixels'||m.not_source_approval!==true||!Number.isSafeInteger(m.min_run_pixels)||m.min_run_pixels<3||m.min_run_pixels>11||typeof m.truncated!=='boolean'||!Array.isArray(m.runs)||m.runs.length>64||m.runs.some(v=>!['horizontal','vertical'].includes(v.axis)||!point(v.start)||!point(v.end)||!Number.isSafeInteger(v.thickness)||v.thickness<1||v.thickness>Math.max(b[2]-b[0],b[3]-b[1])||!integer(v.pixels)||v.pixels>area||v.pixels===0||(v.axis==='horizontal'?(v.start[1]!==v.end[1]||v.end[0]-v.start[0]+1<m.min_run_pixels):(v.start[0]!==v.end[0]||v.end[1]-v.start[1]+1<m.min_run_pixels))))throw Error('SOURCE_GEOMETRY_OBSERVATIONS_INVALID');
+    }
     const a = r.source_topology.ports, z = r.proposal_topology.ports, ports = a.length === z.length && a.every(p => z.filter(q => near(p, q)).length === 1) && z.every(q => a.filter(p => near(p, q)).length === 1), protectedPorts = input.ports.every(p => a.some(q => near(p, q)));
     const canonical = (g: number[][]) => g.map(r => [...r].sort((a, b) => a - b)).sort((a, b) => a[0]! - b[0]!);
     const mapping = z.map(q => a.findIndex(p => near(p, q))), portGroups = ports && same(canonical(r.source_topology.port_groups), canonical(r.proposal_topology.port_groups.map(g => g.map(i => mapping[i]!))));
