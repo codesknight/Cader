@@ -11,6 +11,15 @@ export interface SourceRepairInspection {
  review:Review;usable_for_replanning:boolean;quality_accepted:false;
 }
 
+/** Images for Main planning use the SAME observed window as the review.
+ * Never ask Main to guess raw PNG offsets or apply a source crop to CAD pixels. */
+export function sourceRepairPlanningViews(review:Review,crop:Crop){
+ const e=review.evidence as any,source=e?.review_scope?.view?.sourceView?.crop,frame=e?.plot_frame;
+ const valid=(c:any)=>c&&[c.left,c.top,c.width,c.height].every(Number.isSafeInteger)&&c.left>=0&&c.top>=0&&c.width>0&&c.height>0;
+ if(!review.review_valid||!valid(crop)||!Number.isSafeInteger(e?.width)||!Number.isSafeInteger(e?.height)||e.width<=0||e.height<=0||!Array.isArray(frame?.world_window)||frame.world_window.length!==4||!frame.world_window.every(Number.isFinite)||!valid(source)||source.left>crop.left||source.top>crop.top||source.left+source.width<crop.left+crop.width||source.top+source.height<crop.top+crop.height||typeof e?.capture_receipt?.file_path!=='string'||!e.capture_receipt.file_path||!valid(frame?.crop)||frame.crop.left+frame.crop.width>e.width||frame.crop.top+frame.crop.height>e.height||sourceDigest(frame.world_window)!==sourceDigest(e.review_scope.view.world_window))throw Error('SOURCE_REPAIR_PLANNING_IMAGES_UNBOUND');
+ return {imageView:{crop:structuredClone(source),display_scale:Math.min(8,Math.max(1,Math.ceil(768/Math.max(source.width,source.height))))},comparisonImage:e.capture_receipt.file_path as string,comparisonImageView:{crop:structuredClone(frame.crop)}};
+}
+
 /** One controlled entry: reuse eligible actual pixels or capture a fresh local
  * source/CAD pair. A valid failed verdict is useful repair evidence, never task
  * acceptance. The final original-window definitions are not changed. */

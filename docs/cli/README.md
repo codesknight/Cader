@@ -941,3 +941,6 @@ Controlled repair review reuses results only when the source, current document/N
 
 
 Before repair planning, the Scheduler verifies pending acknowledged batches and obtains a current local source/CAD comparison, reusing eligible evidence. A locally clear observation skips edits for that old defect only; complete original windows and final DWG acceptance remain mandatory. A clear reference image does not prove the CAD is correct. An undispatched exact exterior-port proposal refusal returns boundary/port feedback for bounded same-turn correction; unknown writes, Native drift and technical failures retain their existing recovery rules.
+
+
+Repair planning receives the current paired reference A and CAD B directly. The source uses the observed source window; CAD uses its observed plot-frame pixel crop. The model need not guess raw PNG offsets, and source coordinates are never applied as CAD pixels. Missing frames or changed evidence remain pending.
