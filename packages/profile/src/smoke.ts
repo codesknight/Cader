@@ -110,7 +110,7 @@ export {sourceSegmentInterval,splitSourceGeometry,sourceExteriorSegments} from '
 export {sourcePrimitivePath,sourceGeometryTargets,sourceGeometryPenBounds} from './source-geometry-primitives.js';
 export {sourceGeometryGroup} from './source-geometry-group.js';
 
-export {sourceGeometryCandidate,prepareSourceGeometryRevision,reconcileSourceGeometryRevision,sourceGeometryProjection,finalizeSourceGeometryRevision} from './source-geometry-revision.js';
+export {sourceGeometryMigrationBudget,sourceGeometryCandidate,prepareSourceGeometryRevision,reconcileSourceGeometryRevision,sourceGeometryProjection,finalizeSourceGeometryRevision} from './source-geometry-revision.js';
 export {sourceGeometrySupportInput,assertSourceGeometryEvidence} from './source-geometry-evidence.js';
 export {inspectSourceRepair,sourceRepairPlanningViews} from './source-repair-inspection.js';
 

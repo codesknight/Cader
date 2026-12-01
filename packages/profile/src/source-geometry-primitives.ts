@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PixelBox, SourceItem } from '@cader/dsh-adapter';
 import type { SourcePoint, SourceGeometryPath } from './source-geometry-clip.js';
+export const MAX_SOURCE_GEOMETRY_SHAPES = 16;
 export type SourceGeometryPrimitive = {
     kind: 'line';
     start: SourcePoint;
@@ -106,7 +107,7 @@ export function sourceGeometryTargets(source: {
 }, bounds: PixelBox, shapes: SourceGeometryPrimitive[]): Extract<SourceItem, {
     kind: 'path';
 }>[] {
-    if (!/^[a-f0-9]{64}$/.test(source.sha256) || bounds.length !== 4 || !bounds.every(Number.isSafeInteger) || bounds[0] < 0 || bounds[1] < 0 || bounds[2] > source.width || bounds[3] > source.height || bounds[2] <= bounds[0] || bounds[3] <= bounds[1] || Math.max(bounds[2] - bounds[0], bounds[3] - bounds[1]) > 480 || !Array.isArray(shapes) || shapes.length > 16)
+    if (!/^[a-f0-9]{64}$/.test(source.sha256) || bounds.length !== 4 || !bounds.every(Number.isSafeInteger) || bounds[0] < 0 || bounds[1] < 0 || bounds[2] > source.width || bounds[3] > source.height || bounds[2] <= bounds[0] || bounds[3] <= bounds[1] || Math.max(bounds[2] - bounds[0], bounds[3] - bounds[1]) > 480 || !Array.isArray(shapes) || shapes.length > MAX_SOURCE_GEOMETRY_SHAPES)
         throw Error('SOURCE_GEOMETRY_PROPOSAL_SCOPE');
     const effect: PixelBox = [bounds[0] - 14, bounds[1] - 14, bounds[2] + 14, bounds[3] + 14];
     if (effect[0] < 0 || effect[1] < 0 || effect[2] >= source.width || effect[3] >= source.height)

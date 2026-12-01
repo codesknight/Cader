@@ -48,6 +48,13 @@ export interface SourceGeometryRevision {
     local_review?: unknown;
 }
 const overlaps = (a: PixelBox, b: PixelBox) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+/** Query and compiler use exactly the same geometry-migration admission.
+ * Historical single-path revisions are provenance, not this separate quota. */
+export function sourceGeometryMigrationBudget(work: SourceWorklist, group: SourceGeometryGroup) {
+    const lineage = new Set(group.prior.flatMap(p => [p.item.id, ...p.state.geometry_lineage ?? []]));
+    const used = (work.source_geometry_revisions ?? []).filter(r => overlaps(r.group.bounds, group.bounds) || r.group.prior.some(p => lineage.has(p.item.id) || p.state.geometry_lineage?.some(id => lineage.has(id)))).length;
+    return { used, limit: 3, remaining: Math.max(0, 3 - used), old_path_revisions_consume_this_budget: false, quality_accepted: false };
+}
 /** A new representation has separate bounded migration history. Old path
  * revisions remain attached as provenance and are never reset or replayed. */
 export function sourceGeometryCandidate(index: ReferenceIndex, work: SourceWorklist, group: SourceGeometryGroup, proposal: SourceGeometryProposal) {
@@ -57,7 +64,7 @@ export function sourceGeometryCandidate(index: ReferenceIndex, work: SourceWorkl
     if (proposal.group_ref !== group.group_ref || sourceDigest(proposal.bounds) !== sourceDigest(group.bounds) || group.parent_index_sha256 !== work.index_sha256 || group.source_sha256 !== index.source.sha256)
         throw Error('SOURCE_GEOMETRY_GROUP_CHANGED');
     const lineage = new Set(group.prior.flatMap(p => [p.item.id, ...p.state.geometry_lineage ?? []]));
-    if ((work.source_geometry_revisions ?? []).filter(r => overlaps(r.group.bounds, group.bounds) || r.group.prior.some(p => lineage.has(p.item.id) || p.state.geometry_lineage?.some(id => lineage.has(id)))).length >= 3)
+    if (sourceGeometryMigrationBudget(work, group).remaining === 0)
         throw Error('SOURCE_GEOMETRY_MIGRATION_LIMIT');
     const inside = sourceGeometryTargets(index.source, proposal.bounds, proposal.shapes);
     // Raster proximity cannot prove CAD connectivity. Every preserved exterior

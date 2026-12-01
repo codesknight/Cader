@@ -1,3 +1,4 @@
+import {MAX_SOURCE_GEOMETRY_SHAPES} from './source-geometry-primitives.js';
 import {matchingSourceLabelConfirmation,pendingSourceLabelQuestions,sourceLabelConfirmationMemberships,pendingConfirmedSourceLabelOwner} from './source-label-confirmation.js';
 import {knownSourceTexts,knownSourceTextObservation,assertSourceTextRefitScope} from './source-text-inspection.js';
 import {SOURCE_LABEL_REPORT_REVISION,SOURCE_LABEL_ORIENTATION_REVISION,sourceLabelSearchCrop,assertToolArguments} from '@cader/dsh-adapter';
@@ -7,7 +8,7 @@ import {sourcePathCandidate,prepareSourcePathRefinement,sourcePathRepairContext,
 import {IMAGE_VIEW_PREPARATION} from '@cader/dsh-adapter';
 import type {SourcePathCandidate} from './source-path-refinement.js';
 import {sourceGeometryGroup} from './source-geometry-group.js';
-import {sourceGeometryCandidate,prepareSourceGeometryRevision,finalizeSourceGeometryRevision} from './source-geometry-revision.js';
+import {sourceGeometryCandidate,sourceGeometryMigrationBudget,prepareSourceGeometryRevision,finalizeSourceGeometryRevision} from './source-geometry-revision.js';
 import type {SourceGeometryProposal} from './source-geometry-revision.js';
 import {sourceGeometrySupportInput,assertSourceGeometryEvidence} from './source-geometry-evidence.js';
 import {sourceLabelCandidate,sourceLabelGroup,assertSourceLabelEvidence,prepareSourceLabelRevision,finalizeSourceLabelRevision} from './source-label-revision.js';
@@ -740,7 +741,7 @@ export async function runIndexedRegions(c: Context) {
                     assertToolArguments(geometryGroupTool!,args);await c.assertSource();
                     if(work.pending_source_geometry)return JSON.stringify({pending_geometry_proposal:work.pending_source_geometry.proposal,ids:work.pending_source_geometry.group.prior.map(p=>p.item.id),quality_accepted:false});
                     const scope=sourcePathRepairContext(index,work,tile,region.source_path_pending_review??region.window_review,region.source_path_group_state?.cursor??0,[],region.source_path_group_state?.groups),g=sourceGeometryGroup(index,work,(args as {bounds:[number,number,number,number]}).bounds,{tile,crop:scope.crop,source_ids:scope.source_ids});
-                    return JSON.stringify({bounds:g.bounds,effect_bounds:g.effect_bounds,group_ref:g.group_ref,ids:g.prior.map(p=>p.item.id),exterior_count:g.outside.length,protected_ports:g.protected_ports,exterior_certificate:g.exterior_certificate,prior_path_revision_counts:g.prior.map(p=>({id:p.item.id,count:(p.state.path_revision_history?.length??0)+(p.state.path_revision?1:0)})),coordinate_system:'ORIGINAL source pixels, top-left origin, y down; degrees clockwise',quality_accepted:false});
+                    return JSON.stringify({bounds:g.bounds,effect_bounds:g.effect_bounds,group_ref:g.group_ref,ids:g.prior.map(p=>p.item.id),exterior_count:g.outside.length,protected_ports:g.protected_ports,exterior_certificate:g.exterior_certificate,migration_budget:sourceGeometryMigrationBudget(work,g),representation_capacity:{max_shapes:MAX_SOURCE_GEOMETRY_SHAPES,prior_path_count:g.prior.length,prior_path_count_is_not_required_new_shape_count:true,unit:'One line/rectangle/circle/arc/nonbacktracking polyline is one new shape, not one per old path or segment. Main must propose complete source-supported geometry; count the actual shapes array. Whole-Patch leaf capacity and every source/Native/visual gate remain separate.'},prior_path_revision_counts:g.prior.map(p=>({id:p.item.id,count:(p.state.path_revision_history?.length??0)+(p.state.path_revision?1:0)})),coordinate_system:'ORIGINAL source pixels, top-left origin, y down; degrees clockwise',quality_accepted:false});
                 }
             }:undefined;
             const labelReviewTool:ToolDefinition|undefined=sourceBatch.canRefineLabel?{

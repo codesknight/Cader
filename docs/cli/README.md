@@ -966,3 +966,5 @@ A separately reviewed new saved checkpoint may be assembled by the trusted Host 
 ### Independent review of traced labels
 
 Paths may represent text in complex redraws. When a local curve fit has no candidate, Harness can reuse bounded localization and independent source-label readers to check one complete, isolated, in-scope hypothesis without CAD writes. Main may select a supported exact proposal for controlled label migration. OCR and source review grant neither write permission nor drawing acceptance. Technical or evidence failures yield to Scheduler; regional, global and saved-DWG verification remain mandatory.
+
+Local geometry-group queries expose `migration_budget` from the same program function used by the compiler. Old path revision history does not consume this separate group-migration quota, and old path count does not determine new shape count. Main uses the actual proposed shapes and returned bound. Available capacity grants neither source approval, permission nor acceptance.
