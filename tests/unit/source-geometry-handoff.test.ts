@@ -5,3 +5,17 @@ test('DSH hands a geometry index implementation error back immediately instead o
  runtime.ctx.on('llm/stream',async function*():AsyncGenerator<StreamChunk>{calls++;if(calls>1)throw Error('Must yield before another model step');const args='{}',name=tool.name,id='geometry-error' as any;yield{type:'block-start',index:0,blockType:'tool-call'};yield{type:'tool-call-delta',index:0,id,name,argumentsDelta:args};yield{type:'block-end',index:0,block:{type:'tool-call',id,name,arguments:args}};yield{type:'finish',reason:{kind:'tool-calls'}};});
  try{const result=await runtime.run('MainAgent','Offline error handoff fixture',{harnessTask:true,onlyTools:[tool.name],extraTools:[tool]});assert.equal(calls,1);assert.equal(result.handoff?.kind,'verification');assert.equal(result.handoff?.code,'SOURCE_GEOMETRY_PATH_INVALID');}finally{await runtime.dispose();if(old===undefined)delete process.env.CADER_GEOMETRY_ERROR_FIXTURE;else process.env.CADER_GEOMETRY_ERROR_FIXTURE=old;}
 });
+
+test('DSH returns an exact exterior-port proposal refusal for correction without ending the turn',async()=>{
+ const old=process.env.CADER_GEOMETRY_RETRY_FIXTURE;process.env.CADER_GEOMETRY_RETRY_FIXTURE='offline-fixture';
+ const config=await loadConfig(process.cwd());config.profiles=config.profiles.map(p=>({...p,api_key_env:'CADER_GEOMETRY_RETRY_FIXTURE'}));
+ const events:any[]=[];const runtime=await createLiveRuntime({...config,root:process.cwd(),runDirectory:await mkdtemp(resolve('.cader/tests/geometry-retry-')),executionTools:[{name:'mcp__autocad__draw_polyline',description:'Offline fixture; no dispatch allowed',parameters:{type:'object'},output:{schema:{type:'string'},render:()=>[]},async execute(){throw Error('Unexpected Native dispatch');}}],onEvent:e=>events.push(e)});let models=0,compiles=0;
+ runtime.ctx.on('llm/stream',async function*(request):AsyncGenerator<StreamChunk>{
+  models++;if(models===3){yield{type:'finish',reason:{kind:'stop'}};return;}
+  if(models===2)assert.match(JSON.stringify(request.messages),/SOURCE_GEOMETRY_EXTERIOR_CONNECTION_REQUIRED/);
+  const name='cader_apply_source_batch',id=('retry-'+models)as any,args=JSON.stringify({ids:['old'],mode:'refine-source-geometry',geometry:{group_ref:'a'.repeat(64),bounds:[0,0,20,20],shapes:[{kind:'line',start:[0,10],end:[20,10]}]}});
+  yield{type:'block-start',index:0,blockType:'tool-call'};yield{type:'tool-call-delta',index:0,id,name,argumentsDelta:args};yield{type:'block-end',index:0,block:{type:'tool-call',id,name,arguments:args}};yield{type:'finish',reason:{kind:'tool-calls'}};
+ });
+ try{const result=await runtime.run('MainAgent','Explicitly offline proposal correction fixture',{harnessTask:true,cadAction:true,onlyTools:['mcp__autocad__draw_polyline','cader_apply_cad_patch','cader_apply_source_batch'],sourceBatch:{canRefineGeometry:true,async compile(){compiles++;if(compiles===1)throw Error('SOURCE_GEOMETRY_EXTERIOR_CONNECTION_REQUIRED');throw Error(JSON.stringify({code:'SOURCE_GEOMETRY_SOURCE_SUPPORT_REQUIRED',dispatched:false,source_feedback:'Further source evidence is required'}));}}as any});assert.equal(models,3,JSON.stringify({compiles,result,events:events.filter(e=>e.type==='tool.result')}));assert.equal(compiles,2);assert.equal(result.handoff,undefined);}
+ finally{await runtime.dispose();if(old===undefined)delete process.env.CADER_GEOMETRY_RETRY_FIXTURE;else process.env.CADER_GEOMETRY_RETRY_FIXTURE=old;}
+});

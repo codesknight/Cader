@@ -677,3 +677,7 @@ BUG197补充：检查点迁移必须拒绝现代源标注缺初始墨迹证明�
 2026-12-01 / BUG202 / #20：`pnpm typecheck`、`pnpm test`1126/1126（0skip）、`pnpm smoke`通过；Python ruff check/format --check、pytest129 passed、cader-mcp协议smoke通过。原始索引实际只读核对3,954路径从3错误变为0错误，0模型/CAD。DSH证明组查询实现错误只耗1个fixture模型步后交回Scheduler；新增旧粗线跨框/不相关位置及新内部限制保留反例。真实66已自主选新工具，但尚无几何替换成功，119544668累计tokens/3445steps/round43保留；整图未验收。详见[记录](2026-12-01-existing-path-width-compatibility.md)。
 
 2026-12-01 / BUG203 / #20：`pnpm typecheck`、`pnpm test`1139/1139（0skip）、`pnpm smoke`通过；Python/MCP未改，沿用已通过129项记录。新增10个缓存/补拍/Native/像素/invalid/QUOTA/范围组件反例、1个真实DSH确定性模型“新失败观察后同轮修正”场景、2个安全原因交接反例。首次fixture隐式any及错误类型属性编译失败已修正，原失败保留。真实67完成一处新TEXT替换及自动批次视觉pass、0unknown；第二处按完整已派发批次执行后安全保存。新的真实补拍和原35窗口/全局/DWG尚未通过。见[记录](2026-12-01-repair-inspection-fresh-capture.md)。
+
+
+## 2026-12-01 BUG204 / #20
+`pnpm typecheck`、`pnpm test`1142/1142、`pnpm smoke`通过。新增当前CAD修正观察、局部清晰跳过无谓编辑、精确端点拒绝可调整、已确认标注待验优先的DSH确定性fixture。首次测试失败（fixture未暴露CAD工具及缺少历史证据空值处理）保留，已修正并完整复跑。Python/MCP未改未重测。真实原始35窗口/全局/DWG仍未通过，不以离线结果替代。

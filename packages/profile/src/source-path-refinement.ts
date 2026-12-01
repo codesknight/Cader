@@ -62,7 +62,7 @@ export function currentSourceRepairReports(index:ReferenceIndex,document:string,
  const full=sourceDigest(entities);
  return reports.filter(r=>{
   const e=r?.evidence,s=e?.review_scope,c=e?.capture_receipt;
-  if(!r?.review_valid||e.document!==document||s?.source_sha256!==index.source.sha256||c?.stage!=='complete'||c.restoration_verified!==true||c.cleanup_verified!==true||c.mutation_uncertain!==false)return false;
+  if(!r?.review_valid||e?.document!==document||s?.source_sha256!==index.source.sha256||c?.stage!=='complete'||c.restoration_verified!==true||c.cleanup_verified!==true||c.mutation_uncertain!==false)return false;
   if(e.reference?.sha256!==index.source.sha256&&!(s.evidence_mode==='cad-render-only'&&s.source_verification?.source_sha256===index.source.sha256))return false;
   const gap=s.source_gap_batch;
   if(gap&&(gap.index_sha256!==sourceDigest(index)||!Array.isArray(gap.entity_ids)||!gap.entity_ids.length))return false;
