@@ -725,3 +725,5 @@ pnpm typecheck、pnpm test **1210/1210**、pnpm smoke通过；最终实际日志
 ## 2026-12-01 / BUG214 / #20 — 显式修正坐标框
 
 `pnpm typecheck`、`pnpm test` **1253/1253**（0skip）、`pnpm smoke`通过。新增20项：source/repair/group框架明确区分、不同源展示与缺陷框、像素边界浮点回环、所有形状/半径/线宽单位、默认兼容与未知框架拒绝、端口不变、错误参数后真实DSH同轮纠正且只执行有效fixture写入。两次fixture次序断言失败保留，生产检查未放宽。Python/MCP未改未重测。真实模型工具集可见与参数越界日志已证实；底层图像传输矩阵错误仍无证据。修复版真实原图回归待安全边界加载，不能报告完成。见[记录](2026-12-01-explicit-repair-coordinate-frames.md)。
+
+2026-12-01 / #20 BUG214完整组反馈后续：Node24 `pnpm typecheck`、最终 `pnpm test` **1254/1254，0skip**、`pnpm smoke`通过。新增真实DSH/确定性源及Native fixture成员错误→派发前expected_ids→同回合正确组才写入；非真实CAD验收。最初定向tsx命令因依赖不存在失败；更正为已构建JS，修正fixture遗漏第三步后完整复验通过。失败记录保留于私有运行目录；Python/MCP未改未重测。真实77保存4058、0unknown，独立完整Native复核进行中；全35/全局/最终DWG仍未验收。
