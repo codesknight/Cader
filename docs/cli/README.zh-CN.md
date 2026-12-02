@@ -1009,3 +1009,5 @@ MCP明确声明`query_entity_presence`能力时，删除成功的Native ACK后�
 
 整窗/局部配对视觉检查可获得`native_window_catalog.observed_text`：当前CAD查询中的文字与WCS框，最多32条、2048字符，并显示省略数和哈希。它用于核对视觉读字分歧，不是原图期望、逐字像素对应或可读性通过。原图独立读取、实际图像及所有完整验收条件仍必需。
 完整源窗口的视觉缺陷需提供`reference_target={description,literal?}`：对象描述不含父报告坐标，真正印在图上的数值/坐标可作为待查literal。独立编号原图定位只接收语义目标，不接收父type/location/猜测框；`source-object-grid/2`与旧报告隔离。定位不是文字事实、CAD缺陷或写入批准，无法定位仍待验；所有源/Native/完整窗口/全局/DWG门保留。
+
+局部几何修正的查询会提供绑定当前组的`protected_port_references`。支持该Schema的运行时允许line端点/polyline顶点使用`{protected_port:index}`，由程序解析为精确几何边界点；它不同于裁片最后一个像素，且不代表源图或写入批准。普通数字不会自动吸附，错组、非法引用及缺失连接仍被拒绝；完整源、Native、权限和视觉检查继续执行。进行中的旧运行时不会热更新。

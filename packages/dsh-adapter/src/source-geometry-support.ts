@@ -30,10 +30,15 @@ export type SourceGeometryPrimitive = {
     closed: boolean;
     width?: number;
 };
+/** A named endpoint in the exact freshly queried geometry group, not a pixel. */
+export type SourceGeometryPortReference = { protected_port: number };
+export type SourceGeometryInputPrimitive = Exclude<SourceGeometryPrimitive, { kind: 'line' | 'polyline' }>
+    | { kind: 'line'; start: Point | SourceGeometryPortReference; end: Point | SourceGeometryPortReference; width?: number }
+    | { kind: 'polyline'; points: (Point | SourceGeometryPortReference)[]; closed: boolean; width?: number };
 export interface SourceGeometryProposal {
     group_ref: string;
     bounds: PixelBox;
-    shapes: SourceGeometryPrimitive[];
+    shapes: SourceGeometryInputPrimitive[];
     coordinate_space?: 'source-pixels' | 'group-normalized';
 }
 export interface SourceGeometryPort {

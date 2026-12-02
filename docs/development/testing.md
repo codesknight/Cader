@@ -14,6 +14,8 @@
 
 # 测试记录
 
+2026-12-02 / #20 / BUG232：Node24.9.0/pnpm11.28.5，`pnpm typecheck`、64项几何端口定向、`pnpm test`1480/1480（0skip）及`pnpm smoke`通过。新增实际DSH+Scheduler夹具核对命名端点通过原完整迁移与视觉流程，模型/源/Native为确定性fixture。实际大图的组/报告哈希离线诊断0模型/0CAD；新版本未加载，真实端口引用、原35窗/全局/DWG仍待验。Python未改未重测。详见[BUG232](2026-12-02-geometry-port-references.md)，私有日志`bug232-typecheck-final.log`、`bug232-targeted.log`、`bug232-node-full.log`、`bug232-smoke.log`。
+
 2026-11-24 REQ-045：`pnpm typecheck`、`pnpm test` **188/188**、`pnpm smoke`通过；smoke为真实DSH组件/确定性模型，不冒充真实模型或CAD。原始电路手稿多次真实模型+AutoCAD记录已保留：一轮完成21单元、95 committed/0 unknown，DWG23071字节/83实体经原生同hash副本只读打开及几何/文字核对，但质量待验（不是完整通过）。最新质量回归仍执行，见[逐次实际结果](../validation/2026-11-24-reference-circuit-fix.md)。此轮未修改独立AutoCAD-MCP或Cader Python产品代码；不把以前Python结果冒充本轮新验收。
 
 2026-11-24 REQ-044只读审计：核对手稿重绘quality/events/verification、模型8192输出上限、目标DWG不存在、1个绘制模型步骤/0派发/0unknown及正常会话锁；源码验证多端/串联Schema缺口和首4标注覆盖。查看授权原图，未调用MCP/模型/原生CAD，未执行恢复或运行时变更；本轮不新增回归通过声明，原始失败保留。[记录](../validation/2026-11-24-reference-circuit-audit.md)。

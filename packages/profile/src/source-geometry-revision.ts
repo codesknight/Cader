@@ -1,12 +1,12 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseReferenceIndex } from '@cader/dsh-adapter';
-import type { ReferenceIndex, SourceItem, PixelBox } from '@cader/dsh-adapter';
+import type { ReferenceIndex, SourceItem, PixelBox, SourceGeometryInputPrimitive } from '@cader/dsh-adapter';
 import { sourceDigest, assertSourceWorklist, sourceItemOperation, verifySourceCheckpoint, cadRequestDigest } from './source-worklist.js';
 import type { SourceWorklist, SourceState } from './source-worklist.js';
 import type { CadOperationRecord } from './execution.js';
-import { sourceGeometryTargets, sourceGeometryPixelShapes } from './source-geometry-primitives.js';
-import type { SourceGeometryPrimitive } from './source-geometry-primitives.js';
+import { sourceGeometryTargets } from './source-geometry-primitives.js';
+import { sourceGeometryResolvedPixelShapes } from './source-geometry-port-references.js';
 import type { SourceGeometryGroup } from './source-geometry-group.js';
 import { assertSourceGeometryEvidence } from './source-geometry-evidence.js';
 import type { SourceGeometryEvidence } from './source-geometry-evidence.js';
@@ -17,7 +17,7 @@ type Leaf = {
 export interface SourceGeometryProposal {
     group_ref: string;
     bounds: PixelBox;
-    shapes: SourceGeometryPrimitive[];
+    shapes: SourceGeometryInputPrimitive[];
     coordinate_space?: 'source-pixels' | 'group-normalized';
 }
 export interface SourceGeometryRevision {
@@ -67,7 +67,7 @@ export function sourceGeometryCandidate(index: ReferenceIndex, work: SourceWorkl
     const lineage = new Set(group.prior.flatMap(p => [p.item.id, ...p.state.geometry_lineage ?? []]));
     if (sourceGeometryMigrationBudget(work, group).remaining === 0)
         throw Error('SOURCE_GEOMETRY_MIGRATION_LIMIT');
-    const inside = sourceGeometryTargets(index.source, proposal.bounds, sourceGeometryPixelShapes(proposal.bounds, proposal.shapes, proposal.coordinate_space));
+    const inside = sourceGeometryTargets(index.source, proposal.bounds, sourceGeometryResolvedPixelShapes(group, proposal.shapes, proposal.coordinate_space));
     // Raster proximity cannot prove CAD connectivity. Every preserved exterior
     // endpoint must have an exact replacement vertex at the same boundary.
     for (const port of group.protected_ports) {
