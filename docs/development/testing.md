@@ -1,3 +1,5 @@
+2026-12-03 / #20 / progressive-drawing复合标注分解：`pnpm typecheck`、`pnpm test`（1480/1480，0skip）、`pnpm smoke`及`git diff --check`通过；smoke为DSH组件fixture，非付费模型/真实CAD。仅修改既有Skill资源及记录，无新测试镜像Markdown内容。实际Main加载哈希和选择效果待核，原始35窗口/全局/DWG尚未验收。Python/MCP产品未改，不重复其测试。私有日志`compound-skill-typecheck.log`、`compound-skill-tests.log`、`compound-skill-smoke.log`。
+
 2026-11-25 REQ-045：最新typecheck、201/201测试、DSH组件smoke通过。覆盖MALFORMED_RESPONSE响应恢复的已确认/未知/耗尽边界、CAD视觉4请求×2轮无假通过，规划确认保持同轮。第33轮65确认/0unknown因格式损坏停止并保存18841字节待验DWG，第34轮明确源分歧0写入停止；同图第35轮执行中，尚未宣称完整交付。
 
 2026-11-24源网仲裁前置：最新197/197、typecheck、DSH组件smoke通过。新增明确分歧实际DSH恢复原分组/三方冲突拒绝、漏项去重、Scheduler源分区反驳固定契约时不做无效几何修正。第32轮源期望不匹配97确认/0unknown且待验DWG20378字节保留，第33轮同原图实测继续。
