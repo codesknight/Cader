@@ -3,7 +3,7 @@ import {sourceGroundingCacheKey,locateSourceDefect as locateSourceDefectGrid} fr
 import {nominalPlotFrame} from './plot-frame.js';
 import type {CaptureReceipt} from './capture-evidence.js';
 import { readFile } from 'node:fs/promises';
-import { assertSourceBodyLayout } from '@cader/config';
+import { assertSourceBodyLayout, MAX_CORRECTION_ROUNDS } from '@cader/config';
 import { resolve, relative } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { Context } from '@deepseek-ai/cordis';
@@ -103,7 +103,7 @@ export async function createLiveRuntime(options: LiveOptions) {
   const emit = (event: PublicEvent) => options.onEvent?.({ at: new Date().toISOString(), ...event });
   let steps = 0, calls = 0, delegations = 0, visualReviews = 0, visualModelCalls = 0, sourceReviewReservations=0;
   const correctionRoundLimit=options.runtime.max_correction_rounds??3;
-  if(!Number.isSafeInteger(correctionRoundLimit)||correctionRoundLimit<1||correctionRoundLimit>64)throw Error('REPAIR_ROUND_LIMIT_INVALID');
+  if(!Number.isSafeInteger(correctionRoundLimit)||correctionRoundLimit<1||correctionRoundLimit>MAX_CORRECTION_ROUNDS)throw Error('REPAIR_ROUND_LIMIT_INVALID');
   // Existing bounded stages: initial2 + components1 + nets2 + label inventory1
   // + first-pass batches(32/4) + one retry per label. Not Agent delegation.
   const sourceReviewLimit=2+1+2+1+Math.ceil(32/4)+32+2;

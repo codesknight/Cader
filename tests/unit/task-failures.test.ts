@@ -7,6 +7,16 @@ import { createLiveRuntime, LlmError, defineTool, CadObservationTimeoutError } f
 import type { StreamChunk } from '@cader/dsh-adapter';
 import { runTask, runLiveSmoke, describeFailure, failureFromError,agentFailure } from '@cader/profile';
 
+for(const cause of ['REPAIR_ROUND_LIMIT_INVALID','arbitrary-private-provider-response'])test('quality runtime init failure preserves prior task context without invented0/3 or a missing quality report: '+cause,async()=>{
+ const prior={task_id:'existing-task',phase:'pending_verification',correction_round:64,correction_round_limit:64},factory:typeof createLiveRuntime=async()=>{throw Error(cause);};
+ const owner:any={facts:()=>({transport:'connected',frozen:false,operations:[],session_counts:{committed:0,unknown:0}})};
+ const report=await runTask(process.cwd(),{task:'新建图纸，绘制一个房子和树',permissionMode:'ask',executionTools:[],executionOwner:owner,executionState:owner.facts,taskState:()=>prior},factory);
+ assert.equal(report.ok,false);assert.equal(report.quality,null);assert.deepEqual(report.task_context,prior);assert.equal(report.errorCode,cause==='REPAIR_ROUND_LIMIT_INVALID'?cause:'RUNTIME_INIT_FAILED');
+ assert.match(report.text,/本次未返回有效的质量验收结果/);assert.match(report.text,/verification\.json/);assert.doesNotMatch(report.text,/修正轮次：0\/3|验收计划未建立|quality\.json|arbitrary-private-provider-response/);
+ const saved=JSON.parse(await readFile(report.runDirectory+'/verification.json','utf8'));assert.deepEqual(saved.task_context,prior);assert.equal(saved.errorCode,report.errorCode);assert.doesNotMatch(JSON.stringify(saved),/arbitrary-private-provider-response/);
+ if(cause==='REPAIR_ROUND_LIMIT_INVALID')assert.equal(report.source,'configuration');
+});
+
 test('typed readonly CAD timeout preserves evidence and reports pending observation without a write outcome claim',()=>{
  const original={error:{message:'TimeoutError: The operation was aborted due to timeout'}};
  const error=new CadObservationTimeoutError('execute_observed_operation',original);

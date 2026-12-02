@@ -99,3 +99,33 @@ test('an unchanged failed first window does not starve an unseen window or gain 
  c.runtime.reviewCadView=original;await runIndexedRegions(c);
  assert.equal(observed.questions.length,2,'Only the unseen second window is newly sampled');assert.equal(p.regions[0].status,'blocked');assert.equal(sourceDigest(p.regions[0].window_review),failed);assert.equal(p.regions[1].status,'verified');assert.equal(observed.models,0);assert.ok(Object.values(work.items).every(s=>s.status==='committed'),'A different empty window cannot approve failed owner content');
 });
+
+for(const reason of ['source_label_representation_revision','source_geometry_representation_revision'])test('retired '+reason+' evidence retains same-owner window scheduling, never acceptance',async()=>{
+ const {c,p,work,observed}=fixture({twoRegions:true}),original=c.runtime.reviewCadView;
+ c.runtime.reviewCadView=async(question:string)=>({...await original(question),review_valid:false});
+ await runIndexedRegions(c);assert.equal(observed.questions.length,1);assert.equal(p.regions[0].status,'blocked');
+ const marker=structuredClone(p.regions[0].source_window_visit);assert.equal(marker.purpose,'scheduling-only');assert.equal(marker.review_sha256,sourceDigest(p.regions[0].window_review));
+ // Persisted transition after an index representation revision: old reports
+ // remain history, but cannot supply current acceptance. A fresh Runtime has
+ // no WeakMap epoch cache, as on an actual same-owner quality resume.
+ for(const r of p.regions){(r.source_path_review_history??=[]).push({reason,window:r.window_review,quality_accepted:false});delete r.window_review;delete r.last_review;delete r.final_sha256;r.batches=[];r.status='pending';r.failure=null;}
+ c.runtime={...c.runtime};await runIndexedRegions(c);
+ assert.equal(observed.questions[1].review_scope.region,'source_tile_1:pair:0','The other original window must be inspected before resampling the retired first window');
+ assert.ok(p.regions.every((r:any)=>r.status!=='verified'));assert.ok(Object.values(work.items).every(s=>s.status==='committed'));
+ assert.deepEqual(p.regions[0].source_window_visit,marker,'No synthetic review is created for the unvisited-in-this-invocation window');
+});
+
+for(const changed of ['connection','target','source','view','request','forged-marker']as const)test('window scheduling hint cannot cross '+changed+' identity or approve a window',async()=>{
+ const {c,p,work,observed}=fixture({twoRegions:true}),original=c.runtime.reviewCadView;
+ c.runtime.reviewCadView=async(question:string)=>({...await original(question),review_valid:false});await runIndexedRegions(c);
+ for(const r of p.regions){delete r.window_review;delete r.last_review;delete r.final_sha256;r.status='pending';r.failure=null;}
+ const facts=c.owner.facts;
+ if(changed==='connection')c.owner.facts=()=>({...facts(),local_connection_id:'another-owner'});
+ if(changed==='target')c.owner.facts=()=>({...facts(),native_target:{instance_id:'another-instance',document_id:'doc'}});
+ if(changed==='source'){c.index.source.sha256='c'.repeat(64);work.source_sha256=c.index.source.sha256;work.index_sha256=sourceDigest(c.index);}
+ if(changed==='view')c.index.tiles[0].view=[0,0,49,100];
+ if(changed==='request')c.task='different requested task';
+ if(changed==='forged-marker')p.regions[0].source_window_visit.binding_sha256='f'.repeat(64);
+ c.runtime={...c.runtime};await runIndexedRegions(c);
+ assert.equal(observed.questions[1].review_scope.region,'source_tile_0:pair:0');assert.ok(p.regions.every((r:any)=>r.status!=='verified'));
+});

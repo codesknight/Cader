@@ -1002,6 +1002,8 @@ MCP明确声明`query_entity_presence`能力时，删除成功的Native ACK后�
 
 大图全量只读观察可显式配置`observation_timeout_ms: 600000`（1000–1800000ms）；未配置时沿用`tool_timeout_ms`。仅旧`query_entities`和受控操作`query_entities`、`query_verification_entities`使用它，绘图、保存、截图仍按普通超时，检查点仍按`checkpoint_timeout_ms`。不增加总任务额度，不重放或重连；`CAD_OBSERVATION_TIMEOUT`保持待验，不证明写入未知或保存完成。配置改变须新建受控连接，不热改现有进程。
 
+局部文字/几何表示迁移仍使旧验收报告失效，但同一连接和文档会保留“已实际检查窗口”的排序提示，优先检查尚未观察的窗口。提示不是通过证据，跨恢复/连接/原图/窗口变化失效；全部原窗口、全局及DWG仍须通过独立验收。修正上界1–128由配置、真实DSH运行时和执行授权共同校验，默认3、当前任务实际授权及其它预算不自动改变。初始化失败未返回质量结果时，以`verification.json`为诊断入口，不显示虚构的0/3或新quality路径；原检查点继续待验。
+
 `source_boundary_context.raster_edges`明确原图栅格的四边像素索引（右/下为bounds减1），不等于几何外部端口；`rejected_queries`说明候选为何触发文字、感知或完整组保护。候选全被拒绝时保持空建议，不绕过原门。
 
 

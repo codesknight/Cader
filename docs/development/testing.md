@@ -786,3 +786,7 @@ BUG225边缘明细补充：typecheck、1444/1444全量0skip、smoke与diff检查
 
 
 2026-12-02 / #20 / BUG227：Node24 pnpm typecheck；node --test dist/tests/unit/source-native-text-context.test.js dist/tests/unit/source-window-pairs.test.js dist/tests/unit/source-window-pairs-runtime.test.js dist/tests/unit/source-window-hd.test.js，22项通过；pnpm test，1448/1448、0skip通过；pnpm smoke与git diff --check通过。实际DSH的配对/局部核对输入包括当前Native字面值，local-fail仍拒绝；纯源读者未添加Native内容。不是视觉正确性实测，旧87仍未冷加载。Python/MCP产品未改。
+
+2026-12-02 / #20 / BUG228–230：Node24 pnpm typecheck通过；node --test dist/tests/unit/restored-window-routing.test.js dist/tests/unit/checkpoint-resume.test.js dist/tests/unit/progressive-runtime.test.js dist/tests/unit/task-failures.test.js，103/103通过。私有副本仅恢复旧排序的负对照2项按预期失败（控制组，不计产品测试失败或质量通过）。实际DSH构造65/128、非法边界、额度保留及初始化失败诊断已覆盖；无付费模型/Native调用。真实88旧版ecc2d7f初始化失败及尚未通过的整图仍保留；完整套件/smoke/CI和冷加载实测另记。
+
+最终同一代码：pnpm typecheck、pnpm test1459/1459（0skip）、pnpm smoke及负对照再次符合预期，日志bug228-230-typecheck-final/node-full-final/smoke-final与bug228-negative-control。为避免排序反复深拷贝大账本复用当前已验证terminalFacts；Native前后括号及所有验收检查不改。smoke为组件验证，realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false；无Python/MCP产品变更，未重测其套件，真实原图与CI另记。

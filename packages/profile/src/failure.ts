@@ -69,6 +69,7 @@ const hints: Record<string, string> = {
   NO_FROZEN_REQUEST: 'No matching locked request was found. Check the run directory without deleting a lock or replaying a request.',
   RECONCILIATION_RESULT_UNVERIFIABLE: 'The response did not match the original operation, instance, documents or artifact. Keep the lock; do not replay.',
   RUNTIME_INIT_FAILED: 'Check runtime configuration and dependencies.',
+  REPAIR_ROUND_LIMIT_INVALID: '修正轮数配置无效；必须是受支持范围内的整数，并符合本任务已授权上限。已有用量和检查点不重置，未通过质量验收。',
   VERIFICATION_FAILED: 'Inspect individual checks and verification.json; smoke is a fixed read-only test.',
   USAGE_ERROR: 'Check --help. exec accepts a task; live-smoke accepts --task only with --quality. Unknown options and empty values are rejected.',
   MODEL_STEP_BUDGET_EXCEEDED: '任务模型步骤达到总上限；质量任务已停止新操作并保留进度，续轮不会绕过总限额。',
@@ -100,6 +101,7 @@ export function failureFromError(error: unknown, source: FailureSource = 'runtim
     'NO_FROZEN_REQUEST', 'RECONCILIATION_RESULT_UNVERIFIABLE'].includes(value.code ?? ''))
     return describeFailure(value.code, 'verification');
   if (value?.name === 'ConfigError') return describeFailure('CONFIG_INVALID', 'configuration');
+  if(value?.message==='REPAIR_ROUND_LIMIT_INVALID')return describeFailure(value.message,'configuration');
   if (value?.message === 'INVALID_ENV_FILE' || value?.message === 'SMOKE_REQUIRES_ROLE_PROFILES')
     return describeFailure('CONFIG_INVALID', 'configuration');
   if(value?.message==='REFERENCE_MCP_REQUIRED')return describeFailure('MCP_CONNECTION_FAILED','mcp');

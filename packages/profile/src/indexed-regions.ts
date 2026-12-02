@@ -953,7 +953,12 @@ export async function runIndexedRegions(c: Context) {
         return;
     // Inspect unseen windows before revisiting a retained failure. A known bad
     // first window must not permanently starve the rest of the drawing.
-    const reviewedWindow=(r:ProgressiveRegion)=>Boolean(r.window_review);
+    // Representation revisions must retire acceptance, but must not erase
+    // which original windows THIS owner has actually inspected. Otherwise a
+    // repair of the first failed window resets every window to "unseen" and
+    // permanently starves the rest. This marker affects ordering ONLY.
+    const windowVisitKey=(r:ProgressiveRegion)=>sourceDigest({contract:'source-window-visit/1',region:r.id,view:index.tiles[Number(r.id.replace('source_tile_',''))]?.view,source:index.source.sha256,request:c.task,connection:terminalFacts.local_connection_id,native_target:terminalFacts.native_target,document:p.document});
+    const reviewedWindow=(r:ProgressiveRegion)=>Boolean(r.window_review||r.source_window_visit?.purpose==='scheduling-only'&&r.source_window_visit.binding_sha256===windowVisitKey(r));
     const pendingRegions = p.regions.filter(r => r.status !== 'verified').sort((a,b)=>Number(reviewedWindow(a))-Number(reviewedWindow(b)));
     // At most eight read-only full-window reviews share a real native bracket.
     // No region is accepted until a fresh full post-query confirms the bracket.
@@ -988,6 +993,7 @@ export async function runIndexedRegions(c: Context) {
         for (const {region, bundle} of observed) {
             const tile=Number(region.id.replace('source_tile_',''));
             const valid=sourceWindowPairsAccepted(bundle,index,tile,before.entities,p.document!,hash,sourceDigest(after.entities));
+            region.source_window_visit={binding_sha256:windowVisitKey(region),review_sha256:sourceDigest(bundle),observed_at:new Date().toISOString(),purpose:'scheduling-only'};
             region.status = valid ? 'verified' : 'blocked';
             region.failure = valid ? null : 'SOURCE_FULL_REGION_VISUAL_PENDING';
             if(valid&&(region.source_path_repair_requested||region.source_path_pending_review||region.text_layout_repair_requested)){
