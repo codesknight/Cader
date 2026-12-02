@@ -2,6 +2,8 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { dirname, resolve, relative, isAbsolute } from 'node:path';
 import { parseDocument } from 'yaml';
 import { z } from 'zod';
+/** Supported configuration ceiling, not an automatic task-budget increase. */
+export const MAX_CORRECTION_ROUNDS = 128;
 export {progressiveDrawingSelection,parseProgressivePlan,progressivePlanSchema} from './progressive.js';
 export {parseProgressivePartition,progressivePartitionSchema} from './progressive.js';
 export type {ProgressivePlanData} from './progressive.js';
@@ -51,7 +53,7 @@ const Runtime = z.object({
   max_cad_operations_per_round: z.int().min(1).max(256).optional(),
   max_cad_operations: z.int().min(1).max(20000).optional(),
   max_execution_rounds: z.int().min(1).max(500).optional(),
-  max_correction_rounds: z.int().min(1).max(64).default(3),
+  max_correction_rounds: z.int().min(1).max(MAX_CORRECTION_ROUNDS).default(3),
   validation_tool_reserve: z.int().min(0).max(32).optional(),
   max_task_tokens: z.int().min(1).max(20000000).optional(),
   max_delegations: z.int().min(1).max(25), timeout_ms: z.int().min(1000).max(1800000),

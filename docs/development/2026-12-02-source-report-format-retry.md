@@ -15,3 +15,7 @@ Node24 typecheck、定向133/133、全量1412/1412（0skip）、smoke通过。�
 Python/MCP产品代码未变，未重复其测试。新代码待CI及下一个已知安全检查点冷加载，当前真实85仍运行905e98a，已实际使用BUG222子查询和BUG221受控删除读回，但本BUG223自动重试尚无真实模型实测。原35窗、全局与最终DWG仍待验，Issue20保持打开。
 
 08:33后续：b864b6e的两组CI成功（46774605493、46774598583），在85已知Saved/0unknown、严格双Native核对后，86已实际加载新代码；MCP ee93257实际导入路径/哈希与当前instance匹配。尚无真实format_retry事件，不能声称自动重试已实机触发。86的失败来自Main QUOTA，不属于本只读报告重试适用范围；官方账户诊断确认is_available=false，程序安全保存并保留原连接等待账户恢复，未尝试以格式重试绕过额度错误。原35窗/全局/最终DWG仍未通过。
+
+13:08实际补记：87已真实触发started/exhausted分支，两个未提交报告的读取分别输出281、305 tokens，均MALFORMED_RESPONSE，0工具/0Native；有限重试没有自动恢复成功，按原规则交回Scheduler并保存。SDK本地实现表明这是完成的工具参数解析错误且结束原因不是length；现有事件没有底层具体JSON解析消息，不能认定是哪一个字符或Schema字段导致。后续只在未结束第64轮内人工触发一次同owner续跑，保留全部旧失败/成本/轮次，新的完整框取得有效源证据并产生局部Native与视觉成功；不是原格式错误被重写成通过。
+
+官方调查：DeepSeek的[严格工具输出模式](https://api-docs.deepseek.com/guides/tool_calls/)要求Beta端点、全部函数启用strict及符合其支持子集的Schema，各对象字段需全必填、禁止额外属性；不能把当前全部工具未经兼容测试直接切换。普通[JSON输出模式](https://api-docs.deepseek.com/guides/json_mode/)也有空白响应等需处理的情况。未来可评估独立只读报告的约束输出与安全解析诊断；本轮未启用Beta、未改API配置，也不以调高token上限或重复采样宣称根治。

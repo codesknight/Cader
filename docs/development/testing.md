@@ -769,3 +769,9 @@ Node24 typecheck、133/133定向、`pnpm test`1412/1412（0skip）、`pnpm smoke
 Node24 `pnpm typecheck`、33/33定向、`pnpm test`1430/1430（0skip）、`pnpm smoke`通过；新增15项像素/Schema及3项实际DSH确定性模型测试，含非零偏移、四正交方向、显示放大、真实已知像素、跨Agent/图像、源字节变化前拒绝、旧原始像素及独立源BASE保留。最初错误使用未安装tsx，3个文件0用例即启动失败；使用本仓库编译JS入口后通过，日志bug224-targeted-initial.log与后续复验保留。无Python/MCP产品修改，未重复其测试；smoke明确realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false。
 
 原始大图实际PNG只读统计证明两次真实裁剪为空白，按已显示框映射的对照有墨迹；0付费模型/0CAD，不是新工具实机调用。11:21官方接口已确认账户恢复，原owner86安全warm续跑，当前旧b864b6e实际Main完成1条路径新建/删除Native确认及局部视觉pass、继续后续源门；0unknown。新显示工具尚未加载，不代替全部35窗/全局/最终DWG验收。见[记录](2026-12-02-displayed-image-coordinates.md)。
+
+后续实机：785ae50两组CI46805602921/46805597516成功。86新保存3917双份严格Native/current/磁盘只读重开一致，3916旧字段未变、1替换路径与源修订一致，556828ms；原8:39证明未覆盖。2902份保护文件无变化，2个已明确审核临时DWL例外。87真实完整3917恢复成功，当前MCP6模块实导入哈希匹配ee93257；Main自主使用新display-normalized的原图查看，实际返回crop/rotation/源SHA与同Agent登记的视图转换一致，未冒称真实CAD区域归一化查看或整图通过。私有bug224-real-main-tool-proof87.json与实际PNG离线数值对照保留。
+
+87实际SourceLabel格式重试started/exhausted触发，两个无报告run输出281/305tokens且MALFORMED_RESPONSE、0工具/Native；没有自动恢复成功。仅在未结束第64轮内按原owner一次技术续跑，随后真实执行回合工具预算自动续、取得新完整框源证据、1TEXT+8删除9 Native确认和局部实际视觉pass，0unknown/3910实体。13:27保存及只读重开摘要成功，完整Native证明仍另需执行；13:30继续当前64轮未执行组，不追加额度、不重放。
+
+显式修正上界支持：Node24 typecheck、18项定向、`pnpm test`1431/1431（0skip）、`pnpm smoke`成功，日志correction128-typecheck/targeted/node-full/smoke；默认3与其它全部资源限额未变，128授权拒绝/同意与129前检覆盖。实际87仍加载785ae50/64，未启用128。无Python/MCP产品修改未重测；smoke仍为组件验证，realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false。全部35窗/全局/最终DWG未通过。
