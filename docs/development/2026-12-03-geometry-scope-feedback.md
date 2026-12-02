@@ -9,3 +9,5 @@ Skill 补充如何使用实际诊断、何时重查完整组及禁止盲目缩�
 验证：`pnpm typecheck`；`node --test dist/tests/unit/source-geometry-scope-feedback.test.js dist/tests/unit/source-geometry-primitives.test.js dist/tests/unit/source-geometry-harness.test.js dist/tests/unit/source-geometry-port-references.test.js`，51/51通过。覆盖中心线/笔宽区别、归一化解析后坐标、外来/非有限cause拒绝、输入不变和原门仍拒绝。新增真实DSH+Scheduler装配测试使用确定性模型/源/Native夹具，证明首个越界请求0派发/0独立读者、具体诊断进入下一模型请求，修正后仍执行原独立读取、Native和完整窗口检查；不是实机通过。
 
 私有证据：`geometry-scope-typecheck.log`、`geometry-scope-targeted.log`、`geometry-scope-diagnostic92.json`及实际92事件/账本。诊断复放无模型/CAD调用，不将算术诊断当源事实、视觉通过或整图验收。全量 `pnpm test` 1507/1507（0skip）与 `pnpm smoke` 通过；CI及新版实机效果分别补记；原35窗口、全局与保存/重开DWG尚未通过。
+
+03:43复验跟进：代码141c6db两组CI（46951092972、46951114316）均五项success。真实92安全保存后独立核对3852实体当前/只读重开严格Native、原基线及确认替换通过；正常封存，93一次性恢复3852、新身份与实际模块来源通过，原189426385 tokens/5131步/74轮及所有上限/起点继承。真实Main已加载当前Skill；尚无本轮scope_diagnostic实际触发，不宣称新反馈已使模型修正成功或原图整体验收通过。恢复后4990保护路径无变化/错误。
