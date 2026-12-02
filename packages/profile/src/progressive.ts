@@ -1,3 +1,4 @@
+import {progressiveStageTools,progressiveResponseCode,progressiveRecoveryEvidence} from './progressive-response.js';
 import {createHash,randomUUID} from 'node:crypto';
 import{stageCheckpointReference}from'./checkpoint-resume.js';
 import {readFrozenSourceIndex} from './source-gap.js';
@@ -145,21 +146,22 @@ export async function runProgressiveTask(options:Options):Promise<Awaited<Return
   const model=async(instruction:string,request:Parameters<Runtime['run']>[2]={})=>{
     if(!runtime)throw new Error('QUALITY_RUNTIME_REQUIRED');
     let continuation=false,retries=0,submitted=false;const interrupted:string[]=[];
-    const stageTools=request?.extraTools?.map(tool=>({...tool,async execute(args:unknown,exec:Parameters<ToolDefinition['execute']>[1]){try{const value=await tool.execute(args,exec);submitted=true;return value;}catch(error){if(!persistFailed){progressive.last_tool_error={tool:tool.name,message:(error as Error).message.slice(0,6000)};await persist();}if((error as Error).message==='CHECKPOINT_PERSIST_FAILED')exec.concludeTurn();throw error;}}}));
+    const stageTools=progressiveStageTools(request?.extraTools,()=>{submitted=true;},async(error,tool,exec)=>{if(!persistFailed){progressive.last_tool_error={tool:tool.name,message:(error as Error).message.slice(0,6000)};await persist();}if((error as Error).message==='CHECKPOINT_PERSIST_FAILED')exec.concludeTurn();});
     for(;;){
       await assertSource();if(evidenceFailure)throw new Error(evidenceFailure);
       const diagnostic:ToolDefinition={name:'cader_quality_diagnostics',description:'Read sanitized current-task scope, region failures, native checks and permitted next actions. No private-path access, writes, approval or barrier changes.',parameters:{type:'object',properties:{},additionalProperties:false},output:{schema:{type:'string'},render:(_a,v)=>[{type:'text',text:String(v)}]},async execute(){const active=progressive.regions.find(r=>r.id===progressive.active_region);return JSON.stringify({task:qualityTaskContext(state()),active_region:active?{id:active.id,status:active.status,failure:active.failure,checks:progressive.source_worklist?{passed:active.checks?.filter(c=>c.status==='pass').length??0,failures:active.checks?.filter(c=>c.status!=='pass').slice(0,8)}:active.checks,last_batch:progressive.source_worklist?(()=>{const b=active.batches.at(-1),r=b?.review_history?.at(-1)??b?.review;return b?{id:b.id,status:b.status,entity_ids:b.entity_ids,state_sha256:b.state_sha256,review:r?{image_ref:r.image_ref,review_valid:r.review_valid,verdict:r.structured?.verdict,defects:r.structured?.defects}:null,full_evidence:'Private batch/native manifest; not copied into model context'}:null;})():active.batches.at(-1),confirmed_entity_ids:active.entity_ids}:null,next_actions:owner.facts().frozen?['read-only reconciliation, never replay unknown writes']:['inspect current region evidence','repair owned entities','submit current unit for verification']});}};
       const result=await runtime.run(options.profile,instruction,{...options.request,...request,keepExecutionRound:request?.keepExecutionRound??true,resultText:request?.resultText??(()=>submitted?'当前阶段已提交受控数据，交回Scheduler；不代表绘图完成。':undefined),extraTools:[...stageTools??[],diagnostic],onlyTools:request?.onlyTools?[...request.onlyTools,diagnostic.name,'cader_load_skill']:undefined,skill:'progressive-drawing',skillResource:continuation?'checkpoint-and-recovery':['drawing','correcting'].includes(phase)?'verification-and-repair':'task-decomposition',harnessTask:true,progressiveStep:true,taskState:()=>qualityTaskContext(state()),signal,continuePending:continuation});
       if(evidenceFailure)throw new Error(evidenceFailure);
+      result.errorCode=progressiveResponseCode(result,Boolean(request?.sourceBatch));
       modelRuns.push({phase,status:result.status,text:result.public_text??result.text,tools:result.tools,error_code:result.errorCode,handoff:result.handoff});await persist();
       if(result.handoff?.kind==='budget'){
         await checkpoint(result.handoff.code);if(!result.handoff.renewable)throw new Error(result.handoff.code);continuation=true;continue;
       }
       if(result.handoff?.kind==='verification')return result;
       if(result.status!=='succeeded'){
-        if(phase==='planning'&&['INVOCATION_MODEL_STEP_BUDGET_EXCEEDED','OUTPUT_TRUNCATED','MALFORMED_RESPONSE','TIMEOUT'].includes(result.errorCode??'')&&retries++<1&&!signal?.aborted){interrupted.push(result.id);await checkpoint('planning_schema_repair');instruction+='\n上次规划阶段未按约束修复或响应中断。只立即提交紧凑结构数据，不推演几何、不读取私有目录。以下是本任务错误及字段：'+JSON.stringify(progressive.last_tool_error??null);continue;}
-        if(['OUTPUT_TRUNCATED','TIMEOUT','MALFORMED_RESPONSE'].includes(result.errorCode??'')&&retries++<2&&!signal?.aborted&&['drawing','correcting'].includes(phase)){
-          await checkpoint(result.errorCode!);const scope=owner.taskScope(taskId),snapshot=scope.new_drawing_confirmed?await observe():null;instruction+='\n响应中断，不能拼接JSON或重放。仅补本区域尚缺内容；新图未确认则只能继续首次new_drawing请求，已确认则禁止再次新建。以下为程序账本及读回：'+JSON.stringify({new_document_confirmed:scope.new_drawing_confirmed,operation_ids:progressive.confirmed_operation_ids,entities:snapshot?.entities??null});continuation=false;continue;
+        if(phase==='planning'&&['INVOCATION_MODEL_STEP_BUDGET_EXCEEDED','OUTPUT_TRUNCATED','EMPTY_RESPONSE','MALFORMED_RESPONSE','TIMEOUT'].includes(result.errorCode??'')&&retries++<1&&!signal?.aborted){interrupted.push(result.id);await checkpoint('planning_schema_repair');instruction+='\n上次规划阶段未按约束修复或响应中断。只立即提交紧凑结构数据，不推演几何、不读取私有目录。以下是本任务错误及字段：'+JSON.stringify(progressive.last_tool_error??null);continue;}
+        if(['OUTPUT_TRUNCATED','EMPTY_RESPONSE','TIMEOUT','MALFORMED_RESPONSE'].includes(result.errorCode??'')&&retries++<2&&!signal?.aborted&&['drawing','correcting'].includes(phase)){
+          await checkpoint(result.errorCode!);const scope=owner.taskScope(taskId),snapshot=scope.new_drawing_confirmed?await observe():null;instruction+='\n响应中断，不能拼接JSON或重放。仅补本区域尚缺内容；新图未确认则只能继续首次new_drawing请求，已确认则禁止再次新建。以下为程序账本及读回：'+JSON.stringify(progressiveRecoveryEvidence(scope.new_drawing_confirmed,progressive.confirmed_operation_ids,snapshot))+'通过当前受控局部查询重新读取字段，不从旧工具调用、部分JSON或省略的账本内容推断待执行写入。';continuation=false;continue;
         }
         throw new Error(result.errorCode??'PROGRESSIVE_AGENT_FAILED');
       }

@@ -56,6 +56,10 @@ A geometry_only local report must provide per-entity geometry_checks for visibil
 
 ## Progressive complex drawing (dev.13)
 
+A successful readonly lookup is not a stage submission and cannot hide truncation or an empty response. Drawing/correction retains bounded checkpoint/readback/replanning recovery, without raising output limits or replaying confirmed operations. Recovery context carries complete evidence hashes/counts and the latest 32 operation IDs; omitted history remains durable.
+
+Switching verification scopes consumes no retry slot; actual review reservations do. Legacy zero placeholders may be omitted by the new runtime while all positive counts, per-scope retry limits and cumulative task budgets remain. `VERIFICATION_SCOPE_LIMIT`/`VERIFICATION_SCOPE_INVALID` identify scope ledger/binding failures, not provider balance, a frozen CAD write or accepted quality. Clearing history is not a recovery method.
+
 A paired source-window explicitly permitting crossing crops evaluates actual content inside that window. Matching boundary fragments neither verify an invisible complete literal nor alone require an outside-window uncertainty. Unobservable required in-window content, misalignment or CAD-only truncation remains unresolved. Original full-window unions, global checks and DWG gates are unchanged; a report with unresolved necessary evidence cannot pass.
 
 An out-of-scope geometry proposal may return bounded `scope_diagnostic` facts: zero-based primitive/point indices, resolved original-source pixel coordinates, and separate allowed centreline and pen-envelope bounds. This explains a rejection, not drawing approval; the request is not dispatched. Agent must inspect the source and correct its proposal or query a new complete group within the existing authorized area. No snapping, widened bounds or skipped verification is implied.

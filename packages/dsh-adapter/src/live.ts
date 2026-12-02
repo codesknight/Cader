@@ -109,8 +109,12 @@ export async function createLiveRuntime(options: LiveOptions) {
   const sourceReviewLimit=2+1+2+1+Math.ceil(32/4)+32+2;
   let verificationScope='task';
   const scopeSourceCounts=new Map<string,number>(),scopeVisualCounts=new Map<string,number>();
-  const setVerificationScope=(id:string)=>{if(!scopeSourceCounts.has(id)&&scopeSourceCounts.size>=2048)throw new Error('VERIFICATION_SCOPE_LIMIT');verificationScope=id;scopeSourceCounts.set(id,scopeSourceCounts.get(id)??0);};
-  const reserveSourceReview=()=>{sourceReviewReservations++;const n=(scopeSourceCounts.get(verificationScope)??0)+1;scopeSourceCounts.set(verificationScope,n);if(n>sourceReviewLimit)throw new Error('SOURCE_REVIEW_BUDGET_EXCEEDED');};
+  // Scope selection is context, not a paid review. Keep only actual positive
+  // retry counts; storage follows the already approved task call budgets.
+  const scopeLedgerCapacity=Math.max(2048,options.runtime.max_task_tool_calls??600,options.runtime.max_task_model_steps??options.runtime.max_model_steps);
+  const admitScopeHistory=(counts:Map<string,number>)=>{if(!counts.has(verificationScope)&&counts.size>=scopeLedgerCapacity)throw new Error('VERIFICATION_SCOPE_LIMIT');};
+  const setVerificationScope=(id:string)=>{if(typeof id!=='string'||!id||id.length>200)throw new Error('VERIFICATION_SCOPE_INVALID');verificationScope=id;};
+  const reserveSourceReview=()=>{admitScopeHistory(scopeSourceCounts);sourceReviewReservations++;const n=(scopeSourceCounts.get(verificationScope)??0)+1;scopeSourceCounts.set(verificationScope,n);if(n>sourceReviewLimit)throw new Error('SOURCE_REVIEW_BUDGET_EXCEEDED');};
   const budget = new ExecutionBudget(options.runtime);
   let scheduled = false;
   const modelStepLimit=()=>scheduled?(options.runtime.max_task_model_steps??options.runtime.max_model_steps):options.runtime.max_model_steps;
@@ -130,16 +134,17 @@ export async function createLiveRuntime(options: LiveOptions) {
   const enableTaskBudget=()=>{scheduled=true;clearTimeout(deadline);const remaining=taskDuration()-(Date.now()-Date.parse(taskStartedAt));if(remaining<=0)lifetime.abort();else{deadline=setTimeout(()=>lifetime.abort(),remaining);deadline.unref();}};
   const executionStop=()=>lifetime.signal.aborted?'CANCELLED_OR_TIMEOUT':steps>=modelStepLimit()?'MODEL_STEP_BUDGET_EXCEEDED':budget.taskStop();
   const restoreTaskBudget=(saved:{execution_round:number;tool_reservations:number;cad_reservations:number;reported_tokens:number;round_tool_reservations?:number;round_cad_reservations?:number;model_steps?:number;started_at?:string;agent_delegations?:number;source_review_reservations?:number;verification_scopes?:{source:[string,number][];visual:[string,number][]}})=>{
-    if(steps||calls)throw new Error('BUDGET_ALREADY_STARTED');
+    if(steps||calls||sourceReviewReservations||visualReviews)throw new Error('BUDGET_ALREADY_STARTED');
     const elapsed=Date.now()-Date.parse(saved.started_at??taskStartedAt);
     if(!Number.isFinite(elapsed)||elapsed<0||saved.model_steps!==undefined&&(!Number.isSafeInteger(saved.model_steps)||saved.model_steps<0))throw new Error('BUDGET_CHECKPOINT_INVALID');
     const scopes=saved.verification_scopes??{source:[],visual:[]};
     for(const entries of [scopes.source,scopes.visual]){
-      if(!Array.isArray(entries)||entries.length>2048||entries.some(row=>!Array.isArray(row)||row.length!==2||typeof row[0]!=='string'||!row[0]||row[0].length>200||!Number.isSafeInteger(row[1])||row[1]<0)||new Set(entries.map(row=>row[0])).size!==entries.length)throw new Error('BUDGET_CHECKPOINT_INVALID');
+      if(!Array.isArray(entries)||entries.length>scopeLedgerCapacity||entries.some(row=>!Array.isArray(row)||row.length!==2||typeof row[0]!=='string'||!row[0]||row[0].length>200||!Number.isSafeInteger(row[1])||row[1]<0)||new Set(entries.map(row=>row[0])).size!==entries.length)throw new Error('BUDGET_CHECKPOINT_INVALID');
     }
     if([saved.agent_delegations??0,saved.source_review_reservations??0].some(n=>!Number.isSafeInteger(n)||n<0))throw new Error('BUDGET_CHECKPOINT_INVALID');
     budget.restore({execution_round:saved.execution_round,tool_reservations:saved.tool_reservations,cad_reservations:saved.cad_reservations,reported_tokens:saved.reported_tokens,round_tool_reservations:saved.round_tool_reservations,round_cad_reservations:saved.round_cad_reservations});steps=saved.model_steps??0;taskStartedAt=saved.started_at??taskStartedAt;
-    for(const [id,n]of scopes.source)scopeSourceCounts.set(id,n);for(const [id,n]of scopes.visual)scopeVisualCounts.set(id,n);
+    for(const [id,n]of scopes.source)if(n>0)scopeSourceCounts.set(id,n);for(const [id,n]of scopes.visual)if(n>0)scopeVisualCounts.set(id,n);
+    emit({type:'budget.verification_scopes_restored',ignored_empty_source_scopes:scopes.source.filter(([,n])=>n===0).length,ignored_empty_visual_scopes:scopes.visual.filter(([,n])=>n===0).length,retained_source_scopes:scopeSourceCounts.size,retained_visual_scopes:scopeVisualCounts.size,positive_scope_counts_preserved:true,storage_capacity:scopeLedgerCapacity});
     delegations=saved.agent_delegations??0;sourceReviewReservations=saved.source_review_reservations??0;
     clearTimeout(deadline);const remaining=taskDuration()-elapsed;if(remaining<=0)lifetime.abort();else {deadline=setTimeout(()=>lifetime.abort(),remaining);deadline.unref();}
   };
@@ -299,7 +304,7 @@ export async function createLiveRuntime(options: LiveOptions) {
       const turnTimeout=request.harnessTask&&profile.role==='main'&&!request.parent?options.runtime.timeout_ms:Math.min(profile.timeout_ms,options.runtime.timeout_ms);
       const signal = AbortSignal.any([lifetime.signal, request.signal ?? new AbortController().signal,
         AbortSignal.timeout(turnTimeout)]);
-      let text = '', currentText = '', errorCode: string | undefined, agentSteps = 0, outputTruncated=false;
+      let text = '', currentText = '', errorCode: string | undefined, agentSteps = 0, outputTruncated=false,sourceBatchObserved=false;
       let schemaFailureStep:number|undefined,schemaRepairActive=false,schemaRepairSteps=0;
       let schemaRepairBinding:Record<string,unknown>|undefined;
       const tools: string[] = [];
@@ -450,6 +455,7 @@ export async function createLiveRuntime(options: LiveOptions) {
                       // Nested leaves have already emitted their complete audit
                       // results. Do not copy every receipt/coordinate into the
                       // parent model history again after independent checks.
+                      sourceBatchObserved=true;
                       if(mode==='refine-text-layout'||mode==='refine-source-label'||mode==='refine-source-geometry'||request.reviewEndsTurn){handoff={kind:'verification',code:mode==='refine-text-layout'?'TEXT_LAYOUT_BATCH_OBSERVED':mode==='refine-source-label'?'SOURCE_LABEL_BATCH_OBSERVED':'SOURCE_BATCH_OBSERVED'};exec.concludeTurn();}
                       return JSON.stringify({ok:true,summary,no_replay:true,task_complete:false});
                     }};
@@ -757,7 +763,7 @@ export async function createLiveRuntime(options: LiveOptions) {
             });
             agentCtx.on('agent/assistant-stream', ({ frame }) => {
               if (frame.type === 'start') {currentText = '';outputTruncated=false;}
-              if(frame.type==='chunk'&&frame.chunk.type==='finish'&&frame.chunk.reason.kind==='max-tokens')outputTruncated=true;
+              if(frame.type==='chunk'&&frame.chunk.type==='finish'){if(frame.chunk.reason.kind==='max-tokens')outputTruncated=true;emit({type:'model.finish',agentId:id,role:profile.role,reason:frame.chunk.reason.kind});}
               if (frame.type === 'chunk' && frame.chunk.type === 'text-delta') {
                 currentText += frame.chunk.text;
                 emit({ type: 'assistant.delta', agentId: id, role: profile.role, text: frame.chunk.text });
@@ -850,6 +856,8 @@ export async function createLiveRuntime(options: LiveOptions) {
         handle.agent.followup(createUserMessage({ content, source: { kind: 'user' } }));
         await handle.agent.whenIdle();
         const publicText=text;
+        const terminalExecution=options.executionState?.() as {frozen?:boolean;session_counts?:{unknown?:number;committed_observation_failed?:number}}|undefined;
+        if(!errorCode&&!handoff&&!outputTruncated&&!text.trim()&&sourceBatchObserved&&!terminalExecution?.frozen&&!terminalExecution?.session_counts?.unknown&&!terminalExecution?.session_counts?.committed_observation_failed)handoff={kind:'verification',code:'SOURCE_BATCH_OBSERVED'};
         text = request.resultText?.() || text;
         if(handoff&&!errorCode)text=JSON.stringify({scheduler_handoff:handoff,task_complete:false});
         if(outputTruncated&&!request.resultText?.()&&!handoff)errorCode='OUTPUT_TRUNCATED';
@@ -1028,7 +1036,7 @@ export async function createLiveRuntime(options: LiveOptions) {
     async function reviewCadView(question: string, signal?: AbortSignal, parent?: Agent, referenceImage?:string,referenceDetails?:{path:string;view:ImageView;label:string}[],reuseImageRef?:string,viewRequest?:CadReviewView) {
       if(referenceDetails?.some(detail=>detail.path!==referenceImage))throw new Error('SOURCE_DETAIL_MISMATCH');
       if (!options.captureCadView) throw new Error('CAD_VIEW_EXPORT_UNAVAILABLE');
-      if (!reuseImageRef) {visualReviews++;const n=(scopeVisualCounts.get(verificationScope)??0)+1;scopeVisualCounts.set(verificationScope,n);if(n>options.runtime.max_visual_reviews_per_turn)throw new Error('VISUAL_REVIEW_BUDGET_EXCEEDED');}
+      if (!reuseImageRef) {admitScopeHistory(scopeVisualCounts);visualReviews++;const n=(scopeVisualCounts.get(verificationScope)??0)+1;scopeVisualCounts.set(verificationScope,n);if(n>options.runtime.max_visual_reviews_per_turn)throw new Error('VISUAL_REVIEW_BUDGET_EXCEEDED');}
       const vision = options.profiles.find(profile => profile.role === 'vision' && profile.input.includes('image'));
       if (!vision) throw new Error('VISION_PROFILE_UNAVAILABLE');
       let knownIds:Set<number>|undefined;
