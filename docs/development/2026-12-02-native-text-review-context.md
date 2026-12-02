@@ -11,3 +11,5 @@
 87仍加载旧785ae50，新上下文不能热装到该JS进程；冷加载后仍须记录真实Main/Vision输入与整图结果。不以代码装配或单元测试宣称模型已纠正判断，原35窗/全局/DWG尚未通过，Issue20与草稿PR保持打开。Python/MCP产品未改。
 
 最终离线验证：typecheck、22项定向、1448/1448全量（0skip）、smoke及diff检查通过。实际DSH测试检查模型输入包含当前CAD字面值和observed-native-text-context/1，local-fail仍拒绝；新增fixture拒绝将计划字面值当成当前Native事实。CI、真实模型纠正效果和整图验收另记。
+
+18:13实机补记：ecc2d7f的push/PR CI46851851687、46851843884均success。恢复88已实际加载该版本；首个真实局部配对视觉输入包含`observed-native-text-context/1`、当前Native字面值及WCS框。实际报告仍为fail，理由涉及字体、线宽及间距；这证明上下文已传达，不证明模型判断正确、问题已修复或质量通过。纯源读取、源事实权限及全部原窗口验收继续独立。
