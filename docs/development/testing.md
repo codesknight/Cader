@@ -763,3 +763,9 @@ Node24 typecheck、133/133定向、`pnpm test`1412/1412（0skip）、`pnpm smoke
 本次文档补记实际重新执行Node24 `pnpm typecheck`与`pnpm test`1412/1412（0skip），均成功；日志attempt86-doc-typecheck.log、attempt86-doc-tests.log。未修改Harness或Python产品代码，未重复smoke或Python检查。严格观察器首次误用了不存在的tools路径，0CAD调用即退出；定位到原有runs脚本后预检成功、再启动只读核对，旧命令失败保留，不计作Native验证通过。
 
 08:39严格独立复核完成：86当前/既有只读重开3917实体全字段一致、全部3917基线字段未改、源账本ID准确、Saved=true/0unknown；294953ms，0新Open/SaveAs/Close/Activate，原owner保留。实际报告与双快照位于attempt-86/saved-checkpoint-proof-before87；不等于视觉或完整35窗/全局验收，未启动新恢复。
+
+## 2026-12-02 / #20 / BUG224
+
+Node24 `pnpm typecheck`、33/33定向、`pnpm test`1430/1430（0skip）、`pnpm smoke`通过；新增15项像素/Schema及3项实际DSH确定性模型测试，含非零偏移、四正交方向、显示放大、真实已知像素、跨Agent/图像、源字节变化前拒绝、旧原始像素及独立源BASE保留。最初错误使用未安装tsx，3个文件0用例即启动失败；使用本仓库编译JS入口后通过，日志bug224-targeted-initial.log与后续复验保留。无Python/MCP产品修改，未重复其测试；smoke明确realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false。
+
+原始大图实际PNG只读统计证明两次真实裁剪为空白，按已显示框映射的对照有墨迹；0付费模型/0CAD，不是新工具实机调用。11:21官方接口已确认账户恢复，原owner86安全warm续跑，当前旧b864b6e实际Main完成1条路径新建/删除Native确认及局部视觉pass、继续后续源门；0unknown。新显示工具尚未加载，不代替全部35窗/全局/最终DWG验收。见[记录](2026-12-02-displayed-image-coordinates.md)。

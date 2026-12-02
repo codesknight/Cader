@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mkdir,mkdtemp,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,writeFile,readFile} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
 import {loadConfig} from '@cader/config';
 import {createLiveRuntime,prepareImageView} from '@cader/dsh-adapter';
@@ -19,6 +19,32 @@ function blocks(messages:unknown){return (JSON.parse(JSON.stringify(messages)) a
 function audits(messages:unknown){return blocks(messages).filter(b=>b.text?.startsWith('Image coordinate evidence: ')).map(b=>JSON.parse(b.text!.slice('Image coordinate evidence: '.length)));}
 type CatalogItem={image_ref:string;original_pixels?:{width:number;height:number};purposes:string[];crop_allowed:boolean};
 function catalog(messages:unknown):CatalogItem[]{let current:CatalogItem[]|undefined;for(const block of blocks(messages))for(const line of block.text?.split('\n')??[]){if(!line.includes('"image_catalog"'))continue;try{const value=JSON.parse(line);if(Array.isArray(value.image_catalog))current=value.image_catalog;}catch{}}if(current)return current;throw Error('Actual model request lacks the Available image catalog');}
+
+test('actual DSH maps the named rotated display and rejects another image before attaching pixels',async()=>{
+ const old=process.env[key];process.env[key]='offline-image-catalog';const f=await fixture('display-normalized');let steps=0,ref='';
+ f.runtime.ctx.on('llm/stream',async function*(request):AsyncGenerator<StreamChunk>{
+  steps++;const text=JSON.stringify(request.messages);
+  if(steps===1){const a=audits(request.messages)[0];ref=a.display_view_ref;assert.match(ref,/^display-[a-f0-9]{64}$/);assert.equal(a.display_crop_entry.coordinate_space,'display-normalized');assert.equal(a.display_crop_entry.display_view_ref,ref);yield*call('cader_view_image',{image_ref:'detail',display_view_ref:ref,coordinate_space:'display-normalized',left:.25,top:.25,width:.5,height:.5});return;}
+  if(steps===2){assert.match(text,/DISPLAY_VIEW_IMAGE_MISMATCH/);assert.equal(f.events.filter(e=>e.type==='image.attached').length,2);yield*call('cader_view_image',{image_ref:'original',display_view_ref:ref,coordinate_space:'display-normalized',left:.25,top:.25,width:.5,height:.5});return;}
+  const attached=f.events.filter(e=>e.type==='image.attached');assert.equal(attached.length,3);assert.deepEqual(attached[2]!.crop,{left:45,top:15,width:10,height:10});assert.equal(attached[2]!.rotation,90);assert.notEqual(attached[2]!.display_view_ref,ref);yield*done();
+ });
+ try{const r=await f.runtime.run('MainAgent','Inspect the displayed CAD-like crop without manual pixel offsets',{image:original,imageView:{crop:{left:40,top:10,width:20,height:20},rotation:90,display_scale:3},sourceDetails:[{path:f.detail,view:{},label:'Another authorized image, not the primary frame'}],onlyTools:['cader_view_image'],maxImageViews:1});assert.equal(r.status,'succeeded',JSON.stringify(r));assert.equal(steps,3);assert.deepEqual(f.events.filter(e=>e.type==='tool.result').map(e=>e.isError),[true,false]);assert.ok(!r.tools.some(t=>t.includes('autocad')));}
+ finally{await f.runtime.dispose();if(old===undefined)delete process.env[key];else process.env[key]=old;}
+});
+
+test('actual DSH never reuses a prior Agent display ref even for the same authorized image',async()=>{
+ const old=process.env[key];process.env[key]='offline-image-catalog';const f=await fixture('display-agent-binding');let steps=0,stale='';
+ f.runtime.ctx.on('llm/stream',async function*(request):AsyncGenerator<StreamChunk>{steps++;if(steps===1){stale=audits(request.messages)[0].display_view_ref;yield*done();return;}if(steps===2){assert.notEqual(audits(request.messages)[0].display_view_ref,stale);yield*call('cader_view_image',{image_ref:'original',display_view_ref:stale,coordinate_space:'display-normalized',left:0,top:0,width:1,height:1});return;}assert.match(JSON.stringify(request.messages),/DISPLAY_VIEW_DENIED/);yield*done();});
+ try{assert.equal((await f.runtime.run('MainAgent','First invocation',{image:original,onlyTools:['cader_view_image']})).status,'succeeded');assert.equal((await f.runtime.run('MainAgent','Second invocation',{image:original,onlyTools:['cader_view_image']})).status,'succeeded');assert.equal(f.events.filter(e=>e.type==='image.attached').length,2);assert.equal(steps,3);}
+ finally{await f.runtime.dispose();if(old===undefined)delete process.env[key];else process.env[key]=old;}
+});
+
+test('actual DSH rejects changed source bytes before emitting a named-view lookup image',async()=>{
+ const old=process.env[key];process.env[key]='offline-image-catalog';const f=await fixture('display-source-hash');let steps=0;
+ f.runtime.ctx.on('llm/stream',async function*(request):AsyncGenerator<StreamChunk>{steps++;if(steps===1){const ref=audits(request.messages)[0].display_view_ref;await writeFile(f.detail,Buffer.concat([await readFile(f.detail),Buffer.from('changed fixture bytes')]));yield*call('cader_view_image',{image_ref:'detail',display_view_ref:ref,coordinate_space:'display-normalized',left:0,top:0,width:1,height:1});return;}assert.match(JSON.stringify(request.messages),/DISPLAY_VIEW_SOURCE_CHANGED/);yield*done();});
+ try{const r=await f.runtime.run('MainAgent','Hash-bound lookup',{image:f.detail,onlyTools:['cader_view_image']});assert.equal(r.status,'succeeded',JSON.stringify(r));assert.equal(steps,2);assert.equal(f.events.filter(e=>e.type==='image.attached').length,1);assert.deepEqual(f.events.filter(e=>e.type==='tool.result').map(e=>e.isError),[true]);assert.ok(!r.tools.some(t=>t.includes('autocad')));}
+ finally{await f.runtime.dispose();if(old===undefined)delete process.env[key];else process.env[key]=old;}
+});
 
 test('actual DSH binds each source/detail image_ref and corrects a wrong-reference pixel crop without CAD',async()=>{
  const old=process.env[key];process.env[key]='offline-image-catalog';const f=await fixture('wrong-ref');let steps=0;

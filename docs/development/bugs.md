@@ -742,3 +742,7 @@ BUG220（真实误路由与Schema缺口已证实，修复待冷加载）：82缩
 ## BUG223 — 未提交报告的MALFORMED_RESPONSE未覆盖只读格式恢复
 
 2026-12-02 / #20。实际85 source-reader0工具/0report即因无效结束JSON失败，输出293且无新CAD修改；原schemaRepair未进入。仅SourceLabel观察在MALFORMED/length、无report/工具、同源SHA/未取消/原预算下重读1次。语义reject/uncertain、已有报告和写请求不重试，耗尽仍Scheduler安全暂停。1412全量/133定向/typecheck/smoke通过，新版本尚未真实加载；原owner的人工warm恢复已继续真实Native迁移，0unknown，不冒充自动重试成功。见[记录](2026-12-02-source-report-format-retry.md)。
+
+## BUG224 — Main将显示裁片位置用于原始截图裁剪，连续返回空白
+
+2026-12-02 / #20。真实请求选中的两框均0黑像素；同位置按已显示裁片偏移换算后为9417/10532黑像素。实际工具缺少显示视图输入模式，原图矩阵需Main手算；不能仅凭日志断言模型内部意图。新增显式显示ref+0..1裁剪，程序严格绑定本次Agent/图像/字节并变换、越界拒绝，不猜测fallback，不扩源观察或写权限。typecheck、33定向、1430全量（0skip）、smoke通过；新入口尚未真实模型/CAD加载，旧86仍在执行。见[证据与限制](2026-12-02-displayed-image-coordinates.md)。
