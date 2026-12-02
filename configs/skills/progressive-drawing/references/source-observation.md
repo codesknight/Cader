@@ -34,3 +34,6 @@ For a mixed table or stacked annotation, use optional bounds on cader_locate_sou
 自动`source_label_alternative`缺候选只表示OCR定位未提供可复用提案。完整当前组查询返回`next_readonly_action`时，可按其中IDs/bounds自主补充由实际原图观察的字面值与CAD方向，调用现有`cader_review_source_label`。不得将没有OCR候选当作已完成独立源否决，也不得靠组件大小猜字；小框仍切字时先纠正范围并重新查询完整组。真正源分歧与未观察内容继续待验。
 
 `SOURCE_GEOMETRY_LITERAL_TEXT_PROTECTED`表示该查询框混入源索引文字，原框仍不可用于几何迁移；不表示所有几何修正都不可用。若有`query_alternatives`，结合实际原图选择相关的不含文字小框，通过`next_readonly_action`重新查询完整当前组。建议可能只覆盖原缺陷的一部分，不是完整清点、文字遮罩或写入批准。现有几何primitive支持原图像素单位的`width`；用源墨迹及实际观察提出适当宽度，保留精确外部片段和端口，再走双源角色、覆盖/灰度、Native和视觉验收。不要把单路径fitter不能修改宽度概括成整个Harness没有线宽修正能力，也不要将多行文字改称几何来绕过保护。
+
+
+几何查询返回`source_boundary_context`时，`source_topology.ports`只表示当前裁片边缘的源像素接触，不直接证明物理导线。紧贴边缘的闭合框可能被切断；较大框也可能纳入其它文字或符号。可据实际源图从有限`suggestions`选择一个范围，调用其`next_readonly_action`重新取得完整组，再用新bounds/group_ref提出完整提案。不得直接沿用旧提案、自动扩框、把真实导线当假接触或要求跳过端口检查；没有建议不授予替代范围或写入。

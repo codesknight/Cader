@@ -1,11 +1,42 @@
-import type {PixelBox,ReferenceIndex} from '@cader/dsh-adapter';
+import type {PixelBox,ReferenceIndex,SourceGeometrySupportReport} from '@cader/dsh-adapter';
 import type {SourceWorklist} from './source-worklist.js';
 import {sourceGeometryGroup} from './source-geometry-group.js';
-import type {SourceGeometryRepairScope} from './source-geometry-group.js';
+import type {SourceGeometryGroup,SourceGeometryRepairScope} from './source-geometry-group.js';
 
 export const SOURCE_GEOMETRY_WIDTH_CAPABILITY={shape_width_supported:true,width_field:'geometry.shapes[].width',width_unit:'original source pixels',minimum:.25,maximum:20,requires:'A complete freshly queried text-free group and all unchanged source-role, ink/gray coverage, topology, Native and visual checks',not_write_approval:true} as const;
 const overlaps=(a:PixelBox,b:PixelBox)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];
 const area=(b:PixelBox)=>(b[2]-b[0])*(b[3]-b[1]);
+export interface SourceGeometryBoundaryContext {
+    contract:'source-geometry-boundary-context/1';
+    source_sha256:string;
+    original_bounds:PixelBox;
+    source_topology:SourceGeometrySupportReport['source_topology'];
+    suggestions:{padding:number;bounds:PixelBox;path_count:number;next_readonly_action:{tool:'cader_source_geometry_group';arguments:{bounds:PixelBox;coordinate_space:'source-pixels'}}}[];
+    read_only:true;
+    native_writes_dispatched:0;
+    quality_accepted:false;
+    meaning:string;
+}
+
+/** Border ink is a raster observation, not proof of a real external wire.
+ * Offer a finite set of fresh queries, never change the original group or
+ * choose a proposal. Each larger box still passes complete membership gates. */
+export function sourceGeometryBoundaryContext(index:ReferenceIndex,work:SourceWorklist,group:SourceGeometryGroup,scope:SourceGeometryRepairScope,report:Pick<SourceGeometrySupportReport,'source_sha256'|'bounds'|'source_topology'>):SourceGeometryBoundaryContext{
+    const current=sourceGeometryGroup(index,work,group.bounds,scope);
+    if(current.group_ref!==group.group_ref||report.source_sha256!==index.source.sha256||JSON.stringify(report.bounds)!==JSON.stringify(group.bounds))throw Error('SOURCE_GEOMETRY_BOUNDARY_EVIDENCE_MISMATCH');
+    const suggestions:{padding:number;bounds:PixelBox;path_count:number;next_readonly_action:{tool:'cader_source_geometry_group';arguments:{bounds:PixelBox;coordinate_space:'source-pixels'}}}[]=[];
+    if(report.source_topology.ports.length)for(const padding of [1,2,4,8]){
+        const bounds:PixelBox=[group.bounds[0]-padding,group.bounds[1]-padding,group.bounds[2]+padding,group.bounds[3]+padding];
+        try{
+            const candidate=sourceGeometryGroup(index,work,bounds,scope);
+            suggestions.push({padding,bounds,path_count:candidate.prior.length,next_readonly_action:{tool:'cader_source_geometry_group',arguments:{bounds,coordinate_space:'source-pixels'}}});
+        }catch(error){
+            if(!/^SOURCE_GEOMETRY_(GROUP_SCOPE|OUTSIDE_PERCEPTION|LITERAL_TEXT_PROTECTED|GROUP_CAPACITY_OR_UNRELATED|EXTERIOR_CAPACITY|PORT_CAPACITY|OWNED_NATIVE_REQUIRED)$/.test((error as Error).message))throw error;
+        }
+    }
+    return {contract:'source-geometry-boundary-context/1' as const,source_sha256:index.source.sha256,original_bounds:[...group.bounds],source_topology:structuredClone(report.source_topology),suggestions,read_only:true,native_writes_dispatched:0,quality_accepted:false,
+        meaning:'Source edge pixels may be cropped closed shapes or genuine crossing strokes. They are not physical connection approval. Optional bounded queries may include NEW ink or literal text: Main must inspect and freshly query one complete relevant box, then submit its exact returned group_ref/bounds. No automatic expansion, old proposal reuse, topology relaxation, text masking or write. All original perception/480px/14px halo/source-role/coverage/ports/Native/visual gates remain.'};
+}
 
 /** A refused mixed ROI stays refused. These are bounded readonly queries only;
  * every offered subbox has passed the ORIGINAL complete membership gate. */

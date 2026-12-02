@@ -775,3 +775,6 @@ Node24 `pnpm typecheck`、33/33定向、`pnpm test`1430/1430（0skip）、`pnpm 
 87实际SourceLabel格式重试started/exhausted触发，两个无报告run输出281/305tokens且MALFORMED_RESPONSE、0工具/Native；没有自动恢复成功。仅在未结束第64轮内按原owner一次技术续跑，随后真实执行回合工具预算自动续、取得新完整框源证据、1TEXT+8删除9 Native确认和局部实际视觉pass，0unknown/3910实体。13:27保存及只读重开摘要成功，完整Native证明仍另需执行；13:30继续当前64轮未执行组，不追加额度、不重放。
 
 显式修正上界支持：Node24 typecheck、18项定向、`pnpm test`1431/1431（0skip）、`pnpm smoke`成功，日志correction128-typecheck/targeted/node-full/smoke；默认3与其它全部资源限额未变，128授权拒绝/同意与129前检覆盖。实际87仍加载785ae50/64，未启用128。无Python/MCP产品修改未重测；smoke仍为组件验证，realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false。全部35窗/全局/最终DWG未通过。
+
+
+2026-12-02 / #20 / BUG225：Node24 pnpm typecheck通过；node --test dist/tests/unit/source-geometry-boundary-context.test.js dist/tests/unit/source-geometry-query-alternatives.test.js dist/tests/unit/source-geometry-harness.test.js，38/38通过；pnpm test最终1441/1441、0skip通过；pnpm smoke、git diff --check通过。初次导出类型失败与新增fixture JSON引号匹配失败均保留并修正。原图SHA不变的只读边缘诊断0模型/0CAD，padding0/1/2/4接触数2/1/0/1，不是图纸验收。87尚未加载修复；另有保存前query_entities只读超时与Saved=false，原窗口保留并独立核验，整图未通过。Python/MCP产品未改，未重复其套件。
