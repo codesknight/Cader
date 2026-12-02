@@ -790,3 +790,5 @@ BUG225边缘明细补充：typecheck、1444/1444全量0skip、smoke与diff检查
 2026-12-02 / #20 / BUG228–230：Node24 pnpm typecheck通过；node --test dist/tests/unit/restored-window-routing.test.js dist/tests/unit/checkpoint-resume.test.js dist/tests/unit/progressive-runtime.test.js dist/tests/unit/task-failures.test.js，103/103通过。私有副本仅恢复旧排序的负对照2项按预期失败（控制组，不计产品测试失败或质量通过）。实际DSH构造65/128、非法边界、额度保留及初始化失败诊断已覆盖；无付费模型/Native调用。真实88旧版ecc2d7f初始化失败及尚未通过的整图仍保留；完整套件/smoke/CI和冷加载实测另记。
 
 最终同一代码：pnpm typecheck、pnpm test1459/1459（0skip）、pnpm smoke及负对照再次符合预期，日志bug228-230-typecheck-final/node-full-final/smoke-final与bug228-negative-control。为避免排序反复深拷贝大账本复用当前已验证terminalFacts；Native前后括号及所有验收检查不改。smoke为组件验证，realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false；无Python/MCP产品变更，未重测其套件，真实原图与CI另记。
+
+19:03：0842485的CI46864595244/46864584866均success。88真实保存3910独立双份严格Native/只读重开一致、Saved/0unknown，401719ms，0额外Open/SaveAs/Close/Activate。89一次性实际恢复3910及新Native完成，真实构造入口64/128，165216389tokens/4616步及所有既有预算/起点保留，进入完整区域检查。该时点无新付费模型结果，不能标为新模型纠错或原35窗/全局/DWG验收通过。证据私有attempt-88/saved-checkpoint-proof-before89、attempt-89/restore-result/restore-ready与原始轨迹；旧失败保留。

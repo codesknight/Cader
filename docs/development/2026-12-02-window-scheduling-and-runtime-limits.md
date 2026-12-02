@@ -25,3 +25,7 @@ Node24 `pnpm typecheck`通过；`node --test dist/tests/unit/restored-window-rou
 私有负对照只在副本恢复旧排序，两项迁移后公平调度测试均按预期失败；未修改生产编译文件、未调用模型或CAD。完整`pnpm test`、`pnpm smoke`、CI及新版本原始大图实测另记。原35窗/全局/最终DWG仍未通过，Issue20与草稿PR继续打开。
 
 最终离线验证：复用现有terminalFacts避免排序过程中反复复制大执行账本后，重新运行typecheck、1459/1459全量（0skip）、smoke及旧排序负对照全部符合预期。smoke的realModelEvaluated/cadEvaluated/fullAppProfileEvaluated仍false；Python/MCP无产品变更未重测。CI与实际冷加载结果另记，不把离线通过作为整图通过。
+
+19:03实际补记：提交0842485两组CI46864595244/46864584866均success。88当前/只读重开3910严格Native全字段一致，3910基线字段未变、Saved=true/0unknown，独立核对401719ms、0额外Open/SaveAs/Close/Activate。3605保护路径0变化、2原审核DWL例外；旧writer和已保存专用CAD正常退出、0额外保存，原失败及全部证据封存。
+
+按既有已保存受控恢复授权加载89；实际128用户回执仍是绑定父任务88的原字节，ROOT审核不冒充新用户回答或新额度。新一次性请求真实恢复3910完整映射、独立新Native验证完成，实际Cader0842485/MCP ee93257六模块导入哈希匹配。新质量状态64/128，165216389 tokens、4616步及原起点/所有其它限额/截止保持，已进入原区域Native检查；此时尚无新付费模型结果，不宣称BUG228调度实机效果或全部验收成功。原35窗、全局、最终DWG仍待验，Issue20保持打开。
