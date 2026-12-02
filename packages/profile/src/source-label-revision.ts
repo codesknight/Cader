@@ -2,7 +2,7 @@ import {matchingSourceLabelConfirmation,sourceLabelConfirmationMemberships} from
 import type {SourceLabelConfirmation} from './source-label-confirmation.js';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {parseReferenceIndex,sourceLabelRegionBinding,sourceLabelOrientation,SOURCE_LABEL_REPORT_REVISION,SOURCE_LABEL_ORIENTATION_REVISION} from '@cader/dsh-adapter';
+import {parseReferenceIndex,sourceLabelRegionBinding,sourceLabelOrientation,sameObservedSourceLiteral,SOURCE_LABEL_REPORT_REVISION,SOURCE_LABEL_ORIENTATION_REVISION} from '@cader/dsh-adapter';
 import type {ReferenceIndex,SourceItem,SourceLabelProposal,SourceLabelEvidence} from '@cader/dsh-adapter';
 import {sourceDigest,assertSourceWorklist,sourceItemOwner,sourceItemOperation,verifySourceCheckpoint,cadRequestDigest} from './source-worklist.js';
 import type {SourceState,SourceWorklist,SourceTextInkProof} from './source-worklist.js';
@@ -79,14 +79,19 @@ export function sourceLabelCandidate(index:ReferenceIndex,work:SourceWorklist,pr
  return {target,paths};
 }
 
+export function sourceLabelSpacingRecheck(index:ReferenceIndex,proposal:SourceLabelProposal,e:SourceLabelEvidence,paths:SourceItem[],confirmations:SourceLabelConfirmation[]=[]){
+ if(e?.user_resolution||!Array.isArray(e?.attempts)||!e.attempts.some(a=>a.reading?.text!==proposal.text)||e.attempts.some(a=>a.reading?.status!=='clear'||!sameObservedSourceLiteral(a.reading.text,proposal.text)))return false;
+ try{assertSourceLabelEvidence(index,proposal,e,paths,confirmations);return true;}catch{return false;}
+}
 export function assertSourceLabelEvidence(index:ReferenceIndex,proposal:SourceLabelProposal,e:SourceLabelEvidence,paths?:SourceItem[],confirmations:SourceLabelConfirmation[]=[]){
  const confirmation=matchingSourceLabelConfirmation(confirmations,index.source.sha256,proposal.bounds,{ids:proposal.ids,memberships:sourceLabelConfirmationMemberships(index,confirmations),index_sha256:sourceDigest(index)});
  const confirmed=Boolean(confirmation&&e.user_resolution?.source==='explicit_user_confirmation'&&confirmation.receipt_id===e.user_resolution.confirmation_id&&confirmation.text===proposal.text&&confirmation.rotation===proposal.rotation);
+ const literalMatches=(reading:{text:unknown;pure_text_region?:boolean})=>reading.text===proposal.text||e.method==='source-label-source-region/5'&&e.report_schema_revision===SOURCE_LABEL_REPORT_REVISION&&e.orientation_revision===SOURCE_LABEL_ORIENTATION_REVISION&&reading.pure_text_region===true&&sameObservedSourceLiteral(reading.text,proposal.text);
  if((e?.user_resolution||confirmation)&&!confirmed)throw Error('SOURCE_LABEL_USER_CONFIRMATION_REQUIRED');
  if(confirmed&&(e.method!=='source-label-source-region/5'||e.report_schema_revision!==SOURCE_LABEL_REPORT_REVISION||e.orientation_revision!==SOURCE_LABEL_ORIENTATION_REVISION))throw Error('SOURCE_LABEL_USER_MEMBERSHIP_PROOF_REQUIRED');
  if(e?.orientation_revision!==undefined&&(e.orientation_revision!==SOURCE_LABEL_ORIENTATION_REVISION||e.method!=='source-label-source-region/5'||e.report_schema_revision!==SOURCE_LABEL_REPORT_REVISION))throw Error('SOURCE_LABEL_REGION_PROOF_REQUIRED');
  if(e?.report_schema_revision!==undefined&&(e.report_schema_revision!==SOURCE_LABEL_REPORT_REVISION||!Array.isArray(e.attempts)||e.attempts.some(a=>a.reading.candidates?.length)))throw Error('SOURCE_LABEL_INDEPENDENT_PROOF_REQUIRED');
- if(e?.contract!=='cader-source-label-observation/1'||e.source_sha256!==index.source.sha256||e.proposal_sha256!==sourceDigest(proposal)||e.quality_accepted!==false||e.method!==undefined&&!['source-label-context/2','source-label-path-preview/3','source-label-pure-region/4','source-label-source-region/5'].includes(e.method)||!Array.isArray(e.attempts)||e.attempts.length!==2||new Set(e.attempts.map(a=>a.id)).size!==2||e.attempts.some(a=>!a.id||a.reading.exclusively_label!==true||(confirmed?(a.reading.status==='reject'||a.reading.pure_text_region!==true):(a.reading.status!=='clear'||a.reading.text!==proposal.text||a.reading.rotation!==proposal.rotation))))throw Error('SOURCE_LABEL_INDEPENDENT_PROOF_REQUIRED');
+ if(e?.contract!=='cader-source-label-observation/1'||e.source_sha256!==index.source.sha256||e.proposal_sha256!==sourceDigest(proposal)||e.quality_accepted!==false||e.method!==undefined&&!['source-label-context/2','source-label-path-preview/3','source-label-pure-region/4','source-label-source-region/5'].includes(e.method)||!Array.isArray(e.attempts)||e.attempts.length!==2||new Set(e.attempts.map(a=>a.id)).size!==2||e.attempts.some(a=>!a.id||a.reading.exclusively_label!==true||(confirmed?(a.reading.status==='reject'||a.reading.pure_text_region!==true):(a.reading.status!=='clear'||!literalMatches(a.reading)||a.reading.rotation!==proposal.rotation))))throw Error('SOURCE_LABEL_INDEPENDENT_PROOF_REQUIRED');
  if(e.method==='source-label-pure-region/4'||e.method==='source-label-source-region/5'){
   let valid=false;
   try{

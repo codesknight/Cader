@@ -122,5 +122,6 @@ export {recordSourceLabelConfirmation,loadSourceLabelConfirmations,matchingSourc
 
 export {assertSourceLabelEvidence} from './source-label-revision.js';
 export {sourceLabelQueryFeedback} from './source-label-revision.js';
+export {sourceLabelSpacingRecheck} from './source-label-revision.js';
 
 export {sourceQueryBounds,sourceQueryFrame,sourceNormalizedPorts} from './source-query-frame.js';

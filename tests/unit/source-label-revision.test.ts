@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {sourceLabelRegionBinding} from '@cader/dsh-adapter';
+import {assertSourceLabelEvidence,sourceLabelSpacingRecheck} from '@cader/profile';
 import {createSourceWorklist,sourceItemOperation,sourceDigest,sourceLabelCandidate,sourceLabelGroup,prepareSourceLabelRevision,reconcileSourceBatch,verifySourceCheckpoint,finalizeSourceLabelRevision,reconcileKnownSourceCheckpoint} from '@cader/profile';
 
 function fixture(){
@@ -148,3 +149,26 @@ for(const fault of ['none','unknown-revision','opposite-view','extra-view','inco
 });
 
 test('empty label membership reports zero paths for the Native-context fallback',()=>{const f=fixture();assert.throws(()=>sourceLabelGroup(f.index,f.work,[1,1,4,4],{tile:0,crop:{left:0,top:0,width:40,height:30},source_ids:['p0']}),error=>{assert.equal((error as Error).message,'SOURCE_LABEL_GROUP_CAPACITY_OR_INCOMPLETE');assert.deepEqual((error as Error).cause,{path_count:0,vertex_count:0});return true;});});
+
+function spacingEvidence(){
+ const f=fixture(),paths=f.proposal.ids.map((id:string)=>f.index.items.find((p:any)=>p.id===id));f.proposal.text='10P/10P 100/1A';
+ Object.assign(f.evidence,{method:'source-label-source-region/5',report_schema_revision:'clear-without-relocation/2',orientation_revision:'single-source-frame/1',proposal_sha256:sourceDigest(f.proposal),region_binding:sourceLabelRegionBinding(f.index.source.sha256,f.proposal,paths)});
+ f.evidence.attempts=f.evidence.attempts.map((a:any,n:number)=>{const b=f.proposal.bounds,pad=n===0?3:1;return {...a,view:{crop:{left:b[0]-pad,top:b[1]-pad,width:b[2]-b[0]+2*pad,height:b[3]-b[1]+2*pad},display_scale:8},reading:{...a.reading,text:n?'10P/10P  100/1A':f.proposal.text,pure_text_region:true,orientation_view:'BASE',baseline_direction:'right'},numeric_preview:{source_sha256:f.index.source.sha256,paths_sha256:sourceDigest(paths),path_ids:paths.map((p:any)=>p.id),supplied_to_reader:false}};});
+ return {...f,paths};
+}
+test('current pure-source spacing agreement preserves raw proof and does not release missing ink/Native gates',()=>{
+ const f=spacingEvidence(),raw=JSON.stringify(f.evidence);assert.doesNotThrow(()=>assertSourceLabelEvidence(f.index,f.proposal,f.evidence,f.paths));assert.equal(JSON.stringify(f.evidence),raw);
+ assert.throws(()=>f.prepare(),/SOURCE_LABEL_REGION_INK_PROOF_REQUIRED/);assert.equal(f.work.pending_source_label,undefined);assert.equal(f.work.active_batch,undefined);assert.equal(f.proposal.text,'10P/10P 100/1A');
+});
+
+test('only a fully bound spacing-only rejection is eligible for fresh source recheck',()=>{
+ const f=spacingEvidence();assert.equal(sourceLabelSpacingRecheck(f.index,f.proposal,f.evidence,f.paths),true);
+ for(const mutate of [(e:any)=>e.attempts[1].reading.text='OTHER',(e:any)=>e.attempts[1].reading.status='uncertain',(e:any)=>e.region_binding.paths_sha256='0'.repeat(64),(e:any)=>e.proposal_sha256='0'.repeat(64),(e:any)=>delete e.report_schema_revision,(e:any)=>e.attempts[1].reading.text=f.proposal.text]){
+  const evidence=structuredClone(f.evidence);mutate(evidence);assert.equal(sourceLabelSpacingRecheck(f.index,f.proposal,evidence,f.paths),false);
+ }
+ assert.equal(f.work.pending_source_label,undefined);
+});
+for(const fault of ['value','direction','uncertain','legacy','impure']as const)test('spacing comparison cannot release a changed literal or unproven reader: '+fault,()=>{
+ const f=spacingEvidence();if(fault==='value')f.evidence.attempts[1].reading.text='10P/10P 200/1A';if(fault==='direction')f.evidence.attempts[1].reading.rotation=90;if(fault==='uncertain')f.evidence.attempts[1].reading.status='uncertain';if(fault==='legacy')delete f.evidence.report_schema_revision;if(fault==='impure')f.evidence.attempts[1].reading.pure_text_region=false;
+ assert.throws(()=>assertSourceLabelEvidence(f.index,f.proposal,f.evidence,f.paths),fault==='legacy'?/SOURCE_LABEL_REGION_PROOF_REQUIRED/:/SOURCE_LABEL_INDEPENDENT_PROOF_REQUIRED/);assert.equal(f.work.pending_source_label,undefined);
+});

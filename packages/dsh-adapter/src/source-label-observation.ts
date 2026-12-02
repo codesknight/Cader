@@ -8,6 +8,11 @@ import {sourceLabelPathPreview} from './source-path-preview.js';
 import {readFile} from 'node:fs/promises';
 import {prepareImageView,IMAGE_VIEW_PREPARATION,type ImageView} from './image-view.js';
 
+/** Raster word gaps do not encode a count of ASCII spaces. Never rewrite reads. */
+export function sameObservedSourceLiteral(left:unknown,right:unknown):boolean{
+ return typeof left==='string'&&typeof right==='string'&&Boolean(left.trim())&&Boolean(right.trim())&&left.replace(/ {2,}/g,' ')===right.replace(/ {2,}/g,' ');
+}
+
 export interface SourceLabelProposal {ids:string[];bounds:PixelBox;text:string;rotation:0|90|180|270}
 type LabelLocation={bounds:PixelBox;text:string;rotation:0|90|180|270};
 export type LabelDirection='right'|'down'|'left'|'up';

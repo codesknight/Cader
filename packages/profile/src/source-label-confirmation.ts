@@ -6,6 +6,7 @@ import {readReferenceImage} from '@cader/config';
 import {sourceItemOwner} from './source-worklist.js';
 import {readQualityManifest} from './quality-store.js';
 import type {ReferenceIndex} from '@cader/dsh-adapter';
+import {sameObservedSourceLiteral,SOURCE_LABEL_REPORT_REVISION,SOURCE_LABEL_ORIENTATION_REVISION} from '@cader/dsh-adapter';
 
 const inputSchema=z.object({bounds:z.tuple([z.number().int().nonnegative(),z.number().int().nonnegative(),z.number().int().positive(),z.number().int().positive()]),text:z.string().min(1).max(256),rotation:z.union([z.literal(0),z.literal(90),z.literal(180),z.literal(270)]),note:z.string().max(2000).optional(),supersedes:z.string().regex(/^[a-f0-9]{64}$/).optional()}).strict();
 const hash=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
@@ -51,7 +52,8 @@ export function pendingSourceLabelQuestions(work:any){
   const e=rejection.evidence,bounds=e?.region_binding?.bounds,readers=e?.attempts;
   if(rejection.source_sha256!==work.source_sha256||!Array.isArray(bounds)||bounds.length!==4||!Array.isArray(readers)||readers.length!==2||readers.some((a:any)=>a.reading?.pure_text_region!==true||a.reading?.exclusively_label!==true)||matchingSourceLabelConfirmation(work.source_label_confirmations??[],work.source_sha256,bounds,{ids:readers[0]?.numeric_preview?.path_ids??[],memberships:work.source_label_confirmation_memberships??[],index_sha256:work.index_sha256}))continue;
   const readIds=readers[0]?.numeric_preview?.path_ids??[];if(readIds.length&&(work.source_label_revisions??[]).some((r:any)=>r.complete&&r.source_sha256===work.source_sha256&&r.evidence?.user_resolution&&(work.source_label_confirmations??[]).some((f:SourceLabelConfirmation)=>f.receipt_id===r.evidence.user_resolution.confirmation_id)&&hash([...r.proposal.ids].sort())===hash([...readIds].sort())))continue;
-  if(readers[0].reading.text===readers[1].reading.text&&readers[0].reading.rotation===readers[1].reading.rotation)continue;
+  const spacingOnly=e.method==='source-label-source-region/5'&&e.report_schema_revision===SOURCE_LABEL_REPORT_REVISION&&e.orientation_revision===SOURCE_LABEL_ORIENTATION_REVISION&&readers.every((a:any)=>a.reading.status==='clear')&&sameObservedSourceLiteral(readers[0].reading.text,readers[1].reading.text);
+  if((readers[0].reading.text===readers[1].reading.text||spacingOnly)&&readers[0].reading.rotation===readers[1].reading.rotation)continue;
   const key=hash(bounds);if(seen.has(key))continue;seen.add(key);
   questions.push({source_sha256:work.source_sha256,bounds,readings:readers.map((a:any)=>({text:a.reading.text,rotation:a.reading.rotation,status:a.reading.status})),question:'请确认此原图框中的准确文字和阅读方向；确认仅解决源事实，不是CAD或视觉通过。',reply_command:'/quality clarify '+JSON.stringify({bounds,text:'<请填写准确文字>',rotation:0}),quality_accepted:false});if(questions.length>=8)break;
  }
