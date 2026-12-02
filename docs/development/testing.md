@@ -761,3 +761,5 @@ Node24 typecheck、133/133定向、`pnpm test`1412/1412（0skip）、`pnpm smoke
 08:33实际续跑记录：85严格current/磁盘只读重开3917实体、3916未改字段一致、1新TEXT与源修订一致、Saved/0unknown，299234ms；86实际加载b864b6e/ee93257后Main遭QUOTA，官方只读余额诊断HTTP200/is_available=false。3917待验稿保存与哈希相同只读重开摘要成功，原owner保留。真实BUG223自动重试未触发、完整35窗/全局/DWG未通过；不新增或虚报离线测试结果。独立严格Native复核进行中。
 
 本次文档补记实际重新执行Node24 `pnpm typecheck`与`pnpm test`1412/1412（0skip），均成功；日志attempt86-doc-typecheck.log、attempt86-doc-tests.log。未修改Harness或Python产品代码，未重复smoke或Python检查。严格观察器首次误用了不存在的tools路径，0CAD调用即退出；定位到原有runs脚本后预检成功、再启动只读核对，旧命令失败保留，不计作Native验证通过。
+
+08:39严格独立复核完成：86当前/既有只读重开3917实体全字段一致、全部3917基线字段未改、源账本ID准确、Saved=true/0unknown；294953ms，0新Open/SaveAs/Close/Activate，原owner保留。实际报告与双快照位于attempt-86/saved-checkpoint-proof-before87；不等于视觉或完整35窗/全局验收，未启动新恢复。
