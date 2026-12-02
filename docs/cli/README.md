@@ -56,6 +56,8 @@ A geometry_only local report must provide per-entity geometry_checks for visibil
 
 ## Progressive complex drawing (dev.13)
 
+An out-of-scope geometry proposal may return bounded `scope_diagnostic` facts: zero-based primitive/point indices, resolved original-source pixel coordinates, and separate allowed centreline and pen-envelope bounds. This explains a rejection, not drawing approval; the request is not dispatched. Agent must inspect the source and correct its proposal or query a new complete group within the existing authorized area. No snapping, widened bounds or skipped verification is implied.
+
 Batch review receives only committed batch requirements/entities; regional and final review retain the full original request. An unbuilt canopy is not a defect in a trunk-only batch. Batch handoff does not request full-region acceptance. Two unchanged read-only preparation slices (up to 12 DSH model steps each) are allowed; the third consecutive slice with no entity or confirmed-operation progress stops safely. Confirmed layer setup counts as progress.
 
 Optional `generation.progressive_reasoning_effort` in `configs/models/MainAgent.yaml` applies to bounded progressive decomposition, local planning and drawing/correction (`low` in this configuration, as for ordinary MainAgent requests). The 8192 output limit is unchanged. Omit it to inherit the ordinary setting. `model.route` records the request; this setting neither replaces verification nor guarantees against truncation. Existing task budgets and output-truncation recovery still apply.

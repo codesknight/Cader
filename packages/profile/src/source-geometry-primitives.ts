@@ -31,6 +31,22 @@ export type SourceGeometryPrimitive = {
 };
 const digest = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const finitePoint = (p: unknown): p is SourcePoint => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
+/** Rejection arithmetic only. Never forward arbitrary causes or infer a valid
+ * replacement: the model must resubmit through every original gate. */
+export function sourceGeometryScopeFeedback(error: unknown, expectedBounds: PixelBox) {
+    if (!(error instanceof Error) || error.message !== 'SOURCE_GEOMETRY_TARGET_OUTSIDE_SCOPE') return {};
+    const d = error.cause as Record<string, any> | undefined;
+    const box = (v: unknown): v is PixelBox => Array.isArray(v) && v.length === 4 && v.every(Number.isFinite);
+    if (!d || !Number.isSafeInteger(d.primitive_index) || d.primitive_index < 0 || d.primitive_index >= MAX_SOURCE_GEOMETRY_SHAPES || !['line', 'rectangle', 'circle', 'arc', 'polyline'].includes(d.primitive_kind) || !box(d.source_bounds) || d.source_bounds.some((v, i) => v !== expectedBounds[i]) || !box(d.pen_bounds) || !['centreline', 'pen-envelope'].includes(d.violation)) return {};
+    const p = d.first_outside_point;
+    if (d.violation === 'centreline' && (!p || !Number.isSafeInteger(p.index) || p.index < 0 || p.index >= 256 || !finitePoint(p.point)) || d.violation === 'pen-envelope' && p !== null) return {};
+    return { scope_diagnostic: {
+        coordinate_system: 'original-source-pixels', primitive_index: d.primitive_index, primitive_kind: d.primitive_kind,
+        violation: d.violation, first_outside_point: p === null ? null : { index: p.index, point: [...p.point] },
+        allowed_centreline_bounds: [...expectedBounds], allowed_pen_bounds: [expectedBounds[0] - 14, expectedBounds[1] - 14, expectedBounds[2] + 14, expectedBounds[3] + 14],
+        actual_pen_bounds: [...d.pen_bounds], not_source_approval: true,
+    } };
+}
 /** Explicit normalized proposals are relative to the queried original-source
  * group. Width stays in source pixels; circle/arc radius uses the shorter side.
  * Never guess a frame or clamp an unsupported proposal into its scope. */
@@ -135,8 +151,9 @@ export function sourceGeometryTargets(source: {
     const paths = shapes.map(sourcePrimitivePath);
     return paths.map((path, n) => {
         const pen = sourceGeometryPenBounds(path);
-        if (path.points.some(([x, y]) => x < bounds[0] - 1e-8 || x > bounds[2] + 1e-8 || y < bounds[1] - 1e-8 || y > bounds[3] + 1e-8) || pen[0] < effect[0] || pen[1] < effect[1] || pen[2] > effect[2] || pen[3] > effect[3])
-            throw Error('SOURCE_GEOMETRY_TARGET_OUTSIDE_SCOPE');
+        const pointIndex = path.points.findIndex(([x, y]) => x < bounds[0] - 1e-8 || x > bounds[2] + 1e-8 || y < bounds[1] - 1e-8 || y > bounds[3] + 1e-8);
+        if (pointIndex >= 0 || pen[0] < effect[0] || pen[1] < effect[1] || pen[2] > effect[2] || pen[3] > effect[3])
+            throw Error('SOURCE_GEOMETRY_TARGET_OUTSIDE_SCOPE', { cause: { primitive_index: n, primitive_kind: shapes[n]!.kind, source_bounds: [...bounds], pen_bounds: pen, violation: pointIndex >= 0 ? 'centreline' : 'pen-envelope', first_outside_point: pointIndex >= 0 ? { index: pointIndex, point: [...path.points[pointIndex]!] } : null } });
         const b = sourceGeometryBounds(path), vertices = path.closed ? [...path.points, path.points[0]!] : path.points, length = vertices.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - vertices[i]![0], p[1] - vertices[i]![1]), 0);
         return { id: 'geometry_' + digest({ source: source.sha256, bounds, paths, n }).slice(0, 32), kind: 'path', status: 'proposal', ...path, bounds: b, pixel_length: length };
     });
