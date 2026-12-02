@@ -3,9 +3,19 @@ import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
-import { createLiveRuntime, LlmError, defineTool } from '@cader/dsh-adapter';
+import { createLiveRuntime, LlmError, defineTool, CadObservationTimeoutError } from '@cader/dsh-adapter';
 import type { StreamChunk } from '@cader/dsh-adapter';
 import { runTask, runLiveSmoke, describeFailure, failureFromError,agentFailure } from '@cader/profile';
+
+test('typed readonly CAD timeout preserves evidence and reports pending observation without a write outcome claim',()=>{
+ const original={error:{message:'TimeoutError: The operation was aborted due to timeout'}};
+ const error=new CadObservationTimeoutError('execute_observed_operation',original);
+ assert.equal(error.failure,original);
+ for(const result of [failureFromError(error),describeFailure(error.message,'verification')]){
+  assert.equal(result.errorCode,'CAD_OBSERVATION_TIMEOUT');assert.equal(result.source,'verification');
+  assert.match(result.hint,/不证明写入未知或保存完成/);assert.match(result.hint,/未知写入仍须先对账/);
+ }
+});
 
 test('a failed source gap batch reports pending visual quality rather than UNKNOWN or CAD outcome uncertainty',()=>{
  const result=describeFailure('SOURCE_GAP_BATCH_VISUAL_PENDING','verification');assert.equal(result.errorCode,'SOURCE_GAP_BATCH_VISUAL_PENDING');assert.equal(result.source,'verification');assert.match(result.hint,/已确认操作不重放/);assert.match(result.hint,/保存校验不等于整图质量通过/);

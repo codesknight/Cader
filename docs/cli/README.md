@@ -1000,3 +1000,6 @@ An independent source-label reader may repeat the same source-only read once aft
 
 
 For local geometry repairs, `cader_source_geometry_group` may return `source_boundary_context`: observed source-pixel edge contacts and up to four fresh-query suggestions admitted by the existing complete-group gates. These are neither physical connection judgments nor write approval. The Agent must inspect and requery the source; every source, topology, Native and visual gate remains. Existing running processes are not hot-updated.
+
+
+For slow full-document observations, optionally set `observation_timeout_ms: 600000` (1000–1800000ms). Omission retains `tool_timeout_ms`. Only legacy `query_entities` and observed `query_entities`/`query_verification_entities` use it. Drawing, save and capture deadlines stay unchanged; checkpoint operations keep `checkpoint_timeout_ms`. This adds no total task budget, retry, reconnect or barrier release. `CAD_OBSERVATION_TIMEOUT` means verification remains pending, not an unknown write or completed save. Existing clients are not hot-reconfigured.

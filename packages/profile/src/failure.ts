@@ -2,6 +2,7 @@ import type { AgentResult, PublicEvent } from '@cader/dsh-adapter';
 
 export type FailureSource = 'provider' | 'agent' | 'mcp' | 'configuration' | 'runtime' | 'verification' | 'usage';
 const hints: Record<string, string> = {
+  CAD_OBSERVATION_TIMEOUT:'CAD只读全图观察超时，当前证据未验收；保留原连接、图纸与已确认操作。这不证明写入未知或保存完成。检查大图读回耗时与本机资源，可显式配置observation_timeout_ms；未知写入仍须先对账，不自动重放或解除屏障。',
   SOURCE_LABEL_PREFIX_PENDING:'标注替换尚有未完成步骤，保留原连接、已确认新文字和删除账本；只能继续剩余步骤，不重复创建。',
   SOURCE_LABEL_UNKNOWN_OUTCOME:'标注替换出现未知写入，停止后续删除；保留原图、连接和证据，先对账。',
   SOURCE_LABEL_NATIVE_CHANGED:'标注源检查期间Native状态改变，已停止派发；核对图纸与账本，不重放已确认操作。',
@@ -94,6 +95,7 @@ export function describeFailure(code: unknown, source: FailureSource) {
 
 export function failureFromError(error: unknown, source: FailureSource = 'runtime') {
   const value = error as { name?: string; code?: string; message?: string } | null;
+  if(value?.name==='CadObservationTimeoutError'&&value.code==='CAD_OBSERVATION_TIMEOUT')return describeFailure(value.code,'verification');
   if (value?.name === 'CadControlError' && ['LEGACY_REQUEST_REQUIRES_REVIEW', 'REQUEST_JOURNAL_MISMATCH',
     'NO_FROZEN_REQUEST', 'RECONCILIATION_RESULT_UNVERIFIABLE'].includes(value.code ?? ''))
     return describeFailure(value.code, 'verification');

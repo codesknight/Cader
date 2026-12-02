@@ -998,3 +998,6 @@ MCP明确声明`query_entity_presence`能力时，删除成功的Native ACK后�
 
 
 局部几何修正的`cader_source_geometry_group`可返回`source_boundary_context`：源像素边缘接触及最多4个经原完整组门预检的重新查询入口。它们不是物理连线判断或写入批准；Agent须结合原图重新查询，并通过全部源、拓扑、Native及视觉门。实际运行中的旧进程不会热更新。
+
+
+大图全量只读观察可显式配置`observation_timeout_ms: 600000`（1000–1800000ms）；未配置时沿用`tool_timeout_ms`。仅旧`query_entities`和受控操作`query_entities`、`query_verification_entities`使用它，绘图、保存、截图仍按普通超时，检查点仍按`checkpoint_timeout_ms`。不增加总任务额度，不重放或重连；`CAD_OBSERVATION_TIMEOUT`保持待验，不证明写入未知或保存完成。配置改变须新建受控连接，不热改现有进程。

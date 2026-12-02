@@ -778,3 +778,6 @@ Node24 `pnpm typecheck`、33/33定向、`pnpm test`1430/1430（0skip）、`pnpm 
 
 
 2026-12-02 / #20 / BUG225：Node24 pnpm typecheck通过；node --test dist/tests/unit/source-geometry-boundary-context.test.js dist/tests/unit/source-geometry-query-alternatives.test.js dist/tests/unit/source-geometry-harness.test.js，38/38通过；pnpm test最终1441/1441、0skip通过；pnpm smoke、git diff --check通过。初次导出类型失败与新增fixture JSON引号匹配失败均保留并修正。原图SHA不变的只读边缘诊断0模型/0CAD，padding0/1/2/4接触数2/1/0/1，不是图纸验收。87尚未加载修复；另有保存前query_entities只读超时与Saved=false，原窗口保留并独立核验，整图未通过。Python/MCP产品未改，未重复其套件。
+
+
+2026-12-02 / #20 / BUG226：Node24 pnpm typecheck、node --test dist/tests/unit/checkpoint-timeout.test.js（真实stdio延迟fixture，4/4）、pnpm test（1444/1444，0skip）、pnpm smoke、git diff --check通过。验证显式只读等待与原写入/保存/截图/检查点等待隔离，配置默认/边界及超时原证据/错误提示。不是付费模型/CAD验收；87旧运行尚未加载。Python/MCP产品无修改。

@@ -70,6 +70,7 @@ const Mcp = z.object({
   cwd: z.string().min(1), startup_timeout_ms: z.int().min(1000).max(120000),
   tool_timeout_ms: z.int().min(1000).max(180000),
   checkpoint_timeout_ms:z.int().min(1000).max(1800000).optional(),
+  observation_timeout_ms:z.int().min(1000).max(1800000).optional(),
   env_refs: z.record(z.string().regex(/^[A-Z][A-Z0-9_]*$/), z.string().regex(/^[A-Z][A-Z0-9_]*$/)).default({}),
 }).strict();
 

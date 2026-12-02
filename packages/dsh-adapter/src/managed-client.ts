@@ -15,10 +15,14 @@ import type { CaptureReceipt } from './capture-evidence.js';
 
 /** Preserve protocol failure evidence. Owners redact this before displaying/persisting. */
 export class McpCallError extends Error {
-  readonly code = 'MCP_TOOL_FAILED';
+  readonly code: string = 'MCP_TOOL_FAILED';
   constructor(readonly tool: string, readonly failure: unknown) {
     super(`MCP_TOOL_FAILED: ${tool}`); this.name = 'McpCallError';
   }
+}
+export class CadObservationTimeoutError extends McpCallError {
+  override readonly code = 'CAD_OBSERVATION_TIMEOUT';
+  constructor(tool:string,failure:unknown){super(tool,failure);this.name='CadObservationTimeoutError';this.message='CAD_OBSERVATION_TIMEOUT';}
 }
 export class NativeCreateNotInvokedError extends McpCallError {
   constructor(readonly requestId:string, readonly evidence:Record<string,unknown>) {
@@ -44,7 +48,7 @@ export async function createMcpClient(config: McpConfig) {
     await ctx.plugin(nativeExecutor);
     await ctx.plugin(mcpClient, { serverName: config.server_name, transport: 'stdio', command: config.command,
       args: config.args, cwd: config.cwd, env: mcpEnvironment(config), startupTimeoutMs: config.startup_timeout_ms,
-      toolCallTimeoutMs: Math.max(config.tool_timeout_ms,config.checkpoint_timeout_ms??0), failOnStartupError: true, reconnect: { enabled: false } });
+      toolCallTimeoutMs: Math.max(config.tool_timeout_ms,config.checkpoint_timeout_ms??0,config.observation_timeout_ms??0), failOnStartupError: true, reconnect: { enabled: false } });
     return {
       definitions: () => ctx.tools.schemas().map(tool => ctx.tools.get(tool.name)!),
       toolNames: () => ctx.tools.schemas().map(tool => tool.name.replace(`mcp__${config.server_name}__`, '')),
@@ -56,8 +60,10 @@ export async function createMcpClient(config: McpConfig) {
         const payload=requestId?{...args,request_id:requestId}:args;
         assertToolArguments(definition, payload);
         const lifecycle=name==='execute_observed_operation'&&['fork_checkpoint','get_checkpoint_snapshot'].includes(String(args.operation));
-        const timeout=lifecycle?(config.checkpoint_timeout_ms??config.tool_timeout_ms):config.tool_timeout_ms;
+        const observation=name==='query_entities'||name==='execute_observed_operation'&&['query_entities','query_verification_entities'].includes(String(args.operation));
+        const timeout=lifecycle?(config.checkpoint_timeout_ms??config.tool_timeout_ms):observation?(config.observation_timeout_ms??config.tool_timeout_ms):config.tool_timeout_ms;
         const result = await invokeTool(ctx, `mcp__${config.server_name}__${name}`, payload, AbortSignal.timeout(timeout), callId);
+        if(result.isError&&observation&&/^TimeoutError:/.test(result.error.message))throw new CadObservationTimeoutError(name,{error:result.error,content:result.content.filter(block=>block.type==='text')});
         if(result.isError&&requestId&&name==='new_drawing'){
           const evidence=nativeCreateRejection(result.error.message,requestId);
           if(evidence)throw new NativeCreateNotInvokedError(requestId,evidence);
