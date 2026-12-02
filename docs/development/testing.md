@@ -757,3 +757,7 @@ CI905e98a两组46768179807/46768169916成功。真实84Saved3941全字段current
 ## 2026-12-02 / BUG223 / #20
 
 Node24 typecheck、133/133定向、`pnpm test`1412/1412（0skip）、`pnpm smoke`通过。新增13项覆盖一次只读format/length恢复、失败限额、reject/分歧、已有tool/report、quota/取消/图变/预算、现代纯源及实际DSH失败run/全部usage保留与禁止失败碎片priming。最初错误码字段需类型收窄；新fixture误禁既有只读view/skill并把无停止值误写null，修正后通过，未改权限或接受规则。旧bug223-*失败日志保留。Python/MCP无产品代码变化未重测；真实新自动重试待冷加载，现85已同ownerwarm继续实际源/Native操作，不能以此代替新功能实测。BUG221真实删除+读回前两次15.462s/17.605s，scope与ACK/缺失/同文档匹配，不是整体质量通过。
+
+08:33实际续跑记录：85严格current/磁盘只读重开3917实体、3916未改字段一致、1新TEXT与源修订一致、Saved/0unknown，299234ms；86实际加载b864b6e/ee93257后Main遭QUOTA，官方只读余额诊断HTTP200/is_available=false。3917待验稿保存与哈希相同只读重开摘要成功，原owner保留。真实BUG223自动重试未触发、完整35窗/全局/DWG未通过；不新增或虚报离线测试结果。独立严格Native复核进行中。
+
+本次文档补记实际重新执行Node24 `pnpm typecheck`与`pnpm test`1412/1412（0skip），均成功；日志attempt86-doc-typecheck.log、attempt86-doc-tests.log。未修改Harness或Python产品代码，未重复smoke或Python检查。严格观察器首次误用了不存在的tools路径，0CAD调用即退出；定位到原有runs脚本后预检成功、再启动只读核对，旧命令失败保留，不计作Native验证通过。

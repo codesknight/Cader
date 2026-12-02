@@ -13,3 +13,5 @@
 Node24 typecheck、定向133/133、全量1412/1412（0skip）、smoke通过。新增13项覆盖Malformed/length单次恢复、持续失败上限、reject/分歧不升级、已有工具/报告不重试、取消、源变、额度、现代纯源无数字预览/producer priming，以及真实DSH确定性模型的旧失败/三次usage保留、两份有效独立报告和无CAD工具。首次typecheck需显式收窄错误码类型；新DSH fixture最初错误地禁止既有只读view/skill工具、后又断言无停止值为null（实际undefined），修正fixture后通过，未放宽产品权限或语义门。旧失败日志保留于私有bug223-*。
 
 Python/MCP产品代码未变，未重复其测试。新代码待CI及下一个已知安全检查点冷加载，当前真实85仍运行905e98a，已实际使用BUG222子查询和BUG221受控删除读回，但本BUG223自动重试尚无真实模型实测。原35窗、全局与最终DWG仍待验，Issue20保持打开。
+
+08:33后续：b864b6e的两组CI成功（46774605493、46774598583），在85已知Saved/0unknown、严格双Native核对后，86已实际加载新代码；MCP ee93257实际导入路径/哈希与当前instance匹配。尚无真实format_retry事件，不能声称自动重试已实机触发。86的失败来自Main QUOTA，不属于本只读报告重试适用范围；官方账户诊断确认is_available=false，程序安全保存并保留原连接等待账户恢复，未尝试以格式重试绕过额度错误。原35窗/全局/最终DWG仍未通过。
