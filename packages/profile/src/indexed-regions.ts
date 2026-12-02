@@ -15,7 +15,7 @@ import {sourceGeometryBoundaryContext,sourceGeometryQueryAlternatives,SOURCE_GEO
 import {sourceGeometryCandidate,sourceGeometryMigrationBudget,prepareSourceGeometryRevision,finalizeSourceGeometryRevision} from './source-geometry-revision.js';
 import type {SourceGeometryProposal} from './source-geometry-revision.js';
 import {sourceGeometrySupportInput,assertSourceGeometryEvidence} from './source-geometry-evidence.js';
-import {sourceLabelCandidate,sourceLabelGroup,assertSourceLabelEvidence,prepareSourceLabelRevision,finalizeSourceLabelRevision} from './source-label-revision.js';
+import {sourceLabelCandidate,sourceLabelGroup,sourceLabelQueryFeedback,assertSourceLabelEvidence,prepareSourceLabelRevision,finalizeSourceLabelRevision} from './source-label-revision.js';
 import type {SourceLabelProposal,SourceLabelEvidence} from '@cader/dsh-adapter';
 import {discoverReportedSourceGaps,restoreArchivedSourceRepairs} from './source-local-gap.js';
 import {reviewSourceWindowPairs,sourceWindowPairsAccepted} from './source-window-review.js';
@@ -752,7 +752,7 @@ export async function runIndexedRegions(c: Context) {
                     let items:ReturnType<typeof sourceLabelGroup>;
                     try{items=sourceLabelGroup(index,work,b,{tile,crop:repair.crop,source_ids:repair.source_ids});}catch(error){
                         if((error as Error).message==='SOURCE_LABEL_GROUP_CAPACITY_OR_INCOMPLETE'&&(error as Error&{cause?:{path_count?:number}}).cause?.path_count===0&&context.length)return JSON.stringify({kind:'known-native-text-without-contained-paths',source_query_frame:queryFrame(),source_crop:{left:b[0],top:b[1],width:b[2]-b[0],height:b[3]-b[1]},texts:context,source_sha256:index.source.sha256,quality_accepted:false,next:'No complete contained path group was found. Native TEXT is independently read context, not proof this query targets that label. Use refine-text-layout only when refit_eligible_in_current_defect and actual evidence identifies that text. Do not relabel nearby glyphs as graphics from a bounding-box overlap.'});
-                        if(/^SOURCE_LABEL_(OUTSIDE_REPAIR_SCOPE|GROUP_CAPACITY_OR_INCOMPLETE|CROSS_OWNER_VIEW_REQUIRED|TARGET_OUTSIDE_OWNER_VIEW|GROUP_INCOMPLETE|PATH_OUTSIDE_BOX)$/.test((error as Error).message))throw queryRefusal(error);
+                        if(/^SOURCE_LABEL_(OUTSIDE_REPAIR_SCOPE|GROUP_CAPACITY_OR_INCOMPLETE|CROSS_OWNER_VIEW_REQUIRED|TARGET_OUTSIDE_OWNER_VIEW|GROUP_INCOMPLETE|PATH_OUTSIDE_BOX)$/.test((error as Error).message))throw queryRefusal(error,sourceLabelQueryFeedback(error,Boolean(labelLocationTool)));
                         throw error;
                     }
                     const ids=items.map(i=>i.id),confirmation=matchingSourceLabelConfirmation(work.source_label_confirmations??[],index.source.sha256,b,{ids,memberships:sourceLabelConfirmationMemberships(index,work.source_label_confirmations??[]),index_sha256:work.index_sha256});

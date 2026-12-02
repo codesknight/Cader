@@ -973,6 +973,8 @@ Local geometry-group queries expose `migration_budget` from the same program fun
 
 The complete source-label group query can perform the same bounded independent source preflight directly, without a preceding fit request. `agent.tools_active` records actual active tool-set changes so traces can distinguish program assembly from a model claim; it changes no permissions or acceptance.
 
+A label membership capacity refusal can include `membership_diagnostic`: actual contained path/vertex counts, unchanged limits (63/4096), and whether membership is empty or exceeds capacity. When available, `next_readonly_action` points to the existing bounded localizer in the current repair area. Inspect one complete object and query its membership again; counts are neither text readings nor permission to omit paths or bypass owner, source, Native or visual checks.
+
 ### Repair coordinate frames
 
 Complex source-repair group queries default to original source pixels. Explicit `coordinate_space=repair-normalized` selects0..1 in the PRIMARY source crop initially attached to that repair, never CAD or a later lookup. Geometry may use `geometry.coordinate_space=group-normalized` relative to the queried `source_crop`; keep the returned original `bounds/group_ref`. Circle/arc radius uses its shorter side; width stays in source pixels. Conversion precedes all existing scope, ownership, port, permission and verification checks. Unsupported proposals are refused, never clamped into scope. Error feedback separates the actual source display frame from the current defect.

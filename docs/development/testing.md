@@ -1,3 +1,5 @@
+2026-12-03 / #20 / BUG233：Node24 pnpm typecheck通过；node --test dist/tests/unit/source-label-query-feedback.test.js dist/tests/unit/source-label-harness.test.js，68/68；pnpm test1485/1485（0skip）；pnpm smoke通过。真实DSH+Scheduler空组拒绝的结构化事实进入下一模型请求，安全重查后原完整迁移/验收仍执行；70路径/4097顶点拒绝、非法cause隔离、缺能力不宣称入口及状态不变覆盖。初版误用scope外fixture导致1失败保留，另加合法空隙scenario后通过。模型/源/Native为确定性fixture，不能当新版实机或整图通过；旧91继续。Python/MCP产品未改。详见[记录](2026-12-03-label-query-feedback.md)。
+
 2026-12-03 / #20 / progressive-drawing复合标注分解：`pnpm typecheck`、`pnpm test`（1480/1480，0skip）、`pnpm smoke`及`git diff --check`通过；smoke为DSH组件fixture，非付费模型/真实CAD。仅修改既有Skill资源及记录，无新测试镜像Markdown内容。实际Main加载哈希和选择效果待核，原始35窗口/全局/DWG尚未验收。Python/MCP产品未改，不重复其测试。私有日志`compound-skill-typecheck.log`、`compound-skill-tests.log`、`compound-skill-smoke.log`。
 
 2026-11-25 REQ-045：最新typecheck、201/201测试、DSH组件smoke通过。覆盖MALFORMED_RESPONSE响应恢复的已确认/未知/耗尽边界、CAD视觉4请求×2轮无假通过，规划确认保持同轮。第33轮65确认/0unknown因格式损坏停止并保存18841字节待验DWG，第34轮明确源分歧0写入停止；同图第35轮执行中，尚未宣称完整交付。

@@ -121,5 +121,6 @@ export {knownSourceTexts,knownSourceTextObservation,assertSourceTextRefitScope} 
 export {recordSourceLabelConfirmation,loadSourceLabelConfirmations,matchingSourceLabelConfirmation,assertSourceLabelConfirmation,pendingSourceLabelQuestions,sourceLabelConfirmationMemberships,pendingConfirmedSourceLabelOwner} from './source-label-confirmation.js';
 
 export {assertSourceLabelEvidence} from './source-label-revision.js';
+export {sourceLabelQueryFeedback} from './source-label-revision.js';
 
 export {sourceQueryBounds,sourceQueryFrame,sourceNormalizedPorts} from './source-query-frame.js';

@@ -12,6 +12,17 @@ import type {CadOperationRecord} from './execution.js';
 type Text=Extract<SourceItem,{kind:'text'}>;
 type Leaf={tool:string;arguments:Record<string,unknown>};
 type LabelRepairScope={tile:number;crop:{left:number;top:number;width:number;height:number};source_ids:readonly string[]};
+/** Bounded rejection facts, never a smaller group's membership or source approval. */
+export function sourceLabelQueryFeedback(error:unknown,canLocate:boolean){
+ if(!(error instanceof Error)||error.message!=='SOURCE_LABEL_GROUP_CAPACITY_OR_INCOMPLETE')return undefined;
+ const cause=error.cause as {path_count?:unknown;vertex_count?:unknown}|undefined;
+ const paths=cause?.path_count,vertices=cause?.vertex_count;
+ if(typeof paths!=='number'||typeof vertices!=='number'||!Number.isSafeInteger(paths)||!Number.isSafeInteger(vertices)||paths<0||vertices<0)return undefined;
+ const reason=paths===0?'no-contained-paths':paths>63?'path-capacity':vertices>4096?'vertex-capacity':undefined;
+ if(!reason)return undefined;
+ return {membership_diagnostic:{contained_path_count:paths,contained_vertex_count:vertices,path_limit:63,vertex_limit:4096,reason,not_source_approval:true},
+  ...canLocate?{next_readonly_action:{tool:'cader_locate_source_labels',arguments:{},purpose:'Inspect numeric ink/row hypotheses in the CURRENT repair area, then query ONE observed complete object again. Empty membership does not prove blank source; a capacity failure does not permit dropping paths, slicing a glyph or raising limits. Each child still needs complete membership, independent source readings and all original execution/acceptance gates.'}}:{}};
+}
 export function assertSourceLabelRepairScope(index:ReferenceIndex,b:number[],ids:readonly string[],scope:LabelRepairScope){
  const v=index.tiles[scope.tile]?.view,c=scope.crop;
  if(!v||b.length!==4||!b.every(Number.isFinite))throw Error('SOURCE_LABEL_OUTSIDE_REPAIR_SCOPE');
