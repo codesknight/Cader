@@ -807,3 +807,5 @@ BUG225边缘明细补充：typecheck、1444/1444全量0skip、smoke与diff检查
 2026-12-03 / #20 / BUG235：pnpm typecheck；node --test dist/tests/unit/source-geometry-scope-feedback.test.js dist/tests/unit/source-geometry-primitives.test.js dist/tests/unit/source-geometry-harness.test.js dist/tests/unit/source-geometry-port-references.test.js，51/51；pnpm test1507/1507、0skip；pnpm smoke通过。日志geometry-scope-typecheck/targeted/tests/smoke。真实DSH+Scheduler的确定性模型/源/Native夹具覆盖具体拒绝事实进入下一模型请求、0派发后合法修正仍执行原门；三条实际原图拒绝的只读算术复放0模型/0CAD，不能当实机通过。没有Python/MCP产品变更，未重复其本地套件；新版CI、实机和整图另记。
 
 2026-12-03 / #20 / BUG235跟进：141c6db的push46951092972/PR46951114316，Windows/Linux DSH与Python、source-vision五项均success。真实92安全保存及独立双严格Native/只读重开核对3852实体通过（183593ms、Saved、0unknown），新增对象符合源账本，非图纸质量通过；93修复版实际恢复3852及身份/模块来源核对通过、原计数保留，当前真实Main/Skill已加载。4990保护路径0变化/0错误。scope_diagnostic实际模型行为和整图尚待验；正常Quit退出延迟导致的一次发grant预检拒绝已保留，没有绕过dead-owner门或重放请求。
+
+2026-12-03 / #20 / BUG236候选Skill改进：pnpm typecheck、pnpm test1507/1507（0skip）、pnpm smoke通过，私有crossing-scope-typecheck/tests/smoke日志。沿用原pass与uncertainty矛盾拒绝及无效/取消/不确定不得完成的负例，没有镜像Markdown测试或修改Schema。只读查看原源裁片和已捕获实际CAD截图，0额外模型/Native调用；当前真实文字事务继续串行，不热改Node。真实新资源加载、分类效果与整图尚待验。

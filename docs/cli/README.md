@@ -56,6 +56,8 @@ A geometry_only local report must provide per-entity geometry_checks for visibil
 
 ## Progressive complex drawing (dev.13)
 
+A paired source-window explicitly permitting crossing crops evaluates actual content inside that window. Matching boundary fragments neither verify an invisible complete literal nor alone require an outside-window uncertainty. Unobservable required in-window content, misalignment or CAD-only truncation remains unresolved. Original full-window unions, global checks and DWG gates are unchanged; a report with unresolved necessary evidence cannot pass.
+
 An out-of-scope geometry proposal may return bounded `scope_diagnostic` facts: zero-based primitive/point indices, resolved original-source pixel coordinates, and separate allowed centreline and pen-envelope bounds. This explains a rejection, not drawing approval; the request is not dispatched. Agent must inspect the source and correct its proposal or query a new complete group within the existing authorized area. No snapping, widened bounds or skipped verification is implied.
 
 Batch review receives only committed batch requirements/entities; regional and final review retain the full original request. An unbuilt canopy is not a defect in a trunk-only batch. Batch handoff does not request full-region acceptance. Two unchanged read-only preparation slices (up to 12 DSH model steps each) are allowed; the third consecutive slice with no entity or confirmed-operation progress stops safely. Confirmed layer setup counts as progress.
