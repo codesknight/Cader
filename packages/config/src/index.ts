@@ -4,6 +4,7 @@ import { parseDocument } from 'yaml';
 import { z } from 'zod';
 /** Supported configuration ceiling, not an automatic task-budget increase. */
 export const MAX_CORRECTION_ROUNDS = 128;
+export {parseSourceReferenceTarget} from './quality.js';
 export {progressiveDrawingSelection,parseProgressivePlan,progressivePlanSchema} from './progressive.js';
 export {parseProgressivePartition,progressivePartitionSchema} from './progressive.js';
 export type {ProgressivePlanData} from './progressive.js';

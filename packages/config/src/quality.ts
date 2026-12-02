@@ -1,12 +1,16 @@
 import { z } from 'zod';
 const Text = z.string().min(1).max(800);
+const SourceReferenceTarget=z.object({description:z.string().min(1).max(300).describe('Original source object and semantic landmarks only; no pixel/normalized coordinate hints or CAD defect judgment.'),literal:z.string().min(1).max(256).describe('Optional printed text to locate, including genuine numeric/coordinate labels. A hypothesis about characters, never a spatial coordinate or verified source reading.').optional()}).strict().superRefine((target,ctx)=>{
+  if(/归一化|像素|normalized|source[_ -]?bounds|\b[xyuv]\s*(?:[=:≈~]|between\b|from\b)|[\[(]\s*[-+]?\d+(?:\.\d+)?\s*[,，]\s*[-+]?\d+(?:\.\d+)?\s*[\])]/iu.test(target.description))ctx.addIssue({code:'custom',path:['description'],message:'SOURCE_REFERENCE_TARGET_COORDINATES_FORBIDDEN: describe the original object/landmarks without coordinate hints. Actual printed numeric text belongs in literal, never a spatial hint.'});
+});
+export function parseSourceReferenceTarget(value:unknown){return SourceReferenceTarget.parse(value);}
 const ReviewBox=z.tuple([z.tuple([z.number().min(0).max(1),z.number().min(0).max(1)]),z.tuple([z.number().min(0).max(1),z.number().min(0).max(1)])]).refine(([a,b])=>a[0]<b[0]&&a[1]<b[1],'Positive normalized source bounds required');
 export const VisualReport = z.object({
   verdict: z.enum(['pass', 'fail', 'uncertain']),
   defects: z.array(z.object({
     type: Text, severity: z.enum(['minor', 'major', 'critical']),
     location: Text, evidence: Text, suggestion: Text, entity_ids: z.array(z.number().int().positive()).max(20),
-    source_bounds: ReviewBox.optional()
+    source_bounds: ReviewBox.optional(),reference_target:SourceReferenceTarget.optional()
   }).strict()).max(8),
   checklist: z.array(z.object({ requirement_id: z.string().max(64), status: z.enum(['pass', 'fail', 'uncertain']), evidence: Text }).strict()).max(32),
   uncertainties: z.array(Text).max(8)

@@ -1,16 +1,19 @@
 import sharp from 'sharp';
 import {createHash,randomUUID}from'node:crypto';import{mkdir,writeFile}from'node:fs/promises';import{join}from'node:path';
-import{readReferenceImage}from'@cader/config';import type{ToolDefinition}from'@deepseek-ai/dsh-tools';
+import{readReferenceImage,parseSourceReferenceTarget}from'@cader/config';import type{ToolDefinition}from'@deepseek-ai/dsh-tools';
 import type{AgentResult}from'./live.js';import{prepareImageView}from'./image-view.js';import{assertToolArguments}from'./tool-validation.js';
-export const SOURCE_GROUNDING_REVISION='source-object-grid/1';
+export const SOURCE_GROUNDING_REVISION='source-object-grid/2';
 export interface GroundingCrop{left:number;top:number;width:number;height:number}
-export interface GroundingClaim{type:string;location?:string}
+export interface GroundingClaim{type:string;location?:string;reference_target?:{description:string;literal?:string}}
 type Cell={id:string;bounds:[number,number,number,number]};
 type Reading={status:'visible'|'absent'|'uncertain';cell_ids:string[];evidence:string};
 export interface SourceGroundingEvidence{contract:typeof SOURCE_GROUNDING_REVISION;source_sha256:string;crop:GroundingCrop;claim_sha256:string;grid_sha256:string;cells:Cell[];attempts:{id:string;reading:Reading;source_view_sha256:string;marked_view_sha256:string}[];bounds:[[number,number],[number,number]]|null;quality_accepted:false}
 const digest=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 export const sourceGroundingCacheKey=(source:string,crop:GroundingCrop,claim_sha256:string)=>digest({revision:SOURCE_GROUNDING_REVISION,source,crop,claim_sha256});
-export const groundingClaim=(claim:GroundingClaim)=>({type:claim.type,location:claim.location??''});
+// The original type/location remain in the immutable parent report. Neither
+// enters this independent reader or its cache identity: location frequently
+// embeds the very guessed coordinates this step must independently verify.
+export function groundingClaim(claim:GroundingClaim){try{return{reference_target:parseSourceReferenceTarget(claim.reference_target)};}catch{throw Error('SOURCE_GROUNDING_TARGET_INVALID');}}
 export function sourceGridCells(crop:GroundingCrop):Cell[]{
  if(!crop||![crop.left,crop.top,crop.width,crop.height].every(Number.isSafeInteger)||crop.left<0||crop.top<0||crop.width<2||crop.height<2||Math.max(crop.width,crop.height)>4096)throw Error('SOURCE_GROUNDING_SCOPE_INVALID');
  const cols=Math.min(8,Math.max(1,Math.floor(crop.width/80))),rows=Math.min(6,Math.max(1,Math.floor(crop.height/80)));

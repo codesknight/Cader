@@ -150,3 +150,4 @@ When a broad label query fails owner or complete-membership checks, inspect the 
 
 
 When `native_snapshot_summary.observed_text` is supplied, its strings/WCS boxes are current CAD observations only, not expected original-source readings or pixel mappings. Compare original A independently and inspect actual B before reporting a literal mismatch. Matching Native strings do not prove legibility or permit pass; retain real differences/uncertainty. Omitted entries still belong to full-window acceptance. Do not invent this context on an older runtime or pass CAD literals into pure-source readers.
+Source-window缺陷须另交`reference_target={description,literal?}`。description只命名原图对象及语义地标，不含原报告像素/归一化位置；真正印在图上的数字或坐标文字可放literal，仍只是待查假设。独立编号原图定位仅收到该对象，不接收父报告type/location/猜测框；其结果不确认CAD缺陷、文字值或归属。`source-object-grid/2`保留源图/裁片/网格/两读者/目标哈希绑定，旧版本仅作历史；未知目标仍待验，不回退父框或绕过源/Native/权限/视觉门。
