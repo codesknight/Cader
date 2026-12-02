@@ -23,3 +23,17 @@ Node24 typecheck、44项定向、全量1467/1467（0skip）及smoke通过。真�
 新任务实际绑定新连接/Native文档；仅原图3S的既有人工作答经CLI重新绑定，不推广为其它印字已确认。实际运行ad952b4/ee93257，累计166541700 tokens、4672步、65轮已用/128轮上限、原始起点及其余预算均保留。22:15已取得真实CAD截图回执并自动路由VisionAgent，其工具包括`cader_submit_visual_report`；新定位报告及输入隔离的真实效果尚待结果，不能把启动/截图/工具可见当作视觉通过。原35窗口、全局及最终保存重开DWG尚未验收通过。
 
 证据位于私有`attempt-90/restore-result.json`、`restore-ready.json`、`mcp-runtime-provenance.json`、`user-source-confirmation-cli.json`及原始事件/执行账本。仅延至12月3日的时限申请仍等待实际答复，未应用；当前仍遵守12月2日23:00:48.777截止。
+
+## 22:45 实际修正与截止前检查点
+
+真实运行已从65进入66轮，128上限在真实构造入口生效，未清零原计数。新的source-window缺陷报告实际包含`reference_target`，两独立源读者及grid/2报告已产生；Main实际用display-normalized查看CAD裁片。Main自主提出一处文字的完整路径组替换，两次纯源读取一致后，通过同一受控Patch创建1个Native TEXT、删除8条所属旧路径，9次Native操作全部确认；局部可见性/文字可读性视觉报告pass。旧路径/源证据/修订账本保留，全部窗口验收仍失效待重做，没有升级为整图通过。
+
+另一几何组的只读查询成功返回成员及数值观察，但Main选择交回Scheduler，未提出或派发替换。因此本轮这处无进展不能记成已证实的程序权限拒绝，也没有放宽其完整组、源支持或拓扑约束。写后尚未完成新的完整窗口评审，BUG228写后调度公平性的真实视觉效果仍未覆盖，离线排序测试与实际图纸验收分开记录。
+
+由于仅延长时限的申请未答复，22:39在已结清批次提交现有host检查点请求；Scheduler消费后停止新操作并经正常保存/文件核验形成待验DWG。22:44结果为`OPERATOR_CHECKPOINT_REQUESTED`、pending_verification，文件核验verified、11次确认（恢复1、上述修正9、保存1）、0unknown、无未结束Source事务。累计167440638 tokens/4703步/66轮/6753工具/1692 CAD额度记录与原始起点全部保留。外层verification的通用`UNKNOWN`诊断不代表Native outcome unknown；明确原因及零未知写入见quality与账本。
+
+当前保存件、原图及全部历史屏障均保留，writer/MCP/专用CAD维持同一owner安全暂停。独立当前/磁盘只读重开严格Native核对不新增Open/SaveAs/Close/Activate。尚余源组与35窗口、全局、最终视觉验收，不因保存成功关闭Issue20或草稿PR。
+
+22:51严格核对完成：当前与已只读重开的3903实体全部Native字段一致；3902个未被替换基线实体严格字段未变，8条旧路径按ACK退休，1个新增TEXT的字面值/方向/实际包围盒与源修订完全对应。源ID与Native账本完整对应，Saved=true、文件哈希稳定、0unknown、323265ms；观察器0次Open/SaveAs/Close/Activate。原3688保护路径复查0变化/0错误，仍单列两项历史批准的临时锁文件例外。证据`attempt-90/saved-checkpoint-proof-deadline90/report.json`及双快照、`preservation-after-attempt90.json`保留，不覆盖视觉语义或全图通过。
+
+仍保留原90 writer/MCP/专用CAD和同一任务，未创建91或新grant。余时需覆盖完整批次及再次保存核验，未启动新的绘制回合；等待既有仅延长时限申请的实际回复，再通过原入口审核同owner时间参数继续。当前有效截止仍为12月2日23:00:48.777，256M/6000步/128轮及所有累计用量不变。
