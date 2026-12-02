@@ -58,7 +58,7 @@ geometry_only局部视觉报告必须逐实体提交geometry_checks（可见性�
 
 批次检查只装配本批已提交的需求与实体证据；区域及整图检查仍装配完整原需求。未画树冠不能当作树干批次的缺陷，批次交接也不会直接触发区域完整性验收。最多允许两个没有实体/确认操作变化的只读准备片段（每片段最多12个DSH模型步骤），连续第三个无进展片段安全停止；确认创建图层等准备操作计入实际进度。
 
-`configs/models/MainAgent.yaml` 的可选 `generation.progressive_reasoning_effort` 用于渐进分区、局部清单、绘制/修正的受限步骤（当前为 `off`）；普通主Agent请求仍使用 `reasoning_effort: low`，8192输出上限不变。删除该选项则继承普通配置。实际路由记在 `model.route`；此设置不取代验收或保证模型不截断。
+`configs/models/MainAgent.yaml` 的可选 `generation.progressive_reasoning_effort` 用于渐进分区、局部清单、绘制/修正的受限步骤（当前为 `low`，与普通主Agent一致），8192输出上限不变。删除该选项则继承普通配置。实际路由记在 `model.route`；此设置不取代验收或保证模型不截断，原任务预算与输出截断恢复机制继续适用。
 
 
 `progressive-drawing` 已注册为主 Agent / VisionAgent 的只读工作流技能。参考图达到 800 万像素、请求明确复杂或要求分区/分批时自动选择；普通直线、圆、房子等简单任务继续短流程。目录描述会动态暴露，正文和分解、验证、恢复 reference 按阶段加载，`skill.loaded` 记录资源及摘要。技能本身不授予写权限。
