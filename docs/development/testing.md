@@ -815,3 +815,5 @@ BUG225边缘明细补充：typecheck、1444/1444全量0skip、smoke与diff检查
 04:46 / BUG237–238最终：pnpm typecheck（response-scope-typecheck-final3）；node --test dist/tests/unit/progressive-response.test.js dist/tests/unit/progressive.test.js dist/tests/unit/source-path-refinement-harness.test.js dist/tests/unit/verification-scope-budget.test.js，81/81。pnpm test1524/1524、0skip；pnpm smoke通过，日志response-scope-tests/smoke-final4。全量前一次过宽EMPTY分类使已确认路径批次未继续整窗复验，修正真实受控批次交接与查询空决策区分，旧fixture断言保持；新增DSH已确认前缀正常stop与max-tokens正反例，未知/冻结不交接。旧失败、负对照预期失败独立保留；真实新版与整图仍待验。
 
 05:06 / BUG238实机恢复：b1e7d11的CI46967326091/46967315573五项success。93保存3831实体双严格Native/只读重开一致、0unknown，162344ms；94实际恢复3831全映射并重新绑定身份。scope-migration-observed94逐键确认425源/1523视觉正计数全部保留、1623零占位过滤，累计851及原预算/起点不变。5247保护路径无变化/读取错误。新模型响应恢复、35窗/全局/最终DWG尚未通过；此记录为实机恢复证据，无新产品代码或重复离线测试，Python/MCP产品未修改。
+
+05:15 / 94模型服务限制：真实Vision 27次tool-calls结束、1次error/QUOTA，新Skill资源921已加载；无真实Main或截断恢复分支。安全保存后独立严格双Native3831实体全部基线字段相同、源ID一致、Saved/0unknown、157765ms，观察者0额外文档写操作。累计193389068tokens/5257步/76轮保留，原35窗/全局/DWG未通过；同一owner保留待用户处理provider额度，不重放/新建恢复。官方只读余额返回可用和小额正余额，未据QUOTA宣称余额为0；旧失败及证据保留。文档62684ee的完整五项CI46970875788成功。

@@ -31,3 +31,7 @@ VERIFICATION_SCOPE_LIMIT/INVALID进入既有脱敏错误目录，不再降为UNK
 05:06实机跟进：b1e7d11的CI 46967326091与46967315573均五项success。沿用已有known-Saved受控恢复授权，93的保存检查点再次独立核对162344ms、3831实体严格Native/只读重开一致、Saved=true/0unknown。正常结束原专用writer和已保存CAD，0额外Save、源文件不变；一次性授权94仅消费一次，新连接/Native文档身份及实际模块来源已校验，3831实体全映射committed。5247项保护路径未变、无读取错误；原图、旧失败、unknown与屏障保留。
 
 真实恢复事件及只读逐键对照证明：仅过滤1623个0占位，425项source与1523项visual正计数全部保留，source累计预留851未按局部求和849擅自改写。原192935547 tokens、5229步、76修正轮、起点和全部上限继承，存储容量14000来自既有工具上限，没有增加调用额度。私有证据为scope-migration-review94、scope-migration-observed94、attempt-94/restore-ready与原始事件。BUG238恢复分支已实机验证；BUG237真实finish与有限响应恢复、BUG235真实诊断分支及整图验收仍待观察。当前仅原生恢复完成，不代表全部35窗、全局或最终DWG质量通过。
+
+05:15安全暂停：94真实Vision已加载9214400资源，27个规范化tool-calls结束事件后，一次error归类QUOTA；本轮尚无Main或截断恢复分支，不能据此宣布BUG237实机通过。配对源窗仍有真实符号/文字差异，未放宽验收。官方余额只读接口返回可用但很小的正余额，因此记录为provider QUOTA，不能断言账户已空；已主动请求用户核对/补充该Key额度，未付费试探重试。
+
+程序正常保存并只读重开待验DWG，新增确认仅保存1次，无几何修改；随后独立严格双Native核对3831实体全部基线字段不变、源ID一致、Saved=true、0unknown、157765ms、观察者0Open/SaveAs/Close/Activate。连接、writer及原图均保留，等待同任务续跑，不新发grant或恢复请求。累计193389068 tokens/5257步/76修正轮及原始起点、256M/6000步等全部上限不变。证据attempt-94/saved-checkpoint-proof-quota94、operator-pause-0、provider-quota94；整图仍待验。文档提交62684ee的CI46970875788五项success，Issue20评论7358956989保留开放状态。
