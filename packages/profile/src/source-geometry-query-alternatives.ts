@@ -11,7 +11,10 @@ export interface SourceGeometryBoundaryContext {
     source_sha256:string;
     original_bounds:PixelBox;
     source_topology:SourceGeometrySupportReport['source_topology'];
+    raster_edges:{left:{x:number};right:{x:number};top:{y:number};bottom:{y:number}};
+    raster_coordinate_system:'original-source-integer-pixel-indices; bounds right/bottom exclusive';
     suggestions:{padding:number;bounds:PixelBox;path_count:number;next_readonly_action:{tool:'cader_source_geometry_group';arguments:{bounds:PixelBox;coordinate_space:'source-pixels'}}}[];
+    rejected_queries:{padding:number;bounds:PixelBox;reason:string}[];
     read_only:true;
     native_writes_dispatched:0;
     quality_accepted:false;
@@ -25,6 +28,7 @@ export function sourceGeometryBoundaryContext(index:ReferenceIndex,work:SourceWo
     const current=sourceGeometryGroup(index,work,group.bounds,scope);
     if(current.group_ref!==group.group_ref||report.source_sha256!==index.source.sha256||JSON.stringify(report.bounds)!==JSON.stringify(group.bounds))throw Error('SOURCE_GEOMETRY_BOUNDARY_EVIDENCE_MISMATCH');
     const suggestions:{padding:number;bounds:PixelBox;path_count:number;next_readonly_action:{tool:'cader_source_geometry_group';arguments:{bounds:PixelBox;coordinate_space:'source-pixels'}}}[]=[];
+    const rejected_queries:SourceGeometryBoundaryContext['rejected_queries']=[];
     if(report.source_topology.ports.length)for(const padding of [1,2,4,8]){
         const bounds:PixelBox=[group.bounds[0]-padding,group.bounds[1]-padding,group.bounds[2]+padding,group.bounds[3]+padding];
         try{
@@ -32,9 +36,10 @@ export function sourceGeometryBoundaryContext(index:ReferenceIndex,work:SourceWo
             suggestions.push({padding,bounds,path_count:candidate.prior.length,next_readonly_action:{tool:'cader_source_geometry_group',arguments:{bounds,coordinate_space:'source-pixels'}}});
         }catch(error){
             if(!/^SOURCE_GEOMETRY_(GROUP_SCOPE|OUTSIDE_PERCEPTION|LITERAL_TEXT_PROTECTED|GROUP_CAPACITY_OR_UNRELATED|EXTERIOR_CAPACITY|PORT_CAPACITY|OWNED_NATIVE_REQUIRED)$/.test((error as Error).message))throw error;
+            rejected_queries.push({padding,bounds,reason:(error as Error).message});
         }
     }
-    return {contract:'source-geometry-boundary-context/1' as const,source_sha256:index.source.sha256,original_bounds:[...group.bounds],source_topology:structuredClone(report.source_topology),suggestions,read_only:true,native_writes_dispatched:0,quality_accepted:false,
+    return {contract:'source-geometry-boundary-context/1' as const,source_sha256:index.source.sha256,original_bounds:[...group.bounds],source_topology:structuredClone(report.source_topology),raster_edges:{left:{x:group.bounds[0]},right:{x:group.bounds[2]-1},top:{y:group.bounds[1]},bottom:{y:group.bounds[3]-1}},raster_coordinate_system:'original-source-integer-pixel-indices; bounds right/bottom exclusive',suggestions,rejected_queries,read_only:true,native_writes_dispatched:0,quality_accepted:false,
         meaning:'Source edge pixels may be cropped closed shapes or genuine crossing strokes. They are not physical connection approval. Optional bounded queries may include NEW ink or literal text: Main must inspect and freshly query one complete relevant box, then submit its exact returned group_ref/bounds. No automatic expansion, old proposal reuse, topology relaxation, text masking or write. All original perception/480px/14px halo/source-role/coverage/ports/Native/visual gates remain.'};
 }
 

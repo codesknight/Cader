@@ -756,3 +756,5 @@ BUG220（真实误路由与Schema缺口已证实，修复待冷加载）：82缩
 ## BUG226 — 大图全量读回共用短工具超时并显示UNKNOWN
 
 2026-12-02 / #20。真实87保存前只读query_entities超时，0新增未知写入；Saved=false触发合法拒绝。独立488453ms读回证明3910实体与磁盘只读副本严格一致，但不改变Saved或验收。增加可选独立observation_timeout_ms与保留原错误的CAD_OBSERVATION_TIMEOUT分类；普通写入、保存、截图与总任务额度不变。旧运行87尚未加载，完整真实回归待验。见[记录](2026-12-02-observation-deadline.md)。
+
+BUG225实际输入补查：四个扩框候选均碰到相邻文字保护，故新建议为空；保留原门并公开rejected_queries与right/bottom-exclusive的实际像素边。替代亚像素诊断仍拒绝全部四个真实旧提案，未证明原拓扑门误拒，未修改Python worker。不能把反馈补齐称为方框实机修复或整图通过。

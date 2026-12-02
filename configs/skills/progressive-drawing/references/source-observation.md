@@ -37,3 +37,5 @@ For a mixed table or stacked annotation, use optional bounds on cader_locate_sou
 
 
 几何查询返回`source_boundary_context`时，`source_topology.ports`只表示当前裁片边缘的源像素接触，不直接证明物理导线。紧贴边缘的闭合框可能被切断；较大框也可能纳入其它文字或符号。可据实际源图从有限`suggestions`选择一个范围，调用其`next_readonly_action`重新取得完整组，再用新bounds/group_ref提出完整提案。不得直接沿用旧提案、自动扩框、把真实导线当假接触或要求跳过端口检查；没有建议不授予替代范围或写入。
+
+`raster_edges`是原图整数像素索引，右/下边界像素为bounds的right/bottom减1；它们不等于几何protected_ports。扩框遇到rejected_queries时读取其原因，不能据空建议认定工具不可用或绕过相邻文字保护。

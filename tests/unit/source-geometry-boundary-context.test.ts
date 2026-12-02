@@ -15,6 +15,9 @@ test('edge ink offers finite fresh complete queries without changing geometry, t
     const f=fixture(),before=sourceDigest(f.work),reportBefore=sourceDigest(f.report);
     const r=sourceGeometryBoundaryContext(f.index,f.work,f.group,scope,f.report);
     assert.deepEqual(r.source_topology,f.report.source_topology);
+    assert.deepEqual(r.raster_edges,{left:{x:50},right:{x:89},top:{y:50},bottom:{y:89}});
+    assert.equal(r.raster_coordinate_system,'original-source-integer-pixel-indices; bounds right/bottom exclusive');
+    assert.deepEqual(r.rejected_queries,[]);
     assert.deepEqual(r.suggestions.map(s=>s.padding),[1,2,4,8]);
     for(const s of r.suggestions){
         const group=sourceGeometryGroup(f.index,f.work,s.bounds,scope);
@@ -28,7 +31,10 @@ test('edge ink offers finite fresh complete queries without changing geometry, t
 
 test('a larger box may reach literal text or an invalid halo; those boxes are never offered',()=>{
     const f=fixture(true);
-    assert.equal(sourceGeometryBoundaryContext(f.index,f.work,f.group,scope,f.report).suggestions.length,0);
+    const result=sourceGeometryBoundaryContext(f.index,f.work,f.group,scope,f.report);
+    assert.equal(result.suggestions.length,0);
+    assert.equal(result.rejected_queries.length,4);
+    assert.ok(result.rejected_queries.every(r=>r.reason==='SOURCE_GEOMETRY_LITERAL_TEXT_PROTECTED'));
     const g=fixture();g.index.tiles[0].view[2]=105;g.work.index_sha256=sourceDigest(g.index);
     const group=sourceGeometryGroup(g.index,g.work,g.group.bounds,scope);
     assert.equal(sourceGeometryBoundaryContext(g.index,g.work,group,scope,g.report).suggestions.length,0);

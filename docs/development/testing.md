@@ -781,3 +781,5 @@ Node24 `pnpm typecheck`、33/33定向、`pnpm test`1430/1430（0skip）、`pnpm 
 
 
 2026-12-02 / #20 / BUG226：Node24 pnpm typecheck、node --test dist/tests/unit/checkpoint-timeout.test.js（真实stdio延迟fixture，4/4）、pnpm test（1444/1444，0skip）、pnpm smoke、git diff --check通过。验证显式只读等待与原写入/保存/截图/检查点等待隔离，配置默认/边界及超时原证据/错误提示。不是付费模型/CAD验收；87旧运行尚未加载。Python/MCP产品无修改。
+
+BUG225边缘明细补充：typecheck、1444/1444全量0skip、smoke与diff检查再次通过。真实索引候选均因相邻源文字保护拒绝；新增拒绝原因和实际raster边界坐标，不将空建议当成修复成功。私有亚像素诊断对全部4个真实旧提案仍拒绝，未部署替代判据。BUG226提交78f2adc的CI46841320328/46841308689均success；真实87继续旧版原owner验收。
