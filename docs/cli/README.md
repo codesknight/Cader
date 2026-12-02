@@ -1005,3 +1005,6 @@ For local geometry repairs, `cader_source_geometry_group` may return `source_bou
 For slow full-document observations, optionally set `observation_timeout_ms: 600000` (1000–1800000ms). Omission retains `tool_timeout_ms`. Only legacy `query_entities` and observed `query_entities`/`query_verification_entities` use it. Drawing, save and capture deadlines stay unchanged; checkpoint operations keep `checkpoint_timeout_ms`. This adds no total task budget, retry, reconnect or barrier release. `CAD_OBSERVATION_TIMEOUT` means verification remains pending, not an unknown write or completed save. Existing clients are not hot-reconfigured.
 
 `source_boundary_context.raster_edges` identifies source raster edge pixels (right/bottom equal bounds minus one), not geometric external ports. `rejected_queries` records candidate admission failures. If every candidate is refused, suggestions stay empty and all original guards remain.
+
+
+Paired window/local visual reviews may receive `native_window_catalog.observed_text`: current queried CAD strings and WCS boxes, capped at 32 records/2048 characters with omission counts and a hash. These help examine reading disagreements; they are neither source expectations, character pixel mappings nor readability approval. Independent source readings, actual images and every complete acceptance condition remain mandatory.

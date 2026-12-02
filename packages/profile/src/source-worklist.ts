@@ -185,6 +185,20 @@ export function sourceRenderScope(scoped: ReturnType<typeof sourceGroupReviewSco
     const binding = { ...prior, view, evidence_mode: 'cad-render-only', source_verification: { source_sha256: prior.source_sha256, index_sha256: indexSha, snapshot_sha256: prior.snapshot_hash, native_checks_sha256: sourceDigest(checks), scope: 'Actual source pixel support and exact native geometry checked independently. Render visibility/Native TEXT readability only; full source fidelity still pending.' } };
     return { view, binding: { ...binding, id: sourceDigest(binding) } };
 }
+/** Current CAD observations, never original-source readings or pixel proof. */
+export function sourceNativeTextContext(entities:Entity[]){
+    const observed=entities.filter(e=>typeof e.text_string==='string');
+    const records:{literal:string;world_bounds:[number[],number[]]}[]=[];
+    let literal_characters=0;
+    for(const entity of observed){
+        const text=entity.text_string as string,box=entity.bounding_box;
+        if(records.length>=32||!text.length||text.length>256||literal_characters+text.length>2048||!box||!Array.isArray(box.min)||!Array.isArray(box.max)||box.min.length<2||box.max.length<2||![...box.min.slice(0,2),...box.max.slice(0,2)].every(Number.isFinite)||box.min[0]>box.max[0]||box.min[1]>box.max[1])continue;
+        records.push({literal:text,world_bounds:[box.min.slice(0,2),box.max.slice(0,2)]});literal_characters+=text.length;
+    }
+    return {contract:'observed-native-text-context/1' as const,observed_count:observed.length,records,records_sha256:sourceDigest(records),omitted_count:observed.length-records.length,literal_characters,maximum_records:32,maximum_literal_characters:2048,
+        authority:'Current CAD literals and WCS boxes from the bound fresh Native query only. NOT original-source readings, expected values, character pixel observations, pixel/entity mapping or readability approval. Independently compare actual A/B pixels; Native strings do not force pass. Unreported/omitted content remains in the full source-window acceptance scope.'};
+}
+
 /** Full source coverage is reviewed only after all primitives exist. The crop
  * is an exact pixel-edge window shared by source and native plotting; crossing
  * entities are intentionally cropped on BOTH sides, never silently omitted. */
@@ -204,7 +218,7 @@ export function sourceWindowReviewScope(index: ReferenceIndex, tile: number, ent
     const details = detailBoxes.map(([left,top,right,bottom])=>({entity_ids:[] as number[],sourceView:{crop:{left:left!,top:top!,width:right!-left!,height:bottom!-top!}},request:{world_window:[left!*s,(h-bottom!)*s,right!*s,(h-top!)*s] as [number,number,number,number],min_long_edge:2048}}));
     const view = { world_window: window, min_long_edge: 2048, sourceView: { crop: { left: x, top: y, width: a - x, height: b - y } },...(details.length?{details}:{}) };
     const { id: _old, ...binding } = base.binding;
-    const bound = { ...binding, view, native_window_catalog: { count: targets.length, sha256: sourceDigest(targets), binding: 'Fresh full Native snapshot plus WCS/pixel-edge window; no claim of individual entity pixel observations or exact printer pixel mapping.' }, source_window: { image: { width: index.source.width, height: h },...(detailPartition?{detail_partition:detailPartition}:{}), scope: 'All source content within paired pixel-edge window; crossing entities intentionally cropped. Global boundaries remain separately mandatory.' } };
+    const bound = { ...binding, view, native_window_catalog: { count: targets.length, sha256: sourceDigest(targets), observed_text:sourceNativeTextContext(targets), binding: 'Fresh full Native snapshot plus WCS/pixel-edge window; no claim of individual entity pixel observations or exact printer pixel mapping.' }, source_window: { image: { width: index.source.width, height: h },...(detailPartition?{detail_partition:detailPartition}:{}), scope: 'All source content within paired pixel-edge window; crossing entities intentionally cropped. Global boundaries remain separately mandatory.' } };
     return { view, binding: { ...bound, id: sourceDigest(bound) }, entities: targets };
 }
 export function sourceGroupReviewScope(input: Parameters<typeof progressiveReviewScope>[0], items: SourceItem[], work: SourceWorklist) {

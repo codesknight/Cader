@@ -93,7 +93,7 @@ export {readQualityManifest,QUALITY_MANIFEST_MAX_BYTES}from'./quality-store.js';
 export{refreshUnexecutedSourceReadings}from'./source-worklist.js';
 export{qualityContinuationBlock}from'./quality-continuation.js';
 export{prepareCheckpointResume,stageCheckpointReference}from'./checkpoint-resume.js';
-export {createSourceWorklist,assertSourceWorklist,sourceSelection,sourceItemOperation,reconcileSourceBatch,verifySourceItem,sourceWorklistPage,sourceDigest,cadRequestDigest,sourceBatchReviewAccepted,bindSourceReview,verifySourceGraph,sourceGroupReviewScope,sourceBatchSelection,sourceWindowReviewScope,sourcePrimitiveCoverage,expandSourceIds,sourceRenderScope,verifySourceCheckpoint,reconcileKnownSourceCheckpoint} from './source-worklist.js';
+export {createSourceWorklist,assertSourceWorklist,sourceSelection,sourceItemOperation,reconcileSourceBatch,verifySourceItem,sourceWorklistPage,sourceDigest,cadRequestDigest,sourceBatchReviewAccepted,bindSourceReview,verifySourceGraph,sourceGroupReviewScope,sourceBatchSelection,sourceWindowReviewScope,sourceNativeTextContext,sourcePrimitiveCoverage,expandSourceIds,sourceRenderScope,verifySourceCheckpoint,reconcileKnownSourceCheckpoint} from './source-worklist.js';
 
 export {runIndexedRegions} from './indexed-regions.js';
 
