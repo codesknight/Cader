@@ -8,6 +8,8 @@ import type {SourceGeometryClassification,ReferenceIndex} from '@cader/dsh-adapt
 import {readQualityManifest} from './quality-store.js';
 import {sourceItemOwner} from './source-worklist.js';
 import {loadSourceLabelConfirmations} from './source-label-confirmation.js';
+import {effectiveSourcePath,sourcePathRepairContext} from './source-path-refinement.js';
+const GROUP_BINDING_REVISION='canonical-planning-seeds/2';
 const inputSchema=z.object({kind:z.literal('geometry'),bounds:z.tuple([z.number().int().nonnegative(),z.number().int().nonnegative(),z.number().int().positive(),z.number().int().positive()]),classification:z.literal('nonliteral-graphic'),note:z.string().max(2000).optional()}).strict();
 const hash=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const overlaps=(a:number[],b:number[])=>a[0]!<b[2]!&&a[2]!>b[0]!&&a[1]!<b[3]!&&a[3]!>b[1]!;
@@ -48,17 +50,32 @@ export async function loadSourceGeometryConfirmations(manifest:string,saved:any)
  if(!facts.length)return saved;if(facts.length>256)throw Error('SOURCE_GEOMETRY_CONFIRMATION_CAPACITY');
  const result=structuredClone(saved),next=result.progressive.source_worklist,index:ReferenceIndex=JSON.parse(await readFile(work.index_path,'utf8'));if(index.source.sha256!==work.source_sha256)throw Error('SOURCE_GEOMETRY_CONFIRMATION_SOURCE_CHANGED');
  const applied=new Set<string>(next.source_geometry_confirmation_applied_ids??[]);
- if(facts.some(f=>!applied.has(f.receipt_id))&&(work.active_batch||work.pending_source_label||work.pending_source_geometry||Object.values(work.items??{}).some((s:any)=>s.pending_path_revision)))throw Error('SOURCE_GEOMETRY_CONFIRMATION_PREFIX_PENDING');
- for(const f of facts){if(f.bounds[2]>index.source.width||f.bounds[3]>index.source.height)throw Error('SOURCE_GEOMETRY_CONFIRMATION_SOURCE_CHANGED');if(applied.has(f.receipt_id))continue;
-  const paths=index.items.filter(i=>i.kind==='path'&&['committed','verified'].includes(next.items[i.id]?.status)&&i.points.every(([x,y])=>x>=f.bounds[0]-1&&x<=f.bounds[2]+1&&y>=f.bounds[1]-1&&y<=f.bounds[3]+1));
+ const migrate=next.source_geometry_confirmation_binding_revision!==GROUP_BINDING_REVISION;
+ if(facts.some(f=>migrate||!applied.has(f.receipt_id))&&(work.active_batch||work.pending_source_label||work.pending_source_geometry||Object.values(work.items??{}).some((s:any)=>s.pending_path_revision)))throw Error('SOURCE_GEOMETRY_CONFIRMATION_PREFIX_PENDING');
+ for(const f of facts){if(f.bounds[2]>index.source.width||f.bounds[3]>index.source.height)throw Error('SOURCE_GEOMETRY_CONFIRMATION_SOURCE_CHANGED');if(applied.has(f.receipt_id)&&!migrate)continue;
+  const paths=index.items.filter(i=>i.kind==='path'&&['committed','verified'].includes(next.items[i.id]?.status)&&effectiveSourcePath(index,i,next.items[i.id]).points.every(([x,y])=>x>=f.bounds[0]-1&&x<=f.bounds[2]+1&&y>=f.bounds[1]-1&&y<=f.bounds[3]+1));
   for(const owner of new Set(paths.map(i=>sourceItemOwner(index,i)))){const region=result.progressive.regions.find((r:any)=>r.id==='source_tile_'+owner),view=index.tiles[owner]!.view;if(!region)continue;
    const ids=paths.filter(i=>sourceItemOwner(index,i)===owner).map(i=>i.id);if(ids.length>63)throw Error('SOURCE_GEOMETRY_CONFIRMATION_REPAIR_GROUP_CAPACITY');if(!ids.length)continue;
    const left=Math.max(view[0],f.bounds[0]-32),top=Math.max(view[1],f.bounds[1]-32),right=Math.min(view[2],f.bounds[2]+32),bottom=Math.min(view[3],f.bounds[3]+32);if(right<=left||bottom<=top)continue;
-   const scope={key:hash({ids,confirmation:f.receipt_id}),source_ids:ids,crop:{left,top,width:right-left,height:bottom-top},defect:{type:'explicit_user_source_geometry_classification',confirmation_id:f.receipt_id,quality_accepted:false}},prior=region.source_path_group_state,groups=structuredClone(prior?.groups??[]);if(groups.length>=64)throw Error('SOURCE_GEOMETRY_CONFIRMATION_REPAIR_GROUP_CAPACITY');groups.push(scope);
-   (region.source_path_group_history??=[]).push({reason:'explicit_user_source_geometry_classification',confirmation_id:f.receipt_id,previous_group:structuredClone(prior??null),quality_accepted:false});region.source_path_group_state={...prior,round:prior?.round??result.round,evidence_sha256:prior?.evidence_sha256??hash(region.source_path_pending_review??region.window_review??null),groups,cursor:groups.length-1,attempted:prior?.attempted??[],pass_attempts:prior?.pass_attempts??0,native_progress:prior?.native_progress??0};region.source_path_repair_requested=true;region.status='pending';region.failure=null;
+   const prior=region.source_path_group_state,groups:any[]=[],attempted:number[]=[];
+   // Replace only this fact's derived groups; preserve the raw old checkpoint.
+   for(const [n,g]of (prior?.groups??[]).entries()){
+    if(g.defect?.type==='explicit_user_source_geometry_classification'&&g.defect.confirmation_id===f.receipt_id)continue;
+    if(prior?.attempted?.includes(n))attempted.push(groups.length);groups.push(structuredClone(g));
+   }
+   const targets:number[]=[];
+   // Bounded planning seeds, never a claim of complete geometry membership.
+   // Each geometry query still resolves all intersecting Native-backed paths.
+   for(let n=0;n<ids.length;n+=16){const seeds=ids.slice(n,n+16),scope={key:hash(seeds),source_ids:seeds,crop:{left,top,width:right-left,height:bottom-top},defect:{type:'explicit_user_source_geometry_classification',confirmation_id:f.receipt_id,quality_accepted:false}};
+    let at=groups.findIndex(g=>g.key===scope.key);if(at<0){at=groups.length;groups.push(scope);}else groups[at]=scope;
+    const oldAttempt=attempted.indexOf(at);if(oldAttempt>=0)attempted.splice(oldAttempt,1);targets.push(at);
+   }
+   if(groups.length>64)throw Error('SOURCE_GEOMETRY_CONFIRMATION_REPAIR_GROUP_CAPACITY');
+   sourcePathRepairContext(index,next,owner,null,targets[0]!,[],groups);
+   (region.source_path_group_history??=[]).push({reason:'explicit_user_source_geometry_classification',binding_revision:GROUP_BINDING_REVISION,confirmation_id:f.receipt_id,previous_group:structuredClone(prior??null),quality_accepted:false});region.source_path_group_state={...prior,round:prior?.round??result.round,evidence_sha256:prior?.evidence_sha256??hash(region.source_path_pending_review??region.window_review??null),groups,cursor:targets[0],attempted,pass_attempts:prior?.pass_attempts??0,native_progress:prior?.native_progress??0};region.source_path_repair_requested=true;region.status='pending';region.failure=null;
   }applied.add(f.receipt_id);
  }
- next.source_geometry_confirmations=facts;next.source_geometry_confirmation_applied_ids=[...applied];return result;
+ next.source_geometry_confirmations=facts;next.source_geometry_confirmation_applied_ids=[...applied];next.source_geometry_confirmation_binding_revision=GROUP_BINDING_REVISION;return result;
 }
 export function pendingSourceGeometryQuestions(work:any){
  const rows:any[]=[],seen=new Set<string>();for(const r of [...work?.source_geometry_rejections??[]].reverse()){

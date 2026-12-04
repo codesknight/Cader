@@ -827,3 +827,12 @@ BUG225边缘明细补充：typecheck、1444/1444全量0skip、smoke与diff检查
 19:38坐标跟进：ef8ecaf五项CI47324688929通过。修正分类框到每次BASE裁片的程序交集映射后，pnpm typecheck、相同77定向、pnpm test1539/1539（0skip、63081ms）、pnpm smoke通过。观察请求捕获验证两种padding与部分相交的精确归一化坐标，原始事实边界和所有负例保持。日志geometry-confirmation-frame-typecheck/targeted/full/smoke。真实新入口及该后续提交CI另记，不把组件图像代替原图实测。
 
 19:59优先级跟进：6862604五项CI47327078499通过；补齐已回答、未尝试图形组的调度优先级及一次性退出验证后，typecheck、77定向、pnpm test1539/1539（0skip、75991ms）、smoke通过，日志geometry-confirmation-priority-*。94保存后observe-known-saved-checkpoint-v2.py 94 --pause-pass=1 --proof-name=saved-checkpoint-proof-before95实机通过：3831当前/只读重开严格一致，3828基线字段未变/3退休原Handle/3最终新路径，另3个确认中间版本已退休，0unknown/476484ms/观察者0Open/SaveAs/Close/Activate。这是6次路径替换的保存依据，不是6条独立路径或全图通过；新代码实际消费用户分类仍待测。
+
+
+20:32 BUG239 实机接入失败保留：attempt95 的真实恢复回执确认3831实体，实际 `/quality clarify` 已登记用户的图形分类，但首次续跑在 reference 阶段因 SOURCE_REPAIR_GROUP_CHECKPOINT_INVALID 拒绝，未调用新模型或派发绘图。已安全保存，0 unknown；不是 CAD COM 故障，也不是符号已修复或整图通过。根因确认：新装配使用了非标准组键，且允许超过现有16个规划种子的组；已有 fixture 未把装配输出交给生产组校验器。
+
+修复复用原校验器：规范摘要键、同成员组去重替换、按最多16个规划种子分组并保留全部路径；每个实际几何查询仍独立解析完整成员，不把规划种子冒充完整组。旧版已标记 applied 的失败组通过版本化派生迁移修复，原回执、完整旧组和尝试历史保留；其他组尝试按组身份映射，不重置预算、轮次或Native状态。加载时立即运行生产组校验器，避免再次延迟到模型阶段才失败。
+
+同时补齐图形→文字的反向执行保护：有效分类事实内的完整路径不能作为文字替换成员，查询和实际派发共用 candidate 门；只是包围框相交的邻近文字不受此阻断，篡改回执拒绝。新增实际登记→加载→生产调度校验、旧 applied 组迁移幂等、33条规划路径完整覆盖与邻近文字负例。原始真实检查点只读预检9个已有组状态全部有效，预算/Native成员未变，0模型/0CAD；不是绘图通过。实际检查命令日志 geometry-canonical-*，全量结果及CI随后追加。
+
+20:33 最终本地：pnpm typecheck；40项定向（source-geometry-confirmation/source-geometry-harness）；pnpm test 1542/1542、0skip、71905ms；pnpm smoke均通过。smoke的realModelEvaluated/cadEvaluated/fullAppProfileEvaluated仍为false；原始检查点预检不是实际模型/绘图回归。Python/MCP产品未修改。本次真实运行失败及其保存证据保留，CI与修复版实机续跑仍待核实。

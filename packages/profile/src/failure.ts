@@ -2,6 +2,8 @@ import type { AgentResult, PublicEvent } from '@cader/dsh-adapter';
 
 export type FailureSource = 'provider' | 'agent' | 'mcp' | 'configuration' | 'runtime' | 'verification' | 'usage';
 const hints: Record<string, string> = {
+  SOURCE_REPAIR_GROUP_CHECKPOINT_INVALID:'源图待修组检查点不符合执行约束，未派发新操作；保留原图和检查点，校验成员摘要、规划组边界后受控续跑。',
+  SOURCE_LABEL_EXPLICIT_GRAPHIC_PROTECTED:'这些源图笔画已由用户确认为图形符号，不能作为文字替换；使用图形修复入口并重新独立验证。',
   SOURCE_GEOMETRY_CONFIRMATION_INVALID:'源图图形分类回执无效，未派发；保留原证据，通过用户确认入口核对来源、区域和完整性。',
   SOURCE_GEOMETRY_CONFIRMATION_BINDING:'源图分类回执与本次独立读取绑定不符，未派发；不能把旧报告改成通过。',
   SOURCE_GEOMETRY_CONFIRMATION_TASK_CHANGED:'源图分类属于不同源图或原请求，拒绝复用；原图和已确认操作保留。',

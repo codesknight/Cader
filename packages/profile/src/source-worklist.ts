@@ -39,6 +39,7 @@ export type SourceState = {
 export interface SourceWorklist {
     source_geometry_confirmations?:import('./source-geometry-confirmation.js').SourceGeometryConfirmation[];
     source_geometry_confirmation_applied_ids?:string[];
+    source_geometry_confirmation_binding_revision?:string;
     source_geometry_rejections?:{source_sha256:string;bounds:import('@cader/dsh-adapter').PixelBox;evidence:import('@cader/dsh-adapter').SourceGeometryRoleEvidence}[];
     source_label_confirmation_applied_ids?:string[];
     source_label_confirmation_binding_revision?:string;

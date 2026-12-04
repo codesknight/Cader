@@ -1,5 +1,6 @@
 import {matchingSourceLabelConfirmation,sourceLabelConfirmationMemberships} from './source-label-confirmation.js';
 import type {SourceLabelConfirmation} from './source-label-confirmation.js';
+import {assertSourceGeometryConfirmation} from './source-geometry-confirmation.js';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {parseReferenceIndex,sourceLabelRegionBinding,sourceLabelOrientation,sameObservedSourceLiteral,SOURCE_LABEL_REPORT_REVISION,SOURCE_LABEL_ORIENTATION_REVISION} from '@cader/dsh-adapter';
@@ -59,6 +60,13 @@ export function sourceLabelCandidate(index:ReferenceIndex,work:SourceWorklist,pr
  if(!b||b.length!==4||!b.every(Number.isFinite)||b[0]<0||b[1]<0||b[2]>=index.source.width||b[3]>=index.source.height||b[2]<=b[0]||b[3]<=b[1]||Math.max(b[2]-b[0],b[3]-b[1])>512||!Array.isArray(ids)||ids.length<1||ids.length>63||new Set(ids).size!==ids.length||typeof proposal.text!=='string'||!proposal.text.trim()||proposal.text.length>256||/[\r\n\u0000]/u.test(proposal.text)||![0,90,180,270].includes(proposal.rotation))throw Error('SOURCE_LABEL_CANDIDATE_INVALID');
  const paths=ids.map(id=>{const item=index.items.find(i=>i.id===id),s=work.items[id];if(!item||item.kind!=='path'||!s||!['committed','verified'].includes(s.status)||s.entity_ids.length!==1||s.pending_path_revision)throw Error('SOURCE_LABEL_OWNED_PATH_REQUIRED');const path=effectiveSourcePath(index,item,s);if(path.points.some(([x,y])=>x<b[0]-1||y<b[1]-1||x>b[2]+1||y>b[3]+1))throw Error('SOURCE_LABEL_PATH_OUTSIDE_BOX');return path;});
  if(paths.reduce((n,p)=>n+p.points.length,0)>4096)throw Error('SOURCE_LABEL_SCOPE_INVALID');
+ // Protect confirmed graphic members, not neighboring overlapping boxes.
+ // This shared gate runs on both read-only proposals and Native dispatch.
+ for(const fact of work.source_geometry_confirmations??[]){
+  assertSourceGeometryConfirmation(fact);
+  if(fact.source_sha256!==index.source.sha256)throw Error('SOURCE_GEOMETRY_CONFIRMATION_SOURCE_CHANGED');
+  if(paths.some(p=>p.points.every(([x,y])=>x>=fact.bounds[0]-1&&x<=fact.bounds[2]+1&&y>=fact.bounds[1]-1&&y<=fact.bounds[3]+1)))throw Error('SOURCE_LABEL_EXPLICIT_GRAPHIC_PROTECTED');
+ }
  const owner=sourceItemOwner(index,paths[0]!);
  const owners=new Set(paths.map(i=>sourceItemOwner(index,i)));
  if(owners.size>1&&[...owners].some(o=>{const v=index.tiles[o]!.view;return b[0]<v[0]||b[1]<v[1]||b[2]>v[2]||b[3]>v[3];}))throw Error('SOURCE_LABEL_CROSS_OWNER_VIEW_REQUIRED');
