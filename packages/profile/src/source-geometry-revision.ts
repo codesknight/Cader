@@ -91,7 +91,7 @@ export function sourceGeometryProjection(index: ReferenceIndex, work: SourceWork
     if (!r || r.unknown || r.integrity_failure || r.source_sha256 !== index.source.sha256 || r.parent_index_sha256 !== work.index_sha256 || r.parent_index_path !== work.index_path)
         throw Error('SOURCE_GEOMETRY_PENDING_BINDING');
     const candidate = sourceGeometryCandidate(index, work, r.group, r.proposal);
-    assertSourceGeometryEvidence(index, r.group, candidate.inside, r.evidence);
+    assertSourceGeometryEvidence(index, r.group, candidate.inside, r.evidence,work.source_geometry_confirmations);
     if (sourceDigest(candidate.targets) !== sourceDigest(r.targets.map(t => t.item)) || r.group.prior.some(p => sourceDigest(index.items.find(i => i.id === p.item.id)) !== sourceDigest(p.item) || sourceDigest(work.items[p.item.id]) !== sourceDigest(p.state)))
         throw Error('SOURCE_GEOMETRY_PENDING_CHANGED');
     const oldIds = r.group.prior.map(p => p.state.entity_ids[0]!);
@@ -121,7 +121,7 @@ export function prepareSourceGeometryRevision(index: ReferenceIndex, work: Sourc
     }
     else {
         const c = sourceGeometryCandidate(index, work, group, proposal);
-        assertSourceGeometryEvidence(index, group, c.inside, evidence);
+        assertSourceGeometryEvidence(index, group, c.inside, evidence,work.source_geometry_confirmations);
         if (!verifySourceCheckpoint(index, work, entities).ok)
             throw Error('SOURCE_GEOMETRY_NATIVE_PRECONDITION');
         const history = group.prior.flatMap(p => [...p.state.path_revision_history ?? [], ...p.state.path_revision ? [p.state.path_revision] : []]);

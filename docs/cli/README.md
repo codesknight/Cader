@@ -961,10 +961,13 @@ Conflicting indexed-source label readings produce a visible clarification reques
 ```text
 /quality clarify
 /quality clarify {"bounds":[100,100,140,160],"text":"R1","rotation":90,"note":"Checked the original source"}
+/quality clarify {"kind":"geometry","bounds":[100,100,140,160],"classification":"nonliteral-graphic"}
 /quality resume
 ```
 
 Bounds use original pixels, top-left origin and downward y. Rotation uses CAD WCS degrees:0 right,90 up,180 left,270 down. Facts bind the same source/request and retain original OCR/failed reviews. Repeated identical facts are idempotent; corrections explicitly reference the prior receipt_id using supersedes. Models cannot invoke this user command or override confirmed values. Reviewed checkpoint continuation reopens only the corresponding label; independent pure-text membership, Native, permission and visual gates remain mandatory.
+
+Use `kind:"geometry"` only after personally confirming that the specified source box contains graphic strokes rather than literal letters/numbers. Its receipt binds source hash, request and original-pixel bounds (maximum512px per side); it is not drawing approval or a visual pass. Only intersecting facts reach Main and two fresh independent source readers. Each reader must still observe the whole proposed ROI clearly, including any area outside the confirmed box. Uncertain/literal readings, failed ink/topology checks, Native drift and permission failures still block writes. Original disagreements remain unchanged. Same facts reopen the corresponding existing source group only once and preserve task usage; conflicting confirmed text is rejected. `/quality clarify` lists both fact types and pending classification questions; the Agent cannot invoke this user command.
 
 Label queries retain the complete contained path group alongside separately read nearby Native TEXT literal/rotation/bounds. A small neighboring TEXT bounding-box overlap cannot hide or classify those paths. Main may choose refine-text-layout only for current-owner text whose center lies in the actual defect, preserving literal and entity ID. Explicitly user-confirmed text paths cannot use graphic reconstruction. Source membership/ink, independent readers, serial Patch and complete drawing acceptance still apply.
 

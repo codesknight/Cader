@@ -961,10 +961,13 @@ Available同时给主Agent提供当前区域待绘、待本批检查和待完整
 ```text
 /quality clarify
 /quality clarify {"bounds":[100,100,140,160],"text":"R1","rotation":90,"note":"已人工核对原图"}
+/quality clarify {"kind":"geometry","bounds":[100,100,140,160],"classification":"nonliteral-graphic"}
 /quality resume
 ```
 
 bounds为原图左上原点、y向下的像素边界；rotation为CAD WCS角度：0向右、90向上、180向左、270向下。确认仅绑定相同源图/原请求，保留旧OCR和视觉失败；同值幂等，改值必须在JSON中明确supersedes旧receipt_id。模型不能自行调用用户命令或修改确认值。跨检查点仅重开对应标注，旧Native操作不重放；两次独立纯文字成员证明、权限、Native及视觉门仍必须通过。
+
+只有人工确认指定原图框内是图形短笔而非字母/数字时，才使用`kind:"geometry"`。回执绑定源图哈希、原请求和原始像素框，每边最大512px，不授予绘图权限或视觉通过。仅相交的确认进入Main及两次新的独立源图读取；读取仍须确认整个拟修改ROI可观察，确认框以外的内容仍独立判定。任何不确定/文字判定、源墨迹或拓扑不符、Native变化、权限拒绝仍阻止写入，原始分歧不改写。同一事实只重开对应现有源组一次，保留全部用量；与已确认文字冲突时拒绝。`/quality clarify`同时列出两类事实及待确认分类问题，Agent不能自行调用该用户命令。
 
 标签查询同时保留完整框内路径组和独立读回的邻近Native TEXT字符串/方向/范围；邻近文字框轻微相交不能隐藏路径或决定其语义。Main仅可对当前owner且中心位于实际缺陷范围内的文字选择refine-text-layout，保持字符串与实体ID。用户明确确认的文字路径不能改按图形重建；完整成员/源墨迹、独立读取、串行Patch、批次及完整图纸验收仍保留。
 

@@ -1,3 +1,4 @@
+import {recordSourceGeometryConfirmation,loadSourceGeometryConfirmations,pendingSourceGeometryQuestions} from './source-geometry-confirmation.js';
 import {recordSourceLabelConfirmation,loadSourceLabelConfirmations,pendingSourceLabelQuestions} from './source-label-confirmation.js';
 import { readFile, stat, realpath, readdir, writeFile } from 'node:fs/promises';
 import { resolve, relative, extname, join, basename } from 'node:path';
@@ -165,8 +166,8 @@ export class InteractiveSession {
           const {saved}=await readQualityManifest(path);
           const userReview=await userReviewStatus(this.state.workspace,path,this.state.qualityReview);
           if(!arg)return {text:this.clean(JSON.stringify({...qualityTaskContext(saved),acceptance:userReview.accepted?'accepted_by_user':qualityTaskContext(saved).acceptance,user_review:userReview,path},null,2))};
-          if(arg==='clarify'){const confirmed=await loadSourceLabelConfirmations(path,saved);return {text:this.clean(JSON.stringify({source_label_confirmations:confirmed.progressive?.source_worklist?.source_label_confirmations??[],pending_source_clarifications:pendingSourceLabelQuestions(confirmed.progressive?.source_worklist),usage:'/quality clarify {"bounds":[left,top,right,bottom],"text":"literal","rotation":0}',note:'仅用户源图事实，不是OCR、写权限或验收通过'},null,2))};}
-          if(arg.startsWith('clarify ')){const receipt=await recordSourceLabelConfirmation(this.state.workspace,path,JSON.parse(arg.slice(8)));await this.store.event(this.state,{kind:'source-label-user-confirmation',receipt_id:receipt.receipt_id,source_sha256:receipt.source_sha256});return {text:this.clean(JSON.stringify({recorded:true,receipt_id:receipt.receipt_id,bounds:receipt.bounds,text:receipt.text,rotation:receipt.rotation,not_ocr_success:true,quality_accepted:false,next:'源图事实已单独记录，原始OCR/视觉结果保留；使用 /quality resume 继续原任务，所有Native/权限/视觉门仍须通过。'},null,2))};}
+          if(arg==='clarify'){const confirmed=await loadSourceGeometryConfirmations(path,await loadSourceLabelConfirmations(path,saved));return {text:this.clean(JSON.stringify({source_label_confirmations:confirmed.progressive?.source_worklist?.source_label_confirmations??[],source_geometry_confirmations:confirmed.progressive?.source_worklist?.source_geometry_confirmations??[],pending_source_clarifications:[...pendingSourceLabelQuestions(confirmed.progressive?.source_worklist),...pendingSourceGeometryQuestions(confirmed.progressive?.source_worklist)],usage:'/quality clarify {"bounds":[left,top,right,bottom],"text":"literal","rotation":0}',geometry_usage:'/quality clarify {"kind":"geometry","bounds":[left,top,right,bottom],"classification":"nonliteral-graphic"}',note:'仅用户源图事实，不是OCR、写权限或验收通过'},null,2))};}
+          if(arg.startsWith('clarify ')){const input=JSON.parse(arg.slice(8));if(input.kind==='geometry'){const receipt=await recordSourceGeometryConfirmation(this.state.workspace,path,input);await this.store.event(this.state,{kind:'source-geometry-user-confirmation',receipt_id:receipt.receipt_id,source_sha256:receipt.source_sha256});return {text:this.clean(JSON.stringify({recorded:true,receipt_id:receipt.receipt_id,bounds:receipt.bounds,classification:receipt.classification,not_source_observation:true,quality_accepted:false,next:'源图分类已单独记录；两次独立读取及全部源图、Native、权限、视觉门仍须通过。使用 /quality resume 继续。'},null,2))};}const receipt=await recordSourceLabelConfirmation(this.state.workspace,path,input);await this.store.event(this.state,{kind:'source-label-user-confirmation',receipt_id:receipt.receipt_id,source_sha256:receipt.source_sha256});return {text:this.clean(JSON.stringify({recorded:true,receipt_id:receipt.receipt_id,bounds:receipt.bounds,text:receipt.text,rotation:receipt.rotation,not_ocr_success:true,quality_accepted:false,next:'源图事实已单独记录，原始OCR/视觉结果保留；使用 /quality resume 继续原任务，所有Native/权限/视觉门仍须通过。'},null,2))};}
           if(arg==='accept'||arg.startsWith('accept ')){
             if(userReview.accepted)return {text:'该DWG已由用户人工验收，文件与证据摘要仍匹配。'};
             this.state.qualityReview=await acceptQualityByUser(this.state.workspace,path,this.execution,callbacks.review??callbacks.confirm,arg.slice(6).trim()||undefined);
@@ -289,7 +290,7 @@ export class InteractiveSession {
     if(this.state.qualityRun){
       const path=await workspacePath(this.state.workspace,this.state.qualityRun);
       priorQuality=qualityResume??(await readQualityManifest(path)).saved;
-      priorQuality=await loadSourceLabelConfirmations(path,priorQuality);if(qualityResume)qualityResume=priorQuality;
+      priorQuality=await loadSourceGeometryConfirmations(path,await loadSourceLabelConfirmations(path,priorQuality));if(qualityResume)qualityResume=priorQuality;
       if(!priorQuality?.task_id||!Array.isArray(priorQuality.checks))throw new Error('QUALITY_MANIFEST_INVALID');
     }
     const remember=async(text:string)=>{
@@ -382,7 +383,7 @@ export class InteractiveSession {
       status: report.run_status, at: new Date().toISOString() });
     await this.store.save(this.state);
     let reviewNote='';
-    const sourceQuestions=pendingSourceLabelQuestions(report.quality?.progressive?.source_worklist);if(sourceQuestions.length){callbacks.onEvent?.({type:'task.source_clarification_required',questions:sourceQuestions,quality_accepted:false});reviewNote+='\n需确认源图标注（先保留待验）：'+JSON.stringify(sourceQuestions)+'\n用 /quality clarify JSON 记录确认，再 /quality resume；不是整图人工验收。';}
+    const sourceQuestions=[...pendingSourceLabelQuestions(report.quality?.progressive?.source_worklist),...pendingSourceGeometryQuestions(report.quality?.progressive?.source_worklist)];if(sourceQuestions.length){callbacks.onEvent?.({type:'task.source_clarification_required',questions:sourceQuestions,quality_accepted:false});reviewNote+='\n需确认源图事实（文字或符号分类，先保留待验）：'+JSON.stringify(sourceQuestions)+'\n用 /quality clarify JSON 记录确认，再 /quality resume；不是整图人工验收。';}
     if(report.quality?.phase==='pending_verification'&&!this.execution.facts().frozen){
       try{
         const candidate=await userReviewCandidate(this.state.workspace,this.state.qualityRun!);

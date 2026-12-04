@@ -2,6 +2,15 @@ import type { AgentResult, PublicEvent } from '@cader/dsh-adapter';
 
 export type FailureSource = 'provider' | 'agent' | 'mcp' | 'configuration' | 'runtime' | 'verification' | 'usage';
 const hints: Record<string, string> = {
+  SOURCE_GEOMETRY_CONFIRMATION_INVALID:'源图图形分类回执无效，未派发；保留原证据，通过用户确认入口核对来源、区域和完整性。',
+  SOURCE_GEOMETRY_CONFIRMATION_BINDING:'源图分类回执与本次独立读取绑定不符，未派发；不能把旧报告改成通过。',
+  SOURCE_GEOMETRY_CONFIRMATION_TASK_CHANGED:'源图分类属于不同源图或原请求，拒绝复用；原图和已确认操作保留。',
+  SOURCE_GEOMETRY_CONFIRMATION_SOURCE_CHANGED:'确认的原图哈希或像素边界不符，拒绝复用；重新核对实际源图。',
+  SOURCE_GEOMETRY_CONFIRMATION_TEXT_CONFLICT:'图形分类与已确认文字区域冲突，未派发；先由用户核对两项源事实，不把文字当图形覆盖。',
+  SOURCE_GEOMETRY_CONFIRMATION_PREFIX_PENDING:'当前还有未完成的原生批次或替换前缀，暂不装配新分类；保留连接并先完成读回与对账。',
+  SOURCE_GEOMETRY_CONFIRMATION_TASK_REQUIRED:'需要当前未完成的源图重绘任务，不能对已完成或无源图的任务登记分类。',
+  SOURCE_GEOMETRY_CONFIRMATION_CAPACITY:'源图分类回执数量达到存储边界，未丢弃历史或增加重试预算。',
+  SOURCE_GEOMETRY_CONFIRMATION_REPAIR_GROUP_CAPACITY:'待重开的源组超过现有成员或组数边界，未派发；不能切片丢掉成员或重置历史。',
   CAD_OBSERVATION_TIMEOUT:'CAD只读全图观察超时，当前证据未验收；保留原连接、图纸与已确认操作。这不证明写入未知或保存完成。检查大图读回耗时与本机资源，可显式配置observation_timeout_ms；未知写入仍须先对账，不自动重放或解除屏障。',
   SOURCE_LABEL_PREFIX_PENDING:'标注替换尚有未完成步骤，保留原连接、已确认新文字和删除账本；只能继续剩余步骤，不重复创建。',
   SOURCE_LABEL_UNKNOWN_OUTCOME:'标注替换出现未知写入，停止后续删除；保留原图、连接和证据，先对账。',

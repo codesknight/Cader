@@ -37,6 +37,9 @@ export type SourceState = {
     visual_deferred?: {reason:'gap_pattern_uncertain';source_sha256:string;source_item_sha256:string;index_sha256:string;document:string;entity_ids_sha256:string;scope_id:string;review_sha256:string;accepted:false};
 };
 export interface SourceWorklist {
+    source_geometry_confirmations?:import('./source-geometry-confirmation.js').SourceGeometryConfirmation[];
+    source_geometry_confirmation_applied_ids?:string[];
+    source_geometry_rejections?:{source_sha256:string;bounds:import('@cader/dsh-adapter').PixelBox;evidence:import('@cader/dsh-adapter').SourceGeometryRoleEvidence}[];
     source_label_confirmation_applied_ids?:string[];
     source_label_confirmation_binding_revision?:string;
     source_label_confirmation_memberships?:import('./source-label-confirmation.js').SourceLabelConfirmationMembership[];
