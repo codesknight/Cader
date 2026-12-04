@@ -823,3 +823,5 @@ BUG225边缘明细补充：typecheck、1444/1444全量0skip、smoke与diff检查
 18:27补记：pnpm typecheck、pnpm test本日实际执行通过，1524/1524、0skip、79330ms（resume-20261204-typecheck/tests）；属于组件/确定性模型测试，非原图通过。新质量清单确认同一任务/连接/Native、新时限及所有既有计数/上限正确，见same-owner-budget-observed-20261204。无Harness/Python代码变更，未重复本地smoke或Python套件。
 
 19:22 / BUG239：pnpm typecheck；node --test dist/tests/unit/source-geometry-confirmation.test.js dist/tests/unit/source-geometry-observation.test.js dist/tests/unit/source-geometry-revision.test.js dist/tests/unit/source-geometry-harness.test.js，77/77；pnpm test1539/1539、0skip、73895ms；pnpm smoke通过（组件、realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false）。实际DSH+生产Scheduler的确定性模型证明用户事实入Main/源读取、拒绝即发澄清事件，事实不豁免literal/source-fail/Native/unknown/视觉门；用户CLI、持久性、篡改/任务/文字冲突/前缀/范围及幂等有覆盖。初版伪文字回执fixture先被原完整性门拒绝，改为真实登记冲突后通过，旧失败保留。中间1538全量不作为最终数。日志geometry-confirmation-*-final；无Python/MCP产品变化；原图新能力实机及CI另记。
+
+19:38坐标跟进：ef8ecaf五项CI47324688929通过。修正分类框到每次BASE裁片的程序交集映射后，pnpm typecheck、相同77定向、pnpm test1539/1539（0skip、63081ms）、pnpm smoke通过。观察请求捕获验证两种padding与部分相交的精确归一化坐标，原始事实边界和所有负例保持。日志geometry-confirmation-frame-typecheck/targeted/full/smoke。真实新入口及该后续提交CI另记，不把组件图像代替原图实测。
