@@ -845,3 +845,16 @@ BUG225边缘明细补充：typecheck、1444/1444全量0skip、smoke与diff检查
 
 
 21:05 实际局部修正已确认：真实Main按独立源字复核，将6条旧描边路径替换为1个原生TEXT；本轮计8个confirmed（恢复1+修正7），0unknown，当前活动索引3826实体，未重放任何旧操作。Main返回SOURCE_LABEL_BATCH_OBSERVED交回Scheduler，旧窗口失败不改成通过；后续区域视觉/整图检查继续。原始3831基线和完整退休/新建回执保留。此结果只证明一次真实模型受控修正，不是原图已验收或新图已最终保存。
+
+
+## BUG240 — 截断恢复重复读取同一完整 Native 快照
+
+来源Issue20、原始大图attempt96实机账本。模型一次局部建议在源证据门被拒（0写入），随后readonly几何组查询后的响应OUTPUT_TRUNCATED。生产恢复分支先checkpoint读取完整快照成功，紧接着又observe同一图纸；第二次读取超时。此后保存前身份检查超时，保存明确failed_before_dispatch（0unknown），没有保存成功回执；不能把working副本冒充已保存稿或重放旧写入。系统同期物理可用内存约1.2GB、工具执行出现长时间延迟；低内存是环境观察，尚未证明它是COM超时唯一原因。已主动请求用户释放非CAD程序内存，保留原CAD/writer与证据。
+
+复用已有canReuseValidatedObservation：截断恢复只先做一次新的完整读回，把同一快照交给checkpoint进行对象token、连接、文档、Native目标及操作前沿校验和源检查，再组装有界恢复摘要。不是缓存旧快照、放宽Native检查或提高token。新增task.output_retry证据事件，失败读回仍暂停，0后续修正/重放。实际Scheduler集成fixture验证一次fresh read即可恢复并完成独立区域验收；readback-fail负例仍0绘图/0retry事件。初次新增测试有unknown类型编译错误，已修正测试类型，日志保留。typecheck及40定向已通过；全量/smoke/CI与修复版实机待记。运行中的旧进程未热更新。
+
+
+22:54环境复核补充：Windows System/Kernel-Power506/507记录21:30:47进入新型待机（Lid），22:21:22恢复；22:21:55再次进入（Lid），22:46:26恢复。区间与Native读回、保存前校验的长墙钟延迟相吻合；此前“内存偏紧”的观察不能独自解释该时间缺口，保留旧诊断并追加这项已证实事实。没有修改系统电源策略，已提示回归期间接电开盖避免待机。恢复后的定向只读生命周期核对：原专用CAD PID/活动工作路径匹配，3826实体、Saved=false、ReadOnly=false、quiescent=true，1个文档；0写入。该轻量检查不是完整Native快照、Cader绑定清除或验收通过。原writer和未保存工作图保留，未启动新恢复或重放操作。
+
+
+23:00 BUG240本地验证完成：pnpm typecheck、40项定向、pnpm build后显式--test-concurrency=1的1544/1544全量（246494ms、0skip）、pnpm test --test-concurrency=1（脚本内仍含默认并发参数，按实际命令记录；1544/1544、68972ms、0skip）及pnpm smoke通过。smoke仍声明realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false。未修改Python/MCP产品。实际旧进程单次续跑在get_backend_status失败，未产生新的绘图或保存回执；当前3826实体Saved=false。完整独立未保存Native审计已开始，原writer/图纸保持，不把轻量生命周期核对当严格基线。修复版实机及CI仍待核实。

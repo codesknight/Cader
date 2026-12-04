@@ -58,17 +58,18 @@ test('batch checks reject out-of-region effects and duplicate geometry independe
   assert.deepEqual(context.pending_reasons,['SOURCE_COMPONENT_INVENTORY_FAILED']);
 });
 // Scheduler fixture, not model or native AutoCAD evidence.
-async function fixture(extra:{badBatch?:boolean;pause?:boolean;partial?:boolean;taskReport?:boolean;sharedLayerCase?:boolean;readOnlySlices?:number;scopeReconcile?:boolean;alwaysVisualFailure?:boolean;uncertain?:boolean;taskText?:string;priorNative?:boolean;providerFailure?:string;reviewProviderFailure?:string;providerRecovered?:boolean;denseLimit?:boolean;uncertaintyReview?:boolean}={}){
+async function fixture(extra:{truncation?:'recover'|'readback-fail';badBatch?:boolean;pause?:boolean;partial?:boolean;taskReport?:boolean;sharedLayerCase?:boolean;readOnlySlices?:number;scopeReconcile?:boolean;alwaysVisualFailure?:boolean;uncertain?:boolean;taskText?:string;priorNative?:boolean;providerFailure?:string;reviewProviderFailure?:string;providerRecovered?:boolean;denseLimit?:boolean;uncertaintyReview?:boolean}={}){
   const requestTask=extra.taskText??task;let factories=0;
   let scratch:string|null=null,grant=false,draws=0,views=0,inspections=0,saved:any,paused=false,bad=extra.badBatch;
   const entities:Record<string,any>[]=[];const operations:any[]=[];const states:any[]=[];const events:any[]=[];
   if(extra.priorNative){scratch='prior-fixture.dwg';operations.push({operation_id:'old-new',outcome:'committed'});}
+  let truncated=false,recovering=false,recoveryReads=0;
   const reads=new Map<string,number>();
   const pixels=await readReferenceImage(process.cwd(),'benchmark/fixtures/vision-calibration.png');
   const sourceHash=createHash('sha256').update(pixels.data).digest('hex');
   const scope=()=>({owned:!!scratch||grant,target:scratch,connection:'fixture-connection',new_drawing_confirmed:!!scratch,geometry_confirmed:draws,entity_ids:entities.map(e=>e.object_id)});
   const facts=()=>({frozen:false,transport:'connected',local_connection_id:'fixture-connection',scratch,operations,session_counts:{committed:operations.length,unknown:0}});
-  const owner={workspace:process.cwd(),facts,taskScope:scope,endTask(){grant=false;},async authorizeTask(){grant=true;return true;},async refineTaskPlan(){},async saveTaskArtifact(){return {path:'fixture-only-not-a-real-DWG',bytes:0,sha256:'fixture-only'};},async snapshot(){return {document:scratch,entities:structuredClone(entities)};},definitions(){return ['new_drawing','draw_circle','move_entity','delete_entity'].map(n=>({name:'mcp__autocad__'+n}));}};
+  const owner={workspace:process.cwd(),facts,taskScope:scope,endTask(){grant=false;},async authorizeTask(){grant=true;return true;},async refineTaskPlan(){},async saveTaskArtifact(){return {path:'fixture-only-not-a-real-DWG',bytes:0,sha256:'fixture-only'};},async snapshot(){if(recovering){recoveryReads++;if(extra.truncation==='readback-fail'||recoveryReads>1)throw Error('Synthetic readback failed; never permission to write');}return {document:scratch,entities:structuredClone(entities)};},definitions(){return ['new_drawing','draw_circle','move_entity','delete_entity'].map(n=>({name:'mcp__autocad__'+n}));}};
   const runtime={visionProfileId:'VisionAgent',setVerificationScope(){},enableTaskBudget(){},dispose:async()=>{},completed:()=>extra.providerFailure||extra.reviewProviderFailure?[{id:'provider-failed-evidence',status:'failed',errorCode:extra.providerFailure??extra.reviewProviderFailure,recovered_by:extra.providerRecovered?'successful-source-replacement':undefined}]:extra.taskReport?[{id:'fixture-old-failed-stage',profile:'MainAgent',status:'failed',text:'',tools:[],errorCode:'OUTPUT_TRUNCATED'},{id:'fixture-final-stage',profile:'MainAgent',status:'succeeded',text:'fixture',tools:[]}]:[],reviewStats:()=>({capture_attempts:views,model_calls:views}),budgetState:()=>({}),
     async inspectReference(){inspections++;if(extra.uncertaintyReview)return {attempts:[],valid:true,structured:{version:1,drawing_kind:'layout',summary:'synthetic scope fixture',content_bounds:[[0,0],[1,1]],objects:[],visible_text:[],connections:[],unknowns:['Physical scale not requested']},evidence:{path:'benchmark/fixtures/vision-calibration.png',sha256:sourceHash,width:pixels.width,height:pixels.height}};if(extra.denseLimit)throw new Error('SOURCE_LABEL_INVENTORY_LIMIT: synthetic dense source fixture');return {attempts:extra.providerFailure?[{id:'provider-failed-evidence',status:'failed',valid:false}]:[],valid:false,structured:null,evidence:{path:'benchmark/fixtures/vision-calibration.png',sha256:sourceHash,width:pixels.width,height:pixels.height}};},
     async inspectProgressiveDraft(_path:string,region:any){return {valid:true,coverage:'partial',scope:region,source_sha256:sourceHash,agreements:[{trace:{id:'known_circle',kind:'circle',certainty:'clear',evidence:'fixture only',center:[(region.bounds[0][0]+region.bounds[1][0])/2,0.5],radius:0.01},independent_id:'fixture-second-read'}]};},
@@ -80,6 +81,8 @@ async function fixture(extra:{badBatch?:boolean;pause?:boolean;partial?:boolean;
       else if(tool?.name==='cader_submit_acceptance_plan')await tool.execute({version:1,domain:'generic',components:[],visual_required:true,requirements:[{id:'visual',source_quote:requestTask,description:'Current part',check:'visual'},{id:'count',source_quote:requestTask,description:'One circle',check:'entity_count',entity_type:'AcDbCircle',min:1}]},exec);
       else if(req.onlyTools?.some((n:string)=>n.endsWith('__new_drawing'))){scratch='fixture.dwg';operations.push({operation_id:'new',outcome:'committed'});}
       else{
+        if(extra.truncation&&!truncated){truncated=true;recovering=true;return {id:'fixture-interrupted',status:'failed',errorCode:'OUTPUT_TRUNCATED',text:'',tools:['cader_view_image']};}
+        if(recovering){assert.equal(recoveryReads,1,'Recovery must not query the same full Native snapshot twice');assert.equal(req.continuePending,false);assert.match(_text,/不能拼接JSON或重放/);recovering=false;}
         const region=req.taskState().progressive.active_region;
         const count=reads.get(region)??0;if(count<(extra.readOnlySlices??0)){reads.set(region,count+1);return {status:'succeeded',tools:[],text:'Read-only preparation fixture',handoff:{kind:'verification',code:'MODEL_SLICE_COMPLETE'}};}
         if(extra.sharedLayerCase&&region==='right')await assert.rejects(req.beforeCadOperation('mcp__autocad__set_layer_properties',{name:'LEFT',color:1}),/REGION_SHARED_LAYER_PROTECTED/);
@@ -99,7 +102,7 @@ async function fixture(extra:{badBatch?:boolean;pause?:boolean;partial?:boolean;
   if(extra.partial)options.referenceTask={request:requestTask,image:{path:'benchmark/fixtures/vision-calibration.png',sha256:sourceHash,width:extra.denseLimit?4096:pixels.width,height:extra.denseLimit?4096:pixels.height},outputPath:'.cader/tests/fixture-pending.dwg',freshDrawing:true};
   const report=extra.taskReport?await runTask(process.cwd(),{task:requestTask,referenceTask:options.referenceTask,executionOwner:owner as never,executionTools:owner.definitions() as never,executionState:facts as never,permissionMode:'ask'},async()=>{factories++;return runtime as never;}):undefined;
   const result=report?.quality??await runProgressiveTask(options);
-  return {result:result!,report,states,events,options,owner,entities,draws:()=>draws,views:()=>views,inspections:()=>inspections,reconciliations:()=>reconciliations,factories:()=>factories,saved:()=>saved};
+  return {result:result!,report,states,events,options,owner,entities,draws:()=>draws,views:()=>views,inspections:()=>inspections,recoveryReads:()=>recoveryReads,reconciliations:()=>reconciliations,factories:()=>factories,saved:()=>saved};
 }
 
 test('independent complete acceptance supersedes an intermediate truncated model stage without erasing its history',async()=>{
@@ -209,4 +212,11 @@ test('draft text repair feedback exposes actual native bounds without weakening 
 
 test('Scheduler uncertainty review exposes bounded source crop inspection without bypassing acceptance',async()=>{
  const f=await fixture({partial:true,uncertaintyReview:true});assert.equal(f.inspections(),2);assert.equal(f.result.quality_accepted,true);assert.ok(f.result.progressive!.regions.every(r=>r.uncertainty_review?.[0]?.feature==='physical_scale'));
+});
+
+
+for(const fault of ['recover','readback-fail']as const)test('real Scheduler truncated response uses one fresh checkpoint read: '+fault,async()=>{
+ const f=await fixture({truncation:fault});assert.equal(f.recoveryReads(),1);
+ if(fault==='readback-fail'){assert.equal(f.draws(),0);assert.equal(f.result.quality_accepted,false);assert.equal(f.result.failure?.code,'CHECKPOINT_READBACK_FAILED');assert.equal(f.events.filter(e=>e.type==='task.output_retry').length,0);}
+ else {assert.equal(f.draws(),2);assert.equal(f.result.quality_accepted,true);assert.equal(f.events.filter(e=>e.type==='task.output_retry').length,1);assert.ok(f.result.checkpoints.some((c:any)=>c.reason==='OUTPUT_TRUNCATED'&&c.reused_observation===true));}
 });

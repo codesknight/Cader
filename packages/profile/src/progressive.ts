@@ -161,7 +161,13 @@ export async function runProgressiveTask(options:Options):Promise<Awaited<Return
       if(result.status!=='succeeded'){
         if(phase==='planning'&&['INVOCATION_MODEL_STEP_BUDGET_EXCEEDED','OUTPUT_TRUNCATED','EMPTY_RESPONSE','MALFORMED_RESPONSE','TIMEOUT'].includes(result.errorCode??'')&&retries++<1&&!signal?.aborted){interrupted.push(result.id);await checkpoint('planning_schema_repair');instruction+='\n上次规划阶段未按约束修复或响应中断。只立即提交紧凑结构数据，不推演几何、不读取私有目录。以下是本任务错误及字段：'+JSON.stringify(progressive.last_tool_error??null);continue;}
         if(['OUTPUT_TRUNCATED','EMPTY_RESPONSE','TIMEOUT','MALFORMED_RESPONSE'].includes(result.errorCode??'')&&retries++<2&&!signal?.aborted&&['drawing','correcting'].includes(phase)){
-          await checkpoint(result.errorCode!);const scope=owner.taskScope(taskId),snapshot=scope.new_drawing_confirmed?await observe():null;instruction+='\n响应中断，不能拼接JSON或重放。仅补本区域尚缺内容；新图未确认则只能继续首次new_drawing请求，已确认则禁止再次新建。以下为程序账本及读回：'+JSON.stringify(progressiveRecoveryEvidence(scope.new_drawing_confirmed,progressive.confirmed_operation_ids,snapshot))+'通过当前受控局部查询重新读取字段，不从旧工具调用、部分JSON或省略的账本内容推断待执行写入。';continuation=false;continue;
+          const scope=owner.taskScope(taskId),snapshot=scope.new_drawing_confirmed?await observe():null;
+          // One fresh full read supplies BOTH the validated checkpoint and
+          // bounded recovery evidence. The checkpoint still checks the exact
+          // snapshot token, identity and operation frontier; no stale cache.
+          await checkpoint(result.errorCode!,snapshot??undefined);
+          options.emit({type:'task.output_retry',reason:result.errorCode,attempt:retries,document:progressive.document,quality_accepted:false});
+          instruction+='\n响应中断，不能拼接JSON或重放。仅补本区域尚缺内容；新图未确认则只能继续首次new_drawing请求，已确认则禁止再次新建。以下为程序账本及读回：'+JSON.stringify(progressiveRecoveryEvidence(scope.new_drawing_confirmed,progressive.confirmed_operation_ids,snapshot))+'通过当前受控局部查询重新读取字段，不从旧工具调用、部分JSON或省略的账本内容推断待执行写入。';continuation=false;continue;
         }
         throw new Error(result.errorCode??'PROGRESSIVE_AGENT_FAILED');
       }
