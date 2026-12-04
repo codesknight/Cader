@@ -836,3 +836,12 @@ BUG225边缘明细补充：typecheck、1444/1444全量0skip、smoke与diff检查
 同时补齐图形→文字的反向执行保护：有效分类事实内的完整路径不能作为文字替换成员，查询和实际派发共用 candidate 门；只是包围框相交的邻近文字不受此阻断，篡改回执拒绝。新增实际登记→加载→生产调度校验、旧 applied 组迁移幂等、33条规划路径完整覆盖与邻近文字负例。原始真实检查点只读预检9个已有组状态全部有效，预算/Native成员未变，0模型/0CAD；不是绘图通过。实际检查命令日志 geometry-canonical-*，全量结果及CI随后追加。
 
 20:33 最终本地：pnpm typecheck；40项定向（source-geometry-confirmation/source-geometry-harness）；pnpm test 1542/1542、0skip、71905ms；pnpm smoke均通过。smoke的realModelEvaluated/cadEvaluated/fullAppProfileEvaluated仍为false；原始检查点预检不是实际模型/绘图回归。Python/MCP产品未修改。本次真实运行失败及其保存证据保留，CI与修复版实机续跑仍待核实。
+
+
+20:45 实际证据：修复提交 d13029f 的完整五项CI47335375089通过。attempt95独立当前/只读重开严格Native核对3831/3831一致，490390ms，Saved=true、0unknown，所有原基线字段未变，观察者0Open/SaveAs/Close/Activate。5612份受保护文件0变化/0错误，既有两份授权正常退出产生的临时DWL例外保持原记录。依据用户既有保存/受控恢复授权进行ROOT本地审核，封存95，正常结束本轮writer及全部已保存专用CAD文档，0额外Save；没有向用户虚构新授权。新的单次恢复请求已在修复版独立实例派发一次，尚待回执/实际模型消费分类。197829232 tokens、5351 steps、77轮及原起点/256M/128轮/12月5日23:00:48均保留，原失败和待验状态不升级。
+
+
+20:59 修复版attempt96真实恢复成功3831实体；实际用户命令保留原图形分类回执ID，不伪造新答复。真实质量清单已经通过版本化组迁移，450个源/1552个视觉正用量范围全部保留，原起点/额度未重置。局部source-window新评审一份pass仅代表该局部；另一范围fail两项，未升级整图完成。真实Main已加载verification-and-repair资源（SHA0bc62305741549b78c36d89d7c194a0a062ab6382a036913f8df1e4f9e682cfd），Flash/low自主选择view_image、source_label_group、review_source_label及refine-source-label批次，尚待Native回执与批次视觉。没有把CLI确认或离线夹具记作新的几何角色实机通过，35窗口/全局/保存重开DWG仍待验。实际scope-retention-observed、regression-events和原生账本留在私有运行目录。
+
+
+21:05 实际局部修正已确认：真实Main按独立源字复核，将6条旧描边路径替换为1个原生TEXT；本轮计8个confirmed（恢复1+修正7），0unknown，当前活动索引3826实体，未重放任何旧操作。Main返回SOURCE_LABEL_BATCH_OBSERVED交回Scheduler，旧窗口失败不改成通过；后续区域视觉/整图检查继续。原始3831基线和完整退休/新建回执保留。此结果只证明一次真实模型受控修正，不是原图已验收或新图已最终保存。
