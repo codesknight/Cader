@@ -127,4 +127,4 @@ export {sourceLabelSpacingRecheck} from './source-label-revision.js';
 
 export {sourceQueryBounds,sourceQueryFrame,sourceNormalizedPorts} from './source-query-frame.js';
 
-export {recordSourceGeometryConfirmation,loadSourceGeometryConfirmations,assertSourceGeometryConfirmation,pendingSourceGeometryQuestions} from './source-geometry-confirmation.js';
+export {recordSourceGeometryConfirmation,loadSourceGeometryConfirmations,assertSourceGeometryConfirmation,pendingSourceGeometryQuestions,pendingConfirmedSourceGeometryOwner} from './source-geometry-confirmation.js';

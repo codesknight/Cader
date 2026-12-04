@@ -25,3 +25,5 @@
 19:22最终本地：typecheck、77定向、1539/1539全量（0skip、73895ms）及smoke通过。smoke明确realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false；新增真实DSH确定性回归覆盖工具拒绝当场发出分类提问，不必等整轮结束。原生运行仍加载旧版，没有把离线通过标作新能力实机通过。中间失败日志和1538阶段结果保留，最终以geometry-confirmation-typecheck/targeted/full/smoke-final为准。CI和受控加载后的实际消费事实另记。
 
 19:38坐标复查：ef8ecaf的完整五项CI47324688929已通过。加载前发现仅附原图像素框还不足以让读取者准确定位BASE内的人工作答范围，因此新增程序计算的确认框与本次ROI交集，再映射到两份实际padding裁片各自的BASE归一化坐标；保留原始事实框，不扩大范围。读取输入用明确结构段组装，测试直接捕获实际观察请求，核对两种padding和部分越界交集的不同精确坐标，非自由说明或候选CAD。typecheck、77定向、1539/1539全量0skip（63081ms）及smoke再次通过，日志geometry-confirmation-frame-*。这是必要坐标修正，原输出和前次结果保留；新提交CI与原图实际消费仍待记。
+
+19:59：6862604完整五项CI47327078499通过。补齐已回答、未尝试的图形组优先级，位于原生前缀与确认文字续写之后；尝试后即退出该优先级，仍保留全部计数。typecheck、77定向、1539全量0skip（75991ms）、smoke通过，geometry-confirmation-priority-*，新的CI另记。旧运行已正常停止并保存；独立严格当前/只读重开3831实体一致（476484ms），3828未替换基线字段未变、3个原Handle退休、3个最终新目标与账本/源修正一致。实际6次替换中另有3个已确认的中间版本随后退休，原证据均保留；不是6条独立路径或整图通过。0unknown/0pending，无额外观察者文档写操作，具备受控加载新代码的保存依据。

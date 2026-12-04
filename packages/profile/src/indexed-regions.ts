@@ -1,6 +1,6 @@
 import{SOURCE_GROUNDING_REVISION}from'@cader/dsh-adapter';
 import{scopedGeometryClassifications}from'@cader/dsh-adapter';
-import{pendingSourceGeometryQuestions}from'./source-geometry-confirmation.js';
+import{pendingSourceGeometryQuestions,pendingConfirmedSourceGeometryOwner}from'./source-geometry-confirmation.js';
 import {sourceQueryBounds,sourceQueryFrame,sourceNormalizedPorts} from './source-query-frame.js';
 import {MAX_SOURCE_GEOMETRY_SHAPES,sourceGeometryScopeFeedback} from './source-geometry-primitives.js';
 import {matchingSourceLabelConfirmation,pendingSourceLabelQuestions,sourceLabelConfirmationMemberships,pendingConfirmedSourceLabelOwner} from './source-label-confirmation.js';
@@ -212,7 +212,7 @@ export async function runIndexedRegions(c: Context) {
         await c.persist();
     }
     const prefixItem=work.pending_source_geometry?.group.prior[0]?.item??work.pending_source_label?.prior[0]?.item??work.active_batch?.ids.map(id=>index.items.find(i=>i.id===id)).find(i=>i!==undefined)??index.items.find(i=>work.items[i.id]?.pending_path_revision),nativePrefixOwner=prefixItem?'source_tile_'+sourceItemOwner(index,prefixItem):undefined;
-    const prefixOwner=nativePrefixOwner??pendingConfirmedSourceLabelOwner(index,work);
+    const prefixOwner=nativePrefixOwner??pendingConfirmedSourceLabelOwner(index,work)??pendingConfirmedSourceGeometryOwner(p.regions,work);
     if(work.active_batch&&!nativePrefixOwner)throw Error('SOURCE_REPAIR_PREFIX_OWNER_MISSING');
     const orderedRegions=sourceRepairOwnerOrder(p.regions,work.repair_owner_cursor,prefixOwner);
     const regions = recovered ? orderedRegions.sort((a, b) => {

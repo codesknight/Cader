@@ -67,3 +67,9 @@ export function pendingSourceGeometryQuestions(work:any){
   rows.push({source_sha256:r.source_sha256,bounds:b,question:'此原图区域内短笔/交叉线是图形符号还是字面文字？确认只解决该源图区域的分类，不是CAD或验收通过。',reply_command:'/quality clarify '+JSON.stringify({kind:'geometry',bounds:b,classification:'nonliteral-graphic'}),quality_accepted:false});if(rows.length>=8)break;
  }return rows;
 }
+/** Prioritize an answered, unattempted group once; original Native prefixes
+ * still take precedence in the Scheduler. No inference of repair completion. */
+export function pendingConfirmedSourceGeometryOwner(regions:any[],work:any){
+ const confirmed=new Set((work.source_geometry_confirmations??[]).map((f:SourceGeometryConfirmation)=>assertSourceGeometryConfirmation(f).receipt_id));
+ return regions.find(r=>r.source_path_repair_requested&&r.source_path_group_state?.groups?.some((g:any,i:number)=>g.defect?.type==='explicit_user_source_geometry_classification'&&confirmed.has(g.defect.confirmation_id)&&!r.source_path_group_state.attempted?.includes(i)))?.id as string|undefined;
+}

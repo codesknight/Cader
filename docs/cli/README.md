@@ -969,6 +969,8 @@ Bounds use original pixels, top-left origin and downward y. Rotation uses CAD WC
 
 Use `kind:"geometry"` only after personally confirming that the specified source box contains graphic strokes rather than literal letters/numbers. Its receipt binds source hash, request and original-pixel bounds (maximum512px per side); it is not drawing approval or a visual pass. Only intersecting facts reach Main and two fresh independent source readers. Each reader must still observe the whole proposed ROI clearly, including any area outside the confirmed box. Uncertain/literal readings, failed ink/topology checks, Native drift and permission failures still block writes. Original disagreements remain unchanged. Same facts reopen the corresponding existing source group only once and preserve task usage; conflicting confirmed text is rejected. `/quality clarify` lists both fact types and pending classification questions; the Agent cannot invoke this user command.
 
+Answered graphic groups receive scheduling priority after any unfinished Native prefix and confirmed-label continuation. A group already attempted after that answer does not keep taking priority or reopen itself indefinitely.
+
 Label queries retain the complete contained path group alongside separately read nearby Native TEXT literal/rotation/bounds. A small neighboring TEXT bounding-box overlap cannot hide or classify those paths. Main may choose refine-text-layout only for current-owner text whose center lies in the actual defect, preserving literal and entity ID. Explicitly user-confirmed text paths cannot use graphic reconstruction. Source membership/ink, independent readers, serial Patch and complete drawing acceptance still apply.
 
 
