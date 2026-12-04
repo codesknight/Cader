@@ -817,3 +817,7 @@ BUG225边缘明细补充：typecheck、1444/1444全量0skip、smoke与diff检查
 05:06 / BUG238实机恢复：b1e7d11的CI46967326091/46967315573五项success。93保存3831实体双严格Native/只读重开一致、0unknown，162344ms；94实际恢复3831全映射并重新绑定身份。scope-migration-observed94逐键确认425源/1523视觉正计数全部保留、1623零占位过滤，累计851及原预算/起点不变。5247保护路径无变化/读取错误。新模型响应恢复、35窗/全局/最终DWG尚未通过；此记录为实机恢复证据，无新产品代码或重复离线测试，Python/MCP产品未修改。
 
 05:15 / 94模型服务限制：真实Vision 27次tool-calls结束、1次error/QUOTA，新Skill资源921已加载；无真实Main或截断恢复分支。安全保存后独立严格双Native3831实体全部基线字段相同、源ID一致、Saved/0unknown、157765ms，观察者0额外文档写操作。累计193389068tokens/5257步/76轮保留，原35窗/全局/DWG未通过；同一owner保留待用户处理provider额度，不重放/新建恢复。官方只读余额返回可用和小额正余额，未据QUOTA宣称余额为0；旧失败及证据保留。文档62684ee的完整五项CI46970875788成功。
+
+2026-12-04 18:24 / #20原图同owner续跑：官方只读接口确认账户恢复可用；用户只批准延期至12月5日23:00:48。执行observe-known-saved-checkpoint-v2.py 94 --pause-pass=0 --proof-name=saved-checkpoint-proof-recharge-20261204，严格当前/只读重开3831实体一致、3831基线字段未变、源ID一致、Saved/0unknown、459969ms、0额外文档写操作。复用reviewPassBudget及原暂停命令，逐项核对任务/Native身份、全部预算与pending后，实际host接收同一任务新时限；不改原起点/193389068tokens/5257步/76轮，不新建fork或grant。没有产品代码/Python/MCP变更，未将旧1524项离线结果记成本日重测；真实模型和全部窗口质量另记。
+
+18:27补记：pnpm typecheck、pnpm test本日实际执行通过，1524/1524、0skip、79330ms（resume-20261204-typecheck/tests）；属于组件/确定性模型测试，非原图通过。新质量清单确认同一任务/连接/Native、新时限及所有既有计数/上限正确，见same-owner-budget-observed-20261204。无Harness/Python代码变更，未重复本地smoke或Python套件。
