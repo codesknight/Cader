@@ -64,6 +64,12 @@ export function sourceDetailTargets(index:ReferenceIndex,tile:number,history:rea
   const key=sourceDigest({source,crop:c});
   if(r.review_valid&&r.structured?.verdict==='pass')continue;
   if(r.review_valid&&!['fail','uncertain'].includes(r.structured?.verdict??''))continue;
+  // A history container may archive a neighboring window's actual bundle.
+  // Respect its bound owner, not the container that happened to retain it.
+  const declared=/^source_tile_(\d+)(?::|$)/.exec(scope.region??'');
+  const contains=(v:readonly number[])=>c.left>=v[0]!&&c.top>=v[1]!&&c.left+c.width<=v[2]!&&c.top+c.height<=v[3]!;
+  if(declared){const owner=Number(declared[1]);if(!index.tiles[owner])throw Error('SOURCE_RETAINED_DETAIL_OWNER_REQUIRED');if(!contains(index.tiles[owner]!.view))throw Error('SOURCE_RETAINED_DETAIL_INVALID');if(owner!==tile)continue;}
+  else if(!contains(view)){if(!index.tiles.some(t=>contains(t.view)))throw Error('SOURCE_RETAINED_DETAIL_OWNER_REQUIRED');continue;}
   const target=pending.get(key)?.target??{key,source_sha256:source,crop:structuredClone(c),claims:[]};
   const claim={report_sha256:sourceDigest(r),...e?.captured_at?{captured_at:e.captured_at as string}:{},defects:structuredClone(h.disputed_defects??r.structured?.defects??[]),uncertainties:structuredClone(r.structured?.uncertainties??[])};
   if(!target.claims.some(p=>p.report_sha256===claim.report_sha256))target.claims.push(claim);
@@ -71,6 +77,13 @@ export function sourceDetailTargets(index:ReferenceIndex,tile:number,history:rea
   pending.set(key,{target});
  }
  return [...pending.values()].map(entry=>entry.target);
+}
+type DetailRegion=Parameters<typeof sourceDetailHistory>[0]&{id:string;source_detail_targets?:RetainedSourceDetailTarget[]};
+/** Redistribute bound negative observations before their old containers are
+ * removed; a foreign archive is neither a new owner's scope nor discarded. */
+export function sourceDetailTargetsByRegion(index:ReferenceIndex,regions:readonly DetailRegion[]){
+ const history=regions.flatMap(sourceDetailHistory);
+ return regions.map(region=>({region:region.id,targets:sourceDetailTargets(index,Number(region.id.replace('source_tile_','')),history,region.source_detail_targets??[])}));
 }
 export function sourceDetailState(index:ReferenceIndex,tile:number,history:readonly SourceDetailObservation[],resolutions:readonly SourceDetailResolution[],entities:Record<string,any>[],document:string,remembered:readonly RetainedSourceDetailTarget[]=[]){
  const targets=sourceDetailTargets(index,tile,history,remembered);

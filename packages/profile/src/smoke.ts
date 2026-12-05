@@ -129,4 +129,4 @@ export {sourceQueryBounds,sourceQueryFrame,sourceNormalizedPorts} from './source
 
 export {recordSourceGeometryConfirmation,loadSourceGeometryConfirmations,assertSourceGeometryConfirmation,pendingSourceGeometryQuestions,pendingConfirmedSourceGeometryOwner} from './source-geometry-confirmation.js';
 
-export {retainedSourceDetails,sourceDetailState,sourceDetailHistory,sourceDetailCheckId,sourceDetailNativeScope,sourceDetailNativeHash,assertRetainedSourceDetail} from './source-detail-obligations.js';
+export {retainedSourceDetails,sourceDetailState,sourceDetailHistory,sourceDetailCheckId,sourceDetailNativeScope,sourceDetailNativeHash,assertRetainedSourceDetail,sourceDetailTargetsByRegion} from './source-detail-obligations.js';

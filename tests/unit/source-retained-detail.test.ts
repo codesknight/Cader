@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {retainedSourceDetails,sourceDetailState,sourceDetailHistory,sourceDetailCheckId,sourceDetailNativeScope,sourceDetailNativeHash,sourceDigest,reviewSourceWindowPairs,sourceWindowPairsAccepted,sourceWindowRepairParts} from '@cader/profile';
 import {fixtureWindowEvidence} from './source-window-fixture.js';
+import {sourceDetailTargetsByRegion} from '@cader/profile';
 
 // Synthetic reports/Native/provider only. These are not real drawing verdicts.
 function fixture(){
@@ -20,6 +21,18 @@ test('a same-pixel generic resampling or a wider pass cannot erase a known fine 
  assert.equal(retainedSourceDetails(f.index,0,[bad,resampled],[],f.entities,'owned').length,1);
  const wide=f.history('pass');wide.crop={left:0,top:0,width:1600,height:1600};wide.review.evidence.review_scope=sourceDetailNativeScope(f.index,0,wide.crop,f.entities,'owned',sourceDigest(f.entities)).scope.binding;
  assert.equal(retainedSourceDetails(f.index,0,[bad,wide],[],f.entities,'owned').length,1);
+});
+
+for(const declared of [true,false])test('foreign archived closeup is routed to its actual source window: declared='+declared,()=>{
+ const f=fixture();f.index.tiles=[{owner:[0,0,800,1600],view:[0,0,800,1600]},{owner:[800,0,1600,1600],view:[800,0,1600,1600]}];
+ const h=f.history();if(declared)h.review.evidence.review_scope.region='source_tile_0:pair:0:defect:0';
+ const regions=[{id:'source_tile_0'},{id:'source_tile_1',source_path_inspection_history:[h]}],before=sourceDigest(regions),rows=sourceDetailTargetsByRegion(f.index,regions);
+ assert.equal(rows[0]!.targets.length,1);assert.equal(rows[1]!.targets.length,0);assert.deepEqual(rows[0]!.targets[0]!.crop,f.crop);assert.equal(sourceDigest(regions),before);
+});
+
+test('a declared source owner with an incompatible crop remains an error, never expanded or skipped',()=>{
+ const f=fixture(),h=f.history();f.index.tiles=[{owner:[0,0,800,1600],view:[0,0,800,1600]},{owner:[800,0,1600,1600],view:[800,0,1600,1600]}];h.review.evidence.review_scope.region='source_tile_1:pair:0:defect:0';
+ assert.throws(()=>sourceDetailTargetsByRegion(f.index,[{id:'source_tile_0',source_path_inspection_history:[h]},{id:'source_tile_1'}]),/SOURCE_RETAINED_DETAIL_INVALID/);
 });
 
 test('a legacy generic pass cannot prove explicit resolution even after a local change',()=>{

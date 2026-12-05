@@ -1,6 +1,6 @@
 import{createHash}from'node:crypto';import{SOURCE_LABEL_REPORT_REVISION,parseExecutionEnvelope}from'@cader/dsh-adapter';import type{CheckpointFork,ReferenceIndex}from'@cader/dsh-adapter';import{sourceDigest,assertSourceWorklist,verifySourceItem,verifySourceCheckpoint,sourceTextBounds}from'./source-worklist.js';
 import{importReferenceImage}from'./reference-input.js';
-import{sourceDetailHistory,sourceDetailTargets}from'./source-detail-obligations.js';
+import{sourceDetailTargetsByRegion}from'./source-detail-obligations.js';
 
 /** Copies the already authorized reference into the new workspace. No broader
  * file access, CAD mutation or historical visual acceptance is granted. */
@@ -70,10 +70,11 @@ export function prepareCheckpointResume(original:any,input:{task_id:string;appro
  q.recovery_origin={original_task_id:original.task_id,original_manifest_sha256:input.original_manifest_sha256,original_budget:original.budget,original_quality_accepted:false,baseline:'explicitly_user_reviewed_new_observation',snapshot_sha256:fork.snapshot_sha256,grant_sha256:fork.grant_sha256,native_proof:proof,old_visual_evidence_reused:false};
  if(operatorCapture)q.recovery_origin.operator_capture_baseline={review:structuredClone(input.approval.operator_capture_review),original_unknown_and_barrier_retained:true,old_image_accepted:false,authority:'explicit local reviewer, not machine proof from arbitrary JSONL'};
  const p=q.progressive;p.connection=execution.local_connection_id;p.document=execution.scratch;p.observed_sha256=sourceDigest(input.entities);p.confirmed_operation_ids=[restore.operation_id];p.resume_count=0;p.active_region=null;p.recovered_checkpoint={original_task_id:original.task_id,original_manifest_sha256:input.original_manifest_sha256};delete p.last_tool_error;
+ const detailTargets=sourceDetailTargetsByRegion(index,p.regions);
  for(const region of p.regions){
   // Preserve negative/pending source obligations BEFORE removing old-owner
   // windows. Neither old passes nor local Native IDs are recovery evidence.
-  const targets=sourceDetailTargets(index,Number(region.id.replace('source_tile_','')),sourceDetailHistory(region),region.source_detail_targets??[]);
+  const targets=detailTargets.find(r=>r.region===region.id)!.targets;
   if(targets.length)region.source_detail_targets=targets;
   delete region.source_detail_resolutions;
   region.status='pending';region.entity_ids=[];region.batches=[];region.failure=null;region.repairs=0;delete region.last_review;delete region.window_review;delete region.source_window_visit;delete region.final_sha256;delete region.checks;

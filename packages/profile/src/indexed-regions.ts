@@ -21,7 +21,7 @@ import {sourceLabelCandidate,sourceLabelGroup,sourceLabelQueryFeedback,sourceLab
 import type {SourceLabelProposal,SourceLabelEvidence} from '@cader/dsh-adapter';
 import {discoverReportedSourceGaps,restoreArchivedSourceRepairs} from './source-local-gap.js';
 import {reviewSourceWindowPairs,sourceWindowPairsAccepted,sourceRetainedDetailAccepted} from './source-window-review.js';
-import {retainedSourceDetails,sourceDetailNativeHash,sourceDetailHistory,sourceDetailState} from './source-detail-obligations.js';
+import {retainedSourceDetails,sourceDetailNativeHash,sourceDetailHistory,sourceDetailState,sourceDetailTargetsByRegion} from './source-detail-obligations.js';
 import {extendSourceGapIndex,reviewSourceGapBatch,sourceGapMayAwaitWindow,pendingGapOwnershipNeedsRepair,normalizePendingGapOwnership} from './source-gap.js';
 import type {SourceWindowPairBundle} from './source-window-review.js';
 import {sourceItemView} from '@cader/dsh-adapter';
@@ -73,6 +73,7 @@ const unresolvedWindowEpochs = new WeakMap<object, Set<string>>();
 
 export async function runIndexedRegions(c: Context) {
     const { index, progressive: p, runtime, owner } = c, work = p.source_worklist!;
+    for(const row of sourceDetailTargetsByRegion(index,p.regions))if(row.targets.length)p.regions.find(r=>r.id===row.region)!.source_detail_targets=row.targets;
     let evidenceFailed=false;
     const markEvidenceError=(error:unknown)=>{evidenceFailed=true;c.onEvidenceError(error);};
     // Only invalidates maps in the CURRENT invocation. A fresh invocation has
