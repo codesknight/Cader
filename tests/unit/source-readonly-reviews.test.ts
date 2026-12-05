@@ -64,12 +64,13 @@ test('primitive region completion may reuse a guarded full observation; full sou
 });
 
 for(const changed of [false,true])test('restored bootstrap Native observation is reused only at its original frontier; independent window bracket remains fresh, changed='+changed,async()=>{
- const f=fixture(1),a=sourceItemOperation(f.index,f.index.items[0],f.work.items.path_a!).arguments as any;
+ const f=fixture(2),a=sourceItemOperation(f.index,f.index.items[0],f.work.items.path_a!).arguments as any;
  f.entities=[{object_id:1,type:'AcDb2dPolyline',coordinates:a.points.flat(),coordinate_dimension:3,closed:a.closed,constant_width:a.width,normal:[0,0,1],elevation:0,bulges:a.points.map(()=>0)}];
- f.state.recovered_checkpoint={};f.regions[0]!.status='pending';f.facts.operations=[{tool:'fork_checkpoint',outcome:'committed',execution_receipt:{native_acknowledged:true,result_document_id:'identity'},restored_entity_ids:[1]}];
+ f.state.recovered_checkpoint={};for(const r of f.regions)r.status='pending';f.facts.operations=[{tool:'fork_checkpoint',outcome:'committed',execution_receipt:{native_acknowledged:true,result_document_id:'identity'},restored_entity_ids:[1]}];
  let full=0,recent=0,mutated=false;const snapshot=()=>({entities:structuredClone(f.entities),document:'owned',scope:'full_document'});
  const c=context(f,async()=>{full++;return snapshot();},async q=>{assert.ok(full>=1,'A NEW complete-window pre-query is required before vision');return report(q);});
  Object.assign(c,{observeRecentFull:async()=>{recent++;return snapshot();}});
+ // Mutation at a scheduling persist must invalidate bootstrap reuse for the NEXT region; both full-window queries remain mandatory.
  c.persist=async()=>{if(changed&&!mutated){mutated=true;f.facts.operations.push({tool:'read-only-frontier-fixture'});}};
  await runIndexedRegions(c);assert.equal(recent,1);assert.equal(full,changed?3:2,'Bootstrap scheduling reuse cannot replace either fresh complete-window query');assert.equal(f.regions[0]!.status,'verified');
 });

@@ -849,3 +849,16 @@ BUG237–238最终离线复验：typecheck、81定向、1524全量0skip、smoke�
 修复只隔离可选扩框/子框的该类拒绝，保留rejected_queries证据，绝不推荐失败范围；不改裁片数学、epsilon、外部摘要或任何主框/源/端口/Native/权限/视觉门。直接查询不通过的框仍失败。新增完全合成近重复顶点fixture：有效主框不受失败8px建议污染，原图/报告/账本不变；真实DSH/Scheduler集成完成主框受控事务并保留原负例。另澄清工具与Skill能力：优先参数化primitive，线宽是已实现覆盖参数，不等于支持HATCH/SOLID或任意填充；任何点状覆盖仍须独立源、拓扑及实际渲染校验。没有针对该图案硬编码几何。
 
 类型检查、37定向、1546全量0skip（71670ms）和smoke已通过；随后补齐能力表述与提示语，最终复验和CI另记。原始待验稿正在独立严格Saved/只读重开复核；修复版实机尚待加载，不以离线诊断或单元通过冒充真实绘图完成。
+
+
+## BUG242 — 只读局部通过误作废无关窗口及重复就绪持久化
+
+来源Issue20及attempt98大图回归的有限多轮扫描；此前死循环假设已被后续真实观察/游标推进否定，不能与本项混淆。源码确认：observedScopePass且没有Native写入时，仍执行全区域native_path_revision_invalidates_whole_snapshot；已awaiting且ID/checks未变的恢复区域还会先写drawing再写awaiting。实际清单已近100MB，额外序列化/历史复制与重新检查拖慢验收。当前所有者的无关已验窗口被误作废这一结果由合成集成fixture重现，不冒充实机已观察过的验收通过丢失。
+
+修复：恢复就绪始终保留原始新Native/全图/逐项校验，只跳过状态、IDs、checks均未变时的重复持久化。局部只读通过只复用inspectSourceRepair真实前后括号留下的完整Native快照；无关verified窗口必须再次通过既有sourceWindowPairsAccepted针对当前Native/source/document/view的完整校验，陈旧绑定仍失效，当前局部通过不能授予完整窗口或任务通过。真实写入和其它无法证明无写入的路径仍作废旧证据；只读检查点可使用同一份已验证快照，不新增截图或Native请求。失败报告保留。
+
+101项定向通过。新增用例由同一Scheduler预热生成完整有效窗口，再验证只读No-op保留其原始证据且当前区域仍走新完整窗口；陈旧快照强制重验、外部Native漂移拒绝；恢复就绪重复持久化为0但仍要求新的完整窗口或拒绝Native漂移。旧83a2e87函数的隔离负向对照在保留证据断言处确实失败；固定版同用例通过。首个直接TS测试命令和首版私有negative probe分别因fixture .js/私有导入路径错误失败，日志保留；修正为仓库dist测试入口和绝对导入后才取得上述有效对照。不是CAD或模型失败。
+
+原始证据：noop-evidence-*.log及旧函数隔离fixture，均在私有runs。全量/CI和修复版真实CAD加载另记；原35窗口/全局/最终DWG仍未通过。
+
+BUG242最终本地125定向/1551全量/typecheck/smoke通过；首轮full仅bootstrap时点假设失败，改成两个pending区域覆盖下一frontier，仍要求3/2新读取。实机旧代码未热改，准备在严格证据审核及精确提交CI后受控加载。最新待机造成CHECKPOINT_READBACK_FAILED但0unknown，用户仅延长原时限到12月6日23:00:48，其它总上限和计数保留。当前Saved=false未作为Saved恢复证据。

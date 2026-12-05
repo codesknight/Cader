@@ -890,3 +890,7 @@ attempt98真实BUG240分支：OUTPUT_TRUNCATED后task.output_retry attempt1，�
 MainAgent渐进推理试验：原始大图同一局部3次max-tokens/OUTPUT_TRUNCATED，公开usage outputTokens8192，无推理细分。使用现有渐进专用off设置，等待类型/全量/smoke、CI及同owner实测。没有改变输出token上限，普通对话仍low；旧失败保留。
 
 渐进推理off试验本地复验：pnpm typecheck、1546/1546全量（0skip，70442ms）与smoke通过。profile/resource/文档变更，真实同owner试验尚待保存复验和精确提交CI。当前累计201120194tokens/5435步、78修正轮及全部起点/上限保留，不能以离线结果宣称截断修复或图纸通过。
+
+BUG242：构建通过，编译后的restored-window-routing/source-geometry-harness/source-path-refinement-harness共101项通过、0skip，16306ms；隔离83a2e87旧函数的negative-control-r2在“Keep the exact still-valid complete-window evidence”断言处预期失败，固定版通过。初次直接.ts命令和首版probe导入错误日志仍保留，不计为有效产品负向证据。类型/1551全量/smoke及CI结果后续记录；此处均为合成组件/Harness，真实修复版尚未加载。
+
+BUG242最终typecheck、125定向与1551全量0skip（68478ms）及smoke通过。首轮full1550/1551的bootstrap时点假设失败保留；改用两个pending区域验证真实下一frontier保护，原3/2查询断言未降低。Saved观察器遇Saved=false失败保留，不计为恢复通过；新严格只读对照单列。

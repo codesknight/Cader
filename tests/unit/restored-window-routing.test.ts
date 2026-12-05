@@ -129,3 +129,14 @@ for(const changed of ['connection','target','source','view','request','forged-ma
  c.runtime={...c.runtime};await runIndexedRegions(c);
  assert.equal(observed.questions[1].review_scope.region,'source_tile_0:pair:0');assert.ok(p.regions.every((r:any)=>r.status!=='verified'));
 });
+
+
+for(const drift of [false,true])test('unchanged awaiting readiness avoids transient drawing persistence but still checks fresh Native: drift='+drift,async()=>{
+ const {c,p,observed}=fixture();await runIndexedRegions(c);p.regions[0].status='awaiting_region_review';
+ const initialReviews=observed.questions.length;let saves=0;c.persist=async()=>{saves++;};
+ const previous=c.observe;c.observe=async()=>{const result=await previous();if(drift)result.entities[0].constant_width+=1;return result;};
+ c.runtime.reviewCadView=async()=>{throw Error('FRESH_WINDOW_STILL_REQUIRED');};
+ await assert.rejects(runIndexedRegions(c),drift?/SOURCE_RESTORED_NATIVE_MISMATCH/:/FRESH_WINDOW_STILL_REQUIRED/);
+ assert.equal(saves,0,'No repeated transient drawing/ready writes for an unchanged pending window');
+ assert.equal(observed.questions.length,initialReviews);assert.equal(observed.models,0);assert.notEqual(p.regions[0].status,'verified');
+});

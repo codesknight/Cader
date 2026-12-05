@@ -1040,3 +1040,5 @@ A readonly geometry query may return a valid primary group alongside rejected_qu
 Parameterized source-repair circles/arcs use editable polylines with at most 0.15 source-pixel chord error. This can refine coarse traces; it does not promise native CIRCLE/ARC entity types or waive actual source/topology/rendered verification.
 
 The MainAgent profile uses generation.progressive_reasoning_effort: off for Harness progressive stages; ordinary requests retain reasoning_effort: low. This is an existing per-stage setting, not an extra tool permission or a verification bypass. Output limits and task budgets remain separate; actual model.route events show what was used.
+
+A readonly local repair observation does not complete its original window. It preserves unrelated accepted windows only when the existing complete-window validator confirms their binding against the same fresh Native/source/document evidence; stale windows still require fresh review. Unchanged restored readiness avoids transient drawing-state writes; all original Native checks remain.

@@ -236,9 +236,6 @@ export async function runIndexedRegions(c: Context) {
         if (!region.source_path_repair_requested&&(region.status === 'verified' || region.status === 'partial_verified'))
             continue;
         p.active_region = region.id;
-        region.status = 'drawing';
-        region.failure = null;
-        await c.persist();
         const tile = Number(region.id.replace('source_tile_', '')), local = index.items.filter(i => sourceItemOwner(index, i) === tile), localIds = new Set(local.map(i => i.id));
         if ((recovered||local.some(i=>sourceGapMayAwaitWindow(index,work,i,p.document!))) && !region.text_layout_repair_requested && !region.source_path_repair_requested && local.every(canAwaitWindow)) {
             try { restoredObservation?.guard(); } catch { restoredObservation = undefined; }
@@ -249,14 +246,18 @@ export async function runIndexedRegions(c: Context) {
                 restoredObservation = { snapshot, guard };
             }
             const snapshot = restoredObservation.snapshot;
-            region.entity_ids = local.flatMap(i => work.items[i.id]!.entity_ids);
-            region.checks = local.flatMap(i => verifySourceItem(index, i, work.items[i.id]!, snapshot.entities));
-            if (region.checks.some(check => check.status !== 'pass')) throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');
+            const ids = local.flatMap(i => work.items[i.id]!.entity_ids), checks = local.flatMap(i => verifySourceItem(index, i, work.items[i.id]!, snapshot.entities));
+            if (checks.some(check => check.status !== 'pass')) throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');
+            const unchanged = region.status === 'awaiting_region_review' && !region.failure && sourceDigest(region.entity_ids) === sourceDigest(ids) && sourceDigest(region.checks ?? null) === sourceDigest(checks);
+            region.entity_ids = ids; region.checks = checks;
             region.status = 'awaiting_region_review'; region.failure = null;
             c.emit({ type: 'task.restored_native_ready', region: region.id, entity_count: region.entity_ids.length, visual_accepted: false, next: 'fresh_complete_source_window' });
-            await c.persist();
+            if (!unchanged) await c.persist();
             continue;
         }
+        region.status = 'drawing';
+        region.failure = null;
+        await c.persist();
         let idle = 0;
         let compiledIds: string[] = [];
         const read = () => c.observe();
@@ -784,11 +785,12 @@ export async function runIndexedRegions(c: Context) {
                     return JSON.stringify({source_approved:true,read_only:true,native_writes_dispatched:0,proposal,evidence_sha256:sourceDigest(evidence),source_sha256:index.source.sha256,paths_sha256:sourceDigest(candidate.paths),quality_accepted:false,next:'Main may submit this exact proposal through refine-source-label. Source approval is not Native, permission, visual or task acceptance.'});
                 }
             }:undefined;
+            let inspectionSnapshot: Snapshot | undefined;
             const inspectRepair=async()=>{
                 try{
                     const pending=region.source_path_pending_review as SourceWindowPairBundle|undefined;
                     const reports=[...Array.isArray(pending?.parts)?pending.parts.flatMap(part=>[...part.local_reviews?.map(v=>v.review)??[],part.review]):[],...region.batches.slice().reverse().flatMap(b=>[...b.review_history??[],b.review]),...region.window_review?.parts.flatMap(part=>[...part.local_reviews?.map(v=>v.review)??[],part.review])??[]].filter((r):r is Review=>Boolean(r));
-                    const result=await inspectSourceRepair({index,work,tile,crop:repair.crop,document:p.document!,sourcePath:c.sourcePath,task:c.task,signal:c.signal,runtime,reports,history:region.source_path_inspection_history??=[],observe:c.observe,assertSource:c.assertSource,guard:readOnlyGuard,onReview:(review,hash)=>c.onVisual(review,hash)});
+                    const result=await inspectSourceRepair({index,work,tile,crop:repair.crop,document:p.document!,sourcePath:c.sourcePath,task:c.task,signal:c.signal,runtime,reports,history:region.source_path_inspection_history??=[],observe:async()=>{inspectionSnapshot=await c.observe();return inspectionSnapshot;},assertSource:c.assertSource,guard:readOnlyGuard,onReview:(review,hash)=>c.onVisual(review,hash)});
                     c.emit({type:'source.repair_inspection',region:region.id,reused:result.reused,source_sha256:index.source.sha256,snapshot_sha256:result.before_sha256,review_sha256:sourceDigest(result.review),quality_accepted:false});
                     return {...result.review,inspection_only:true,requested_source_crop:repair.crop,quality_accepted:false,reused_for_replanning:result.reused};
                 }catch(error){markEvidenceError(error);throw error;}finally{await c.persist();}
@@ -842,8 +844,18 @@ export async function runIndexedRegions(c: Context) {
             if(!changed&&!(group.native_progress??0)&&!observedScopePass){region.status='blocked';region.failure='SOURCE_PATH_REFINEMENT_NO_PROGRESS';await c.persist();continue;}
             if(observedScopePass){region.status='awaiting_region_review';region.failure=null;c.emit({type:'task.source_review_handoff',reason:'SOURCE_REPAIR_SCOPE_CURRENTLY_CLEAR',region:region.id,quality_accepted:false});}
             const retiredIds=new Set(Object.values(work.items).flatMap(s=>s.path_revision?[s.path_revision.prior.entity_id]:[]));
-            for(const other of p.regions){(other.source_path_review_history??=[]).push({window:other.window_review,last_review:other.last_review,final_sha256:other.final_sha256,retired_batches:other.batches.filter(b=>b.entity_ids.some(id=>retiredIds.has(id))),reason:'native_path_revision_invalidates_whole_snapshot',quality_accepted:false});other.batches=other.batches.filter(b=>!b.entity_ids.some(id=>retiredIds.has(id)));other.status='awaiting_region_review';delete other.final_sha256;delete other.window_review;}
-            await c.checkpoint('source_path_refinement_observed');
+            // A readonly local pass grants no complete-window acceptance. It
+            // also does not retire another window that STILL passes the exact
+            // existing full-window validator against this fresh Native bracket.
+            const inspectionHash = inspectionSnapshot && sourceDigest(inspectionSnapshot.entities);
+            const readonlySnapshot = !changed && observedScopePass && inspectionSnapshot && inspectionHash === (currentObservation?.evidence as any)?.review_scope?.snapshot_hash ? inspectionSnapshot : undefined;
+            let retained = 0;
+            for(const other of p.regions){
+                if(readonlySnapshot && (other.status !== 'verified' || other.window_review && sourceWindowPairsAccepted(other.window_review,index,Number(other.id.replace('source_tile_','')),readonlySnapshot.entities,p.document!,inspectionHash!,inspectionHash!))){if(other.status==='verified')retained++;continue;}
+                (other.source_path_review_history??=[]).push({window:other.window_review,last_review:other.last_review,final_sha256:other.final_sha256,retired_batches:other.batches.filter(b=>b.entity_ids.some(id=>retiredIds.has(id))),reason:'native_path_revision_invalidates_whole_snapshot',quality_accepted:false});other.batches=other.batches.filter(b=>!b.entity_ids.some(id=>retiredIds.has(id)));other.status='awaiting_region_review';delete other.final_sha256;delete other.window_review;
+            }
+            if(readonlySnapshot)c.emit({type:'task.source_readonly_evidence_retained',region:region.id,verified_windows:retained,native_writes:0,quality_accepted:false});
+            await c.checkpoint('source_path_refinement_observed', readonlySnapshot);
             // A partial known prefix cannot be admitted as complete geometry.
             if(local.some(i=>work.items[i.id]!.pending_path_revision)){region.source_path_repair_requested=true;region.status='blocked';region.failure='SOURCE_PATH_REFINEMENT_PREFIX_PENDING';await c.persist();return;}
             delete region.source_path_pending_review;delete region.source_path_repair_item_ids;
