@@ -894,3 +894,7 @@ MainAgent渐进推理试验：原始大图同一局部3次max-tokens/OUTPUT_TRUN
 BUG242：构建通过，编译后的restored-window-routing/source-geometry-harness/source-path-refinement-harness共101项通过、0skip，16306ms；隔离83a2e87旧函数的negative-control-r2在“Keep the exact still-valid complete-window evidence”断言处预期失败，固定版通过。初次直接.ts命令和首版probe导入错误日志仍保留，不计为有效产品负向证据。类型/1551全量/smoke及CI结果后续记录；此处均为合成组件/Harness，真实修复版尚未加载。
 
 BUG242最终typecheck、125定向与1551全量0skip（68478ms）及smoke通过。首轮full1550/1551的bootstrap时点假设失败保留；改用两个pending区域验证真实下一frontier保护，原3/2查询断言未降低。Saved观察器遇Saved=false失败保留，不计为恢复通过；新严格只读对照单列。
+
+BUG243：typecheck与104项定向（5397ms，0skip）通过，覆盖新7项合成成员负例及真实DSH包装器的review-beyond-hint-prefix：先查询、两次源读证明、Main自主选择、Native事务与局部/完整窗口检查，保留16条无关已确认提示实体。源/模型/Native在该集成中均为明确的确定性fixture，不是原图实机通过。原图静态索引反例0付费模型/0Native/0写入；全量、旧函数负对照与真实恢复另记。
+
+BUG243最终本地复验：pnpm typecheck、1561/1561全量（0skip，63152ms）和pnpm smoke通过；108项定向已覆盖纯Native文字诊断回归。隔离4b519ba旧runIndexedRegions的同一DSH新用例按预期失败于缺少create:text，当前实现通过，0真实模型/CAD调用。首轮1558/1559失败已保留：空路径提示被新scope错误拒绝，现保留空scope的原生文字诊断，并加无锚点不得批准路径及未定位fallback不得扩展的负例。原图冻结索引复查：同一完整子对象4成员可查询，当前缺陷内46个本owner已确认成员与16条提示分离，原key/index/work均不变；这仍不代表源纯文字或视觉通过。原始日志query-membership-*、旧函数负对照及label-child-membership-fixed-static-audit均在私有runs。待精确提交CI和真实受控恢复，整图仍未通过。

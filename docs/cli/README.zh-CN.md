@@ -1040,3 +1040,5 @@ MCP明确声明`query_entity_presence`能力时，删除成功的Native ACK后�
 MainAgent配置的generation.progressive_reasoning_effort对Harness渐进阶段使用off，普通请求仍用reasoning_effort: low。这是已有的按阶段设置，不增加工具权限、不豁免验收；输出上限和任务总预算仍独立，实际采用值以model.route事件为准。
 
 只读局部修正观察不等于原窗口完成。只有原完整窗口验证器再次确认其仍绑定当前新鲜Native、源图和文档时，才保留无关已验窗口；陈旧证据仍须重验。恢复就绪未变化时省去短暂drawing状态写入，原有全部Native校验保留。
+
+复杂局部修复展示的前16条路径是规划提示，不是完整对象白名单。Harness在同一已定位缺陷范围内重新计算本owner的已确认成员，允许主Agent查询提示以外的完整小标签或图形；查询与执行仍共用完整成员、独立源图证据、Native、权限及视觉门。范围外对象和不完整/未知写入不会因此获准。

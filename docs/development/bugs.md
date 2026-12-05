@@ -862,3 +862,9 @@ BUG237–238最终离线复验：typecheck、81定向、1524全量0skip、smoke�
 原始证据：noop-evidence-*.log及旧函数隔离fixture，均在私有runs。全量/CI和修复版真实CAD加载另记；原35窗口/全局/最终DWG仍未通过。
 
 BUG242最终本地125定向/1551全量/typecheck/smoke通过；首轮full仅bootstrap时点假设失败，改成两个pending区域覆盖下一frontier，仍要求3/2新读取。实机旧代码未热改，准备在严格证据审核及精确提交CI后受控加载。最新待机造成CHECKPOINT_READBACK_FAILED但0unknown，用户仅延长原时限到12月6日23:00:48，其它总上限和计数保留。当前Saved=false未作为Saved恢复证据。
+
+## BUG243 — 前16条规划路径被误用为完整子对象修复白名单
+
+2026-12-05 / Issue20。原始大图静态诊断确认：完整小对象位于已独立定位的当前缺陷框内、4条路径均为当前owner且已ACK，但不含初始first16提示路径，sourceLabelGroup报OUTSIDE_REPAIR_SCOPE。较大范围合法不能消除此缺口，增加Prompt无法修复该程序门。旧提示列表仍限16且冻结key不变；Harness在同一受控缺陷crop内重新计算全部真实相交的本owner已确认路径，文字/几何组查询及派发共同使用，恢复完整子对象的合法入口。框外/其它owner/无原始anchor/unknown/漏成员仍拒绝；不扩大缺陷crop，不跳过两次源读取、源隔离与覆盖、端口外部证书、Native、权限、串行ACK或局部/完整窗口/全图/DWG验收。104定向和typecheck通过，完整/负对照/实机结果另记。
+
+BUG243最终本地复验：pnpm typecheck、1561/1561全量（0skip，63152ms）和pnpm smoke通过；108项定向已覆盖纯Native文字诊断回归。隔离4b519ba旧runIndexedRegions的同一DSH新用例按预期失败于缺少create:text，当前实现通过，0真实模型/CAD调用。首轮1558/1559失败已保留：空路径提示被新scope错误拒绝，现保留空scope的原生文字诊断，并加无锚点不得批准路径及未定位fallback不得扩展的负例。原图冻结索引复查：同一完整子对象4成员可查询，当前缺陷内46个本owner已确认成员与16条提示分离，原key/index/work均不变；这仍不代表源纯文字或视觉通过。原始日志query-membership-*、旧函数负对照及label-child-membership-fixed-static-audit均在私有runs。待精确提交CI和真实受控恢复，整图仍未通过。

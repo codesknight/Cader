@@ -103,7 +103,7 @@ export {canReuseValidatedObservation} from './progressive.js';
 
 export {sourceTextBounds,sourceTextRefitOperation} from './source-worklist.js';
 export {sourceTypographyInputs,inkProof,prepareTextRefitBatch,typographyCandidates} from './source-typography.js';
-export {sourcePathCandidate,sourcePathRejectionKey,sourcePathRepairEvidenceKey,sourceRepairOwnerOrder,prepareSourcePathRefinement,reconcileSourcePathRefinement,sourcePathRepairContext,currentSourceRepairReports} from './source-path-refinement.js';
+export {sourcePathCandidate,sourcePathRejectionKey,sourcePathRepairEvidenceKey,sourceRepairOwnerOrder,prepareSourcePathRefinement,reconcileSourcePathRefinement,sourcePathRepairContext,sourceRepairQueryScope,currentSourceRepairReports} from './source-path-refinement.js';
 export {sourceLabelCandidate,sourceLabelGroup,prepareSourceLabelRevision,reconcileSourceLabelRevision,sourceLabelProjection,finalizeSourceLabelRevision} from './source-label-revision.js';
 export{normalizeLegacyVisionTimeout}from'./interrupted-source-resume.js';
 export {sourceSegmentInterval,splitSourceGeometry,sourceExteriorSegments} from './source-geometry-clip.js';

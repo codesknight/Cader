@@ -7,6 +7,32 @@ import { assertSourceWorklist, cadRequestDigest, sourceDigest, sourceItemOperati
 
 type Path = Extract<SourceItem, {kind:'path'}>;
 export interface SourceRepairGroupScope {key:string;crop:{left:number;top:number;width:number;height:number};defect:unknown;source_ids:string[]}
+type RepairCrop=SourceRepairGroupScope['crop'];
+function pathIntersectsRepairCrop(path:Pick<Path,'points'|'closed'>,crop:RepairCrop){
+ const xy=path.closed?[...path.points,path.points[0]!]:path.points;
+ return xy.slice(1).some((q,j)=>{
+  const p=xy[j]!;let lo=0,hi=1;const delta=[q[0]-p[0],q[1]-p[1]],min=[crop.left,crop.top],max=[crop.left+crop.width,crop.top+crop.height];
+  for(let axis=0;axis<2;axis++){const d=delta[axis]!,a=p[axis]!;if(d===0){if(a<min[axis]!||a>max[axis]!)return false;continue;}const t=[(min[axis]!-a)/d,(max[axis]!-a)/d].sort((a,b)=>a-b);lo=Math.max(lo,t[0]!);hi=Math.min(hi,t[1]!);if(lo>hi)return false;}return true;
+ });
+}
+
+/** The first16 paths are bounded planning hints, not a mutation allowlist.
+ * Recompute complete OWNED acknowledged membership in the same host-grounded
+ * defect crop for group queries AND dispatch. Source readers, complete child
+ * membership, owner views, Native, permissions and visual gates remain separate.
+ * The model cannot supply this scope or enlarge its crop/owner. */
+export function sourceRepairQueryScope(index:ReferenceIndex,work:SourceWorklist,tile:number,repair:Pick<SourceRepairGroupScope,'crop'|'source_ids'>&{defect?:unknown}){
+ assertSourceWorklist(index,work);const view=index.tiles[tile]?.view,c=repair.crop;
+ if(!view||repair.source_ids.length>16||![c.left,c.top,c.width,c.height].every(Number.isFinite)||c.width<=0||c.height<=0||c.left<view[0]||c.top<view[1]||c.left+c.width>view[2]||c.top+c.height>view[3])throw Error('SOURCE_REPAIR_QUERY_SCOPE_INVALID');
+ // Native TEXT-only inspection has no path anchor. Preserve its empty path
+ // scope so the existing no-contained-path diagnostic still works; this can
+ // never admit a path query or mutation through the unchanged group gates.
+ if(!repair.source_ids.length||!repair.defect)return {tile,crop:{...c},source_ids:[...repair.source_ids]};
+ const ids=index.items.filter((i):i is Path=>i.kind==='path'&&sourceItemOwner(index,i)===tile&&i.points.length<=256&&Boolean(work.items[i.id])&&['committed','verified'].includes(work.items[i.id]!.status))
+  .filter(i=>pathIntersectsRepairCrop(work.items[i.id]!.pending_path_revision?.target??effectiveSourcePath(index,i,work.items[i.id]!),c)).map(i=>i.id);
+ if(!ids.some(id=>repair.source_ids.includes(id)))throw Error('SOURCE_REPAIR_QUERY_ANCHOR_INVALID');
+ return {tile,crop:{...c},source_ids:ids};
+}
 export interface SourcePathRevision {
   source_sha256: string;
   parent_index_sha256: string;
@@ -92,15 +118,10 @@ export function sourcePathRepairContext(index:ReferenceIndex,work:SourceWorklist
     if(a>x&&z>y)crops.push({crop:{left:x,top:y,width:a-x,height:z-y},defect:d});
     }
   }
-  const intersects=(p:[number,number],q:[number,number])=>{
-    let lo=0,hi=1;const delta=[q[0]-p[0],q[1]-p[1]],min=[crop.left,crop.top],max=[crop.left+crop.width,crop.top+crop.height];
-    for(let axis=0;axis<2;axis++){const d=delta[axis]!,a=p[axis]!;if(d===0){if(a<min[axis]!||a>max[axis]!)return false;continue;}const t=[(min[axis]!-a)/d,(max[axis]!-a)/d].sort((a,b)=>a-b);lo=Math.max(lo,t[0]!);hi=Math.min(hi,t[1]!);if(lo>hi)return false;}return true;
-  };
   const local=index.items.filter((i):i is Path=>i.kind==='path'&&sourceItemOwner(index,i)===tile&&i.points.length<=256&&Boolean(work.items[i.id])&&['committed','verified'].includes(work.items[i.id]!.status)).sort((a,b)=>Number(Boolean(work.items[b.id]!.pending_path_revision))-Number(Boolean(work.items[a.id]!.pending_path_revision))||Number(preferredIds.includes(b.id))-Number(preferredIds.includes(a.id)));
   const select=()=>local.filter(i=>{
     const path=work.items[i.id]!.pending_path_revision?.target??work.items[i.id]!.path_revision?.target??i;
-    const xy=path.closed?[...path.points,path.points[0]!]:path.points;
-    return xy.slice(1).some((p,j)=>intersects(xy[j]!,p));
+    return pathIntersectsRepairCrop(path,crop);
   }).slice(0,16).map(item=>({item,current_revision:work.items[item.id]!.path_revision?.target,pending_path_revision:work.items[item.id]!.pending_path_revision?.target,entity_ids:work.items[item.id]!.entity_ids}));
   const groups:{key:string;crop:typeof crop;defect:unknown;paths:ReturnType<typeof select>;source_ids:string[]}[]=[],seen=new Set<string>();
   if(frozenGroups){
