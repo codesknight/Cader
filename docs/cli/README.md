@@ -1038,3 +1038,5 @@ Automatic truncated-response recovery uses one fresh full Native read for both t
 A readonly geometry query may return a valid primary group alongside rejected_queries. Optional expansion/subquery refusals do not invalidate that certified group or authorize a rejected box. Use only the returned primary bounds or a fresh successful query; rejected exterior certificates still block writes. Width controls declared stroke coverage, not arbitrary HATCH/SOLID fills. Point-like ink still requires source, topology, Native and rendered-image validation.
 
 Parameterized source-repair circles/arcs use editable polylines with at most 0.15 source-pixel chord error. This can refine coarse traces; it does not promise native CIRCLE/ARC entity types or waive actual source/topology/rendered verification.
+
+The MainAgent profile uses generation.progressive_reasoning_effort: off for Harness progressive stages; ordinary requests retain reasoning_effort: low. This is an existing per-stage setting, not an extra tool permission or a verification bypass. Output limits and task budgets remain separate; actual model.route events show what was used.

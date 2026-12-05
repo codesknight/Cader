@@ -886,3 +886,7 @@ attempt98真实BUG240分支：OUTPUT_TRUNCATED后task.output_retry attempt1，�
 新增Skill能力说明来自source-geometry-primitives.ts现有实现：≤0.15源像素弦误差、整圆≥24点，不是新原生圆能力。待执行本轮类型/全量/smoke检查及真实加载哈希核对；图纸仍未整图通过。
 
 圆弧能力说明最终复验：curve-capability-typecheck.log、curve-capability-full.log（1546/1546，0skip，71061ms）、curve-capability-smoke.log均通过。仅Skill/说明补齐，实际新资源读取及几何选择另行记录，不以离线通过替代真实验收。
+
+MainAgent渐进推理试验：原始大图同一局部3次max-tokens/OUTPUT_TRUNCATED，公开usage outputTokens8192，无推理细分。使用现有渐进专用off设置，等待类型/全量/smoke、CI及同owner实测。没有改变输出token上限，普通对话仍low；旧失败保留。
+
+渐进推理off试验本地复验：pnpm typecheck、1546/1546全量（0skip，70442ms）与smoke通过。profile/resource/文档变更，真实同owner试验尚待保存复验和精确提交CI。当前累计201120194tokens/5435步、78修正轮及全部起点/上限保留，不能以离线结果宣称截断修复或图纸通过。

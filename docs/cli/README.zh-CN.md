@@ -1036,3 +1036,5 @@ MCP明确声明`query_entity_presence`能力时，删除成功的Native ACK后�
 几何只读查询可同时返回有效主组与rejected_queries：可选扩大/子框的拒绝不否定已认证主组，也不授权被拒范围。只能使用实际返回的主框或重新成功查询的候选框；证书失败范围仍不可写。width为声明的线条覆盖参数，不提供HATCH/SOLID任意填充；任何点状墨迹复现仍须源、拓扑、Native与实际视觉校验。
 
 源图修正的参数化圆/圆弧会编译为可编辑多段线，弦误差不超过0.15源像素，可用于细化粗折线；这不承诺原生CIRCLE/ARC类型，也不豁免实际源图、拓扑和渲染检查。
+
+MainAgent配置的generation.progressive_reasoning_effort对Harness渐进阶段使用off，普通请求仍用reasoning_effort: low。这是已有的按阶段设置，不增加工具权限、不豁免验收；输出上限和任务总预算仍独立，实际采用值以model.route事件为准。
