@@ -1056,3 +1056,5 @@ A passing overview cannot erase a previously failed, uncertain or interrupted cl
 Controlled checkpoint recovery retains fine-detail obligations before removing old-owner window reports and resolutions. The new drawing needs fresh captures and explicit checks; original drawings, reports and ledgers remain preserved.
 
 A history container may archive another window's report. Detail obligations follow the report's bound source window; conflicting crop/owner declarations remain refused. Archival placement does not enlarge query or write scope.
+
+Nearby pending details may share one controlled closeup: at most256 source pixels on the longest shared edge and24 separate conditions. Larger original windows remain individual. Each condition must pass; insufficient actual rendered density or source/document/Native binding stays pending. Enlarged images or padded PNG dimensions do not prove clarity. Original complete-window/global/DWG checks remain mandatory.

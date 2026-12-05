@@ -20,13 +20,14 @@ function png(w:number,h:number){
  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',header),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);
 }
 
-test('actual DSH retains a fine failed obligation beyond passing overview pairs',async()=>{
- const root=process.cwd(),dir=resolve('.cader/tests/source-retained-detail-runtime');await mkdir(dir,{recursive:true});
+for(const shared of [false,true])test('actual DSH retains fine obligations beyond passing overview pairs: shared='+shared,async()=>{
+ const root=process.cwd(),dir=resolve('.cader/tests/source-retained-detail-runtime-'+shared);await mkdir(dir,{recursive:true});
  const image=join(dir,'source.png');await writeFile(image,png(2048,2048));const sha=createHash('sha256').update(await readFile(image)).digest('hex'),config=await loadConfig(root);
  process.env.CADER_RETAINED_DETAIL_FIXTURE='offline-fixture';let captures=0,models=0,attachments=0,focused=0;
  const index:any={source:{sha256:sha,width:2048,height:2048},tiles:[{owner:[0,0,2048,2048],view:[0,0,2048,2048]}]},entities=[{object_id:1,bounding_box:{min:[0,0,0],max:[1000,1000,0]}}];
  const crop={left:200,top:200,width:60,height:40},target={key:sourceDigest({source:sha,crop}),source_sha256:sha,crop,claims:[{report_sha256:'d'.repeat(64),defects:[{type:'Synthetic fine mismatch'}],uncertainties:[]}]};
- const runtime=await createLiveRuntime({...config,root,runDirectory:dir,profiles:config.profiles.map(p=>({...p,api_key_env:'CADER_RETAINED_DETAIL_FIXTURE'})),onEvent:e=>{if(e.type==='image.attached')attachments++;},captureCadView:async(_s,view)=>{captures++;return {path:image,evidence:{document:'owned',...fixtureWindowEvidence({view}),sha256:sha}};}});
+ const secondCrop={...crop,left:220},targets=[target,...shared?[{...target,key:sourceDigest({source:sha,crop:secondCrop}),crop:secondCrop}]:[]];
+ const runtime=await createLiveRuntime({...config,root,runDirectory:dir,profiles:config.profiles.map(p=>({...p,api_key_env:'CADER_RETAINED_DETAIL_FIXTURE'})),onEvent:e=>{if(e.type==='image.attached')attachments++;},captureCadView:async(_s,view)=>{captures++;const w=view!.world_window!,width=2048,height=Math.round(width*(w[3]-w[1])/(w[2]-w[0]));return {path:image,evidence:{document:'owned',...fixtureWindowEvidence({view}),width:2048,height:2048,plot_frame:{crop:{left:0,top:0,width,height},world_window:w},sha256:sha}};}});
  runtime.ctx.on('llm/stream',async function*(request):AsyncGenerator<StreamChunk>{
   models++;assert.equal(attachments,models*2);const schema:any=request.tools!.find(t=>t.name==='cader_submit_visual_report')!.parameters,ids:string[]=schema.properties.checklist.items.properties.requirement_id.enum;
   if(ids.some(id=>id.startsWith('retained_detail_'))){focused++;assert.match(JSON.stringify(request.messages),/Synthetic fine mismatch/);}
@@ -34,11 +35,11 @@ test('actual DSH retains a fine failed obligation beyond passing overview pairs'
   yield{type:'block-start',index:0,blockType:'tool-call'};yield{type:'tool-call-delta',index:0,id,name:'cader_submit_visual_report',argumentsDelta:args};yield{type:'block-end',index:0,block:{type:'tool-call',id,name:'cader_submit_visual_report',arguments:args}};yield{type:'finish',reason:{kind:'tool-calls'}};
  });
  try{
-  const bundle=await reviewSourceWindowPairs({runtime,index,tile:0,entities,document:'owned',snapshot:'actual-fixture-bracket',sourcePath:image,task:'generic drawing',requiredDetails:[target]});
+  const bundle=await reviewSourceWindowPairs({runtime,index,tile:0,entities,document:'owned',snapshot:'actual-fixture-bracket',sourcePath:image,task:'generic drawing',requiredDetails:targets});
   assert.equal(captures,3);assert.equal(models,3);assert.equal(focused,1);assert.equal(attachments,6);
-  assert.equal(sourceWindowPairsAccepted(bundle,index,0,entities,'owned','actual-fixture-bracket','actual-fixture-bracket',[target]),true);
+  assert.equal(bundle.detail_groups?.length??0,shared?1:0);assert.equal(sourceWindowPairsAccepted(bundle,index,0,entities,'owned','actual-fixture-bracket','actual-fixture-bracket',targets),true);
   const omitted=structuredClone(bundle);delete omitted.required_details;
-  assert.equal(sourceWindowPairsAccepted(omitted,index,0,entities,'owned','actual-fixture-bracket','actual-fixture-bracket',[target]),false);
+  assert.equal(sourceWindowPairsAccepted(omitted,index,0,entities,'owned','actual-fixture-bracket','actual-fixture-bracket',targets),false);
  }finally{await runtime.dispose();}
 });
 test('actual DSH full-window retry caps follow evidence epochs and survive resume',async()=>{

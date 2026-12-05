@@ -1007,7 +1007,7 @@ export async function runIndexedRegions(c: Context) {
             // Stop the paid sweep at the first failed/invalid complete pair.
             // This is NOT acceptance: the fresh post-query below still binds
             // every collected report before returning actionable evidence.
-            if (bundle.parts.some(part=>!part.review.review_valid||part.review.structured?.verdict==='fail'||part.local_reviews?.some(local=>!local.review.review_valid||local.review.structured?.verdict==='fail'))||bundle.required_details?.some(detail=>!sourceRetainedDetailAccepted(detail,index,tile,before.entities,p.document!,hash,hash))) break;
+            if (bundle.parts.some(part=>!part.review.review_valid||part.review.structured?.verdict==='fail'||part.local_reviews?.some(local=>!local.review.review_valid||local.review.structured?.verdict==='fail'))||bundle.required_details?.some(detail=>!sourceRetainedDetailAccepted(detail,index,tile,before.entities,p.document!,hash,hash,bundle))) break;
         }
         if(!observed.length)continue; // All were unchanged refusals, no new report to bracket.
         const after = await readFull(); assertReadOnly();
@@ -1017,7 +1017,7 @@ export async function runIndexedRegions(c: Context) {
             region.source_detail_targets=detailState.targets;const requiredDetails=detailState.pending;
             const valid=sourceWindowPairsAccepted(bundle,index,tile,before.entities,p.document!,hash,sourceDigest(after.entities),requiredDetails);
             for(const detail of bundle.required_details??[]){
-                if(!sourceRetainedDetailAccepted(detail,index,tile,before.entities,p.document!,hash,sourceDigest(after.entities)))continue;
+                if(!sourceRetainedDetailAccepted(detail,index,tile,before.entities,p.document!,hash,sourceDigest(after.entities),bundle))continue;
                 const native=sourceDetailNativeHash(index,tile,detail.target.crop,after.entities,p.document!);
                 const resolution={key:detail.target.key,claims_sha256:sourceDigest(detail.target.claims),document:p.document!,native_detail_sha256:native,review_bundle_sha256:sourceDigest(detail.bundle)};
                 if(!(region.source_detail_resolutions??=[]).some(r=>sourceDigest(r)===sourceDigest(resolution)))region.source_detail_resolutions.push(resolution);

@@ -22,7 +22,7 @@ export function sourceDetailHistory(region:{source_path_inspection_history?:Sour
    const key=sourceDigest({crop,review:detail.review});if(seen.has(key))continue;seen.add(key);
    observations.push({crop,review:detail.review,before_sha256:detail.scope.snapshot_hash,usable_for_replanning:false,requested_scope:detail.scope,...detail.pending?{disputed_defects:[(part.initial_review??part.review).structured?.defects?.[detail.defect_index]].filter(Boolean)}:{}});
   }
-  if(depth===0)for(const detail of bundle.required_details??[])collect(detail?.bundle,1);
+  if(depth===0)for(const detail of [...bundle.required_details??[],...bundle.detail_groups??[]])collect(detail?.bundle,1);
  };
  for(const h of region.source_path_review_history??[]){collect(h.window);collect(h.review);collect(h.pending);}
  collect(region.source_path_pending_review);collect(region.window_review);

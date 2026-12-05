@@ -916,3 +916,7 @@ BUG244最终复验：typecheck、118定向、1570/1570全量（0skip，60554ms�
 2026-12-06 / BUG245冷恢复补充：pnpm typecheck、57项定向、1589/1589全量（0skip，101989.5033ms）与pnpm smoke通过。隔离a4463a1旧prepareCheckpointResume，失败/取消/已有义务三个新增断言均预期失败；当前函数均通过，旧清单SHA不变，新ID映射不变，0真实模型/Native调用。实际负对照为retained-detail-fork-negative-controls.json及对应旧日志。a4463a1远程两组CI均成功；精确五job校验证据continuation-ci-a4463a1.json保留。新冷恢复补充尚待提交CI与真实加载。
 
 2026-12-06 / BUG246：typecheck、78定向、1593/1593全量（0skip，84367.9827ms）、smoke通过。真实冻结状态（非真实模型/Native新调用）曾在172个跨容器历史报告上拒绝；按真实源窗口重分配后459义务、8owner、关键旧高清失败均保留。隔离407旧迁移的邻窗归档用例预期失败，当前通过；私有日志detail-owner-*与实际状态审计保留，初始导入/文件重名失败不删除。当前已保存3805实体的两份完整严格Native、原源ID/ACK替换和文件哈希核对通过，外部只读观察688218ms，0写入/0模型调用；不是整图视觉通过。新代码CI/实机加载另记。
+
+2026-12-06 / BUG247：typecheck、100项定向、1608/1608全量（0skip，63125.3562ms）及smoke通过。真实DSH组件夹具验证两个条件共享一次受控图像仍逐项验收，模型/Native为fixture；旧dbcfafc函数同例4次capture回调，修复版3次（含原两概览），旧函数隔离负对照预期失败。未知成员/缺条件/uncertain/小图/假padding/原生frame漂移/递归/取消均拒绝。局部子裁片仅复核可见交集，所有原框仍须共同覆盖。冻结实际清单零API/Native静态规划175组、459/459义务，无真实视觉通过结论。
+
+真实attempt99已正常处置：已保存3805实体严格前后/重开Native一致、源账本及ACK替换匹配、0unknown；writer71400正常dispose，CAD15852仅在全部文档Saved且路径完全对应时正常Quit，0额外Save，未触及其它实例。全部原证据封存。新grant100尚未签发或消费；原209602428tokens/5621步/82轮及全部上限/截止保留。代码CI与新实机另记。
