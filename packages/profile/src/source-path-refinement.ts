@@ -1,5 +1,5 @@
 import{SOURCE_GROUNDING_REVISION}from'@cader/dsh-adapter';
-import{groundedSourceRepairReports}from'./source-window-review.js';
+import{groundedSourceRepairReports,sourceWindowRepairParts}from'./source-window-review.js';
 import type { ReferenceIndex, SourceItem } from '@cader/dsh-adapter';
 import type { CadOperationRecord } from './execution.js';
 import type { SourceState, SourceWorklist } from './source-worklist.js';
@@ -108,7 +108,7 @@ export function sourcePathRepairContext(index:ReferenceIndex,work:SourceWorklist
   const crops:{crop:typeof crop;defect:unknown}[]=[];
   const pending=index.items.find(i=>work.items[i.id]?.pending_path_revision&&sourceItemOwner(index,i)===tile);
   if(pending){const [x,y,a,b]=pending.bounds;crop={left:Math.max(view[0],x-8),top:Math.max(view[1],y-8),width:Math.min(view[2],a+8)-Math.max(view[0],x-8),height:Math.min(view[3],b+8)-Math.max(view[1],y-8)};}
-  for(const part of pending?[]:bundle?.parts??[]){
+  for(const part of pending?[]:sourceWindowRepairParts(bundle)){
     const reports=bundle.grounding_revision===SOURCE_GROUNDING_REVISION?groundedSourceRepairReports(part,index.source.sha256):[...(part.local_reviews??[]).map((r:any)=>({scope:r.scope,review:r.review})),{scope:part.scope,review:part.review}];
     for(const hit of reports.filter((r:any)=>r.review?.review_valid&&r.review.structured?.verdict==='fail'))for(const d of hit.review.structured.defects??[]){
     const b=d?.source_bounds,c=hit.scope?.view?.sourceView?.crop;

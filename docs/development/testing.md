@@ -908,3 +908,7 @@ BUG243最终本地复验：pnpm typecheck、1561/1561全量（0skip，63152ms）
 BUG244：pnpm typecheck与118项定向（6310ms，0skip）通过。新DSH定位越界用例验证0本地OCR/0源读者/0CAD写入，具体query错误及合法默认范围重试提示；端口用例验证真实编译器全部漏接索引和精确绑定反馈，非法索引不得生成反馈，数值边缘仍拒绝、不吸附。全量/旧函数负对照/CI另记，真实旧958d9d2进程尚未消费新TS。
 
 BUG244最终复验：typecheck、118定向、1570/1570全量（0skip，60554ms）、smoke通过；隔离13ecb98旧编译器/旧Harness的两项新增断言均预期失败，固定版通过，0真实模型/Native调用。旧错误/日志均保留。真实进程仍为958d9d2，不能宣称已热加载新TS。
+
+2026-12-06 / Issue20 / BUG245：pnpm typecheck、121项定向（0skip）、1586/1586全量（0skip，最终100432.8381ms）和pnpm smoke通过。新增真实DSH协议/Schema/双图片装配夹具与Scheduler持久化/取消/修复后完整窗口回归；图像、模型、Native均为确定性夹具，不能当真实CAD或视觉正确性通过。隔离72aec68旧sourceWindowPairsAccepted的新测试预期失败于“删除高清义务仍被接受”，新验证器拒绝；原日志和负对照保留在私有runs。初次targeted2项Native摘要假设失败、首轮full1583/1586失败均保留：空间目录不是完整Native摘要、条件ID超过共享Schema64限制及旧视觉计数/调度语义已分别修正并复验。最终增加归档pending路径覆盖后再次全量/typecheck/smoke通过。Python产品未修改，未另跑本地Python套件。
+
+原始大图当前仍为旧958d9d2代码实机，专用writer71400/CAD15852，已确认28次、0unknown，安全边界请求已消费并执行既有保存机制。真实模型已完成两组文字迁移和一处单路径修正，其affected-batch视觉pass不等于整图。新用户事实独立sidecar已记录，等待安全resume加载；BUG245实际加载、完整35窗口/全局/DWG仍待验，CI结果后续单列。

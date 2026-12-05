@@ -9,6 +9,7 @@ type Crop={left:number;top:number;width:number;height:number};
 export interface SourceRepairInspection {
  contract:'cader-source-repair-inspection/1';crop:Crop;before_sha256:string;after_sha256?:string;
  review:Review;usable_for_replanning:boolean;quality_accepted:false;
+ requested_scope?:ReturnType<typeof sourceWindowReviewScope>['binding'];
 }
 
 /** Images for Main planning use the SAME observed window as the review.
@@ -46,7 +47,7 @@ export async function inspectSourceRepair(options:{
  const scoped=sourceWindowReviewScope(local,tile,before.entities,document,beforeSha,false);
  runtime.setVerificationScope('source-repair-inspection:'+scoped.binding.id);
  const review=await runtime.reviewCadView(JSON.stringify({review_scope:scoped.binding,requirements:[{id:'indexed_repair_observation',description:'只观察当前局部原图与实际CAD图的可见差异，给出明确缺陷、位置、依据、修正建议和不确定性；不推断不可见内容，不授权修改，也不验收整个窗口或任务。'}],original_request:options.task,entity_snapshot:[],native_snapshot_summary:scoped.binding.native_window_catalog,verification_scope:'independent-source-window-pair',purpose:'bounded-repair-observation-only',note:'Only this source/CAD crop is supplied. No individual pixel/entity mapping is claimed. checked_entity_ids and defect entity_ids must be empty. Return observed defects honestly; a valid failed report remains useful for replanning.'}),options.signal,options.sourcePath,undefined,scoped.view);
- const entry:SourceRepairInspection={contract:'cader-source-repair-inspection/1',crop:structuredClone(crop),before_sha256:beforeSha,review,usable_for_replanning:false,quality_accepted:false};options.history.push(entry);
+ const entry:SourceRepairInspection={contract:'cader-source-repair-inspection/1',crop:structuredClone(crop),before_sha256:beforeSha,requested_scope:scoped.binding,review,usable_for_replanning:false,quality_accepted:false};options.history.push(entry);
  options.onReview(review,beforeSha);
  if(!review.review_valid)throw Error('SOURCE_REPAIR_INSPECTION_INVALID');
  const after=await options.observe();entry.after_sha256=sourceDigest(after.entities);await options.assertSource();guard();

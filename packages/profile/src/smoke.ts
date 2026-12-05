@@ -1,6 +1,6 @@
 import { createToolRuntime, defineTool, invokeTool } from '@cader/dsh-adapter';
 import * as policy from '@cader/cad-policy';
-export {sourceWindowPairScopes,sourceDefectScope,reviewSourceWindowPairs,sourceWindowPairsAccepted} from './source-window-review.js';
+export {sourceWindowPairScopes,sourceDefectScope,reviewSourceWindowPairs,sourceWindowPairsAccepted,sourceWindowRepairParts,sourceRetainedDetailAccepted} from './source-window-review.js';
 export type {SourceWindowPairBundle} from './source-window-review.js';
 export {extendSourceGapIndex,readFrozenSourceIndex,reviewSourceGapBatch,pendingGapOwnershipNeedsRepair,normalizePendingGapOwnership,sourceGapMayAwaitWindow} from './source-gap.js';
 export { runLiveSmoke } from './live-smoke.js';
@@ -128,3 +128,5 @@ export {sourceLabelSpacingRecheck} from './source-label-revision.js';
 export {sourceQueryBounds,sourceQueryFrame,sourceNormalizedPorts} from './source-query-frame.js';
 
 export {recordSourceGeometryConfirmation,loadSourceGeometryConfirmations,assertSourceGeometryConfirmation,pendingSourceGeometryQuestions,pendingConfirmedSourceGeometryOwner} from './source-geometry-confirmation.js';
+
+export {retainedSourceDetails,sourceDetailState,sourceDetailHistory,sourceDetailCheckId,sourceDetailNativeScope,sourceDetailNativeHash,assertRetainedSourceDetail} from './source-detail-obligations.js';

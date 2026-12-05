@@ -1048,3 +1048,7 @@ The first16 paths shown for a local repair are planning hints, not a complete-ob
 Single-path refinement accepts either a fitter candidate_ref or a direct path hypothesis in original source pixels, never both. A rejected fitter candidate does not disable this entry. Direct proposals still require the same source, Native, permission, revision-limit and visual checks.
 
 An out-of-scope local analysis returns SOURCE_LABEL_LOCATION_SCOPE_INVALID with the current source frame/owner view and a readonly default-scope retry, rather than an OCR-service failure. Missing geometric connections return every missing protected_port reference in connection_diagnostic. The proposal stays rejected; Harness does not add or snap lines.
+
+## Retaining unresolved fine detail
+
+A passing overview cannot erase a previously failed, uncertain or interrupted closeup. Harness reuses controlled source/CAD capture and requires an explicit fresh check of the retained claim in its original source crop. Earlier claims are unverified evidence, so current pixels may refute a false alarm; they are not prescribed edits. Cancellation or invalid reports remain pending. Changes to the local full Native records, document, source or outstanding claims invalidate prior resolutions, including geometry changes inside unchanged bounds. Original complete windows, global review and saved/reopened DWG verification remain mandatory. Existing processes do not hot-load this fix.

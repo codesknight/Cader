@@ -1046,3 +1046,7 @@ MainAgent配置的generation.progressive_reasoning_effort对Harness渐进阶段�
 单路径修正既支持拟合器的candidate_ref，也支持主Agent提交原图像素坐标中的path假设，二者互斥。拟合候选被源图复核拒绝不等于该入口失效；直接提案仍须通过相同源图、Native、权限、修正次数和视觉门。
 
 局部分析越界会显示SOURCE_LABEL_LOCATION_SCOPE_INVALID和当前源图frame/owner范围，可在原缺陷默认范围内重新查询；不等于OCR服务失效。几何提案漏接边界时，connection_diagnostic列出所有缺少的protected_port精确引用；程序保持拒绝，须重提完整受验证方案，不会自动补线或吸附。
+
+## 高清缺陷保留与源事实交互
+
+已发现的局部高清差异保持独立待验，较大窗口的视觉pass不能抹除。Harness复用受控视觉入口补做绑定原图范围的真实局部配对，并要求显式复核旧主张；旧报告不是标准答案，允许用当前像素证据否定误报。取消/无效结果继续待验；当前局部Native内容、文档、源图或待验主张变化会使旧解决记录失效。共享包围框而内部几何变化也算变化。原完整窗口、全局与保存重开DWG验收仍必需。进行中的旧进程不会热加载该修复。
