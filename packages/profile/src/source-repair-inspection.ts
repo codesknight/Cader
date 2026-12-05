@@ -11,6 +11,7 @@ export interface SourceRepairInspection {
  contract:'cader-source-repair-inspection/1';crop:Crop;before_sha256:string;after_sha256?:string;
  review:Review;usable_for_replanning:boolean;quality_accepted:false;
  requested_scope?:ReturnType<typeof sourceWindowReviewScope>['binding'];
+ reassessment?:{epoch_sha256:string;question_sha256:string;basis_image_sha256:string;request_status:'requested'|'completed'|'failed'|'deferred_budget';failure_code?:string};
 }
 
 /** Images for Main planning use the SAME observed window as the review.

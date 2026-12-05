@@ -116,6 +116,7 @@ export {sourceGeometryBoundaryContext,sourceGeometryQueryAlternatives,SOURCE_GEO
 export {sourceGeometryMigrationBudget,sourceGeometryCandidate,prepareSourceGeometryRevision,reconcileSourceGeometryRevision,sourceGeometryProjection,finalizeSourceGeometryRevision} from './source-geometry-revision.js';
 export {sourceGeometrySupportInput,assertSourceGeometryEvidence} from './source-geometry-evidence.js';
 export {inspectSourceRepair,sourceRepairPlanningViews} from './source-repair-inspection.js';
+export {reassessSourceRepair} from './source-repair-reassessment.js';
 
 export {knownSourceTexts,knownSourceTextObservation,assertSourceTextRefitScope} from './source-text-inspection.js';
 

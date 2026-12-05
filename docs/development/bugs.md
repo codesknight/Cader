@@ -920,3 +920,11 @@ BUG245续跑补充：prepareCheckpointResume原先会删除旧owner的window_rev
 2026-12-06 / Issue20，组件层证实，未观测为attempt100实际CAD异常。共享报告规范化后单项只含group_key；调度仍对detail.bundle摘要会遇到undefined。改取对应实际共享bundle，不制造报告/通过。完整Scheduler fixture两项独立条件共用一份有效报告并存储真实摘要；隔离旧runIndexedRegions预期ERR_INVALID_ARG_TYPE。1616全量/typecheck/smoke通过；真实消费与精确提交CI另记。
 
 BUG248/249 实机补充（2026-12-06，5b6484c）：原始大图attempt101首次真实局部复核实际使用36×42裁片且携带校验的确认事实，报告有效fail；随后Main自主选择文字组及批次执行，7个Native修改确认，独立读回及自动近景视觉通过本批，0unknown。证实这两项修复在真实链路消费，不把源事实当成CAD通过。全部35窗口/全局/保存重开DWG仍待验，BUG250真实消费仍待验。原图与封存账本/旧失败未变。
+
+## BUG251 — 渐进修正的视觉入口忽略Main问题，只返回旧观察
+
+2026-12-06 / Issue20，代码缺口已证实：已有cader_review_cad_view向controlledReview传question和signal，但indexed修正绑定的inspectRepair没有入参，复用旧失败并忽略新只读问题。真实Main报告某缺陷已不存在而不写，不能据此证明V误报；需要独立核对，而原入口缺少这条路径。
+
+复用现工具/inspectSourceRepair/reassessCadView和原串行Scheduler：固定原范围与要求，将Main问题作为不具授权的假设，提供实际Native记录（含无bbox时已ACK源工作项映射），保留源事实，复用有效实际截图。先持久化请求，再单次独立复核；改写问题复用同一原观察链的结果，失败/取消保留待验，原V失败不改写。原始报告摘要作为epoch根，复核自身报告不产生可无限重投的新epoch。预provider单轮预算拒绝单独记deferred并让原Scheduler续跑。Main未调用而只读结束时程序补做同入口；pass后再次核对Native，仍不授予整区/任务通过。
+
+类型检查、90项早期定向、83项含旧路径兼容的定向、最终1633/1633全量（0skip，56521.2557ms）与smoke通过，均组件/真实DSH加确定性模型/Native夹具。首次全量1631中两项失败，暴露第一次索取观察被误当新复核，已修正并保留旧失败；不能算实际AutoCAD通过。初版Native事实误取空间摘要导致TS拒绝，随后改用完整读回与ACK映射；fixture最初无bbox，新增非空顶点断言发现并补齐。新实现实机消费与精确提交CI待验。

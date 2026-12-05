@@ -932,3 +932,11 @@ Windows Node24.9.0、pnpm11.28.5：pnpm typecheck通过；定向node --test含so
 2026-12-06 / 5b6484c真实消费补充：精确五job CI成功（47559074130）。已运行真实DSH/模型/COM AutoCAD恢复与原大图局部修正：严格3805映射、原用量/463条件全保留；实际局部36×42 A/B问题含真实确认事实，有效fail后Main自主选工具，单轮预算自动交接、7个真实Native修改确认；初次批次V uncertain后自动近景V pass，前后Native一致，批次pass且待验ID清除。是原始大图的一处局部回归，不是简单图替代，也不是整图验收。BUG250尚无真实共享解决记录消费证明。
 
 私有连续性首版检查早于初始manifest而失败、后写死459而得到463，两次均保留；第二版用封存原清单精确key集合及原459子集通过。实际连续性、确认事实/截图摘要、工具轨迹在attempt-101。新owner当前活跃，保存/整图完成尚未报告。所有旧unknown/屏障保留，0重放。
+
+### 2026-12-06 / Issue20 / BUG251
+
+Node24.9.0、pnpm11.28.5，最终pnpm typecheck通过；pnpm test 1633/1633、0skip、56521.2557ms；pnpm smoke通过（真实模型/CAD/app-profile均false）。12个最初helper案例加2个范围对抗案例；三项真实DSH+确定性模型/Native的Scheduler场景覆盖显式复核、漏调用补做、独立fail不清除；旧路径首次观察兼容性一并复验。早期90定向与修复兼容后83定向通过。初次全量1631/1629通过/2失败，不能忽略；修复首次索取当前观察的语义后最终全量通过。私有日志reassessment251-*保留，Python产品未改。
+
+Main low候选配置曾通过1616/1616（0skip、56414.8736ms）、typecheck/smoke，真实请求/工具/Native回执有一失败及后续局部成功，不能只报成功。候选初版CRLF重复被字节保护在变更前拒绝；第二版正确。审计证据首选首个low agent而缺工具，也被断言拒绝，改为关联实际成功agent并同时记录先前max-tokens失败。仓库默认已恢复off，新最终默认配置复验与精确CI另记。没有把候选或新TS静态通过冒充整图实测通过。
+
+BUG251最终默认配置复验：恢复仓库Main渐进off后，pnpm typecheck、1633/1633全量（0skip、58435.1212ms）及smoke再次通过。隔离4769040旧runIndexedRegions运行新增三项真实DSH确定性场景，三项均在额外复核次数0而预期1的断言失败；当前实现通过，0真实模型/Native调用。旧全量/测试装配失败保留。当前Saved=true的3792实体严格Native与已保存重开副本一致，3789旧实体字段完全未变，其余变化全部对应本轮已ACK的局部替换，源ID完整、0unknown；只读观察492031ms、0新Open/SaveAs/Close/Activate。仍不是整图验收，新TS实机消费待验。
