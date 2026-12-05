@@ -1052,3 +1052,5 @@ An out-of-scope local analysis returns SOURCE_LABEL_LOCATION_SCOPE_INVALID with 
 ## Retaining unresolved fine detail
 
 A passing overview cannot erase a previously failed, uncertain or interrupted closeup. Harness reuses controlled source/CAD capture and requires an explicit fresh check of the retained claim in its original source crop. Earlier claims are unverified evidence, so current pixels may refute a false alarm; they are not prescribed edits. Cancellation or invalid reports remain pending. Changes to the local full Native records, document, source or outstanding claims invalidate prior resolutions, including geometry changes inside unchanged bounds. Original complete windows, global review and saved/reopened DWG verification remain mandatory. Existing processes do not hot-load this fix.
+
+Controlled checkpoint recovery retains fine-detail obligations before removing old-owner window reports and resolutions. The new drawing needs fresh captures and explicit checks; original drawings, reports and ledgers remain preserved.

@@ -9,6 +9,18 @@ test('owner fork clears same-owner scheduling hints without changing the sealed 
  const before=sourceDigest(original),next=prepareCheckpointResume(original,input);assert.equal(next.progressive.regions[0].source_window_visit,undefined);assert.equal(sourceDigest(original),before);assert.equal(next.quality_accepted,false);
 });
 
+for(const kind of ['failed','cancelled','remembered'] as const)test('owner fork preserves fine source obligation but drops old detail resolution: '+kind,()=>{
+ const {original,input}=fixture(),source=input.index.source.sha256,crop={left:5,top:10,width:30,height:35};
+ input.index.tiles=[{owner:[0,0,100,100],view:[0,0,100,100]}];original.progressive.source_worklist.index_sha256=sourceDigest(input.index);
+ const scope={source_sha256:source,snapshot_hash:'old-snapshot',view:{sourceView:{crop}}},report={review_valid:true,image_ref:'old-fine-view',evidence:{document:'old-document',reference:{sha256:source},review_scope:scope},structured:{verdict:'fail',defects:[{type:'Synthetic fine difference'}],uncertainties:[]}},target={key:sourceDigest({source,crop}),source_sha256:source,crop,claims:[{report_sha256:sourceDigest(report),defects:report.structured.defects,uncertainties:[]}]};
+ const region=original.progressive.regions[0];region.source_detail_resolutions=[{key:target.key,document:'old-document'}];
+ if(kind==='remembered')region.source_detail_targets=[target];
+ else region.window_review={contract:'cader-source-window-pairs/1',parts:[{scope,review:report,...kind==='failed'?{local_reviews:[{defect_index:0,scope,review:report}]}:{pending_local_scopes:[{defect_index:0,scope}]}}]};
+ const before=sourceDigest(original),next=prepareCheckpointResume(original,input),restored=next.progressive.regions[0];
+ assert.equal(sourceDigest(original),before);assert.equal(restored.window_review,undefined);assert.equal(restored.source_detail_resolutions,undefined);
+ assert.deepEqual(restored.source_detail_targets,[target]);assert.equal(restored.status,'pending');assert.equal(next.quality_accepted,false);assert.deepEqual(next.progressive.source_worklist.items.path.entity_ids,[22]);
+});
+
 test('source refusals persist through a verified owner fork without reusing visual passes',()=>{
  const {original,input}=fixture();const refusals=[{key:'refused-target',contract:'source-path-rejection/1',source_sha256:'a'.repeat(64),target_sha256:'b'.repeat(64),evidence_sha256:'c'.repeat(64),source_crop:{left:1,top:2,width:3,height:4},source_feedback:[{status:'reject',evidence:'Actual prior refusal'}]}];
  original.progressive.source_worklist.items.path.source_path_rejections=refusals;

@@ -52,7 +52,9 @@ export function sourceDetailNativeHash(index:ReferenceIndex,tile:number,crop:Sou
 /** Neither a broad pass nor historical generic resampling closes an unresolved
  * finer observation. Resolution requires the explicit focused check and its
  * current full local Native projection, not a spatial catalog comparison. */
-export function sourceDetailState(index:ReferenceIndex,tile:number,history:readonly SourceDetailObservation[],resolutions:readonly SourceDetailResolution[],entities:Record<string,any>[],document:string,remembered:readonly RetainedSourceDetailTarget[]=[]){
+export function sourceDetailTargets(index:ReferenceIndex,tile:number,history:readonly SourceDetailObservation[],remembered:readonly RetainedSourceDetailTarget[]=[]){
+ if(!history.length&&!remembered.length)return [];
+ if(!index.tiles[tile])throw Error('SOURCE_RETAINED_DETAIL_OWNER_REQUIRED');
  const pending=new Map<string,{target:RetainedSourceDetailTarget}>(),source=index.source.sha256,view=index.tiles[tile]!.view;
  for(const target of remembered){assertRetainedSourceDetail(target,source,view);pending.set(target.key,{target:structuredClone(target)});}
  for(const h of history){
@@ -68,12 +70,14 @@ export function sourceDetailState(index:ReferenceIndex,tile:number,history:reado
   assertRetainedSourceDetail(target,source,view);
   pending.set(key,{target});
  }
- const targets=[...pending.values()].map(entry=>entry.target);
- const open=[...pending.values()].filter(entry=>{
-  const target=entry.target;
+ return [...pending.values()].map(entry=>entry.target);
+}
+export function sourceDetailState(index:ReferenceIndex,tile:number,history:readonly SourceDetailObservation[],resolutions:readonly SourceDetailResolution[],entities:Record<string,any>[],document:string,remembered:readonly RetainedSourceDetailTarget[]=[]){
+ const targets=sourceDetailTargets(index,tile,history,remembered);
+ const open=targets.filter(target=>{
   const native=sourceDetailNativeHash(index,tile,target.crop,entities,document);
   return !resolutions.some(r=>r.key===target.key&&r.claims_sha256===sourceDigest(target.claims)&&r.document===document&&r.native_detail_sha256===native&&/^[a-f0-9]{64}$/.test(r.review_bundle_sha256));
- }).map(entry=>entry.target);
+ });
  return {targets,pending:open};
 }
 export function retainedSourceDetails(...args:Parameters<typeof sourceDetailState>){return sourceDetailState(...args).pending;}

@@ -912,3 +912,5 @@ BUG244最终复验：typecheck、118定向、1570/1570全量（0skip，60554ms�
 2026-12-06 / Issue20 / BUG245：pnpm typecheck、121项定向（0skip）、1586/1586全量（0skip，最终100432.8381ms）和pnpm smoke通过。新增真实DSH协议/Schema/双图片装配夹具与Scheduler持久化/取消/修复后完整窗口回归；图像、模型、Native均为确定性夹具，不能当真实CAD或视觉正确性通过。隔离72aec68旧sourceWindowPairsAccepted的新测试预期失败于“删除高清义务仍被接受”，新验证器拒绝；原日志和负对照保留在私有runs。初次targeted2项Native摘要假设失败、首轮full1583/1586失败均保留：空间目录不是完整Native摘要、条件ID超过共享Schema64限制及旧视觉计数/调度语义已分别修正并复验。最终增加归档pending路径覆盖后再次全量/typecheck/smoke通过。Python产品未修改，未另跑本地Python套件。
 
 原始大图当前仍为旧958d9d2代码实机，专用writer71400/CAD15852，已确认28次、0unknown，安全边界请求已消费并执行既有保存机制。真实模型已完成两组文字迁移和一处单路径修正，其affected-batch视觉pass不等于整图。新用户事实独立sidecar已记录，等待安全resume加载；BUG245实际加载、完整35窗口/全局/DWG仍待验，CI结果后续单列。
+
+2026-12-06 / BUG245冷恢复补充：pnpm typecheck、57项定向、1589/1589全量（0skip，101989.5033ms）与pnpm smoke通过。隔离a4463a1旧prepareCheckpointResume，失败/取消/已有义务三个新增断言均预期失败；当前函数均通过，旧清单SHA不变，新ID映射不变，0真实模型/Native调用。实际负对照为retained-detail-fork-negative-controls.json及对应旧日志。a4463a1远程两组CI均成功；精确五job校验证据continuation-ci-a4463a1.json保留。新冷恢复补充尚待提交CI与真实加载。
