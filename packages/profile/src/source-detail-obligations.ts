@@ -1,6 +1,8 @@
 import type {ReferenceIndex} from '@cader/dsh-adapter';
 import type {SourceRepairInspection} from './source-repair-inspection.js';
 import {sourceDigest,sourceWindowReviewScope} from './source-worklist.js';
+import {scopedSourceUserFacts} from './source-user-facts.js';
+import type {SourceUserFacts} from './source-user-facts.js';
 
 export type SourceDetailCrop={left:number;top:number;width:number;height:number};
 export interface RetainedSourceDetailTarget {
@@ -8,7 +10,7 @@ export interface RetainedSourceDetailTarget {
  claims:{report_sha256:string;captured_at?:string;defects:unknown[];uncertainties:unknown[]}[];
 }
 export interface SourceDetailResolution {
- key:string;claims_sha256:string;document:string;native_detail_sha256:string;review_bundle_sha256:string;
+ key:string;claims_sha256:string;document:string;native_detail_sha256:string;review_bundle_sha256:string;source_user_facts_sha256?:string;
 }
 export type SourceDetailObservation=Pick<SourceRepairInspection,'crop'|'review'|'before_sha256'|'after_sha256'|'usable_for_replanning'>&{requested_scope?:any;disputed_defects?:unknown[]};
 /** Preserve actual reports. A requested but failed detail becomes a pending
@@ -85,11 +87,12 @@ export function sourceDetailTargetsByRegion(index:ReferenceIndex,regions:readonl
  const history=regions.flatMap(sourceDetailHistory);
  return regions.map(region=>({region:region.id,targets:sourceDetailTargets(index,Number(region.id.replace('source_tile_','')),history,region.source_detail_targets??[])}));
 }
-export function sourceDetailState(index:ReferenceIndex,tile:number,history:readonly SourceDetailObservation[],resolutions:readonly SourceDetailResolution[],entities:Record<string,any>[],document:string,remembered:readonly RetainedSourceDetailTarget[]=[]){
+export function sourceDetailState(index:ReferenceIndex,tile:number,history:readonly SourceDetailObservation[],resolutions:readonly SourceDetailResolution[],entities:Record<string,any>[],document:string,remembered:readonly RetainedSourceDetailTarget[]=[],sourceUserFacts?:SourceUserFacts){
  const targets=sourceDetailTargets(index,tile,history,remembered);
  const open=targets.filter(target=>{
   const native=sourceDetailNativeHash(index,tile,target.crop,entities,document);
-  return !resolutions.some(r=>r.key===target.key&&r.claims_sha256===sourceDigest(target.claims)&&r.document===document&&r.native_detail_sha256===native&&/^[a-f0-9]{64}$/.test(r.review_bundle_sha256));
+  const facts=scopedSourceUserFacts(sourceUserFacts,index.source.sha256,target.crop)?.sha256;
+  return !resolutions.some(r=>r.key===target.key&&r.claims_sha256===sourceDigest(target.claims)&&r.document===document&&r.native_detail_sha256===native&&r.source_user_facts_sha256===facts&&/^[a-f0-9]{64}$/.test(r.review_bundle_sha256));
  });
  return {targets,pending:open};
 }

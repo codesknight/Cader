@@ -2,6 +2,7 @@ import type {ReferenceIndex,createLiveRuntime} from '@cader/dsh-adapter';
 import {sourceDigest,verifySourceCheckpoint,sourceWindowReviewScope} from './source-worklist.js';
 import type {SourceWorklist} from './source-worklist.js';
 import {currentSourceRepairReports} from './source-path-refinement.js';
+import {scopedSourceUserFacts} from './source-user-facts.js';
 
 type Runtime=Awaited<ReturnType<typeof createLiveRuntime>>;
 type Review=Awaited<ReturnType<Runtime['reviewCadView']>>;
@@ -40,13 +41,16 @@ export async function inspectSourceRepair(options:{
  for(const review of currentSourceRepairReports(index,document,before.entities,reports)){
   // A render-only primitive check cannot replace source comparison for a
   // semantic graphic repair. Its original result remains in its own batch.
-  if((review.evidence as any)?.reference?.sha256!==index.source.sha256||!covers(review)||!await runtime.isCadReviewCurrent(review))continue;
+  let priorFacts:string|undefined;try{const q=typeof(review as any).requirements==='string'?JSON.parse((review as any).requirements):(review as any).requirements;priorFacts=q?.source_user_facts?.sha256;}catch{}
+  const priorCrop=(review.evidence as any)?.review_scope?.view?.sourceView?.crop;
+  if((review.evidence as any)?.reference?.sha256!==index.source.sha256||!priorCrop||scopedSourceUserFacts(work,index.source.sha256,priorCrop)?.sha256!==priorFacts||!covers(review)||!await runtime.isCadReviewCurrent(review))continue;
   guard();await options.assertSource();return {review,reused:true,before_sha256:beforeSha};
  }
  const local={...index,tiles:index.tiles.map((t,i)=>i===tile?{...t,view:[crop.left,crop.top,crop.left+crop.width,crop.top+crop.height]as[number,number,number,number]}:t)};
  const scoped=sourceWindowReviewScope(local,tile,before.entities,document,beforeSha,false);
- runtime.setVerificationScope('source-repair-inspection:'+scoped.binding.id);
- const review=await runtime.reviewCadView(JSON.stringify({review_scope:scoped.binding,requirements:[{id:'indexed_repair_observation',description:'只观察当前局部原图与实际CAD图的可见差异，给出明确缺陷、位置、依据、修正建议和不确定性；不推断不可见内容，不授权修改，也不验收整个窗口或任务。'}],original_request:options.task,entity_snapshot:[],native_snapshot_summary:scoped.binding.native_window_catalog,verification_scope:'independent-source-window-pair',purpose:'bounded-repair-observation-only',note:'Only this source/CAD crop is supplied. No individual pixel/entity mapping is claimed. checked_entity_ids and defect entity_ids must be empty. Return observed defects honestly; a valid failed report remains useful for replanning.'}),options.signal,options.sourcePath,undefined,scoped.view);
+ const userFacts=scopedSourceUserFacts(work,index.source.sha256,crop);
+ runtime.setVerificationScope('source-repair-inspection:'+(userFacts?sourceDigest({scope:scoped.binding.id,source_user_facts_sha256:userFacts.sha256}):scoped.binding.id));
+ const review=await runtime.reviewCadView(JSON.stringify({review_scope:scoped.binding,source_user_facts:scopedSourceUserFacts(work,index.source.sha256,crop),requirements:[{id:'indexed_repair_observation',description:'只观察当前局部原图与实际CAD图的可见差异，给出明确缺陷、位置、依据、修正建议和不确定性；不推断不可见内容，不授权修改，也不验收整个窗口或任务。'}],original_request:options.task,entity_snapshot:[],native_snapshot_summary:scoped.binding.native_window_catalog,verification_scope:'independent-source-window-pair',purpose:'bounded-repair-observation-only',note:'Only this source/CAD crop is supplied. No individual pixel/entity mapping is claimed. checked_entity_ids and defect entity_ids must be empty. Return observed defects honestly; a valid failed report remains useful for replanning.'}),options.signal,options.sourcePath,undefined,scoped.view);
  const entry:SourceRepairInspection={contract:'cader-source-repair-inspection/1',crop:structuredClone(crop),before_sha256:beforeSha,requested_scope:scoped.binding,review,usable_for_replanning:false,quality_accepted:false};options.history.push(entry);
  options.onReview(review,beforeSha);
  if(!review.review_valid)throw Error('SOURCE_REPAIR_INSPECTION_INVALID');

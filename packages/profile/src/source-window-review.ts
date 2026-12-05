@@ -7,6 +7,8 @@ import {assertRetainedSourceDetail,sourceDetailCheckId,sourceDetailNativeScope} 
 import type {RetainedSourceDetailTarget} from './source-detail-obligations.js';
 import {sourceDetailReviewGroups,sourceDetailGroupImageResolved} from './source-detail-groups.js';
 import type {SourceDetailReviewGroup} from './source-detail-groups.js';
+import {scopedSourceUserFacts} from './source-user-facts.js';
+import type {SourceUserFacts} from './source-user-facts.js';
 
 type Runtime=Awaited<ReturnType<typeof createLiveRuntime>>;
 type Review=Awaited<ReturnType<Runtime['reviewCadView']>>;
@@ -26,6 +28,7 @@ export interface SourceWindowPairBundle {
  required_details?:{target:RetainedSourceDetailTarget;bundle?:SourceWindowPairBundle;group_key?:string}[];
  detail_groups?:{group:SourceDetailReviewGroup;bundle?:SourceWindowPairBundle}[];
  focus_target_keys?:string[];
+ source_user_facts_sha256?:string;
  provenance:'Harness conjunction of independent real model reports; no synthesized model verdict or screenshot';
 }
 
@@ -69,20 +72,22 @@ export function sourceWindowPairScopes(index:ReferenceIndex,tile:number,entities
  return {parent,parts};
 }
 
-export async function reviewSourceWindowPairs(options:{runtime:Pick<Runtime,'setVerificationScope'|'reviewCadView'>&Partial<Pick<Runtime,'reassessCadView'|'locateSourceDefect'|'invalidateSourceGrounding'>>;index:ReferenceIndex;tile:number;entities:Record<string,any>[];document:string;snapshot:string;sourcePath:string;task:string;signal?:AbortSignal;requiredDetails?:readonly RetainedSourceDetailTarget[];focusTarget?:RetainedSourceDetailTarget;focusTargets?:readonly RetainedSourceDetailTarget[];onReview?:(review:Review,part:number,bundle:SourceWindowPairBundle,retainedKey?:string)=>Promise<void>|void}):Promise<SourceWindowPairBundle>{
+export async function reviewSourceWindowPairs(options:{runtime:Pick<Runtime,'setVerificationScope'|'reviewCadView'>&Partial<Pick<Runtime,'reassessCadView'|'locateSourceDefect'|'invalidateSourceGrounding'>>;index:ReferenceIndex;tile:number;entities:Record<string,any>[];document:string;snapshot:string;sourcePath:string;task:string;signal?:AbortSignal;requiredDetails?:readonly RetainedSourceDetailTarget[];focusTarget?:RetainedSourceDetailTarget;focusTargets?:readonly RetainedSourceDetailTarget[];sourceUserFacts?:SourceUserFacts;onReview?:(review:Review,part:number,bundle:SourceWindowPairBundle,retainedKey?:string)=>Promise<void>|void}):Promise<SourceWindowPairBundle>{
  const focus=options.focusTargets??(options.focusTarget?[options.focusTarget]:[]),keys=focus.map(t=>t.key).sort();
  const {parent,parts}=sourceWindowPairScopes(options.index,options.tile,options.entities,options.document,options.snapshot,keys);
  const result:SourceWindowPairBundle={contract:'cader-source-window-pairs/1',...options.runtime.locateSourceDefect?{grounding_revision:SOURCE_GROUNDING_REVISION}:{},parent_scope:parent.binding,parts:[],provenance:'Harness conjunction of independent real model reports; no synthesized model verdict or screenshot'};
  if(keys.length)result.focus_target_keys=keys;
+ const userFacts=scopedSourceUserFacts(options.sourceUserFacts,options.index.source.sha256,parent.view.sourceView.crop);if(userFacts)result.source_user_facts_sha256=userFacts.sha256;
  if(options.requiredDetails?.length){if(focus.length)throw Error('SOURCE_RETAINED_DETAIL_NESTING');for(const target of options.requiredDetails)assertRetainedSourceDetail(target,options.index.source.sha256,options.index.tiles[options.tile]!.view);result.required_details=options.requiredDetails.map(target=>({target:structuredClone(target)}));}
  for(let i=0;i<parts.length;i++){
   // A corrected Native epoch needs fresh evidence. Reusing a region/index key
   // spends its old retry allowance even when the actual drawing has changed.
   // The stable evidence binding preserves same-epoch limits across resumes.
-  const part=parts[i]!;options.runtime.setVerificationScope('source-region-full:'+part.binding.id);
+  const part=parts[i]!,partFacts=scopedSourceUserFacts(options.sourceUserFacts,options.index.source.sha256,part.view.sourceView.crop);
+  options.runtime.setVerificationScope('source-region-full:'+(partFacts?sourceDigest({scope:part.binding.id,source_user_facts_sha256:partFacts.sha256}):part.binding.id));
   const requirements=[{id:'indexed_region_fidelity',description:'核对当前原图A与CAD图B全部可见内容：符号含义、文字/数值/小数点、必要线宽、相对布局和窗口内连接一致，无遗漏或新增。允许未指定的字体、抗锯齿和源像素矢量近似差异，不能以近似为由豁免文字错误、缺线、错误连接或不可读内容。同窗边界的共同截断是预期取景，跨窗完整性及全图连接另验。每项缺陷提供本次Image A局部0..1的source_bounds。'}];
   requirements.push(...detailRequirements(focus,part.view.sourceView.crop));
-  const question={review_scope:part.binding,requirements,original_request:options.task,entity_snapshot:[],native_snapshot_summary:part.binding.native_window_catalog,verification_scope:'independent-source-window-pair',note:'Only this single A/B pair is supplied. Inspect every visible source detail, including content without matching Native geometry. checked_entity_ids and defect entity_ids must be empty. No individual pixel/entity mapping is claimed; every other part must independently pass before the whole window can pass.'};
+  const question={review_scope:part.binding,source_user_facts:partFacts,requirements,original_request:options.task,entity_snapshot:[],native_snapshot_summary:part.binding.native_window_catalog,verification_scope:'independent-source-window-pair',note:'Only this single A/B pair is supplied. Inspect every visible source detail, including content without matching Native geometry. checked_entity_ids and defect entity_ids must be empty. No individual pixel/entity mapping is claimed; every other part must independently pass before the whole window can pass.'};
   const review=await options.runtime.reviewCadView(JSON.stringify(question),options.signal,options.sourcePath,undefined,part.view);
   const entry:PairPart={scope:part.binding,review};result.parts.push(entry);await options.onReview?.(review,i,result);
   const defects=review.structured?.defects??[];
@@ -94,10 +99,11 @@ export async function reviewSourceWindowPairs(options:{runtime:Pick<Runtime,'set
     const local=sourceDefectScope(options.index,options.tile,options.entities,options.document,options.snapshot,part.binding,box,d);
     (entry.pending_local_scopes??=[]).push({defect_index:d,scope:local.binding});
     await options.onReview?.(entry.review,i,result);
-    options.runtime.setVerificationScope('source-defect:'+local.binding.id);
+    const localFacts=scopedSourceUserFacts(options.sourceUserFacts,options.index.source.sha256,local.view.sourceView.crop);
+    options.runtime.setVerificationScope('source-defect:'+(localFacts?sourceDigest({scope:local.binding.id,source_user_facts_sha256:localFacts.sha256}):local.binding.id));
     const scopedRequirements=[requirements[0]!,...detailRequirements(focus,local.view.sourceView.crop)];
     const localRequirements=entry.source_groundings?[...scopedRequirements,{id:'localized_source_target',description:'只核对原图A中是否确实包含被指称的参考对象/位置：'+JSON.stringify(groundingClaim(defects[d]!))+'。这里不是判断CAD好坏。若该源裁片实际是另一对象，或不能确认指定参考位置，标fail/uncertain，不把无关对象当成原缺陷。'}]:scopedRequirements;
-    const checked=await options.runtime.reviewCadView(JSON.stringify({review_scope:local.binding,requirements:localRequirements,original_request:options.task,entity_snapshot:[],native_snapshot_summary:local.binding.native_window_catalog,verification_scope:'source-defect-closeup',disputed_claim:{type:defects[d]!.type,evidence:defects[d]!.evidence,authoritative:false},note:'Inspect this exact local source/CAD pair independently. The prior claim is unverified. Compare actual source strokes and meaning, not an idealized symbol or font. Keep real differences fail and unresolved evidence uncertain; no CAD edits are authorized by this observation.'}),options.signal,options.sourcePath,undefined,local.view);
+    const checked=await options.runtime.reviewCadView(JSON.stringify({review_scope:local.binding,source_user_facts:scopedSourceUserFacts(options.sourceUserFacts,options.index.source.sha256,local.view.sourceView.crop),requirements:localRequirements,original_request:options.task,entity_snapshot:[],native_snapshot_summary:local.binding.native_window_catalog,verification_scope:'source-defect-closeup',disputed_claim:{type:defects[d]!.type,evidence:defects[d]!.evidence,authoritative:false},note:'Inspect this exact local source/CAD pair independently. The prior claim is unverified. Compare actual source strokes and meaning, not an idealized symbol or font. Keep real differences fail and unresolved evidence uncertain; no CAD edits are authorized by this observation.'}),options.signal,options.sourcePath,undefined,local.view);
     entry.pending_local_scopes=entry.pending_local_scopes.filter(p=>p.defect_index!==d);
     if(entry.source_groundings&&!checked.structured?.checklist.some(c=>c.requirement_id==='localized_source_target'&&c.status==='pass')){const g=entry.source_groundings.find(g=>g.defect_index===d);if(g)options.runtime.invalidateSourceGrounding?.(g.evidence);}
     entry.local_reviews.push({defect_index:d,scope:local.binding,review:checked});await options.onReview?.(checked,i,result);
@@ -121,15 +127,16 @@ export async function reviewSourceWindowPairs(options:{runtime:Pick<Runtime,'set
  return result;
 }
 
-export function sourceWindowPairsAccepted(bundle:SourceWindowPairBundle,index:ReferenceIndex,tile:number,entities:Record<string,any>[],document:string,before:string,after:string,requiredDetails:readonly RetainedSourceDetailTarget[]=[]){
+export function sourceWindowPairsAccepted(bundle:SourceWindowPairBundle,index:ReferenceIndex,tile:number,entities:Record<string,any>[],document:string,before:string,after:string,requiredDetails:readonly RetainedSourceDetailTarget[]=[],sourceUserFacts?:SourceUserFacts){
  if(bundle?.contract!=='cader-source-window-pairs/1'||before!==after)return false;
+ try{const facts=scopedSourceUserFacts(sourceUserFacts,index.source.sha256,sourceWindowReviewScope(index,tile,entities,document,before).view.sourceView.crop);if(bundle.source_user_facts_sha256!==facts?.sha256)return false;}catch{return false;}
  let expected:ReturnType<typeof sourceWindowPairScopes>;try{expected=sourceWindowPairScopes(index,tile,entities,document,before,bundle.focus_target_keys??[]);}catch{return false;}
  if(sourceDigest(bundle.parent_scope)!==sourceDigest(expected.parent.binding)||bundle.parts.length!==expected.parts.length)return false;
  const accepted=(review:Review,scope:WindowScope['binding'])=>{const evidence=review.evidence as any;return sourceDigest(evidence?.review_scope)===sourceDigest(scope)&&scopedNativeWindowContainsTargets(evidence)&&/^[a-f0-9]{64}$/.test(evidence?.sha256??'')&&Math.max(evidence?.width??0,evidence?.height??0)>=2048&&evidence?.capture_receipt?.stage==='complete'&&evidence?.capture_receipt?.mutation_uncertain===false&&evidence?.capture_receipt?.restoration_verified===true&&evidence?.capture_receipt?.cleanup_verified===true&&sourceBatchReviewAccepted(review,index.source.sha256,document,before,after,'indexed_region_fidelity');};
  if(requiredDetails.some(target=>!bundle.required_details?.some(d=>sourceDigest(d.target)===sourceDigest(target))))return false;
  if(bundle.required_details){
   if(new Set(bundle.required_details.map(d=>d.target?.key)).size!==bundle.required_details.length)return false;
-  if(bundle.required_details.some(detail=>!sourceRetainedDetailAccepted(detail,index,tile,entities,document,before,after,bundle)))return false;
+  if(bundle.required_details.some(detail=>!sourceRetainedDetailAccepted(detail,index,tile,entities,document,before,after,bundle,sourceUserFacts)))return false;
  }
  if(bundle.detail_groups&&(new Set(bundle.detail_groups.map(g=>g.group.key)).size!==bundle.detail_groups.length||bundle.detail_groups.some(g=>!bundle.required_details?.some(d=>d.group_key===g.group.key))))return false;
  return bundle.parts.every((part,i)=>{
@@ -143,7 +150,7 @@ export function sourceWindowPairsAccepted(bundle:SourceWindowPairBundle,index:Re
  });
 }
 
-export function sourceRetainedDetailAccepted(detail:NonNullable<SourceWindowPairBundle['required_details']>[number],index:ReferenceIndex,tile:number,entities:Record<string,any>[],document:string,before:string,after:string,parent?:SourceWindowPairBundle){
+export function sourceRetainedDetailAccepted(detail:NonNullable<SourceWindowPairBundle['required_details']>[number],index:ReferenceIndex,tile:number,entities:Record<string,any>[],document:string,before:string,after:string,parent?:SourceWindowPairBundle,sourceUserFacts?:SourceUserFacts){
  try{
   assertRetainedSourceDetail(detail.target,index.source.sha256,index.tiles[tile]!.view);
   let observed=detail.bundle,crop=detail.target.crop,targets=[detail.target];
@@ -156,7 +163,7 @@ export function sourceRetainedDetailAccepted(detail:NonNullable<SourceWindowPair
   }
   if(!observed||observed.required_details?.length||observed.detail_groups?.length)return false;
   const local=sourceDetailNativeScope(index,tile,crop,entities,document,before);
-  return sourceWindowPairsAccepted(observed,local.index,tile,entities,document,before,after)&&observed.parts.every(p=>targets.every(t=>p.review.structured?.checklist.some(c=>c.requirement_id===sourceDetailCheckId(t)&&c.status==='pass')));
+  return sourceWindowPairsAccepted(observed,local.index,tile,entities,document,before,after,[],sourceUserFacts)&&observed.parts.every(p=>targets.every(t=>p.review.structured?.checklist.some(c=>c.requirement_id===sourceDetailCheckId(t)&&c.status==='pass')));
  }catch{return false;}
 }
 

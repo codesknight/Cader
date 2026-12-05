@@ -920,3 +920,11 @@ BUG244最终复验：typecheck、118定向、1570/1570全量（0skip，60554ms�
 2026-12-06 / BUG247：typecheck、100项定向、1608/1608全量（0skip，63125.3562ms）及smoke通过。真实DSH组件夹具验证两个条件共享一次受控图像仍逐项验收，模型/Native为fixture；旧dbcfafc函数同例4次capture回调，修复版3次（含原两概览），旧函数隔离负对照预期失败。未知成员/缺条件/uncertain/小图/假padding/原生frame漂移/递归/取消均拒绝。局部子裁片仅复核可见交集，所有原框仍须共同覆盖。冻结实际清单零API/Native静态规划175组、459/459义务，无真实视觉通过结论。
 
 真实attempt99已正常处置：已保存3805实体严格前后/重开Native一致、源账本及ACK替换匹配、0unknown；writer71400正常dispose，CAD15852仅在全部文档Saved且路径完全对应时正常Quit，0额外Save，未触及其它实例。全部原证据封存。新grant100尚未签发或消费；原209602428tokens/5621步/82轮及全部上限/截止保留。代码CI与新实机另记。
+
+### 2026-12-06 / Issue20 / BUG248–250
+
+Windows Node24.9.0、pnpm11.28.5：pnpm typecheck通过；定向node --test含source-user-facts、source-label-confirmation、source-readonly-reviews、source-repair-inspection、source-window-pairs-runtime等89/89通过。pnpm test 1616/1616（0skip、62622.0869ms）；pnpm smoke通过（明确realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false）。最后仅测试断言反馈文字调整，typecheck再次通过。
+
+私有runs/whole-sheet-20261127/source-facts-final-r2-{full,smoke}.log及source-facts-final-r3-typecheck.log保留。confirmed-context-negative-controls-r3.json记录隔离0e2旧三个函数均在新断言预期失败，0付费模型/Native调用；前两次负对照装配失败日志保留，不能当产品失败或有效负对照。真实冻结seed修复前后审计、实际100双图片装配证据保留。
+
+真实模型+CAD的attempt100仍运行0e2，已在受控检查点暂停；只读两次严格Native3805实体一致、Saved=true、0unknown，未完成整图验收。新TS未热加载，需精确CI后正常Known-Saved恢复。没有运行Python产品测试的新声明；Python产品未改。

@@ -21,6 +21,7 @@ import {sourceLabelCandidate,sourceLabelGroup,sourceLabelQueryFeedback,sourceLab
 import type {SourceLabelProposal,SourceLabelEvidence} from '@cader/dsh-adapter';
 import {discoverReportedSourceGaps,restoreArchivedSourceRepairs} from './source-local-gap.js';
 import {reviewSourceWindowPairs,sourceWindowPairsAccepted,sourceRetainedDetailAccepted} from './source-window-review.js';
+import {scopedSourceUserFacts} from './source-user-facts.js';
 import {retainedSourceDetails,sourceDetailNativeHash,sourceDetailHistory,sourceDetailState,sourceDetailTargetsByRegion} from './source-detail-obligations.js';
 import {extendSourceGapIndex,reviewSourceGapBatch,sourceGapMayAwaitWindow,pendingGapOwnershipNeedsRepair,normalizePendingGapOwnership} from './source-gap.js';
 import type {SourceWindowPairBundle} from './source-window-review.js';
@@ -103,9 +104,9 @@ export async function runIndexedRegions(c: Context) {
         const roi={...index,tiles:index.tiles.map((t,i)=>i===tile?{...t,view:migration.group.bounds}:t)};
         const before=await c.observe(),frontier=sourceDigest(owner.facts().operations);
         if(!verifySourceCheckpoint(index,work,before.entities).ok)throw Error('SOURCE_GEOMETRY_LOCAL_NATIVE_MISMATCH');
-        const review=await reviewSourceWindowPairs({runtime,index:roi,tile,entities:before.entities,document:p.document!,snapshot:sourceDigest(before.entities),sourcePath:c.sourcePath,task:c.task,signal:c.signal,onReview:r=>c.onVisual(r,sourceDigest(before.entities))});
+        const review=await reviewSourceWindowPairs({runtime,index:roi,tile,entities:before.entities,document:p.document!,snapshot:sourceDigest(before.entities),sourcePath:c.sourcePath,task:c.task,signal:c.signal,sourceUserFacts:work,onReview:r=>c.onVisual(r,sourceDigest(before.entities))});
         const after=await c.observe();await c.assertSource();
-        const accepted=!owner.facts().frozen&&sourceDigest(owner.facts().operations)===frontier&&verifySourceCheckpoint(index,work,after.entities).ok&&sourceWindowPairsAccepted(review,roi,tile,before.entities,p.document!,sourceDigest(before.entities),sourceDigest(after.entities));
+        const accepted=!owner.facts().frozen&&sourceDigest(owner.facts().operations)===frontier&&verifySourceCheckpoint(index,work,after.entities).ok&&sourceWindowPairsAccepted(review,roi,tile,before.entities,p.document!,sourceDigest(before.entities),sourceDigest(after.entities),[],work);
         migration.local_review={scope:'bounded-representation-repair-only',review,before_sha256:sourceDigest(before.entities),after_sha256:sourceDigest(after.entities),accepted,quality_accepted:false};
         for(const target of migration.targets){const state=work.items[target.item.id]!;state.native_checks=verifySourceItem(index,target.item,state,after.entities);state.visual_evidence={kind:'bounded-source-geometry',review_sha256:sourceDigest(review),full_source_still_pending:true};if(accepted)state.status='verified';}
         if(accepted)work.pending_review_ids=work.pending_review_ids?.filter(id=>!migration.targets.some(t=>t.item.id===id));
@@ -853,7 +854,10 @@ export async function runIndexedRegions(c: Context) {
             const readonlySnapshot = !changed && observedScopePass && inspectionSnapshot && inspectionHash === (currentObservation?.evidence as any)?.review_scope?.snapshot_hash ? inspectionSnapshot : undefined;
             let retained = 0;
             for(const other of p.regions){
-                if(readonlySnapshot && (other.status !== 'verified' || other.window_review && sourceWindowPairsAccepted(other.window_review,index,Number(other.id.replace('source_tile_','')),readonlySnapshot.entities,p.document!,inspectionHash!,inspectionHash!,retainedSourceDetails(index,Number(other.id.replace('source_tile_','')),sourceDetailHistory(other),other.source_detail_resolutions??[],readonlySnapshot.entities,p.document!,other.source_detail_targets??[])))){if(other.status==='verified')retained++;continue;}
+                const otherTile=Number(other.id.replace('source_tile_',''));
+                const otherDetails=readonlySnapshot&&other.status==='verified'?retainedSourceDetails(index,otherTile,sourceDetailHistory(other),other.source_detail_resolutions??[],readonlySnapshot.entities,p.document!,other.source_detail_targets??[],work):[];
+                const windowValid=readonlySnapshot&&other.window_review&&sourceWindowPairsAccepted(other.window_review,index,otherTile,readonlySnapshot.entities,p.document!,inspectionHash!,inspectionHash!,otherDetails,work);
+                if(readonlySnapshot&&(other.status!=='verified'||windowValid)){if(other.status==='verified')retained++;continue;}
                 (other.source_path_review_history??=[]).push({window:other.window_review,last_review:other.last_review,final_sha256:other.final_sha256,retired_batches:other.batches.filter(b=>b.entity_ids.some(id=>retiredIds.has(id))),reason:'native_path_revision_invalidates_whole_snapshot',quality_accepted:false});other.batches=other.batches.filter(b=>!b.entity_ids.some(id=>retiredIds.has(id)));other.status='awaiting_region_review';delete other.final_sha256;delete other.window_review;
             }
             if(readonlySnapshot)c.emit({type:'task.source_readonly_evidence_retained',region:region.id,verified_windows:retained,native_writes:0,quality_accepted:false});
@@ -997,29 +1001,29 @@ export async function runIndexedRegions(c: Context) {
                 await c.checkpoint('indexed_failed_window_unchanged',before);
                 continue;
             }
-            const detailState=sourceDetailState(index,tile,sourceDetailHistory(region),region.source_detail_resolutions??[],before.entities,p.document!,region.source_detail_targets??[]);
+            const detailState=sourceDetailState(index,tile,sourceDetailHistory(region),region.source_detail_resolutions??[],before.entities,p.document!,region.source_detail_targets??[],work);
             region.source_detail_targets=detailState.targets;const requiredDetails=detailState.pending;
             await c.enter('vision');
-            const bundle=await reviewSourceWindowPairs({runtime,index,tile,entities:before.entities,document:p.document!,snapshot:hash,sourcePath:c.sourcePath,task:c.task,signal:c.signal,requiredDetails,onReview:async(review,part,pending,retainedKey)=>{c.onVisual(review,hash);assertReadOnly();region.last_review=review;region.window_review=structuredClone(pending);c.emit({type:retainedKey?'task.source_required_detail_reviewed':'task.window_pair_reviewed',region:region.id,part,retained_detail_key:retainedKey,verdict:review.structured?.verdict,task_complete:false});await c.persist();}});
+            const bundle=await reviewSourceWindowPairs({runtime,index,tile,entities:before.entities,document:p.document!,snapshot:hash,sourcePath:c.sourcePath,task:c.task,signal:c.signal,requiredDetails,sourceUserFacts:work,onReview:async(review,part,pending,retainedKey)=>{c.onVisual(review,hash);assertReadOnly();region.last_review=review;region.window_review=structuredClone(pending);c.emit({type:retainedKey?'task.source_required_detail_reviewed':'task.window_pair_reviewed',region:region.id,part,retained_detail_key:retainedKey,verdict:review.structured?.verdict,task_complete:false});await c.persist();}});
             assertReadOnly(); observed.push({region, bundle});
             region.window_review=bundle;region.status = 'partial_verified';
             await c.persist();
             // Stop the paid sweep at the first failed/invalid complete pair.
             // This is NOT acceptance: the fresh post-query below still binds
             // every collected report before returning actionable evidence.
-            if (bundle.parts.some(part=>!part.review.review_valid||part.review.structured?.verdict==='fail'||part.local_reviews?.some(local=>!local.review.review_valid||local.review.structured?.verdict==='fail'))||bundle.required_details?.some(detail=>!sourceRetainedDetailAccepted(detail,index,tile,before.entities,p.document!,hash,hash,bundle))) break;
+            if (bundle.parts.some(part=>!part.review.review_valid||part.review.structured?.verdict==='fail'||part.local_reviews?.some(local=>!local.review.review_valid||local.review.structured?.verdict==='fail'))||bundle.required_details?.some(detail=>!sourceRetainedDetailAccepted(detail,index,tile,before.entities,p.document!,hash,hash,bundle,work))) break;
         }
         if(!observed.length)continue; // All were unchanged refusals, no new report to bracket.
         const after = await readFull(); assertReadOnly();
         for (const {region, bundle} of observed) {
             const tile=Number(region.id.replace('source_tile_',''));
-            const detailState=sourceDetailState(index,tile,sourceDetailHistory(region),region.source_detail_resolutions??[],before.entities,p.document!,region.source_detail_targets??[]);
+            const detailState=sourceDetailState(index,tile,sourceDetailHistory(region),region.source_detail_resolutions??[],before.entities,p.document!,region.source_detail_targets??[],work);
             region.source_detail_targets=detailState.targets;const requiredDetails=detailState.pending;
-            const valid=sourceWindowPairsAccepted(bundle,index,tile,before.entities,p.document!,hash,sourceDigest(after.entities),requiredDetails);
+            const valid=sourceWindowPairsAccepted(bundle,index,tile,before.entities,p.document!,hash,sourceDigest(after.entities),requiredDetails,work);
             for(const detail of bundle.required_details??[]){
-                if(!sourceRetainedDetailAccepted(detail,index,tile,before.entities,p.document!,hash,sourceDigest(after.entities),bundle))continue;
+                if(!sourceRetainedDetailAccepted(detail,index,tile,before.entities,p.document!,hash,sourceDigest(after.entities),bundle,work))continue;
                 const native=sourceDetailNativeHash(index,tile,detail.target.crop,after.entities,p.document!);
-                const resolution={key:detail.target.key,claims_sha256:sourceDigest(detail.target.claims),document:p.document!,native_detail_sha256:native,review_bundle_sha256:sourceDigest(detail.bundle)};
+                const resolution={key:detail.target.key,claims_sha256:sourceDigest(detail.target.claims),document:p.document!,native_detail_sha256:native,review_bundle_sha256:sourceDigest(detail.bundle??bundle.detail_groups?.find(g=>g.group.key===detail.group_key)?.bundle),source_user_facts_sha256:scopedSourceUserFacts(work,index.source.sha256,detail.target.crop)?.sha256};
                 if(!(region.source_detail_resolutions??=[]).some(r=>sourceDigest(r)===sourceDigest(resolution)))region.source_detail_resolutions.push(resolution);
             }
             region.source_window_visit={binding_sha256:windowVisitKey(region),review_sha256:sourceDigest(bundle),observed_at:new Date().toISOString(),purpose:'scheduling-only'};

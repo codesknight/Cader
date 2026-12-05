@@ -1,7 +1,7 @@
 import {fixtureWindowEvidence} from './source-window-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSourceWorklist,runIndexedRegions,sourceItemOperation,verifySourceCheckpoint} from '@cader/profile';
+import {createSourceWorklist,runIndexedRegions,sourceItemOperation,verifySourceCheckpoint,sourceDigest,sourceDetailState} from '@cader/profile';
 
 // Deterministic Scheduler fixtures only; no API, actual image or CAD result.
 function fixture(tiles=2){
@@ -27,6 +27,15 @@ test('seventeen full-source windows require six fresh native reads and never acc
   return report(q);
  });c.checkpoint=async()=>{checkpoints++;};
  await runIndexedRegions(c);assert.equal(reviews,17);assert.equal(reads,6);assert.equal(checkpoints,3);assert.ok(f.regions.every(r=>r.status==='verified'));
+});
+
+test('Scheduler stores one shared actual review hash in every independently bound detail resolution',async()=>{
+ const f=fixture(1),source=f.index.source.sha256,targets=[10,20].map(left=>{const crop={left,top:10,width:10,height:10};return{key:sourceDigest({source,crop}),source_sha256:source,crop,claims:[{report_sha256:'d'.repeat(64),defects:[],uncertainties:['Synthetic prior fine condition']}]};});
+ f.regions[0].source_detail_targets=targets;let reviews=0;
+ const c=context(f,async()=>({entities:structuredClone(f.entities),document:'owned'}),async question=>{reviews++;const q=JSON.parse(question),r:any=report(question);r.structured.checklist=q.requirements.map((v:any)=>({requirement_id:v.id,status:'pass'}));r.evidence.plot_frame={world_window:q.review_scope.view.world_window,crop:{left:0,top:0,width:1200,height:1200}};return r;});
+ await runIndexedRegions(c);assert.equal(reviews,2);assert.equal(f.regions[0].status,'verified');
+ const resolutions=f.regions[0].source_detail_resolutions;assert.equal(resolutions.length,2);assert(resolutions.every((r:any)=>/^[a-f0-9]{64}$/.test(r.review_bundle_sha256)));assert.equal(resolutions[0].review_bundle_sha256,resolutions[1].review_bundle_sha256);
+ assert.equal(sourceDetailState(f.index,0,[],resolutions,f.entities,'owned',targets,f.work).pending.length,0);
 });
 for(const failure of ['native_change','post_read_failed','vision_cancelled','write','connection','document','target','frozen'])test('read-only review group cannot accept on '+failure,async()=>{
  const f=fixture();let reads=0,reviews=0;

@@ -4,6 +4,7 @@ import {dirname,join} from 'node:path';
 import {z} from 'zod';
 import {readReferenceImage} from '@cader/config';
 import {sourceItemOwner} from './source-worklist.js';
+import {sourcePathRepairEvidenceKey} from './source-path-refinement.js';
 import {readQualityManifest} from './quality-store.js';
 import type {ReferenceIndex} from '@cader/dsh-adapter';
 import {sameObservedSourceLiteral,SOURCE_LABEL_REPORT_REVISION,SOURCE_LABEL_ORIENTATION_REVISION} from '@cader/dsh-adapter';
@@ -92,7 +93,7 @@ export async function loadSourceLabelConfirmations(manifest:string,saved:any){
  const result=structuredClone(saved),next=result.progressive.source_worklist;next.source_label_confirmations=facts;
  const sourceIndex=JSON.parse(await readFile(work.index_path,'utf8'));if(sourceIndex.source.sha256!==work.source_sha256)throw Error('SOURCE_LABEL_CONFIRMATION_SOURCE_CHANGED');
  next.source_label_confirmation_memberships=sourceLabelConfirmationMemberships(sourceIndex,facts);
- const applied=new Set<string>(next.source_label_confirmation_applied_ids??[]),fresh=facts.filter(f=>!applied.has(f.receipt_id)||next.source_label_confirmation_binding_revision!=='complete-source-membership/2');
+ const applied=new Set<string>(next.source_label_confirmation_applied_ids??[]),fresh=facts.filter(f=>!applied.has(f.receipt_id)||next.source_label_confirmation_binding_revision!=='complete-source-membership/3');
  if(fresh.length){
   const index=JSON.parse(await readFile(work.index_path,'utf8'));
   if(index.source.sha256!==work.source_sha256)throw Error('SOURCE_LABEL_CONFIRMATION_SOURCE_CHANGED');
@@ -105,11 +106,14 @@ export async function loadSourceLabelConfirmations(manifest:string,saved:any){
     const scope={key:hash(ids),source_ids:ids,crop:{left:Math.max(view[0],fact.bounds[0]-8),top:Math.max(view[1],fact.bounds[1]-8),width:Math.min(view[2],fact.bounds[2]+8)-Math.max(view[0],fact.bounds[0]-8),height:Math.min(view[3],fact.bounds[3]+8)-Math.max(view[1],fact.bounds[1]-8)},defect:{type:'explicit_user_source_label_fact',confirmation_id:fact.receipt_id,quality_accepted:false}};
     const prior=region.source_path_group_state,groups=structuredClone(prior?.groups??[]);let cursor=groups.findIndex((g:any)=>g.key===scope.key);if(cursor<0){if(groups.length>=64)throw Error('SOURCE_LABEL_CONFIRMATION_REPAIR_GROUP_CAPACITY');cursor=groups.length;groups.push(scope);}else groups[cursor]=scope;
     (region.source_path_group_history??=[]).push({reason:'explicit_user_source_label_fact',confirmation_id:fact.receipt_id,previous_group:structuredClone(prior??null),not_ocr_success:true,quality_accepted:false});
-    region.source_path_group_state={...prior,round:prior?.round??result.round,evidence_sha256:prior?.evidence_sha256??hash(region.source_path_pending_review??region.window_review??null),groups,cursor,attempted:(prior?.attempted??[]).filter((n:number)=>n!==cursor),pass_attempts:prior?.pass_attempts??0,native_progress:prior?.native_progress??0};
+    // A reviewed cold fork removes old-owner window evidence. Copying the old
+    // group's key makes Scheduler discard this new bounded fact seed and fall
+    // back to the complete source window. Bind to its CURRENT evidence epoch.
+    region.source_path_group_state={...prior,round:prior?.round??result.round,evidence_sha256:sourcePathRepairEvidenceKey(index,next,owner,region.source_path_pending_review??region.window_review,prior?.evidence_sha256),groups,cursor,attempted:(prior?.attempted??[]).filter((n:number)=>n!==cursor),pass_attempts:prior?.pass_attempts??0,native_progress:prior?.native_progress??0};
     region.source_path_repair_requested=true;region.status='pending';region.failure=null;
    }
    applied.add(fact.receipt_id);
   }
  }
- next.source_label_confirmation_applied_ids=[...applied];next.source_label_confirmation_binding_revision='complete-source-membership/2';return result;
+ next.source_label_confirmation_applied_ids=[...applied];next.source_label_confirmation_binding_revision='complete-source-membership/3';return result;
 }
