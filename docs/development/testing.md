@@ -878,3 +878,7 @@ BUG225边缘明细补充：typecheck、1444/1444全量0skip、smoke与diff检查
 类型检查、37定向、1546全量0skip（71670ms）和smoke已通过；随后补齐能力表述与提示语，最终复验和CI另记。原始待验稿正在独立严格Saved/只读重开复核；修复版实机尚待加载，不以离线诊断或单元通过冒充真实绘图完成。
 
 BUG241最终复验：pnpm typecheck通过；pnpm test 1546/1546、0skip、75899ms；pnpm smoke通过（仅组件，非真实模型/CAD）。证据 advisory-exterior-*-final.log。
+
+BUG241精确提交CI：b70f76990909a3aba20696b2e80a36664a1a86ba，47499409627，5/5 success。真实保存检查点核对：attempt97/saved-checkpoint-proof-before98/report.json，3826实体严格Native与只读重开一致，0unknown，516656ms；该证明是保存/恢复基础，不是几何/语义验收通过。修复版attempt98新受控副本恢复已启动，真实修正与原始35窗口/全局/DWG尚待执行。
+
+attempt98真实BUG240分支：OUTPUT_TRUNCATED后task.output_retry attempt1，原owner仅一次完整Native读回再进入真实Main，未重复恢复/派发写入。自动单回合预算续接同连接通过；随后真实模型自主draw_polyline及delete_entity确认，受影响批次视觉有效且pass（16:55:51，0defects）。不等于原始窗口或整图通过；完整35窗口、全局及最终DWG仍待验。
