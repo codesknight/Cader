@@ -918,3 +918,5 @@ BUG245续跑补充：prepareCheckpointResume原先会删除旧owner的window_rev
 ## BUG250 — 共享细节报告解决记录读取空bundle
 
 2026-12-06 / Issue20，组件层证实，未观测为attempt100实际CAD异常。共享报告规范化后单项只含group_key；调度仍对detail.bundle摘要会遇到undefined。改取对应实际共享bundle，不制造报告/通过。完整Scheduler fixture两项独立条件共用一份有效报告并存储真实摘要；隔离旧runIndexedRegions预期ERR_INVALID_ARG_TYPE。1616全量/typecheck/smoke通过；真实消费与精确提交CI另记。
+
+BUG248/249 实机补充（2026-12-06，5b6484c）：原始大图attempt101首次真实局部复核实际使用36×42裁片且携带校验的确认事实，报告有效fail；随后Main自主选择文字组及批次执行，7个Native修改确认，独立读回及自动近景视觉通过本批，0unknown。证实这两项修复在真实链路消费，不把源事实当成CAD通过。全部35窗口/全局/保存重开DWG仍待验，BUG250真实消费仍待验。原图与封存账本/旧失败未变。

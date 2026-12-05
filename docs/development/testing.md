@@ -928,3 +928,7 @@ Windows Node24.9.0、pnpm11.28.5：pnpm typecheck通过；定向node --test含so
 私有runs/whole-sheet-20261127/source-facts-final-r2-{full,smoke}.log及source-facts-final-r3-typecheck.log保留。confirmed-context-negative-controls-r3.json记录隔离0e2旧三个函数均在新断言预期失败，0付费模型/Native调用；前两次负对照装配失败日志保留，不能当产品失败或有效负对照。真实冻结seed修复前后审计、实际100双图片装配证据保留。
 
 真实模型+CAD的attempt100仍运行0e2，已在受控检查点暂停；只读两次严格Native3805实体一致、Saved=true、0unknown，未完成整图验收。新TS未热加载，需精确CI后正常Known-Saved恢复。没有运行Python产品测试的新声明；Python产品未改。
+
+2026-12-06 / 5b6484c真实消费补充：精确五job CI成功（47559074130）。已运行真实DSH/模型/COM AutoCAD恢复与原大图局部修正：严格3805映射、原用量/463条件全保留；实际局部36×42 A/B问题含真实确认事实，有效fail后Main自主选工具，单轮预算自动交接、7个真实Native修改确认；初次批次V uncertain后自动近景V pass，前后Native一致，批次pass且待验ID清除。是原始大图的一处局部回归，不是简单图替代，也不是整图验收。BUG250尚无真实共享解决记录消费证明。
+
+私有连续性首版检查早于初始manifest而失败、后写死459而得到463，两次均保留；第二版用封存原清单精确key集合及原459子集通过。实际连续性、确认事实/截图摘要、工具轨迹在attempt-101。新owner当前活跃，保存/整图完成尚未报告。所有旧unknown/屏障保留，0重放。
