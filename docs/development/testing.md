@@ -898,3 +898,9 @@ BUG242最终typecheck、125定向与1551全量0skip（68478ms）及smoke通过�
 BUG243：typecheck与104项定向（5397ms，0skip）通过，覆盖新7项合成成员负例及真实DSH包装器的review-beyond-hint-prefix：先查询、两次源读证明、Main自主选择、Native事务与局部/完整窗口检查，保留16条无关已确认提示实体。源/模型/Native在该集成中均为明确的确定性fixture，不是原图实机通过。原图静态索引反例0付费模型/0Native/0写入；全量、旧函数负对照与真实恢复另记。
 
 BUG243最终本地复验：pnpm typecheck、1561/1561全量（0skip，63152ms）和pnpm smoke通过；108项定向已覆盖纯Native文字诊断回归。隔离4b519ba旧runIndexedRegions的同一DSH新用例按预期失败于缺少create:text，当前实现通过，0真实模型/CAD调用。首轮1558/1559失败已保留：空路径提示被新scope错误拒绝，现保留空scope的原生文字诊断，并加无锚点不得批准路径及未定位fallback不得扩展的负例。原图冻结索引复查：同一完整子对象4成员可查询，当前缺陷内46个本owner已确认成员与16条提示分离，原key/index/work均不变；这仍不代表源纯文字或视觉通过。原始日志query-membership-*、旧函数负对照及label-child-membership-fixed-static-audit均在私有runs。待精确提交CI和真实受控恢复，整图仍未通过。
+
+真实attempt99已成功committed恢复（337828ms）：3826完整映射，472源/1587视觉正额度范围、203667941tokens/5490步/78轮及所有累计计数原样保留，只合法使用新Dec6时限。原35窗口全部pending；新局部视觉valid=true/fail4，Main/Vision实际加载286476c5…新资源，Main为off并自主调用定位、拟合和受控修正。定位失败是请求超出owner观察范围，不是OCR服务失效。首个拟合候选由独立实际源读者拒绝为阶梯线，0Native派发；旧拒绝保持。
+
+据现有工具Schema和本次真实选择补充Skill：独立读者拒绝拟合候选后，Main仍可通过已存在的单path直接proposal提出源图可见的简单笔画，不必把整段混合公式塞进graphic-group；candidate_ref与path互斥，全部源/Native/权限/视觉/修正次数门保持。只是已实现能力说明，不新增执行入口或承诺修复通过；后续实际资源加载和选择单列。BUG243精确提交958d9d2五项CI已通过，Issue20#issuecomment-7440367326已更新，原任务仍未整图通过。
+
+单路径能力说明最终复验：pnpm typecheck、1561/1561全量（0skip，88678ms）及pnpm smoke通过。只补齐已有direct path/candidate_ref互斥能力的说明，未改工具Schema、Native执行或验收实现；真实采用及最终图纸质量仍待证据。
