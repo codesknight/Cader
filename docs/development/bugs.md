@@ -833,3 +833,8 @@ BUG237–238最终离线复验：typecheck、81定向、1524全量0skip、smoke�
 
 
 22:54环境复核补充：Windows System/Kernel-Power506/507记录21:30:47进入新型待机（Lid），22:21:22恢复；22:21:55再次进入（Lid），22:46:26恢复。区间与Native读回、保存前校验的长墙钟延迟相吻合；此前“内存偏紧”的观察不能独自解释该时间缺口，保留旧诊断并追加这项已证实事实。没有修改系统电源策略，已提示回归期间接电开盖避免待机。恢复后的定向只读生命周期核对：原专用CAD PID/活动工作路径匹配，3826实体、Saved=false、ReadOnly=false、quiescent=true，1个文档；0写入。该轻量检查不是完整Native快照、Cader绑定清除或验收通过。原writer和未保存工作图保留，未启动新恢复或重放操作。
+
+
+23:12 BUG240后续：b2abf2a精确提交完整五项CI47360281743通过。旧进程同所有者续跑在get_backend_status失败，0新增Native写入；保持原writer/未保存窗口。独立未保存严格审计r2通过：3826实体源账本ID完整对应，3825未替换实体字段未变，6条旧Handle按已确认回执退休，1个新TEXT的字面值/旋转/边界与源修正一致，206641ms，0写入/0Open-SaveAs-Close-Activate。Saved=false；这不是原MCP保存回执或新基线批准。首次私有辅助脚本因切片端点组装错误漏入验证段，读取后NameError，未形成严格证明；failure.json和旧脚本保留，修正r2先保存实际读取再校验，未拿旧失败冒充通过。
+
+一次性operatorSave97脚本及具体方案已完成、编译并验证未授权时拒绝，尚未SaveAs。此前actual user operator-save74回执明确scope=operator-reviewed-save74-once-and-controlled-fork，不能作为本次新的人工SaveAs批准；已请求新的明确受控保存/恢复决定。方案绑定当前严格Native证明、原清单/账本摘要、当前代码及CI，独占新目录、不覆盖旧图、不重放、保存后严格前后一致才能关闭本轮专用writer/CAD并另建工作副本。199131476tokens、5399steps、78轮、原起点/256M/128轮/12月5日23:00:48均保留。实际审批未收到，不创建approved回执、不消费新grant、不关闭原CAD。原始35窗口/全局/最终DWG仍未验收，Issue20保持打开。
