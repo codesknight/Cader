@@ -882,3 +882,7 @@ BUG241最终复验：pnpm typecheck通过；pnpm test 1546/1546、0skip、75899m
 BUG241精确提交CI：b70f76990909a3aba20696b2e80a36664a1a86ba，47499409627，5/5 success。真实保存检查点核对：attempt97/saved-checkpoint-proof-before98/report.json，3826实体严格Native与只读重开一致，0unknown，516656ms；该证明是保存/恢复基础，不是几何/语义验收通过。修复版attempt98新受控副本恢复已启动，真实修正与原始35窗口/全局/DWG尚待执行。
 
 attempt98真实BUG240分支：OUTPUT_TRUNCATED后task.output_retry attempt1，原owner仅一次完整Native读回再进入真实Main，未重复恢复/派发写入。自动单回合预算续接同连接通过；随后真实模型自主draw_polyline及delete_entity确认，受影响批次视觉有效且pass（16:55:51，0defects）。不等于原始窗口或整图通过；完整35窗口、全局及最终DWG仍待验。
+
+新增Skill能力说明来自source-geometry-primitives.ts现有实现：≤0.15源像素弦误差、整圆≥24点，不是新原生圆能力。待执行本轮类型/全量/smoke检查及真实加载哈希核对；图纸仍未整图通过。
+
+圆弧能力说明最终复验：curve-capability-typecheck.log、curve-capability-full.log（1546/1546，0skip，71061ms）、curve-capability-smoke.log均通过。仅Skill/说明补齐，实际新资源读取及几何选择另行记录，不以离线通过替代真实验收。

@@ -1036,3 +1036,5 @@ Complete source paths confirmed as graphics cannot be replaced as text. Adjacent
 Automatic truncated-response recovery uses one fresh full Native read for both the validated checkpoint and bounded recovery summary, and records task.output_retry. It never stitches partial JSON or replays writes. Readback/identity timeouts still pause. A save marked failed_before_dispatch is not a saved DWG; retain the working drawing and evidence.
 
 A readonly geometry query may return a valid primary group alongside rejected_queries. Optional expansion/subquery refusals do not invalidate that certified group or authorize a rejected box. Use only the returned primary bounds or a fresh successful query; rejected exterior certificates still block writes. Width controls declared stroke coverage, not arbitrary HATCH/SOLID fills. Point-like ink still requires source, topology, Native and rendered-image validation.
+
+Parameterized source-repair circles/arcs use editable polylines with at most 0.15 source-pixel chord error. This can refine coarse traces; it does not promise native CIRCLE/ARC entity types or waive actual source/topology/rendered verification.
