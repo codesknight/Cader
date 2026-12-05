@@ -1,0 +1,206 @@
+"""Readonly local geometry PROPOSAL coverage/topology, never Native evidence."""
+
+import hashlib
+import math
+from pathlib import Path
+
+
+def geometry_support(image_path, request):
+    import cv2
+    import numpy as np
+
+    from .source_residual import path_support, raster_path
+
+    cv2.setNumThreads(1)
+    source, box = request["source"], request["bounds"]
+    data = Path(image_path).read_bytes()
+    if hashlib.sha256(data).hexdigest() != source["sha256"]:
+        raise ValueError("REFERENCE_CHANGED_RESELECT_REQUIRED")
+    image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE)
+    if image is None or image.shape != (source["height"], source["width"]):
+        raise ValueError("SOURCE_GEOMETRY_DIMENSIONS_INVALID")
+    if (
+        len(box) != 4
+        or any(type(n) is not int for n in box)
+        or not 0 <= box[0] < box[2] <= source["width"]
+        or not 0 <= box[1] < box[3] <= source["height"]
+        or max(box[2] - box[0], box[3] - box[1]) > 480
+    ):
+        raise ValueError("SOURCE_GEOMETRY_SUPPORT_SCOPE")
+    items, outside, protected = (
+        request["items"],
+        request.get("outside", []),
+        request.get("ports", []),
+    )
+    if len(items) > 16 or len(outside) > 48 or len(protected) > 128:
+        raise ValueError("SOURCE_GEOMETRY_SUPPORT_CAPACITY")
+    if len({i["id"] for i in items}) != len(items):
+        raise ValueError("SOURCE_GEOMETRY_SUPPORT_IDS")
+    paths = items + outside
+    if sum(len(p.get("points", [])) for p in paths) > 8192:
+        raise ValueError("SOURCE_GEOMETRY_SUPPORT_CAPACITY")
+    for p in paths:
+        if (
+            not 2 <= len(p.get("points", [])) <= 256
+            or type(p.get("closed")) is not bool
+            or not math.isfinite(p.get("stroke_width", 0))
+            or p["stroke_width"] <= 0
+            or any(
+                len(point) != 2
+                or not all(math.isfinite(v) for v in point)
+                or not 0 <= point[0] < source["width"]
+                or not 0 <= point[1] < source["height"]
+                for point in p["points"]
+            )
+        ):
+            raise ValueError("SOURCE_GEOMETRY_SUPPORT_PATH_INVALID")
+    for p in items:
+        if (
+            not 0.25 <= p["stroke_width"] <= 20
+            or p.get("kind") != "path"
+            or any(not box[0] <= x <= box[2] or not box[1] <= y <= box[3] for x, y in p["points"])
+        ):
+            raise ValueError("SOURCE_GEOMETRY_SUPPORT_TARGET_OUTSIDE")
+    # Preserved context must not secretly supply missing replacement geometry.
+    # Exact float interval checks avoid rounding a crossing into a harmless touch.
+    for p in outside:
+        vertices = p["points"] + ([p["points"][0]] if p["closed"] else [])
+        for first, last in zip(vertices, vertices[1:], strict=False):
+            dx, dy, low, high = last[0] - first[0], last[1] - first[1], 0.0, 1.0
+            for rate, delta in [
+                (-dx, first[0] - box[0]),
+                (dx, box[2] - first[0]),
+                (-dy, first[1] - box[1]),
+                (dy, box[3] - first[1]),
+            ]:
+                if abs(rate) < 1e-8:
+                    if delta < 0:
+                        high = -1
+                    continue
+                if rate < 0:
+                    low = max(low, delta / rate)
+                else:
+                    high = min(high, delta / rate)
+            if high - low > 1e-8 and math.dist(first, last) > 1e-8:
+                raise ValueError("SOURCE_GEOMETRY_EXTERIOR_CONTAINS_INTERIOR")
+    if np.median([image[0, 0], image[0, -1], image[-1, 0], image[-1, -1]]) < 128:
+        image = 255 - image
+    background = float(np.median([image[0, 0], image[0, -1], image[-1, 0], image[-1, -1]]))
+    left, top, right, bottom = box
+    ink = ((background - image[top:bottom, left:right].astype(np.float32)) >= 32).astype(
+        np.uint8
+    ) * 255
+    rendered = np.zeros_like(ink)
+    for p in paths:
+        raster_path(
+            rendered,
+            np.asarray(p["points"], dtype=float) - [left, top],
+            p["closed"],
+            max(1, round(p["stroke_width"])),
+        )
+    predicted = (rendered > 127).astype(np.uint8) * 255
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    source_pixels, proposal_pixels = int((ink > 0).sum()), int((predicted > 0).sum())
+    missing = int(((ink > 0) & (cv2.dilate(predicted, kernel) == 0)).sum())
+    extra = int(((predicted > 0) & (cv2.dilate(ink, kernel) == 0)).sum())
+
+    def topology(mask):
+        count, labels = cv2.connectedComponents(mask, connectivity=8)
+        components = count - 1
+        _, hierarchy = cv2.findContours(mask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+        holes = 0 if hierarchy is None else sum(int(row[3] >= 0) for row in hierarchy[0])
+        ports, port_labels = [], []
+        for side, values, origin in [
+            ("top", mask[0], left),
+            ("bottom", mask[-1], left),
+            ("left", mask[:, 0], top),
+            ("right", mask[:, -1], top),
+        ]:
+            start = None
+            for i, active in enumerate(list(values > 0) + [False]):
+                if active and start is None:
+                    start = i
+                if not active and start is not None:
+                    ports.append({"side": side, "coordinate": origin + (start + i - 1) / 2})
+                    row, col = {
+                        "top": (0, start),
+                        "bottom": (mask.shape[0] - 1, start),
+                        "left": (start, 0),
+                        "right": (start, mask.shape[1] - 1),
+                    }[side]
+                    port_labels.append(int(labels[row, col]))
+                    start = None
+        groups = [
+            [i for i, value in enumerate(port_labels) if value == label]
+            for label in sorted(set(port_labels))
+        ]
+        return {
+            "components": int(components),
+            "holes": int(holes),
+            "ports": ports,
+            "port_groups": sorted(groups),
+        }
+
+    a, b = topology(ink), topology(predicted)
+
+    def matches(p, q):
+        return p["side"] == q["side"] and abs(p["coordinate"] - q["coordinate"]) <= 1.5
+
+    if any(
+        p.get("side") not in {"top", "bottom", "left", "right"}
+        or not math.isfinite(p.get("coordinate", math.nan))
+        for p in protected
+    ):
+        raise ValueError("SOURCE_GEOMETRY_PROTECTED_PORT_INVALID")
+    ports_match = (
+        len(a["ports"]) == len(b["ports"])
+        and all(sum(matches(p, q) for q in b["ports"]) == 1 for p in a["ports"])
+        and all(sum(matches(p, q) for p in a["ports"]) == 1 for q in b["ports"])
+    )
+    protected_match = all(any(matches(p, q) for q in a["ports"]) for p in protected)
+    port_groups_match = False
+    if ports_match:
+        mapping = [next(i for i, q in enumerate(a["ports"]) if matches(p, q)) for p in b["ports"]]
+        port_groups_match = sorted(a["port_groups"]) == sorted(
+            sorted(mapping[i] for i in group) for group in b["port_groups"]
+        )
+    checks = path_support(image_path, {"source": source, "items": items})["checks"] if items else []
+    supported = (
+        missing <= max(1, math.floor(source_pixels * 0.015))
+        and extra <= max(1, math.floor(proposal_pixels * 0.01))
+        and a["components"] == b["components"]
+        and a["holes"] == b["holes"]
+        and ports_match
+        and port_groups_match
+        and protected_match
+        and all(
+            c["source_supported"]
+            and c["width_envelope_unexplained_pixels"]
+            <= max(1, math.floor(c["width_envelope_pixels"] * 0.01))
+            for c in checks
+        )
+    )
+    return {
+        "method": "source-geometry-candidate-support/1",
+        "source_sha256": source["sha256"],
+        "bounds": box,
+        "proposed_item_ids": [i["id"] for i in items],
+        "geometry_supported": supported,
+        "source_blank": source_pixels == 0,
+        "source_pixels": source_pixels,
+        "proposal_pixels": proposal_pixels,
+        "missing_pixels": missing,
+        "unexplained_pixels": extra,
+        "source_topology": a,
+        "proposal_topology": b,
+        "ports_match": ports_match,
+        "port_groups_match": port_groups_match,
+        "protected_ports_match": protected_match,
+        "path_checks": checks,
+        "semantics": "not_verified",
+        "quality_accepted": False,
+        "scope": (
+            "Numeric proposal coverage/graph only; not CAD, literal or engineering meaning. "
+            "Independent source roles, Native and actual visual checks remain mandatory."
+        ),
+    }

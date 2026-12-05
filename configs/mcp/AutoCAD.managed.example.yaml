@@ -8,6 +8,9 @@ args: [-m, autocad_mcp.managed_server]
 cwd: D:/path/to/AutoCAD_MCP
 startup_timeout_ms: 30000
 tool_timeout_ms: 90000
+# Optional, only for strict checkpoint snapshot/fork lifecycle operations (1s–30min).
+# Ordinary tools retain tool_timeout_ms. Timeout never authorizes write replay.
+checkpoint_timeout_ms: 600000
 env_refs:
   AUTOCAD_MCP_CONFIG: CADER_AUTOCAD_HTTP_CONFIG
   AUTOCAD_BRIDGE_TOKEN: AUTOCAD_BRIDGE_TOKEN

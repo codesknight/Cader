@@ -1,11 +1,14 @@
 import { createToolRuntime, defineTool, invokeTool } from '@cader/dsh-adapter';
 import * as policy from '@cader/cad-policy';
+export {sourceWindowPairScopes,sourceDefectScope,reviewSourceWindowPairs,sourceWindowPairsAccepted,sourceWindowRepairParts,sourceRetainedDetailAccepted} from './source-window-review.js';
+export type {SourceWindowPairBundle} from './source-window-review.js';
+export {extendSourceGapIndex,readFrozenSourceIndex,reviewSourceGapBatch,pendingGapOwnershipNeedsRepair,normalizePendingGapOwnership,sourceGapMayAwaitWindow} from './source-gap.js';
 export { runLiveSmoke } from './live-smoke.js';
 export { runTask } from './task.js';
 export { InteractiveSession, SLASH_COMMANDS } from './interactive.js';
 export type { ChatReply, TaskRunner } from './interactive.js';
 export { SafeTextStream, terminalText } from './session-store.js';
-export { describeFailure, failureFromError } from './failure.js';
+export { describeFailure, failureFromError,agentFailure } from './failure.js';
 export { runControlledCad, reconcileControlledCad } from './controlled-run.js';
 export type { CadTransport } from './controlled-run.js';
 export { Plan, verifyEntities, contractSchemas, validateCadDto, CAD_DRAFT_REVISION, ManagedRequests, WorkingBinding, VerificationBinding, Status, Job } from './cad-contract.js';
@@ -71,8 +74,62 @@ export { runReliabilitySmoke } from './reliability-smoke.js';
 export { runVisualSmoke } from './visual-smoke.js';
 export { runFaultSmoke } from './fault-smoke.js';
 export { runQualitySmoke } from './quality-smoke.js';
-export { verifyQuality, requiresQuality, runQualityTask } from './quality.js';
+export { verifyQuality, requiresQuality, runQualityTask, qualityTaskContext } from './quality.js';
+export {runProgressiveTask,verifyProgressiveBatch,progressiveFrame} from './progressive.js';
+export {verifyNetlist} from './netlist.js';
+export {validateDraftOperation,verifyDraftGeometry,draftCadTrace,draftAcceptancePlan,draftEntityTraces} from './progressive-draft.js';
+export {progressiveReviewScope,scopedNativeWindowContainsTargets} from './cad-review-scope.js';
+export { taskIntent } from './task-intent.js';
 export { ExecutionSession, PERMISSION_MODES } from './execution.js';
-export { validateCadArguments } from './cad-arguments.js';
+export { publishCadInputContract,validateCadArguments } from './cad-arguments.js';
 export { replyTextAfterStreaming, toolResultLine } from './terminal-output.js';
-export { referencedPaths, importReferenceImage, referenceOutput,referenceLayoutHints } from './reference-input.js';
+export { referencedPaths, importReferenceImage, referenceOutput,referenceLayoutHints,sourcePlanLayout,referencePlanHints } from './reference-input.js';
+
+export { runExecutionEvidenceSmoke } from './execution-evidence-smoke.js';
+
+export { acceptQualityByUser,userReviewStatus } from './quality-acceptance.js';
+export {atomicPrivateState,retryPrivateRename} from './session-store.js';
+export {readQualityManifest,QUALITY_MANIFEST_MAX_BYTES}from'./quality-store.js';
+export{refreshUnexecutedSourceReadings}from'./source-worklist.js';
+export{qualityContinuationBlock}from'./quality-continuation.js';
+export{prepareCheckpointResume,stageCheckpointReference}from'./checkpoint-resume.js';
+export {createSourceWorklist,assertSourceWorklist,sourceSelection,sourceItemOperation,reconcileSourceBatch,verifySourceItem,sourceWorklistPage,sourceDigest,cadRequestDigest,sourceBatchReviewAccepted,bindSourceReview,verifySourceGraph,sourceGroupReviewScope,sourceBatchSelection,sourceWindowReviewScope,sourceNativeTextContext,sourcePrimitiveCoverage,expandSourceIds,sourceRenderScope,verifySourceCheckpoint,reconcileKnownSourceCheckpoint} from './source-worklist.js';
+
+export {runIndexedRegions} from './indexed-regions.js';
+
+export {visualEvidenceSummary} from './quality.js';
+
+export {canReuseValidatedObservation} from './progressive.js';
+
+export {sourceTextBounds,sourceTextRefitOperation} from './source-worklist.js';
+export {sourceTypographyInputs,inkProof,prepareTextRefitBatch,typographyCandidates} from './source-typography.js';
+export {sourcePathCandidate,sourcePathRejectionKey,sourcePathRepairEvidenceKey,sourceRepairOwnerOrder,prepareSourcePathRefinement,reconcileSourcePathRefinement,sourcePathRepairContext,sourceRepairQueryScope,currentSourceRepairReports} from './source-path-refinement.js';
+export {sourceLabelCandidate,sourceLabelGroup,prepareSourceLabelRevision,reconcileSourceLabelRevision,sourceLabelProjection,finalizeSourceLabelRevision} from './source-label-revision.js';
+export{normalizeLegacyVisionTimeout}from'./interrupted-source-resume.js';
+export {sourceSegmentInterval,splitSourceGeometry,sourceExteriorSegments} from './source-geometry-clip.js';
+export {sourceGeometryPixelShapes,sourcePrimitivePath,sourceGeometryTargets,sourceGeometryPenBounds,sourceGeometryScopeFeedback} from './source-geometry-primitives.js';
+export {isProgressiveStageSubmission,progressiveStageTools,progressiveResponseCode,progressiveRecoveryEvidence} from './progressive-response.js';
+export {sourceGeometryPortReferences,sourceGeometryConnectionFeedback,sourceGeometryResolvedPixelShapes} from './source-geometry-port-references.js';
+export {sourceGeometryGroup} from './source-geometry-group.js';
+export {sourceGeometryBoundaryContext,sourceGeometryQueryAlternatives,SOURCE_GEOMETRY_WIDTH_CAPABILITY} from './source-geometry-query-alternatives.js';
+
+export {sourceGeometryMigrationBudget,sourceGeometryCandidate,prepareSourceGeometryRevision,reconcileSourceGeometryRevision,sourceGeometryProjection,finalizeSourceGeometryRevision} from './source-geometry-revision.js';
+export {sourceGeometrySupportInput,assertSourceGeometryEvidence} from './source-geometry-evidence.js';
+export {inspectSourceRepair,sourceRepairPlanningViews} from './source-repair-inspection.js';
+export {reassessSourceRepair} from './source-repair-reassessment.js';
+
+export {knownSourceTexts,knownSourceTextObservation,assertSourceTextRefitScope} from './source-text-inspection.js';
+
+export {recordSourceLabelConfirmation,loadSourceLabelConfirmations,matchingSourceLabelConfirmation,assertSourceLabelConfirmation,pendingSourceLabelQuestions,sourceLabelConfirmationMemberships,pendingConfirmedSourceLabelOwner} from './source-label-confirmation.js';
+
+export {assertSourceLabelEvidence} from './source-label-revision.js';
+export {sourceLabelQueryFeedback} from './source-label-revision.js';
+export {sourceLabelSpacingRecheck} from './source-label-revision.js';
+
+export {sourceQueryBounds,sourceQueryFrame,sourceNormalizedPorts} from './source-query-frame.js';
+
+export {recordSourceGeometryConfirmation,loadSourceGeometryConfirmations,assertSourceGeometryConfirmation,pendingSourceGeometryQuestions,pendingConfirmedSourceGeometryOwner} from './source-geometry-confirmation.js';
+
+export {retainedSourceDetails,sourceDetailState,sourceDetailHistory,sourceDetailCheckId,sourceDetailNativeScope,sourceDetailNativeHash,assertRetainedSourceDetail,sourceDetailTargetsByRegion} from './source-detail-obligations.js';
+export {sourceDetailReviewGroups,sourceDetailGroupImageResolved} from './source-detail-groups.js';
+export {scopedSourceUserFacts} from './source-user-facts.js';

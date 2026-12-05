@@ -1,5 +1,65 @@
 # Bug 与排障记录
 
+2026-11-30 BUG157 / #20（confirmed路由缺口，组件修复通过、实机新调度待验）：attempt35真实Main已调用拟合工具，但首个小字形无候选后整区NO_PROGRESS，未触及其它当前报告组。只读复核发现后续组有4个受源支持的候选，0模型/CAD。新增最多64组的有界上下文、同轮最多4组后保留游标续下一轮、每组已限定最多8路径预备只读候选，Main仍选择ref并经过原SourceModel/Native/Patch/视觉。保留旧round4/34166726用量及全部源/Native证据，不以候选或闭合metadata判定图纸已通过。[记录](2026-11-30-repair-group-continuation.md)。
+
+2026-11-30 BUG155 / #20（confirmed提案缺口，组件修复通过、实机新候选待验）：attempt34 Main手填坐标两次未派发拒绝，不能把失败直接判为源图不可辨。新增限定原图/本区ID的只读曲线拟合和host-held candidate_ref，保留顶点/端点/顺序，仍需独立源模型、Native与串行Patch/视觉；实际失败路径82→202点、400中心线像素0无支撑，0模型/CAD调用。异常helper必须通过明确handoff交回Scheduler；最初concludeTurn后抛错未阻止后续模型步骤的反例保留，已修。原任务仍未通过。[记录](2026-11-30-source-curve-candidates.md)。
+
+2026-11-30 BUG156 / #20（confirmed硬编码限制，组件修复通过）：128M已批准而修正轮数仍固定3，无法显式调整有证据的新方法回归。新增max_correction_rounds默认3、范围1..12，审批/审计/状态/CLI一致展示，续跑保留旧round3而非清零；真实DSH fixture在配置4时从3继续4，预算/原起点保留。开发回归拟配置6且保留33567813用量/原截止，不代表放松验收或新增付费授权。[记录](2026-11-30-source-curve-candidates.md)。
+
+2026-11-30 BUG154 / #20（confirmed，组件修复通过、整图仍待验）：attempt33真实模型局部观察、独立源批准、路径替换及批次检查成功，0unknown；修改后的完整窗口却继承旧region/part视觉计数，33047966tokens时停止。批次归档后列表序号也会复用。改用源图/文档/Native/目标证据绑定的scope，同证据续跑仍受重试限制，累计成本/时限保留。真实DSH跨epoch及恢复反例通过，未冒称实机整图通过。[记录](2026-11-30-evidence-budget.md)。
+
+2026-11-25 REQ-045 / #20：BUG-048～050及回归新增修复已通过本原始复杂手稿的真实模型、AutoCAD、DWG只读重开、独立连接/文字/符号验收。203项离线测试通过。本例使用9处真实用户标注确认及1处连接确认，不代表任意原图泛化已通过；#20整体仍open。
+
+- BUG-048：已实现截断/模型格式损坏/响应TIMEOUT后的每单元两次有界账本检查恢复（无单元时全任务两次）、语义单元、8项Patch及共享轮预算/能力收窄。真实触发过两次截断恢复无重放；后续实际完成21单元、95确认写入、0 unknown并生成待验DWG。初版仍截断及累计token暂停的失败保留。
+- BUG-049：已支持1～8具名端口/分支外部netlist、源端子映射/分组保持、真实符号端点、已证实同点直接接触和非连接交叉。原图明确分组冲突不猜测；不确定关系不得当成确定断开。专门源图拓扑视觉条件参与完成判定。最终原稿8组分区与原生71实体独立验证通过，旧同点误报保留。
+- BUG-050：已独立清点所有文字并逐位置裁读，不确定项单目标扩大复核，校验更新边界；坐标映射现传入实际模型，不只落日志；用户明确确认按原图hash/位置/请求原文记录，并保留原OCR。全部9处标注已进入真实计划；旧漏读/串读/模型不确定报告保留。最终原稿9处文字及独立符号轮廓复核通过；人工确认来源保留。
+
+[原审计](../validation/2026-11-24-reference-circuit-audit.md) · [实施/逐次失败及真实DWG证据](../validation/2026-11-24-reference-circuit-fix.md)。
+
+BUG-051（REQ-045回归新增，#20）：完整原图运行`quality-fff7f69d-1759-4649-8740-df0aa06d3017`续派Patch时，一条导线被WIRE_CROSSES_COMPONENT明确拒绝在派发前，前叶已确认、unknown0/frozen=false；适配器却将任何续派错误统一置为CONTINUATION_OPERATION_FAILED，无法让模型修正。本轮54确认并保存18781字节待验DWG，图与失败保留。现仅在原绑定、未冻结、增量账本全部为committed或dispatched=false的failed_before_dispatch且确有后者时，将真实部分结果及余下未派发请求返回模型重新规划，不重放原Patch。缺账本/变绑定/unknown仍停止，失败预留不退还；4个实际DSH路径回归通过（总172项）。同原图新一轮真实验收仍执行，未把fixture算完整绘图通过。
+
+BUG-052（REQ-045回归新增，#20）：`quality-4ac644e3-6d2b-4830-8e10-03bfd47603f0`源网复核工具多次漏索引/重复端子，最终无有效报告却泛称SOURCE_TOPOLOGY_UNCERTAIN。现动态Schema要求每个已有object:terminal为必填membership属性，每端只赋一组，程序生成groups；新增器件端子、未知组名/索引、漏端子仍严格校验，不修补猜图。错误区分SOURCE_NET_REPORT_INVALID与关系不确定。173项/typecheck/smoke通过，当前原图真实回归继续；不把Schema覆盖等同于像素识别已通过。
+
+BUG-053（REQ-045回归新增，#20）：`quality-91dc6619-d2e6-4c64-9bc3-2fe2c7c75eaa`计划文字及计数条件指定LABELS，逐项Scheduler仅传组件/网/源文字，未传这些封存条件；8个真实AcDbText均在TEXT，导致精确文字验收全部不匹配。不是MText缺字段或MCP未绘制。现每单元带去重required_layers及文字/计数/组件图层约束，setup和后续修正沿用，示例层名不覆盖计划；不放宽验证器。新增跨setup/组件/网络/标注的自定义层契约fixture，174项/typecheck/smoke通过，最新完整实机复验另记。
+
+BUG-054（REQ-045回归新增，#20）：`quality-f5b95774-831e-4896-9f05-10f34d88757b`用户已明确提供全部标注值，模型仍跳过确认工具，让2处保持uncertain，仅画7处并提前停在待验。现有确认文本时，规划入口强制逐项审定不确定标签：适用者按真实原文绑定，不适用者显式记录unconfirmed理由且仍待验。不能忽略确认，也不强制把无关值变clear。源观察事件改为深拷贝快照，后续确认不修改早先OCR事件；原读数另保存。175项/typecheck/smoke通过，实际同图复验另记。
+
+BUG-055（REQ-045回归新增，#20）：同轮规划把原图符号擅自要求为12个AcDbBlockReference，而实际为原生图元，source components为11。该表示法非用户要求且符号单元未承诺生成块；不能靠换成另一个任意图元数量验收。现参考任务未明确请求图块/块引用时在规划工具拒绝此约束，要求用符号视觉覆盖及源端子/netlist验收。fixture拒绝/正常自定义图层路径通过；验证器不放宽。
+
+BUG-056（REQ-045回归新增，#20）：`quality-c2568bb0-98fb-4d3b-ab40-65b6963e8ac5`源图拓扑视觉条件以CAD图B缺少T接点实心点、微小间隙不可辨为由uncertain，缺少源端子与原生CAD分组映射。现提供位置索引/封存CAD端子映射及原生验证状态；该条件必须提交原图A的结构化membership与分组证据，程序比较CAD分组并约束checklist一致性。原生关系未验证、源图真不清或分组不匹配均不能通过，不自动把uncertain改pass。180项测试覆盖反例与一致性修复；当前真实回归另记。
+
+BUG-057（REQ-045回归新增，#20）：同轮确定性检查只报overlap=true，未列重叠导线ID，模型修正缺乏定位。现返回导线对、各段端点、重叠轴/区间及总数，最多32对进入上下文；全图快照保留可重算。硬验收仍拒绝重叠，不自动删除或重放。fixture验证具体ID/正区间。
+
+BUG-058（REQ-045回归新增，#20）：同轮首次规划调用8次补充裁图，共报118322 token后失败，紧凑重试再报173472；原图/独立观察已附带，父Agent反复裁图消耗总额度。现规划每次运行最多2次补充裁图，动态工具集/剩余额度和执行层均约束，伪造隐藏调用仍拒绝；原始图及独立Vision读取不被取消。任务2M总额度和8192单响应未增加。实际DSH正常/伪造路径通过，同图成本及完成状态待复验。
+
+BUG-059（REQ-045回归新增，#20）：`quality-5aa73f47-0b99-4a36-b4ab-06200706b4a2`最终结构化源网复核明确指出原图底部回线笔触歧义，用户随后确认连通；此前只有标注确认工具，独立源网工作器也未收到完整请求，不能可靠继承连接澄清。现增加规划期`cader_confirm_source_connections`，逐字用户确认/hash/源端子绑定并保留原网表；仅合并已确认关系，未覆盖疑点和不确定桥仍保留。封存前必须审定连接确认，不能以常见电路补线。最终复核保留raw_report、确认及审定分组，未知CAD屏障不变。185项/typecheck/DSH smoke通过；含全部9处人工标注和一处连接确认的原图实机仍在执行，不能称纯OCR或完整质量已通过。
+
+BUG-060（REQ-045回归新增，#20）：第25轮源网/文字值通过后，实际CAD截图显示字号过大、标注压器件，源极性既由组件线段绘制又被当作独立文字重复添加。视觉正确拒绝完成，修正时达到2M总额度：103 committed/0 unknown，23305字节待验DWG的86实体经原生同hash副本只读重开一致、其他图未变；独立文字清点仅2/5类合格，不算质量通过。现标注单元提供源框转换后的基线锚点、尺寸和字号上限建议，极性纯标点归组件细节，拒绝未请求的纯标点文字数量；活动单元不重复整份源报告，保留完整审计。视觉/原生硬验收仍强制；没有增大总预算或自动替用户改图。186项/typecheck/smoke通过，新同图完整回归继续。
+
+BUG-061（REQ-045回归新增，#20）：第26轮源网仲裁将初读explicit uncertain关系也当作known clear，独立复核虽纠正了另一处关系，却因底部仍uncertain而整份报告被拒，0 CAD写入。现只有两份观察均明确的关系参与硬冲突判断；复核已明确的关系可替代初读疑点，仍不确定处保留旧候选但不能桥接两个新明确组。后续局部复核以已有有效报告为基准，不允许无关疑点让已明确关系倒退；新增器件完整保留。188项/typecheck/DSH smoke通过；完整原图继续，初读无certainty的旧冲突fixture改为显式clear，未放宽明确冲突反例。
+
+BUG-062（REQ-045回归新增，#20）：第27轮自动11/11通过，原生同hash DWG重开77实体、8组源网及9处文字全部匹配；独立实际截图/原生轮廓核对却发现接地三角被三横线替代。原自动quality=true记录保留，另记独立外观失败，不能称完整验收。根因之一已证实：组件单元只有抽象kind，去重整份源报告后没有传原图具体kind；单元契约也只含text/entity_count，遗漏封存visual形态条件。现每组件显式绑定source_appearance，传appearance_requirements；不提供固定几何。实际DSH单元fixture扩展检查两份契约，188项/typecheck/smoke通过。视觉漏检本身仍有边界，独立源形态期望验证保留；新完整原图实测继续。
+
+BUG-063（REQ-045回归新增，#20）：第28轮源清单漏两个可见符号，仍被视为有效源报告；完整端子Schema只能覆盖已列器件。规划缺索引、两次OUTPUT_TRUNCATED，0 CAD写入，未增加输出上限。现追网前独立整图器件inventory（不提供旧清单作依据），按图像位置/端子数量一对一对齐，保留原id/端子，漏项加入待追线单端候选；原器件未匹配则拒绝清点、明确报SOURCE_COMPONENT_INVENTORY_FAILED。Schema拒绝导线/文字假器件及重复ID。新纯匹配和实际DSH漏项回归，190项/typecheck/smoke通过；新同图完整实机继续，不把清点Schema当视觉正确性证明。
+
+BUG-064（REQ-045回归新增，#20）：第29轮两份标注清单以首个框重叠匹配、旧项无匹配直接追加，框偏移可导致同一真实标注重复纳入且union扩大裁图；源得到14处数值而原图期望9处，后续硬验收被错误清单约束。现一对一空间/读数字面关联，保持独立清点框，不跨邻字扩大；大小写折叠只关联，字面冲突仍uncertain，SI校验不折叠。纯fixture验证偏移重复值、大小写冲突和真实额外项保留。
+
+BUG-065（REQ-045回归新增，#20）：同轮已有明确标注确认，源clear读数仍可忽略实际用户值（例如SI大小写），此前强制审定仅覆盖uncertain。现显式标注确认时所有必要标签须审定：真实原文绑定或不涵盖的明确理由；clear未覆盖项不强改certainty，uncertain仍待验。确认工具串行、持久化失败回滚标签及确认记录，未批准值不能伪装成人工确认。扩展真实Scheduler fixture覆盖clear值改正与保存失败回滚，191项/typecheck/DSH smoke通过；当前实跑按原代码继续留证，新代码另完整复验。
+
+BUG-066（REQ-045回归新增，#20）：第29轮86 committed/0 unknown后，最终视觉DELEGATION_BUDGET_EXCEEDED，实际视觉模型调用0，Drawing38保留但无DWG。内部源读取/多批标注与主动Agent委派共用16额度，预先耗尽；视觉异常catch也未保存待验进度。现分开内部源复核预留（由原阶段上限推导46）、Agent主动委派（仍16）与最终视觉（原截图/格式上限），任务总Token/时间/成本不变。受控视觉异常在原绑定/已知写入/新鲜执行层读回/文件保护允许时保存pending，unknown/frozen/取消仍停止。实际DSH fixture在Agent委派上限1时完成多次源读取及最终视觉，捕获异常fixture保存待验不冒充通过；192项/typecheck/smoke通过。整套离线一项CLI帮助测试耗时异常、原因未证实；单独复验5956ms通过。完整同原图第30轮继续。
+
+BUG-067（REQ-045回归新增，#20）：第30轮源11器件/9标注正确，但Main两次规划响应达到8192，0 CAD写入；需要在一次响应中完成多种确认及复制源图谱。现明确标签按4项分段、再连接确认、再验收规划，原DSH run/act复用，每段一次有限截断重试，不重放确认。规划可选source_layout:true引用模型观察的源布局/网表，记录端口边界规范化，保留全量自定义方案、所有校验/审批及模型自主几何工具调用。第31轮实机已记录9标签+1连接确认、选择紧凑源布局并开始绘图，证明阶段链路，但因下述源读取成本暂停，不算完整通过。
+
+BUG-068（REQ-045回归新增，#20）：第31轮同一cader_submit_reference_labels请求31次、30次框超裁图拒绝，1324747 token；局部格式修复只受全任务100步骤控制，耗尽绘图额度。该轮14 committed/0 unknown，2M暂停保存17311字节待验DWG。现批量文字Schema去掉bounds重定位，单项保留原图坐标校验，每次读取最多3模型请求；失败标签保留uncertain，源补充裁图沿用每次2次额度。只有后续真实用户确认覆盖该失败读取的全部索引且持久化后，才关联recovered_by及人工作答证据，原failed及原读数不改，不掩盖QUOTA/auth或无确认失败。194项/typecheck/smoke通过，含有限失败不恢复、实际Scheduler确认解决而原failed保留、紧凑布局规范化和单元契约。新的同原图完整实机继续。
+
+BUG-069（REQ-045回归新增，#20）：第32轮原初读与后续源网为明确冲突，后者clear却因break检查仅看显式uncertain而提前退出仲裁，错误候选进入绘图。独立期望表证实分区不匹配；97 committed/0 unknown后验收仍失败、2M暂停保存20378字节待验DWG，旧失败保留。现有两次源网复核槽会处理明确分歧，原初读被后续全明确分组佐证可恢复；三份全明确关系仍不一致则绘图前阻止。保留历史分歧要求最终源保真，漏项补报按id去重不改旧索引。最终源分区明确反驳计划则Scheduler交接/保存pending，不按错误契约反复修几何，原生几何未通过也适用。197项/typecheck/smoke通过，含恢复原分组、三方冲突无绘图及原生几何尚失败时源契约冲突停止修正；第33轮同原图执行中。
+
+BUG-070（REQ-045回归新增，#20，2026-11-25）：第33轮8组源期望匹配，65 committed/0 unknown、CAD未冻结，但drawing遭模型MALFORMED_RESPONSE直接停止，18841字节待验DWG保留；原响应恢复只允许OUTPUT_TRUNCATED/TIMEOUT。现格式损坏也使用同一最多2次任务级恢复：落账本、原连接/工作图/所有权及新鲜读回核验，原unknown/变绑定/读回失败仍停止，不拼JSON或重放已确认操作。CAD视觉报告同步限定每轮4请求/最多2轮格式尝试，同次截图复用，未有效不通过；后续真实有效报告才关联恢复。规划确认单元共享执行轮。201项/typecheck/smoke通过，含格式损坏后已确认不重放、未知拒绝、耗尽不通过及视觉8次上限/无假通过。第34轮源仲裁分歧0CAD写入是保护生效，不算绘图成功；第35轮同原图继续。
+
+2026-11-24 REQ-043 / #20 / MCP#43：BUG-045的Count/CopyFrom截图恢复分支及BUG-047视觉失败绿色勾号已修复，恢复后状态读回/备份清理/请求关联均强制，未知仍保护。实机发现非活动文档ActiveLayout可能指向活动文档，新增Layout.Document/ObjectID绑定检查，并用ModelSpace.Layout确认旧图未变。回归首轮还发现Layers.Add动态解析错误，复用只读就绪/单次调用修复；Drawing18旧unknown保留。两轮原始绘本整体通过、10次复杂图重复捕获恢复通过；另一次风格uncertain保持待验证，历史蓝图根因、文件验收和纸布局自动路由仍未宣称解决。[分层结果](../validation/2026-11-24-capture-restoration-fix.md)。
+
+2026-11-24 REQ-042 / #20：BUG-045原生截图/恢复故障在用户Drawing17复现，48次绘图确认、预算充足，export Count异常及CopyFrom/COM拒绝使恢复状态未知；无PNG或实际VisionAgent调用。保留冻结，未修复。新增BUG-047：视觉失败的控制交接isError=false导致CLI绿色勾号，visual_attempt_count还包含截图失败，需拆分业务结果及真实视觉次数。dev.10异常交接本次确已生效。[证据](../validation/2026-11-24-house-capture-audit.md)。
+
 ## BUG-001：真实 AutoCAD 只读调用超时（Open）
 
 - 来源：CADER-003，GitHub Issue #1；历史 smoke 记录。
@@ -197,3 +257,676 @@ BUG-034（REQ-035，#20）：普通绘图计划擅自加入未请求的保存条
 BUG-035（REQ-035，2026-11-22收尾）：灯泡第三轮修正后捕获Add.Delete，46确认/1unknown，保留原屏障。独立MCP源码与回归证明Add包装未就绪及finally保护外方法读取掩盖首发异常；80a07bd按名有界重读且保护清理，5次真实导出恢复及227/33、CI通过。不自动修订旧unknown，未混入无关相邻改动。
 
 BUG-036（REQ-035，2026-11-22收尾）：灯泡14项必要检查全pass但视觉总评uncertain，理由为已证明的精度和未要求的手稿。schema现拒绝这种矛盾，要求绑定具体条件或重报，不直接放行。普通组件计划也不再接受未请求的线段数硬上限。最终原始灯泡23确认/unknown0、11项全过，真实保存及独立重开一致；手稿17项亦通过。见完整复验记录，#20仍为总体未完成工作项。
+
+BUG-037（REQ-037，#20，2026-11-23）：首轮已经视觉但主Agent无任务历史且质量模式隐藏自主入口，随后误答“此前没有”；偏好文本误建绘图计划。已通过统一受控入口、每步任务状态/历史只读路由、规则/继续分流修复；两个真实用例均主动视觉并与Harness复用。旧capture_bounds原因仍待独立排查，不因本次图像未裁切便关闭捕获可靠性问题。
+
+BUG-038（REQ-037，已证实并修复）：DSH schemas(agent)表示注册可见定义，未应用本步when准入，Available可能宣称隐藏delegate可用。实际请求级测试发现，已改读assembly.toolSet；catalog与函数可用状态一致，guard保留。新视觉进度事件也曾覆盖质量阶段字符串，可能放开修正阶段new_drawing过滤；现仅task.phase更新阶段，专项回归前后均拒绝。100例、typecheck/smoke及最终真实执行通过，CI另记。
+
+BUG-039（REQ-038，#20，已确认故障、原生诱因待验证、未修复）：15:13新工作区首条new_drawing返回<unknown>.Add，无ack、unknown1而冻结；不是视觉入口或旧锁问题。MCP Documents.Add调用前未保护方法解析，且connect无文档时隐式新建后显式new_document可能再次新建；该分支存在，本次是否命中缺前态。只读观察已有空Drawing5，不能证明创建归属或无执行；须补原生阶段证据/有界只读就绪/单一新建入口，不能按错误文字解锁。完整证据见[审计](../validation/2026-11-23-new-drawing-add-audit.md)。
+
+REQ-039修复：BUG-039原生边界经离线、stdio及3次真实新建验证；旧未知不回溯。BUG-040：120秒主回合包含绘图/子视觉且继续自修，已改任务/API时限分离并交回Scheduler。BUG-041：普通插画自定图元上限/截断计划，已拒绝无依据上限、允许generic空端口及一次紧凑重试。BUG-042：质量全过但旧视觉格式错误污染总报告，已仅在当前必要条件全过时关联失败视觉的替代结果，不抹历史、不隐藏主模型失败。实测与CI见[记录](../validation/2026-11-23-native-document-create-fix.md)。
+
+BUG-043（REQ-040，#20，已证实未修复）：review后的snapshot失败绕过成功路径concludeTurn/reviewSubmitted，模型继续drawing阶段自修直到预算耗尽，round未计。BUG-044（设计缺口，未修复）：全局工具扁平计数100含Patch父/叶，缺整批预算预检与验证预留；最后32项中6已执行，非冻结但部分完成。BUG-045（空间口径风险已证实，历史蓝图原因待核）：全图ModelSpace、范围SelectionSets与ActiveLayout导出不一致，当前纸布局且导出蓝屏；不能以不完整图像缩放整图。原生snapshot失败详情亦未审计。见[证据及方案](../validation/2026-11-23-tool-budget-audit.md)。
+
+2026-11-24 REQ-041：BUG-043/044已在代码修复并经真实模型自动续轮/视觉通过和异常fixture复验；失败快照现有协议审计。首轮实测另证实“精确耗尽时模型自行结束而未续轮”，已改pre-step主动交接并复验。BUG-045仍未修复，真实Plot恢复COM拒绝产生的unknown保留。新增BUG-046（未修复）：save已ack但后读回失败，对账恢复后缺文件验收；同时计划把精确坐标/图层名设为视觉要求，缺确定性表达而保持待验证。真实10圆与DWG独立核对成功不能替代缺失的Harness证据。[记录](../validation/2026-11-24-budget-continuation.md)。
+
+
+### BUG-071：绘图单元共用响应恢复次数，恢复上下文重复全账本
+
+- 来源：原始手稿第35轮真实模型/AutoCAD回归。Drawing42，67次确认、0未知；早先组件MALFORMED_RESPONSE用掉一次额度，后续emitter_node两次截断后停止；19226字节待验DWG已保留，不能标为完整通过。
+- 修复：每个独立绘图单元最多2次响应恢复；无单元任务仍共用2次。单元仅在真实读回登记后推进，Token/时间/步骤/轮预算不重置。恢复模型上下文只发最近8项账本；完整checkpoint及原账本仍保存。单元阶段不重复加载整份领域知识。
+- 验证：201/201测试、typecheck及DSH组件smoke通过。原有完整单元fixture对两个组件各注入两次不同响应失败，要求4次安全恢复、一次授权、无重画及全部读回登记；旧账本哨兵不得重新注入模型。非单元任务耗尽/未知写入失败关闭测试保留。
+- CI：前次dc8ec4a的push45436257494/PR45436280667均success。当前修复CI待提交后检查；第36轮原始手稿完整实测待执行。不得用fixture替代完整CAD验收。
+
+
+### BUG-072：确认原文与单元读回装配造成重复请求
+
+第36轮完成11组件及8网络，标注首批重复全图/按类型查询使上下文持续增长，总2033503 reported token后安全暂停。Drawing43，75确认、0未知；待验稿保留，未调用最终视觉，不算完整通过。实际轨迹还证明标注确认反复缺少“确认”标题而被接口拒绝，规划反复复制全图。
+
+修复：按原请求提取含明确确认标题的完整原文作为本批source_quote schema候选，仍由模型选择位置/值且执行层逐项验证真实引用，不伪造确认；参考电路优先展示compact source_layout schema，完整自定布局入口保留；每个绘图单元先由Scheduler实际查询并核对原绑定，将精简后的全图几何/文字读回提供给模型，避免无依据反复查全图，不修改CAD操作序列。完整原生读回仍审计，独立几何/拓扑/视觉不免除。终端区分本单元恢复次数与累计次数，避免出现3/2。
+
+验证：typecheck、201测试、DSH组件smoke通过；单元fixture核对实际readback进入指令；确认fixture核对真实quote schema及compact入口，未知/变连接/耗尽测试保留。第37轮同一原始手稿完整实测待执行；2M阈值及单次8192未提高。前次47cc2a2 CI push45437486692/PR45437500657均success。Issue20进度comment7137890686，保持open。
+
+
+### BUG-073：规划阶段缺少响应格式损坏/超时有限恢复
+
+第37轮原始手稿源图复核完成，首批标注确认遇MALFORMED_RESPONSE而直接blocked，0 CAD写入。规划/确认既有紧凑重试只处理OUTPUT_TRUNCATED，与绘制响应恢复范围不一致。
+
+修复：复用每阶段原有最多一次紧凑重试，覆盖MALFORMED_RESPONSE及模型响应TIMEOUT；QUOTA/鉴权及其他失败不纳入；不增加原生CAD重放、不提高输出/总额度。保留失败agent并仅在有效后继成功时链接替代记录。完整单元fixture新增规划损坏响应后继续、原确认持久化失败回滚/成功绑定等联合检查。
+
+验证：初次类型检查因新增includes条件未缩窄undefined失败，原输出保留；增加明确存在性守卫后typecheck、201/201测试及DSH组件smoke通过，证据`.cader/circuit-20261125-*-planning-recovery-fixed.txt`。a420bb9 CI push45441292913/PR45441307032均success。第38轮完整原图真实回归待执行，不将37轮源观察成功称为绘图成功。
+
+
+### BUG-074：minor建议绕过视觉判定一致性约束
+
+第38轮原始手稿完成23单元，全部12项清单通过，源8网/9文字和符号形态均在有效报告中通过；报告仍因可选间距建议及已由用户确认的笔触断缝给uncertain。旧一致性校验仅在defects为空时拦截“All pass + uncertain”，minor建议可绕过，导致两轮文字局部移动后2013802 token暂停。Drawing44，88确认、0未知，20826字节待验DWG保留，不算验收通过。
+
+修复：非空清单全部pass时不得给uncertain，即便存在minor建议；有效报告须将真正受影响的必要条目标uncertain/fail，或由视觉模型重新提交一致的pass报告（可保留minor建议）。存在要求清单时工具schema加入相同条件；保留同图、有界格式修复，不把原uncertain在程序里改成pass，不删除旧报告，不降低几何/源图/未知写入约束。
+
+验证：203/203、typecheck、DSH组件smoke通过；新增真实DSH+确定性模型两例：首份矛盾报告必须无效，同图有效后继可过；两份都矛盾则review_valid=false且structured=null。原图第39轮完整真实模型/AutoCAD回归待执行。5584caf CI push45442337679/PR45442359652均success。
+
+最终验收详见[原始电路回归](../validation/2026-11-24-reference-circuit-fix.md)：第39轮12/12、76确认/0未知，真实两次格式损坏续跑与一次预算交接后完成；同hash只读重开、独立8网/9标注/倒三角均通过。BUG-048～050本例交付验收完成，旧失败及更广泛限制仍保留。
+
+## 2026-11-25 REQ-046：后续能力缺口（未实施，不回改既有原稿验收）
+
+- G046-A：源确认及观察在单次quality.json保存，但QualityResume未完整重建源事实决议；新run重新读取并使用数组索引，跨轮稳定事实/确认去重仍需实现。源码已确认，具体恢复影响待针对回归；不据此改写旧run。
+- G046-B：可见聊天文字估算>20000及存档阈值目前提示手动compact/clear；没有自动压缩/分卷。预算自动续轮不是聊天窗口自动续接；现有clear会dispose原执行对象，不能直接复用成自动续绘。
+- G046-C：布尔工具审批与源事实确认工具不等于正式真人澄清流程；缺少结构化待答清单、问题去重/持久化/答复绑定和Harness漏问兜底。
+
+方案及待实现验收见[详细复盘](2026-11-25-complex-redraw-engineering-review.md)，均保持open；本轮未通过新增代码解决这些缺口。
+
+
+## 2026-11-25 REQ-047：新执行证据适配与分级
+
+### BUG-075：新回执未消费，明确原生前拒绝仍可能冻结
+
+确认根因：旧受控路径仅收到普通工具成功/错误，无法利用MCP新增的生命周期身份、逐动作ACK和journal。DSH MCP插件对isError抛出文本异常，不能假定失败structuredContent会保留。适配器仅对精确新入口解析JSON错误信封，再由ExecutionSession验证完整schema、当前请求/文档/实例和因果关系；不按错误文字猜测未执行。未覆盖的旧入口继续保守unknown，不承诺消除所有屏障。
+
+### BUG-076：ACK后读回错误覆盖写入证据（本轮开发发现）
+
+新适配初版将独立读回的ExecutionReceiptError按原写入处理，可能用读回request_id覆盖已ACK的写入并错误降为unknown。修复为仅匹配原写入operation_id的回执才改变原生分级；后续读回失败另留证据，保留原写入ACK和committed_observation_failed。实际stdio夹具包含终止读回失败及繁忙只读新ID重试，恢复不重放原写入。
+
+截图新执行入口还必须保留并校验autocad-capture/1；缺失恢复证明继续待验/冻结，外层unknown不能被内层“恢复成功”文字覆盖。未发现证据就不自动解除历史屏障。上述代码及夹具结果见[分层验收](../validation/2026-11-25-cader-execution-evidence.md)；真实服务已通过原生前拒绝和journal检查，当前无活动文档使实时绑定两项未执行，完整绘本/原手稿联合测试尚未执行。
+
+
+## 2026-11-25 REQ-048：原始两任务联合回归发现（均 open）
+
+### BUG-077 / 独立MCP：冷态新建 ACK 后直接名称读取失败
+
+真实产品stdio、AutoCAD无活动文档开始页，Documents.Add ACK=true 后 `<unknown>.Name`，结果文档ID未回传；Cader正确记为committed_observation_failed/acknowledged_unbound，非unknown，不自动接管/重放。后续binding可读新空图不等于可回改原回执。热态独立任务完成绘本与DWG，不能作为冷态已修复。已确认COMSession.execute直接document.Name；具体包装缓存/就绪根因尚未证实。[MCP最小建议与复验](../contracts/2026-11-25-mcp-new-document-label-feedback.md)保留，本轮没有改相邻源码或清除首轮屏障。
+
+### BUG-078 / Cader：自定参考布局与源投影标注坐标未统一
+
+本轮真实手稿选择完整自定components/nets（source_layout=null），布局相对原图偏移；quality.ts的标签单元仍直接使用referenceLayoutHints的投影框，没有依自定布局重映射。初稿出现标注偏远和压线；自主局部移动修复压线后，视觉仍对相对布局/标注归属给uncertain。几何/8网/9标注/实际DWG只读重开通过，但整体quality_accepted=false。没有用提高额度或人工允许偏差替代修复，没有把旧成功当作本次通过。
+
+后续需在CAD前统一/验证坐标映射，默认复用source_layout；自定布局必须显式映射且组件、端口、标注使用同一坐标框架。缺陷定位与视觉分歧对账仍待补齐。当前nonActionableUncertainty安全暂停符合既有规则，不将未执行到3轮称为预算耗尽。见[实际联合回归](../validation/2026-11-25-original-joint-regression.md)，两缺口尚未修复。
+
+
+2026-11-25 REQ-048人工复核补充：用户确认两张最终DWG“没有问题”，重新只读hash与原产物一致，成品均人工接受。BUG078的初稿坐标框架缺口仍有证据、代码未修复；但最终视觉uncertain不能继续当作最终图纸存在已证实缺陷，应纳入视觉判断/证据对账与停止策略校准。原quality_accepted=false保留，与独立人工通过并列，不伪造模型pass。BUG077冷态故障不在该人工确认范围，继续open。[验收补充](../validation/2026-11-25-original-joint-regression.md)。
+
+
+## 2026-11-25 REQ-049：前四 P0 修补
+
+BUG-077 已在独立 MCP 4496834 修复直接 Name 读取，279/33 skip 与真实冷态原始绘本通过；Add 只派发一次，持续读失败仍保留 ACK 后观测失败。详见 [MCP PR46](https://github.com/codesknight/AutoCAD-MCP/pull/46)。
+
+BUG-078 已在 Cader 增加所有源组件、端口、标签共同框架校验，局部漂移在 CAD 前拒绝。原始复杂手稿最终实测结果见[本轮报告](../validation/2026-11-25-p0-quality-fixes.md)，旧人工接受不改写自动结果。
+
+BUG-079（本轮实测新增）：不确定源网络并集可合成未被实际观察的短接；源端子远接点扩张 forbidden body、OCR 同位置别名又使紧凑规划反复失败。保留各轮网表证据、不再并集猜测；规划端口投影至本体边界，窄边缘相对框冲突显式归一化并记录；同字同位置去别名且保留不确定性。新增反例，明显重叠/分歧仍阻断。真实失败逐次保留，不能把零派发阻断说成 CAD 原生失败。
+
+视觉有效 uncertain 允许一次同图、原生证据一致的独立复核；不会程序改判。用户专用收据仅接受验证成品，不能覆盖结构/未知/屏障。正式澄清和跨聊天自动压缩仍未实现。
+
+REQ-049最终复验：b062b51/MCP4496834，原始手稿12/12、82确认/0未知，8网/9标注和20506字节DWG只读重开77实体独立通过；最终房子7/7、49确认/0未知，2轮修正后21428字节DWG只读重开48实体，原生红/蓝/绿填充通过。BUG077冷态及BUG078/079本例已修复复验，早期源识别/规划失败仍保留；不声称任意手稿无源识别分歧，也不覆盖未实现的正式批量澄清。
+
+
+## 2026-11-26 REQ-050：普通COM文件交付接入
+
+BUG-080：MCP P1新回执未接入，旧保存要求返回路径等于用户意图、结果ID始终等于源图ID；合法独占目录/只读重开会被错拒。新增能力条件、DTO/文件指纹与因果校验，仅reopen允许不同结果ID，验收图只读且不接管。SaveAs与Open/查询分账，未知/ACK后文件失败不能误走几何recover；无证据不fallback。新原路径检查在规范化前拒绝UNC/父跳转/目录重解析，避免旧realpath调用掩盖MCP文件保护原意。
+
+BUG-081：Scheduler的fallback视觉重算仅看局部artifact，忽略Agent已经保存的owner任务产物，可能把saved_dwg重置为not_run并错误进入修正。实际stdio/Scheduler反例证实，统一使用owner任务产物；新增正反测试，文件只读验收失败不能保留quality_accepted=true。
+
+271全量及追加16专项通过；原始房子新模型/P1文件闭环6/6、57确认/0未知、只读验收37实体通过。复杂原手稿仍在真实联合回归，最终状态后补。旧失败/屏障与MCP无关改动保留。
+
+
+REQ-050最终回归：房子6/6、57确认/0未知、P1只读37实体；复杂原稿13/13、88确认/0未知、P1只读83实体与独立8网/9标注/三角接地通过。BUG080/081本例已修复；另修复保存中quality_accepted不得提前为true、P1拒绝overwrite=true/未映射参数及重绘完成后继续必须返回实际artifact路径。未知文件屏障FILE_*诊断区分ACK后失败/未知，不以几何recover清除。
+
+源图前四次观测分歧/清点失败仍保留，新增全图+动态内容放大图和显式坐标换算后第五轮通过；不能宣称一般识别/稳定源事实问题已根治。自建实例Saved=false保留而未强行关闭；原因未知，不归咎文件保存或将其改成已清理。23份原有文件摘要保持一致。
+
+
+## 2026-11-27 REQ-051：大图与渐进执行
+
+BUG-082：已证实整图源清点是规划/写入的前置条件，后置逐组件 Scheduler 无法缓解；源 schema32项上限是事实，但不是所有失败的已证实单一根因。新增范围合同、独立局部源检查、有界细分；未完成源语义只允许双份独立一致片段的partial待验稿，不豁免完整覆盖/拓扑。真实大图尚在复验，不能标为普遍根治。
+
+BUG-083：真实回归出现源局部坐标越界及标签裁片范围错误。新增显式BASE裁片坐标声明和执行层校验、程序仿射转换、像素对齐的共享边界与统一CAD框架；不要求模型逐点手算整图偏移。非渐进原图合同保持兼容。
+
+BUG-084：实际局部图框被要求提交网表、合法DAG被迫按数组排序、共享锚点错误没有ID/范围。局部类型约束计划、程序拓扑排序/循环检测，锚点错误给出位置、区域与合法修复方向；未知项区分本区、跨区最终条件和未请求的输入属性。
+
+BUG-085：quality被阻塞但pending_reasons/unmet_conditions为空；新增failure传播、区域状态、当前工具错误和只读cader_quality_diagnostics，禁止用开放私有目录解决。
+
+BUG-086：逐批写后没有强制局部视觉/结构检查，内层视觉提交或区域未验可能显示绿色。工具执行层批次回调、验证失败交回Scheduler、最多3轮局部修复、真实结果业务状态与传输成功分开；旧失败保留并注明实际替代证据。
+
+BUG-087：阶段调用消耗新的执行回合、源验证耗尽回合后误当源失败、恢复重置任务累计。阶段复用同一执行回合，验证只在只读边界续轮；max_task_model_steps独立于普通max_model_steps，累计工具/CAD/token/步数/起始时间跨resume保存；unknown和连接/图纸/原图/账本变化拒绝续写。持久化失败停止CAD、确保授权释放。
+
+详见[实施记录](2026-11-27-progressive-drawing.md)与[实际验证](../validation/2026-11-27-progressive-drawing.md)。已证实源码问题与尚未通过的真实大图分开记录，旧日志不删除。
+
+BUG-088（真实环境未解决，非本轮擅自解锁）：独立房子/红屋顶蓝墙/大树渐进测试中，MCP `export_current_view` 在 `backup_add` 被 COM 以 RPC_E_CALL_REJECTED 拒绝，回执 `capture_mutations_started=true / mutation_uncertain=true / restoration_verified=false`。21确认操作后1未知，Cader保留冻结，未重发截图/删除锁/替代为模型pass。并发图形实例或原生忙状态是否诱发尚未证实。本轮未修改独立MCP仓库；建议服务端增加可观测只读就绪检查、原请求对账及截图恢复证据，不能对未知原生写无条件重试。见真实回归记录。
+
+BUG-089（真实回归证实并补修）：树干批次的视觉worker仍收到整棵树的原任务/区域说明及全图实体，报告“树冠缺失”；Scheduler又把批次交接当完整区域验收，消耗修正上限。现程序隔离batch输入，只提供当前实际提交实体/条件和任务摘要；完整原需求保留在region/final验收。批次失败单独交回受限修复，不提前验收尚在施工的区域。没有删除或改成pass的旧报告。
+
+BUG-090（源码证实并补修）：模型执行片段结束时只看实体未变化而报REGION_NO_PROGRESS，已确认图层准备也可能被忽略。现同时核对实体与确认操作，允许最多两个连续只读准备片段，第三个无进展停止；新的确认图层等有效准备会清除空转计数，任务总预算始终保留。
+
+补充模型输出行为：默认预算原图回归出现连续OUTPUT_TRUNCATED且没有新CAD操作；新增MainAgent可选progressive_reasoning_effort，在渐进受限步骤启用off，普通MainAgent仍low，8192输出上限不变。模型配置请求在model.route记录；不是仅凭配置声明已经根治截断，真实后续验证另记。
+
+BUG-091（真实原图证实并补修）：矩形分区重叠/空隙反复校验失败，有限规划步骤耗尽且终端只显示UNKNOWN。新增由模型选择切线/每格内容、程序计算相邻bounds的分区输入入口，仍经过完整覆盖/DAG/锚点校验；原显式矩形入口和拒绝记录保留。注册阶段步数诊断；不能把计划提交成功当作源识别或绘图验收通过。
+
+## 2026-11-27 REQ-052：局部视觉合同
+
+BUG-092：区域source wrapper要求BASE且再次转换，但OCR与补充图文字仍要求global，旧原图有47次SOURCE_LABEL_BOUNDS_OUTSIDE_CROP。改为一次程序转换、统一BASE元数据、源详情/主动裁图限制当前像素框；索引OCR固定位置，不再允许单项重复提交bounds。非渐进旧接口兼容。具体实测数量及剩余源识别分歧见新验证记录，不宣称全部源识别根治。
+
+BUG-093：partial允许绘制的独立片段与模型自行提交的验收条件冲突。Harness按可信trace编译清单、绑定字面文本/原生几何，旧plan归档；partial永远不能满足全局覆盖。禁止通过删除整图要求换取完成。
+
+BUG-094：batch视觉报告可用空/外部实体ID描述未提交内容，原图A又用整幅图；小字只看extents图，zoom被误当坐标错误。受控scope/hash/完整checked IDs与缺陷ID约束，A/B对应局部、原生高清窗口与文本近景，PNG尺寸/窗口/恢复/配置读回核对。同图及详情复用均校验hash。
+
+BUG-095：源码与真实回归证实独立Vision/source worker仍继承主Agent全部task_state/execution_state，包括其他区域last_visual和旧截图窗口；出现报告引用上一窗口。本轮按阶段隔离独立证据上下文，Main保留完整状态；source/net/label/draft/边界审定与CAD视觉都使用当前scope。新增source-observation Skill资源，避免源worker加载主规划/绘图验收指南。
+
+BUG-096（本轮真实联调新增，旧失败保留）：窗口参数初版未纳入observedArguments，被原生前拒绝；加入映射且保留旧请求指纹，真实stdio正反测试覆盖。看图范围初版给DSH value-DSL添加minimum导致装配失败（0CAD）；改为raw JSON schema及显式工具参数校验，actual DSH装配回归通过。不能把这些失败归因模型或CAD。
+
+视觉证据uncertain且无确定性几何缺陷不再消耗三轮盲修，区域保留REGION_VISUAL_EVIDENCE_UNCERTAIN；原生/确认视觉缺陷仍修复。真实原图、恢复、局部PNG和文件验证的最终状态见[REQ-052](../validation/2026-11-27-local-visual-scope.md)。
+
+BUG-097（真实原图发现）：待验稿trace只表示线段、圆及文字，视觉却要求未采集的粗线、填充和字体效果；局部短角标又在整区PNG中太小。补齐geometry_only/待采集属性声明、受控视觉缺陷类型及当前实体绑定，增加小图元原生近景；完整源样式仍必须在后续整体验收，不将未知属性默认通过。原4M运行保留，最终合同另用生产默认预算复验。
+
+BUG-098（最终真实原图确认）：局部PNG含上一批长线穿过窗口边缘，通用border heuristic报4个边缘像素；本批两个短线目标完整位于原生窗口内，实际视觉pass却被整体clipping阻断。新增受控例外只接受scope/请求/已验证WCS窗口一致、所有目标ID与原生bbox完整在窗口内的证据。背景触边不再代替目标裁切判断，原始border证据保留；任何目标越窗、错窗口、配置未证实或视觉不通过仍阻断。补修后离线负例与原有真实证据重算分别记录，不伪称已另跑完整模型回归。
+
+
+BUG-099（充值后真实整图回归发现）：geometry_only批次的视觉报告已经确认三个提交图元可见，却因未采集的整图样式/完整拓扑而两次标uncertain；旧自由文本uncertainties仍可倒灌全图条件。增加必填逐实体geometry_checks（图元可见、文字可读、已删目标缺席），程序校验检查键完整且唯一、状态与scope verdict/checklist一致；不能仅因全图pending改变局部状态。保留真实不确定，不自动把模型结果改pass。新增实际DSH反例覆盖外部pending、缺检查项以及真正不可观察仍uncertain。334项离线通过；首次编译类型及全schema Ajv严格编译失败均保留，改为独立校验新字段且旧报告仍经原严格parser。对同一留存真实PNG/原生窗口与近景执行新模型复核得到逐实体pass，0新CAD调用、不改旧quality；全程原始图复验另记，未以此替代整图验收。
+
+
+BUG-100（充值后长跑证实）：模型TRANSPORT失败被当成局部源图识别失败，Scheduler继续细分/清点其他区域；原路由明确maxRetries=0且未装载DSH请求重试执行器。新接入同版本@deepseek-ai/dsh-llm-retry，在同一持久化未完成请求上最多2次重试TRANSPORT/TIMEOUT/SERVER/RATE_LIMIT/EMPTY_RESPONSE，QUOTA/AUTH不重试；失败流里的工具调用不派发，已确认前缀保留。最终未恢复的provider错误在源/片段/边界/视觉阶段向任务传播，工具交接不吞错，已被后续有效阶段替代的失败不重复阻断。短流程同类故障不得伪装语义失败而切渐进路线。344项测试覆盖请求重试后的确认写入仍恰好一次、失败流完整但未终结的工具调用被丢弃、两次重试上限、QUOTA/AUTH零重试、源故障不继续其他区、视觉工具交接不丢provider原因，以及已恢复错误不回放。新日志只记录重试序号/代码/时间，不记录请求密钥或响应正文。
+
+原始服务传输根因仍不能归咎余额：独立新运行时同区源分析50.191秒通过，期间保留一次流终止类TRANSPORT后重新观察成功；未记录原始错误正文，仅技术分类/hash。证明该错误可瞬时恢复，不证明SDK或网络不存在其他问题。请求重试不是CAD重试；未知CAD/文件/截图仍保留屏障。
+
+
+BUG-101（真实整图复验）：源标签超过32项时抛SOURCE_LABEL_INVENTORY_LIMIT，却未触发细分；原深度2还允许过宽密集条带直接降为待验稿。增加该错误的有界细分，保留32项合同，在原深度以外仅允许reference像素面积大于512²、深度小于4、总区数小于64的未执行区继续细分。无已确认写入重绘，不豁免完整覆盖。
+
+BUG-102（原始裁片实测）：宽条带的图像局部坐标与整图元数据混用，位置被重复缩放；主动裁图仍要求整图像素，部分源观察未注册图片引用，导致其裁图工具实际不可用。增加Harness所有的BASE/DETAIL/LOOKUP视图绑定、单项view_ref及归一化坐标校验；源worker不见整图尺寸、偏移或其他任务CAD图片，裁图在BASE内由程序换算，注册后才可提交LOOKUP，禁止越区和重绑。宽长图附真实重叠像素细节，非插值放大。索引OCR仍无位置修改权；局部高清复核不关闭全图门禁。新真实源观察31.781秒有效，0不确定对象/标注，但仍有跨区和源unknown；0CAD调用，不代表整图已验收。
+
+BUG-103（真实文件验收）：Open已ACK后document_snapshot通过旧pywin32包装器读取Documents.Count失败，触发committed_observation_failed。协同独立MCP复用已有原生DISPID属性/方法读取和有界只读重试；不重试Open，不清除旧文件屏障，不把ACK冒充已验证。完整修复证据见独立MCP报告及本轮整图记录。
+
+
+BUG-104（attempt03原生/视觉分歧）：局部文字字面和视觉均pass，但native bbox超出已核实源框，原Verifier只返回通用失败，Agent移动后仍未进入可行范围并耗尽3轮。保持原判定及容差，补字面匹配候选的原生bbox、预期框、文字高度/插入点（如读回可用）及失败原因；让模型依据实际差值局部修正，不自动改成pass或重绘其他实体。新增负例和边界内正例，大小写仍必须精确。
+
+BUG-105（attempt03观察）：源对象清点有高清入口，但区域unknown分类/边界net复核仍只有提交工具，无法主动核对局部像素；边界位置索引又用整图坐标配裁片。两个阶段开放同一受控cader_view_image、每阶段最多2次、归一化BASE且区域只读；位置索引程序转换，source-observation资源按需加载。新增Scheduler夹具证明入口/范围/资源实际装配，锚点转换不改ID或连接。保留跨区锚点必须存在、unknown和完整验收，未以此跳过不确定连接。
+
+BUG101追加真实密度反例：attempt03有273×526像素区包含33项文字，512²阈值仍会阻止合法细分。仅SOURCE_LABEL_INVENTORY_LIMIT分支允许继续到深度6，且两边必须大于64像素、面积大于128²；总区数64、未执行区限制和32项观察合同不变。普通语义不确定仍用原深度/面积限制。全量356测试/typecheck/组件smoke通过；合成永久溢出负例终止于64区/126次检查/62次细分、0CAD/未验收，验证不会无限拆分或冒充完整。当前真实attempt03仍是bab3e49基线，不把新代码离线结果冒充其运行效果。
+
+BUG-106（open，原始整图验收未闭环）：attempt03真实20M预算保全结束、146确认/0未知、141实体文件核验通过，但37区完整覆盖未通过。初始规划无效转粗分区、源对象certainty与上下文疑问混合、遗漏内容续补和精确局部修正效率仍不足。新高清/密度/反馈补修尚无新整图通过证据；不能以提高预算、68次局部评审或文件有效替代整图验收。保留源/视觉/操作/检查点证据，Issue20仍open，详见整图回归记录。
+
+BUG106 / REQ053推进：以稳定源ID和独占所有权清单替换大型线稿的重复整块清点，程序编译原始坐标并绑定精确native请求指纹；增加缺口残差、单字OCR保留路径、粗细分段、逐批源/原生/视觉验证与不可重放账本。361 TS与14 Python及MCP315/34结果为阶段证据，真实整图尚待最终复验，BUG106保持open；不是通过调大100或仅增加Prompt修复。
+
+BUG-107（confirmed，修复复验中）：真实attempt05源路径丢失孤立小数点/单像素短边；完整分式被分批后，早期批次被要求全词可读。保留实际失败图像及214实体待验稿，0未知写入。修复源骨架短边/孤立标记、低置信OCR字形回退、标注组高清和批次primitive/完成后全区域/全图三层程序门禁；不能仅靠Prompt豁免、噪声阈值吞掉标注缺点。离线及完整原图复验结果随后记录，Issue20保持打开。
+
+BUG108（confirmed，修复复验中）：attempt06文字只读复核把重复空格判为字面冲突；target-only高清读取纠正宽裁片邻标串读后，又强求等于旧读数，导致假阻塞/重复工具消耗。仅NFC及连续空白归一，保留大小写、单位、标点和分隔符差异；矛盾项需要两次独立目标紧裁片读取一致才可纠正，旧报告保留。新增确定性worker反例覆盖空格、真冲突及新高清纠正。
+
+BUG109（confirmed，修复复验中）：attempt06真实25图元批次原生全部正确，宽图视觉对少数细线可见性失败，进入修正阶段，但账本仅记录75次draw_polyline、4次create_layer和1次new_drawing，未记录实际移动或移动请求；不能将可能的错误修正当作已发生根因。安全停于80确认/0未知、75实体另存；原图/旧85项hash不变。Harness补对未通过目标最多8组（每组≤3）的实际原生高清补拍；逐目标合并同source/doc/native revision的真实geometry_checks，不伪造新的模型pass，旧失败保留。已匹配源几何禁止因视觉缩略图疑问移动/旋转/缩放，真正坐标不符仍可受控修正；该移动保护是预防性补强，非已观察到移动错误的修复结论。局部证据不能释放完整区域/整图。
+
+BUG110（confirmed，修复复验中）：attempt07固定标注框在紧裁片中几乎覆盖全部图像，被源worker错误当作“整张图纸范围”，即使能读字面值仍拒绝；位置判断和全图任务/渐进Skill混入文字读取合同。单标注读取现在不含坐标/全图任务/绘图Skill，仅暴露字面与旋转Schema；多标注bounds只供查找，范围由程序核查。真实原始两项只读新探针4次读取均clear、0CAD调用，保留旧不确定读数；不能证明每个因素的独立因果，Skill单项影响未做消融。
+
+BUG111（confirmed，修复复验中）：attempt07当时21次source批次中16次失败，主要为跨页字形组手工拼ID；任务动态上下文重复完整native/视觉scope，诊断还回灌全部通过的坐标。编译入口按实际Patch容量自动填充同组pending/accepted ID，超大组保持剩余待办，不重放已确认/unknown；Primitive批次与完整区域门禁分开。上下文只投影图像/文档/状态hash与必要缺陷，详细几何仍在私有日志；同一停止manifest上下文76750→8038字节（-89.53%）。实际scope中的路径映射保留bbox、顶点数和精确hash，坐标/闭合/宽度/OCS仍由独立原生Verifier逐项核查。
+
+BUG112（confirmed，修复复验中）：原始源图二维排版的分隔笔画被OCR矩形截断，线性TEXT会改变原始字形结构。新增原始ink连通分量跨框检查，切断实际笔画的高分OCR也保留为原生路径，非按行业或文字值硬编码。新原图只读提案3502路径/118 TEXT、最大组197，源支持3502/3502、缺像素0；这不是CAD验收。
+
+BUG113（confirmed，修复复验中）：attempt08已进入真实绘图，但将完整原图附到primitive渲染阶段，视觉仍把尚未提交的字符/组件当作已提交图元缺失。保留原source/CAD双图失败；同一组实际AutoCAD留存图像、同一原生快照的新独立真实Vision复核，在正确的CAD-render-only合同下64/64可见性pass，0新CAD调用，不修改运行中任务的状态。程序只在源像素支持及Native精确检查通过后才能建立该scope，绑定index/source/native快照及几何hash；没有原图比较的primitive报告不能通过完整source-window条件。全部图元后的高清原图逐窗对比、原生残差/连接、整图和文件门禁保持必需。
+
+
+BUG114（confirmed，修复复验中）：attempt09中直接create_layer仍把整图写后读回传给主模型，绕开源批次已做的回执精简。实际两次图层调用后单步totalTokens372672，后续缓存继续计入任务总用量；不能把余额充足等同于上下文开销消失。修复索引任务所有直接写工具的成功模型投影：保留操作ID、提交状态、目标及实体ID，原生观察只附数量/hash和审计关联；完整结果仍由ExecutionSession审计与Verifier持有，显式读工具和失败/unknown语义不变。新增实际DSH 440KB回执集成反例；同一748实体真实留存回执的组件对照473987→47316字符（-90.02%），0新CAD/0真实API，非整图通过。安全停于885确认/0未知；874实体与账本一致另存198884字节待验稿，旧97项hash不变，扩展103项保留清单。381 TS/typecheck/组件smoke通过；新版完整原图回归待执行，Issue20仍open。
+
+
+BUG115（confirmed，修复复验中）：attempt10的真实只读高清复核期间没有绘图写入，仍在每个目标补拍后重读整图；完整源窗口也各读两遍。大图实体/顶点越多，重复COM往返越贵，不能用VLM调用次数冒充进展。改为有界只读观察组：源批次最多8组三目标补拍共用一对真实全图快照，完整源窗口每组最多8个仍逐窗评审。只有末次新鲜读回hash相同、操作清单长度/连接/目标/冻结守卫不变才可释放；只有观察、尚无after hash时complete恒false。没有CAD操作被合并或重放，逐图元Native检查不减少。新增写入、断连、换图、换目标、冻结、取消、末次查询失败、几何变化反例。17窗口组件34→6全读、7目标3补拍5→2全读；这些是fixture查询次数，不是实际整图耗时。393 TS/typecheck/组件smoke通过。attempt10安全保全557确认/0未知、547实体139527字节待验稿，原103项hash不变，扩展109；新完整原图回归待执行。
+
+
+BUG116（confirmed，修复复验中）：真实写后路径计时随图增大：182实体ACK→confirmed约2.3秒，748实体26–28秒（含身份检查/全读/审计，并非孤立query内核测量）。批次反复扫描整图和重复创建已有图层是累积开销来源。复用get_entity建立≤64个确切ID的局部快照，不改全图计数/缓存；检查点仍全读并验证所有committed/verified源实体、拒绝额外实体，不能把局部快照冒充全局。紧邻交接仅可在5秒内复用同一全图对象，操作清单/连接/目标/冻结/时间守卫不变；过期/未来时间/局部scope拒绝缓存。源工作流暴露list_layers；仅名称或color:null请求对实时已存在图层明确返回未派发创建，显式颜色仍真实执行及读回。398 TS/typecheck/组件smoke通过。attempt11在只读安全边界保全397确认/0未知、390实体104692字节待验稿；旧109项hash不变，新基线115。新整图真实回归待执行，不以性能夹具代替验收。
+
+
+BUG117（confirmed symptom，根因待完整复验）：attempt12 Source新建两层均ACK，首个draw_polyline的依赖列表却不含几何层，派发前拒绝1次、0未知。原生实体实际位于CADER_SOURCE_GEOMETRY/TEXT，故不能猜成画到了另一张图；后续同任务已恢复。协同MCP619696d：list_layers使用新鲜Count/Item/每对象Name DISPID，替代动态枚举器。离线拒用旧迭代器/属性缓存反例通过；真实新空文档创建2层后新路10/10准确，同组件旧路也读对，未重现间歇错误，不冒称单一根因已证实。MCP317通过/34 CAD未启用跳过；Cader398/typecheck/组件smoke及373e2bb两组CI通过。旧attempt12安全保全221确认/0未知/1派发前失败，218实体71609字节待验稿；旧115项hash未变，含组件文件新基线123。下一原始整图联合回归必须确认首轮缺层不再出现并完成全部门禁。
+
+BUG118（confirmed，修复复验中）：极小源笔画Native几何正确，0.401×0.2 WCS取景被粗线填满，三次无法目视判清。相同实体4×4真实Native图及独立Vision可见，未修改几何。程序按源像素/线宽留上下文，完整配对源图窗口不变。400 tests/typecheck/smoke通过，保全原失败，原始新版整图仍待实测。见 [修复证据](2026-11-28-tiny-source-framing.md)。
+
+BUG119（confirmed，修复待原图完整复验）：原始32项Native正确，宽图不清29，补拍24后余5；旧Scheduler仍允许新绘图，形成待验尾项。程序优先只读收敛，最多2额外轮并持久化；源新批次编译拒绝本区已确认待验项，纯观察不计CAD修正。404/typecheck/组件smoke通过，未以fixture或中断的attempt14冒称整图验收。见 [证据与实现](2026-11-28-source-observation-tails.md)。
+
+BUG120（confirmed诊断/调度缺口，修复待完整复验）：helper stderr被丢弃，原始图多次辅助失败后模型仍跨区消耗预算并报SOURCE_REGION_NO_PROGRESS。补私有诊断、明确资源分类、单线程及立即暂停；411 TS/typecheck/smoke、Python21/Ruff通过。同期系统OOM已证实，旧helper单次具体退出原因因无stderr无法确认；同输入事后支持32/32，未把它当CAD通过。原图999项已保全，新完整回归待执行。见 [资源故障审计](2026-11-28-source-helper-resource-failure.md)。
+
+BUG121（confirmed，修复复验中）：原始attempt16检查点临时候选已完成，替换失败且原errno丢失；Windows共享句柄实测可复现EPERM，历史唯一触发者未确认。有限原子替换重试、原始诊断、DSH即时停止已实现，417测试与本机短/长占用反例通过。原始整图待验。见[证据](2026-11-28-checkpoint-replacement.md)。
+
+BUG122（confirmed，修复复验中）：provider故障错误阻止只读checkpoint，真实attempt17的已确认源绘制和保存后缀无法直接续跑。只读暂停checkpoint与精确前缀/完整Native对账已实现，431测试/typecheck/smoke通过；原进程需显式保留旧快照的受控迁移，视觉待验状态不提升。见[证据与边界](2026-11-28-provider-pause-reconciliation.md)。
+
+BUG123（confirmed，修复复验中）：写入端可产生58MB大图质量记录，CLI读取固定16MB限制导致resume异常，旧测试驱动退出。统一256MiB分块有界读取、复用已解析resume、非致命CLI错误已修复；434测试/typecheck/smoke及原始失败文件完整加载通过。原始新任务完整回归仍待通过。见[记录](2026-11-28-large-quality-manifest.md)。
+
+BUG124（confirmed，修复复验中）：宽图重复一致不能排除邻行串读；微小TARGET实际有一轮因太小而uncertain。已补分歧强制目标对读、nearest显示缩放/精确逆变换和未执行源事实刷新。446测试及原始目标真实模型/逐像素组件通过，CAD/整图待验证。详见[证据](2026-11-28-literal-target-proof.md)。
+
+BUG125（confirmed，修复部分完成）：失去原进程/连接后继续任务应在模型runner前明确拒绝，不能消耗token后才发现不能续写。已补身份/unknown预检及两入口实际CLI零runner反例，455 tests/typecheck/smoke通过；旧writer消失原因未确认，跨进程检查点副本恢复入口仍未实现。202份文件保留，整图未过。见[证据与剩余缺口](2026-11-28-lost-owner-preflight.md)。
+
+BUG126（confirmed，接入复验中）：缺Handle的旧摘要不能直接消费MCP新严格恢复合同。补只读精确投影审核候选（原图3014唯一）、明确人工新基线审批、真实fork回执及全映射校验、Harness-only新owner和源ID迁移。原历史缺字段不伪补，旧视觉不复用。482 TS/30 Python与Ruff/typecheck/smoke通过；留存实机回执parser通过，完整新模型/CAD续绘待验。见[接入边界](2026-11-28-checkpoint-fork-adaptation.md)。
+
+BUG127（confirmed，修复待真实续绘复验）：生产 fork_checkpoint 在180050ms普通工具超时后unknown。独立只读完整Native3014/3014匹配，单次读取129.406秒；严格fork需两次读取，旧生命周期预算不足。测试驱动finally释放backend又使原journal丢失。新增独立checkpoint_timeout_ms（普通工具仍短超时），后续驱动故障保留原backend；484 tests/typecheck/DSH smoke通过，69390bf CI双绿。用户明确批准封存19副作用，旧unknown/claim/DWG/屏障保留，未提升验收。见[超时证据](2026-11-28-checkpoint-timeout.md)。
+
+BUG128（confirmed，修复待完整原图复验）：真实3014实体恢复成功后，参考图仍绑定旧工作区路径，被workspace边界拒绝。runTask已导入但未同步referenceTask；另普通/渐进质量记录丢失新恢复来源字段。补同hash/尺寸不可变导入和恢复依据/原预算持续持久化，494 TS/Node24/typecheck/DSH smoke通过。原连接未重启，已用生产helper安全迁移参考副本和留存来源回执，模型及自动视觉已运行；全图未过。见[证据](2026-11-28-checkpoint-reference.md)。
+
+BUG129（confirmed，修复待新分支完整实机覆盖）：恢复区域清除checks后未进入只读优先，主模型在已提交图元上反复翻页。新区域实际约增加110万reported tokens；不将其全归因单调用。补明确恢复场景、Native检查均通过时的只读优先，仍新鲜读回再视觉；Native差异不派发写入。496 tests/typecheck/组件smoke通过，旧live owner未热改；原图真实回归继续。见[记录](2026-11-29-restored-observation-routing.md)。
+
+BUG130（confirmed，修复待主任务导入）：中文说明的两次TARGET均clear且字符/单位/标点一致，仅数字列表前缀及相邻汉字间空格有差异，被旧逐空格比较判uncertain。拆分内容一致性比较键与输出文字，保留Latin词边界、大小写、数字标点和方向；仅未执行源事实可经同hash/双TARGET刷新。500 tests/typecheck/DSH smoke通过；同一原图真实source-only 3模型调用/16287 reported tokens、0 CAD、quality=false。主owner不热改，待安全暂停导入并加计用量，旧证据保留。见[证据](2026-11-29-cjk-reading-agreement.md)。
+
+BUG131（confirmed，修复待原任务完整复验）：文件验证query回执约3.9MB通过execution_state rest全量注入，续绘最后1项前CONTEXT_WINDOW_EXCEEDED。补白名单、有界回执/ID预览及控制工具同边界，原证据不截断不更改。503 tests/typecheck/DSH smoke与真实原facts模型状态请求通过（6869 tokens、0CAD）；原图未验收。见[记录](2026-11-29-execution-context.md)。
+
+BUG132（confirmed，修复待完整实机验证）：恢复内容每64路径逐ID primitive_visibility及每3项高清复查，之后又做完整窗口，形成高成本重复验收。恢复专用分支保留严格新鲜Native、全部源图/CAD配对区域及全图/P1验收，以awaiting_region_review区分Native准备与视觉通过，先调度未绘内容。509 tests/typecheck/smoke通过；当前旧owner未热改。见[记录](2026-11-29-restored-window-routing.md)。
+
+BUG133（confirmed，MCP协同修复）：已退出原writer的PROCESS_QUERY_INFORMATION失败，有限查询真实退出码0；require_dead改为API所需最小权限，保留STILL_ACTIVE/无权限拒绝。MCP checkpoint30及全347/34skipped通过；不以CIM无记录推断死亡，不绕过grant。联合回归继续。
+
+BUG134（confirmed，修复待真实视觉回归）：完整配对窗口包含571实体时，236185字节Native目标目录重复进入视觉上下文并消耗预算。改为窗口级目录count/hash与完整Native前后快照，实际投影1098字节；不宣称逐ID像素观察，不减少源图窗口内容。组件测试通过，真实新视觉待验。[记录](2026-11-29-source-typography.md)。
+
+BUG135（confirmed，修复待真实CAD回归）：OCR留白框被当成文字墨迹框进行fit，真实原图文字偏大/重叠。新增固定源墨迹检查、受控refine-text-layout批次及MCP refit_text，保留原文/ID/历史，unknown不重放；修复后重新Native/视觉/整图门禁。源118框本地检查clear不等于CAD通过。[记录](2026-11-29-source-typography.md)。
+
+BUG136（confirmed，协同修复复验中）：正常退出原writer后PID被Chrome复用，恢复PID-only检查拒绝。attempt24确切not_dispatched、无claim/native、0unknown。MCP增加本地审核原executable路径，有限查询句柄取真实映像+samefile，只接受不同映像证明原owner已退出；相同映像/无字段/无法查询继续拒绝，复制前后双检。实际Node→Chrome原生身份核验及38 checkpoint、全365/34skipped通过；不终止Chrome或篡改原PID，原图完整恢复/视觉验收仍待通过。
+
+BUG137（confirmed能力缺口，修复待实机复验）：完整源窗口仅总览且Native目录精简后不再有目标驱动局部图；粗图报告与细线可见性存在分歧，未证明都是误判。补全窗口覆盖的两个真实高清配对分区及强制证据检查，保留全部验收条件/粗图失败；实际DSH6图装配和错配反例通过。原始图真实高清复验待执行。见[记录](2026-11-29-source-window-hd.md)。
+
+BUG138（confirmed矛盾，单对机制已复核、整图未通过）：6张图同次评审中，至少一项缺失断言与相应真实截图可见内容矛盾，不能假定其余失败均误判。改为每模型调用一对图、程序检查两分区真实报告合取及覆盖，保留Native/源图/文件门禁与旧失败。540 tests/typecheck/DSH smoke及远程CI通过；留存真实Native两分区实际模型复核已执行，两项仍未通过，未修改旧任务结论。见[记录](2026-11-29-final-window-evidence.md)。
+
+BUG139（待核实缺陷、未解决）：原始大图实际Native窗口与源图的视觉判定仍存在争议；不能仅按模型报告盲修或用代理残差0放行。真实19路径/60条同边集合trails组件实验仅56像素差异，不支持重复路径为主要失真根因。需补逐项源局部/Native像素/实体证据裁决，整图仍13/35窗口通过，22未通过。见[证据与假设边界](2026-11-29-final-window-evidence.md)。
+
+BUG139补充（机制缺口已确认并修复，真实分歧未决）：源窗口缺陷缺结构化定位，Scheduler不能自动取得对应局部证据。新增source_bounds及受控局部观察→一次原配对再评，程序强制初评/局部/完整图绑定和所有条件合取；557 tests/typecheck/DSH组件smoke通过。原图个别缺陷真假及新实机回归仍待验证，保持打开。[记录](2026-11-29-local-defect-reconciliation.md)。
+
+BUG140（confirmed，已实现修复、实机续绘待验）：真实原图浅色173斜杠被Otsu154生成器丢弃，残差复用同阈值漏检。独立背景对照发现11处长笔画及细残差，补浅色生成、独立残差、只追加未绘源项、Frozen Index续跑及scope明确的受控gap批次，不重画旧3620实体。真实Native上467候选仍pending，不能冒称已绘。
+
+BUG141（confirmed，修复纯回放通过、实机新回合待验）：每次恢复嵌入含history的完整旧state并保留history，指数增大至368272553字节。改为封存manifest/item/state/history哈希引用，不提高256MiB上限；使用真实fork回执及Native映射纯重建9438500字节、20代恢复测试通过。旧驱动finally再次读取失败导致writer退出，副本及回执保留且0unknown；新驱动需解析异常也保留backend。[记录](2026-11-29-pale-ink-and-bounded-history.md)。
+
+BUG142（confirmed，修复待新实机续跑）：gap格未包含独占owner，合法本区ID展开混入邻区。补owner+空间格组键及旧未执行组前置修复，不改Native已确认item/state。实际3641 Native投影上离线修复446 pending，0Native/模型调用，原文件不变。
+
+BUG143（confirmed交接缺口，修复组件通过）：自动批次读回/视觉后create模式未按reviewEndsTurn交接，主模型继续查询/诊断。补SOURCE_BATCH_OBSERVED及内部分组错误单步handoff，提供实际Native图层事实。真实DSH确定性fixture证明一次模型调用后返回Scheduler；尚未冒称新代码实机整图通过。见[证据](2026-11-29-gap-owner-and-handoff.md)。
+2026-11-29 BUG144 / #20：真实gap局部图案评审要求逐个定位微点，并把已核对的局部WCS高清图误称全图，导致SOURCE_GAP_BATCH_VISUAL_PENDING。实际截图/回执反驳全图假设，Skill通用indexed-primitive要求与gap特定模式区分不足已确认；知识修订明确实际模式、单组选择及图像尺寸不等于取景范围，保留真实不足时uncertain和全部程序门禁。typecheck/579tests/smoke通过；实机新评审尚待完成，旧19项失败保留，不标整图修复通过。[记录](2026-11-29-gap-scope-skill.md)。
+
+2026-11-29 BUG145 / #20：微点局部视觉uncertain与实际fail共用终止路径，重复观察后整任务停绘/保存；真实attempt29有完整Native/source支持但局部仅不确定，Skill修订不足以根治。程序新增严格证据绑定的待完整窗口复核状态，保留原uncertain/pending批次，允许其它受控施工；仅新完整窗口及全Native检查通过可另记resolution，真实缺陷/错源图/无效截图/Native变化拒绝。typecheck/596tests/smoke通过；真实新代码回归待执行，整图仍未通过。[边界](2026-11-29-gap-deferred-window.md)。
+
+2026-11-29 BUG146/147 / #20：真实120s子视觉超时后，未纳入provider证据暂停集导致只读artifact checkpoint失败并错误归因saving；后续Source预检在恢复预算前失败，写入0计数。Native0unknown、P1实际verified3919。代码先恢复并在恢复失败时保留旧budget；允许非全局取消的只读provider checkpoint，保留同源保存回声的首因；旧版可信子请求分类迁移仍必须进入严格原连接Source前缀对账。610tests/typecheck/smoke通过，真实续跑对账及整图待验。原26150303用量不重置，未知usage另记。[证据](2026-11-29-child-timeout-resume.md)。
+
+2026-11-29 BUG148 / #20（confirmed，装配文案修复，实机成本复验待执行）：真实MainAgent在已有待验/推荐ID时用146494 tokens做诊断、翻页和受控复核，随后下一轮才选绘图组。Harness笼统“已提交待验应复核”与Skill的pending_complete_window路由冲突。Available补待绘、待完整窗口、未检查已提交数量并明确分流；保留自主工具入口、程序复用及全部验收，不宣称仅文案修改解决质量或成本。当前旧进程未热加载新装配。见[记录](2026-11-29-gap-deferred-window.md)。
+
+2026-11-30 BUG149 / #20（confirmed局部失真，未解决）：实际整图已绘4087实体但公式/字形/曲线仍失真，生成索引点位相符不代表原图正确。3条分数线宽0.91px低于原灰度墨迹约1.475px；端帽代理与CAD不同。真实原公式组件实验未解决全部缺损，浅灰221盲连还产生错误，旧失败均保留；只读分析器不接入自动写入。见[证据](2026-11-30-source-model-quality.md)。
+
+2026-11-30 BUG150 / #20（confirmed，程序修复组件复验中）：完整窗口出现已确认失败仍付费扫其它窗口，同Runtime Native/source未变时可能再扫。新增失败/无效配对的Native后核对后交回修正、同运行时失败epoch去重；保留uncertain有界批次、显式新Runtime复核及全部验收，旧进程不热替换。见[记录](2026-11-30-source-model-quality.md)。
+
+2026-11-30 BUG151 / #20（confirmed，受控单路径入口组件通过，真实模型整图未复验）：原路径与生成索引一致时不能修改，导致视觉发现实际失真仍无合法局部替换入口。新增动态refine-source-path模式；独立源支持/视觉读取后复用两叶Patch创建替代再删本任务旧实体，精确绑定回执/参数，已确认创建半批仅续删除，unknown拒绝；原索引不变、旧记录归档、新Native/视觉及整图验收强制重做。637项Node测试、typecheck及smoke通过；原图实际Native组件（源批准明确fixture）通过，不冒充真实模型整图通过。BUG149公式语义与轮廓质量仍未解决。[记录](2026-11-30-local-source-path-refinement.md)。
+
+2026-11-30 BUG152 / #20（confirmed，执行装配修复组件通过，真实续跑待复验）：实际Main自主提案被源工人正确拒绝，但只收到通用码；修正回合缺少局部看图/受控评审入口，Main停止并要求可自主获取的裁片。补具体源反馈/裁片、观察工具与小图nearest显示、未变化提案付费前拒绝；有效失败报告允许作为重新规划输入，失效证据和写后自动验证失败仍交接。实际attempt32保存4087/P1verified/0geometry edits/0unknown，32534569tokens；新严格130750ms对照原获准4087全部字段（除跨进程ObjectID）一致，原失败完整保留。[记录](2026-11-30-local-source-path-refinement.md)。
+
+2026-11-30 BUG153 / #20（confirmed，修复组件通过；当前aefe169进程未热载入）：实际检查点round=1，经runProgressiveTask进入后显示round=0；budget32534569及128M原计时正确，但修正计数被函数初始化清零。改为恢复resume.round，拒绝非整数/负数/超限值；新增预算及预检失败也保留round=3、4种无效值在授权和模型前拒绝的测试。657/657/typecheck通过，未修改当前运行的旧原始记录或丢弃旧计数；本轮最终验收需结合历史轮次核对，不能把旧尝试隐藏为新额度。
+
+2026-11-30 BUG158 / #20（confirmed输入缺口，误判因果待验证）：实际17张微小源局部未放大。程序补受控最近邻显示及一致scope绑定；原像素、WCS及全部独立验收保留。最初确定性fixture断言image.request失败，因为拦截llm/stream不会走真实provider图片读取；改为准确检验实际DSH attachment尺寸/逆映射，不冒称付费输入实测。真实当前owner未热载入，新版实机待验。[记录](2026-11-30-local-review-display.md)。
+
+2026-11-30 BUG159 / #20（confirmed装配缺口，质量效果待实机）：长点列源复核缺候选可视图。仅refine-source-path增加明确非原图/非CAD的数值预览，内容地址及原裁片/源SHA绑定；不替代源墨迹、Native或视觉，不放宽clear/reject。当前attempt36前两候选源拒绝、后续一处替换确认，未把拒绝认定为误判。[记录](2026-11-30-local-review-display.md)。
+
+2026-11-30 BUG160 / #20（confirmed重复付费源复核，修复组件待实机）：attempt36同一owner对完全相同源路径候选做了两次独立读取，两次reject；原fixture source_feedback_retry也允许不改变提案就重采样为clear。补持久化拒绝记录，按源SHA/目标ID/实际CAD参数与观察契约绑定；相同或CAD舍入后等价的提案在Native查询与付费源读取前返回原拒绝。合法改动仍完整检查，已确认半批仅续删除；每路径最多32条拒绝，不清除原证据。测试将retry改为真实几何改动，并新增重复/微小数值抖动及跨fork保留检查。当前37未热更新。[记录](2026-11-30-local-review-display.md)。
+
+2026-11-30 BUG161 / #20（confirmed，修复组件待实机）：路径uncertain后复核复用了文字标签专用tight候选，省略points/bounds并误写字面值分歧。仅文字继续literal-only；路径近景保留归一化几何、原型类型和独立两次近景判定。删去提示中重复长点列，原始完整提案仍留证。真实37有该通用Target-only文字提示，不据此宣称疑义已解决。
+
+2026-11-30 BUG162 / #20（confirmed上下文装配缺口，部分误拒因果仍待验）：单路径数值图缺其它图元背景，实际出现候选circles OK却因单路径不含全符号线条而reject的报告。新诊断先核对完整Native/source匹配，再将邻近其它源路径灰显、候选红显，明确全部为数值示意非原图/非CAD；256路径/16384点上限、越界路径原坐标裁切、完整输入JSON及PNG/SHA绑定，超限回退目标诊断并留因。仍允许reject，不豁免完整窗口验收。源观察契约升级/3保留旧拒绝；取消独立32拒绝上限、复用任务总预算，不自动淘汰。当前37未热加载，实机效果待验。
+
+2026-11-30 BUG163 / #20（confirmed，修复精确原输入离线通过、原连接续跑待验）：37对2顶点路径调用只读曲线worker，首次验证>=3抛SOURCE_CURVE_PATH_INVALID，被映射成SOURCE_RESIDUAL_HELPER_FAILED并阻断检查点保存，0unknown。合法2顶点现返回unavailable/INSUFFICIENT_CURVE_VERTICES；单顶点/越界/无穷/超长仍拒绝。精确原失败输入SHA8704af...f8c3重跑正常、无候选、不授予通过；70Python测试/683Node/typecheck/smoke通过。原失败、未保存图及owner保留。
+
+2026-11-30 BUG164 / #20（confirmed展示优先级，修复组件通过）：37 quality.json记录终止原因SOURCE_RESIDUAL_HELPER_FAILED，CLI却选择较早子模型的INVOCATION_MODEL_STEP_BUDGET_EXCEEDED。agentFailure接收终止quality cause，仅在具体worker终止原因与次要阶段额度/泛化失败冲突时优先worker；真实provider QUOTA及其它模型错误保留，成功独立验收的原行为不变。689tests/typecheck/smoke通过；当前旧Node owner未热载入。
+
+### BUG-165 / BUG-166（2026-11-30，Issue #20）
+
+BUG165：保存待验稿的失败说明误称模型中断，已修正分类和说明。BUG166：真实残差批次 Native 通过、视觉有效局部 fail 后直接暂停，未路由现有 SourcePath 修正。代码修复为有证据的受控局部交接，旧失败不改写通过；冷加载真实回归待执行，原图仍未验收。证据与假设边界见 [记录](2026-11-30-local-review-display.md)。
+
+### BUG-167（2026-11-30，Issue #20）
+
+真实38：恢复后待验残差被canAwaitWindow排除，全局pending_review_ids又令另有修订路径的区域选到空批次，误报只读重观察上限；0付费增量、0图元修改。已修正队列与恢复条件，跨owner待办分别清理；两次真实同frontier上限不放宽。fixture定向70/70，新版实机待冷恢复，整图仍未验收。
+
+### BUG-168（2026-11-30，Issue #20）
+
+真实39原子Patch预算拒绝正确0写入，但编译保存pending目标后临时候选引用状态失效；队列续跑报SOURCE_CURVE_CANDIDATE_STALE_OR_UNKNOWN/CONTINUATION_OPERATION_FAILED。已修复为队列保存解析后的精确提案，仍重新compile/核验Native和已确认前缀；定向20/20，完整复验进行中。原失败、保存文件与0unknown记录保留，旧owner通过新Runtime续已准未派发项，不冒称加载新Node代码。
+
+BUG167补充：路径替换reconcile原先直接把待验队列覆盖为本路径，已改为去重合并并测试幂等，710/710通过；与afterBatch只清本批的规则一致。实际新版冷加载验证待执行。
+
+### BUG-169（2026-11-30，Issue #20）
+
+原图对照确认一些标注被离散路径化，Native读回匹配生成假设但实际字形缺笔/粘连；缺乏将完整字形组受控替换为TEXT的入口。新功能已接入源码与实际DSH fixture：独立源读取、权限/预算/串行事务、索引历史与部分前缀恢复；第一轮751项通过，新增恢复测试仍在验证。当前实际owner未加载此功能，原图仍未验收。详细记录见当日本地视觉记录；不得以OCR一致或组件测试冒充整图成功。
+
+BUG169离线验证更新：757/757、typecheck/smoke通过，包含新TEXT视觉失败不得完成、完整ACK后元数据中断、账本前缀恢复与瞬态标志不跳检。真实版本尚未加载，保持实机待验证，未关闭Issue #20。
+
+### BUG-170（2026-11-30，Issue #20）
+
+工程审查确认旧调度处理4组后进入新修正轮，且一组Native成功即重做完整报告，复杂图容易按组耗尽修正轮。新调度保留最多64个已报告组的原始源ID/crop，组内每批仍独立验证；同一清单继续不重置Task预算、不增加修正轮，首次失败文字批次停止后续组。新报告才是新轮；无Native进展则保留未解条件。包含索引迁移后稳定游标、轮次上限处续清单及旧队列恢复fixture，实机待冷加载。
+
+### BUG-171（2026-11-30，Issue #20）
+
+已证实：attempt40中真实Main自主调用文字分组并提交refine-source-label，但新TEXT丢失旧组件显式owner_point，以自身中心点分到邻窗，触发SOURCE_LABEL_TARGET_OWNER_INVALID；发生于源读取/写入前，0unknown。使用已有owner_point保留父组归属；只允许原父窗口可见范围、单一父归属和完整路径组，不跨图纸或扩大授权。旧同归属target保持原样；篡改锚点仍拒绝。48定向/770全量、typecheck/smoke及真实被拒绝提案的只读结构预检通过。源读者/Native新文字尚待实机冷加载，保持未关闭，旧失败保留。
+
+BUG170实机跟进：实际40同一第25轮已连续处理超过4组，6组时已留事件/执行账本前缀及哈希，3组有真实Native修订且自动批次检查通过；后续继续同轮。不是整图通过，见受控续验记录。
+
+### BUG-172（2026-11-30，Issue #20）
+
+已证实：实际source-label读者在最后一步提交1296字符evidence，600字符Schema拒绝后4步耗尽，丢失结构化不确定报告。新增同一读者有界报告格式修复预留，源码语义字段锁定、只许重交指定报告；非Schema错误不触发，provider/全局预算仍停止，两次独立读取不共享结论。16定向、779全量/typecheck/smoke通过；真实旧owner未热加载，待已保存检查点冷恢复。QUOTA为独立环境问题，不冒称由格式修复解决。
+
+BUG173 / #20（2026-11-30）：真实 attempt41 的完整标注框因超出紧缺陷裁片而被 SOURCE_LABEL_OUTSIDE_REPAIR_SCOPE 拒绝；其中一次仅底边超出2像素。确认这是程序范围过窄，不能归因于模型服务或提示词。另有单条完整字形被最少2路径条件误拒。修复为有证据锚定的完整标注范围：同一父感知窗口内、最长512像素、与报告缺陷相交、必须包含本组已报告路径、全部同归属且完整选择；允许1–63条路径。两次独立源读取新增源图周边上下文，仅帮助区分字符与图形，BASE仍是字面值依据，不提供主Agent猜测或前次读者结论。新观察方法有版本，旧拒绝记录保留。独立读取、权限、预算、先TEXT后删除、未知写入冻结及批次/全窗/整图/DWG验收不变。
+
+验证：pnpm typecheck、编译后69项定向测试、pnpm test（784/784、0跳过）及pnpm smoke通过。初次直接对TS运行测试因fixture的.js导入无法解析而失败，改用仓库标准编译输出后通过；第一次typecheck的数组索引未收窄已修正，旧日志保留。真实被拒绝的两提案仅做数值范围重检通过（0付费模型/0CAD写入），不是源字面值或视觉通过。attempt41实际加载ebda3ee，不能用这些新测试冒称已实机修复。私有证据：whole-sheet-20261127/bug173-*、attempt-41/bug173-real-scope-preflight.json。
+
+attempt41经宿主绑定身份的单次安全检查点停存：累计63,766,836 tokens、2097模型步、第25轮37/40组；4091实体，2 committed（恢复与保存）、0unknown、0几何修改。完整图纸尚未通过，原128M及11月30日23:00:48截止保持；保留旧图/账本/视觉失败及另三个CAD窗口。独立严格Native保存核对与冷恢复结果另追加，不沿用旧视觉通过。
+BUG174 / #20：真实大图完整窗口仍显示漏笔，实际A/B确认；全局gap_discoveries已用3次，而局部refine只允许替换旧路径，缺少受控追加路径。补齐失败报告绑定ROI、真实PNG哈希检查、新鲜完整Native前后对账、原坐标局部残差候选及既有add-only索引迁移；Main仍通过原source-batch自主选择，不自动执行固定计划。每个ROI无进展持久化防重复消耗，未知写入/文档变化/预算停止仍阻塞，新增后完整窗口/全局/DWG重验。14项定向调度与8项Python定向通过，真实原报告只读预检53ROI（0paid/0CAD）。真实42已安全保存4091、0unknown，65142605tokens/2139步/26轮3/43组保持；新代码尚未实机加载，整图未通过。详见[补绘入口](2026-11-30-reported-local-gap-recovery.md)，全量与真实结果另追加。
+BUG175 / #20：真实Main正确识别局部粗线/断框，但圆弧专用fit_paths不能给出非圆框线/分支候选。保留圆弧路径，补齐原范围内的有限源墨迹连通拟合和源线宽估计，保留顶点顺序/重复/端点/闭合性；适配器检查锚点，不跨白缝或自动重建符号。原工具/独立源检查/权限/预算/串行Patch及全图验收不变。typecheck、803/803 test、DSH smoke、Ruff/format、83/83 pytest和Python offline smoke通过。实际6条失败路径的只读预检得到4个有效候选、2不可用（0paid/0CAD），尚非实机验收。真实Main已自主直接参数替换1条路径，Native26 committed/0unknown；不冒称使用了新版candidate_ref。原证据及预算保留，详见[源笔画拟合](2026-11-30-connected-source-stroke-fit.md)。
+BUG176 / #20：真实失败窗口覆盖多个执行owner，原代码只给观察窗口自身找修正目标，邻区边缘路径无法直接排队。复用原crop/段相交上下文，按真实Source ID归属分发同一实际失败报告，保留原窗口未验收状态；不改owner、实体、权限或通过条件。9新定向、33项DSH/路由及typecheck/812全量/smoke通过。初次809/812的3个老fixture缺少失败定位，补为显式source_bounds后通过，旧失败保留；真实报告只读预检4owner，0paid/0CAD，尚未实机加载此路由。[路由及宿主问题](2026-11-30-overlap-owner-repair-routing.md)记录私有暂停V1旧输入跟踪故障、未来V2的10项控制fixture及Windows符号引用EPERM完整回滚；当前不篡改输入/账本或强停。原128M、原起点/截止、历史证据均保持，整图仍待验。
+BUG177 / #20（2026-11-30）：实际标注完整组查询漏掉邻区5条碎笔画（本区8条），执行完整性检查因此反复派发前拒绝。统一查询/执行校验，允许文字框在每个原owner感知窗口内的完整跨区组；保留原片段/实体/owner及ACK，不扩大跨文档权限，两次独立源读、先建后删、unknown冻结和各级验收仍必须通过。typecheck、62定向、823全量（0skip）及DSH smoke通过；实际失败框数值预检13条通过（0paid/0CAD，非质量通过）。新版本尚待受控冷续验，原128M/截止及已用预算保留。详见[跨区标注修复](2026-11-30-cross-owner-label-repair.md)，原始证据在私有bug177-*和attempt44；未修改AutoCAD-MCP产品。
+
+BUG178 / #20（2026-11-30）：恢复调度入口完整Native校验后丢弃快照，首个恢复区再次全读。复用当前调用已有快照及前沿守卫，变化即重新读；不扩缓存TTL、不跨Runtime、不替代正式完整窗新鲜前/后两读或DWG验收。typecheck、24定向、825全量（0skip）及DSH smoke通过，Python未改。真实attempt45仍使用已加载dc4f43a、整图待验；暂不为该优化打断当前修正，不宣称已实机提速。详见[恢复读取复用](2026-11-30-restored-observation-reuse.md)，私有bug178-*保留测试证据；原预算/时间/原图/屏障不变。
+
+BUG179 / #20（2026-11-30）：实际标签独立读者对数值片段纯文字性存在分歧，标签读取缺少直观路径组图。复用数值路径预览模块补齐与真实BASE严格对齐的组图；明确非源像素/非CAD/非批准，不提供Main猜测或其它读者结论。源/路径/裁片/PNG/规格均绑定摘要，读中改动拒绝；method/缓存版本3保留旧拒绝。原独立双读、Native/权限/预算/unknown和各级质量门不变。typecheck、初次38定向、补篡改测试后834全量（0skip）及DSH smoke通过；Python未改。实际两失败组各7路径仅数值对照通过（0paid/0CAD），尚待新版冷加载；不声称已解决实机分歧。详见[标签可视证据](2026-11-30-label-path-visual-evidence.md)，私有bug179-*及attempt45预检产物保留。
+
+BUG180 / #20（2026-11-30）：真实Main因自身看图额度耗尽且不确定路径纯文字性，放弃包含实际替换的入口。增加动态只读cader_review_source_label，复用同一候选/独立双读；同提案后续写入复用源证据，但Native/权限/预算/ACK和最终验收全保留。缓存绑定源及有效几何，0Main看图额度可咨询，拒绝显示错误，服务失败立即交Scheduler；不增加上限。新提案规范字段顺序，旧ACK前缀原顺序/摘要保持。初次67/69两失败修复后69/69；补旧前缀用例后70/70，首次全量842/842及smoke通过，验证预留分类补齐后的最终复验另补，Python未改。新入口尚未实机加载，不声称整图通过。[只读标签复核](2026-11-30-readonly-label-review.md)记录原始原因、实现和私有证据。BUG179实际新预览已被双读者使用，但数学排版提案均拒绝，0对应写入；旧失败保持。
+
+
+BUG181 / #20（2026-11-30）：标签拒绝仅叙述无法为Main提供可靠新框，实际原始大图提案误混多标签。现有OCR块可能合并标签，不直接信任。复用源双读增加可选、有限、未批准的局部位置候选，由Harness换算实际CONTEXT坐标；Main须重新完整组查询/提案/双读。typecheck及44定向通过，旧测试失败保留。真实冷续验/整图质量尚待验证；见[实施记录](2026-11-30-label-localization-feedback.md)。
+
+
+BUG182 / #20（2026-11-30）：已证实至少一个源路径拒绝与实际像素矛盾，客户端裁片与请求哈希一致；模型原因待验证。新增原图副本数值叠图、哈希绑定和旧3拒绝保留下的4版双独立读取；新拒绝仍缓存，0直接Native授权。上限检查前移避免无效付费复核。86定向、首批869全量及smoke通过，最终及实机结果另记；见[证据与实现](2026-11-30-source-path-disagreement.md)。
+
+
+BUG183 / #20（2026-11-30）：新增漏画路径后旧修正队列被归档却未续排，需要重复整窗失败才重建；单owner多组挤占旁区任务。复用历史/源ROI绑定恢复，优先当前事务、最新历史与其它owner，已交接标记防重复，旧失败及全部预算/轮次保留。100定向与类型检查通过，真实新调度及整图待验；见[根因与实现](2026-11-30-source-repair-queue-handoff.md)。
+
+BUG184 / #20（2026-11-30）：真实Main连续三次合法整图坐标在所选image_ref被拒，旧附图缺ID绑定且Available仅列ID，具体旧文件映射不可追溯。复用附件元数据补齐当前授权图片目录、附图引用和源尺寸；BASE裁剪限制当前BASE；越界明确反馈且不自动换图，开放图片动态入目录。三项DSH集成fixture已验证基本路径，完整检查与实机另记。见[引用与裁片目录](2026-11-30-image-reference-catalog.md)，旧轨迹及失败保留。
+
+
+BUG185 / #20：attempt51局部视觉不能定位本批实体而uncertain；新增受控非空Native选择集WMF及严格身份/恢复/哈希校验，Cader自动装配辅助图并绑定复核缓存。不是精确像素映射，不取代原图/PNG或完成判定。候选代码及离线/实机证据见[实施记录](2026-12-01-native-selection-grounding.md)，整图仍未通过。
+
+
+BUG186/187 / #20：已证实源图窗口与居中PNG纸幅比例不同，且Main已授权CAD引用未全部进入能力目录。新增打印前后纸幅/边距/原点/窗口/比例读回、严格受限像素窗口裁片及完整Main用途目录。实际原图5顶点在两种窗口比例的PNG对齐验证通过，真实模型整图待冷加载。见[实施与限制](2026-12-01-observed-plot-window.md)。
+
+
+BUG188 / #20：attempt53 的历史路径停滞在完整窗口循环前返回。现强 Native 资格可进入新鲜前后快照约束的只读复核；只有当前窗口通过才归档旧提示。942/942、typecheck/smoke通过，真实冷加载整图仍待验。见[实施与失败记录](2026-12-01-native-complete-window-handoff.md)。
+
+
+BUG189 / #20：BUG188仅修改末端，attempt55仍先递归耗尽历史组，第一回合额外4.79M tokens但0完整窗口。新增仅已验证恢复的有界组→原完整窗交接，保留旧队列/计数和全部Native/视觉硬门。实机已完成6处有ACK局部替换、3次source-gap-batch有效pass，整图未通过；新调度测试及冷加载结果另补。见[根因与实现](2026-12-01-bounded-repair-window-handoff.md)。
+
+
+BUG190 / #20：attempt56恢复的33条完成修订因committed重置被错误排除完整窗口。现用当前验证fork、完成标志、源/目标摘要及映射归属允许NEW整窗，不继承旧视觉或改写历史created ID。954/954、typecheck/smoke通过，真实冷续验待进行。见[分类与严格门](2026-12-01-restored-complete-revision.md)。
+
+
+BUG191 / #20：attempt57已实际进入完整窗口，发现真实字形损坏；源读者因旧描边破损拒绝替换且90/270角度语义混淆。新增受限纯文字区域/路径证据、实际旋转源视图和程序方向转换，仍双独立读取及原Native/权限/写后验收。见[源标注证据](2026-12-01-source-label-region-orientation.md)，真实新版本冷加载另补，整图未通过。
+
+
+BUG192 / #20：attempt58实际混框提案中第一读者正确拒绝，另一读者产生矛盾clear/定位；越BASE查看与定位错误耗尽4+1步，0CAD写入。v5改为只供应实际源像素，数值预览留程序审计；禁专用读者额外crop，矛盾clear降uncertain，非法可选空间提示丢弃记录，不提升拒绝。见[输入隔离](2026-12-01-source-only-label-reader.md)。
+
+
+BUG193 / #20：原始大图实际竖向裁片0度有字、90/270放大图全白；独立红测应45非白实为0。现显式裁片→局部旋转→nearest阶段，加入处理版本缓存/审计，12项像素组合及DSH测量升级测试、1005全量/typecheck/smoke通过。实际源裁片各角暗像素18624不变；新真实CAD续验待进行。见[像素错误与修复](2026-12-01-offset-rotation-pixels.md)。
+
+## BUG194 — 截图浮点负零与严格 JSON 输出不兼容
+2026-12-01 / #20。已复现MCP capture.plain舍入微小负数为-0.0，真实DSH输出管线拒绝；MCP仅规范已舍入的零，非有限数仍拒绝，Cader新增stdio回归。实际attempt60原请求回执成功，但完整被拒绝响应缺失，不能唯一归因；旧unknown、窗口和原PNG保持。代码回归通过，真实整图验收仍待完成。详见[记录](2026-12-01-capture-json-numbers.md)。
+
+## BUG195 — 源读者工具可用性与clear定位候选契约不一致
+2026-12-01 / #20。真实attempt61重复出现未开放view工具调用及MALFORMED_RESPONSE；clear附可选定位候选又被降级。源标注专用onlyTools只允许报告，图像目录结合实际工具可用性；Schema禁止clear与候选混填，复用有限仅格式重交，不允许判断/文字/方向漂移。缓存加入报告版本，旧拒绝保留；未提升真实不确定或绕过Native门。定向及Harness通过，真实整图待复验。见[专项记录](2026-12-01-source-reader-report-contract.md)。
+
+## BUG196 — Main将多个标签圈入一个框，缺少有界机器定位入口
+2026-12-01 / #20。原始裁片与双读拒绝可复现；已有RapidOCR局部试验可定位。新增只读有界OCR候选与SourceHelper，完整组查询附机器定位，所有候选不批准、不得替代独立源读/Native/权限/验收。坐标/源哈希/范围/资源处理及实际worker已验证，真实完整图待验。
+
+## BUG197 — 确定性墨迹检查uncertain被可选分支跳过
+2026-12-01 / #20。原始大图某混合框在两个源模型clear时被迁移；实际旧worker明确CUT_CONNECTED_INK_OR_EMPTY，程序仅在clear附proof、其它状态继续undefined。已改共享预审/编译的硬拒绝门，fixture验证无Native派发且不花费后续源读，现代报告缺inkProof不能编译。保留已发生副作用及其失败证据，不选择该试验副本为恢复基线。详见[记录](2026-12-01-local-label-location-isolation.md)。
+
+
+## BUG198 — 同时供应相反阅读视图导致源文字方向误绑定
+2026-12-01 / #20。实际源像素与传输哈希一致，两名读者仍选反向视图；迁移被程序拒绝无Native副作用。改唯一Schema报告框、审计版本和编译校验；原图真实双读一致正确，不代表整图质量。详见[专项记录](2026-12-01-single-source-reading-frame.md)。
+
+
+## BUG199 — 保留每个旧锚点及曲线最小尺度阻断短直线纠偏
+2026-12-01 / #20。原图真实短直笔返回INSUFFICIENT_CURVE_EXTENT。新增严格连续墨迹、保留端点与方向的有界候选，仅移除小折点或修正线宽；分支、闭环、白缝拒绝，既有独立源/Native/视觉门不变。
+
+## BUG200 — 首个失败完整窗口及其已知epoch阻断未查窗口
+2026-12-01 / #20。原始任务多次停在首个失败，其余窗口持续待验。未查窗口优先，已知失败只跳过自身，保留失败与Native括号；不提升验收。详见[记录](2026-12-01-path-candidates-window-fairness.md)。
+
+
+## BUG201 — 旧局部路径分解失真无法通过逐路径修正重建组件
+2026-12-01 / #20。实际原图、实际CAD、旧数值投影和当前原始二值墨迹比对，证实部分符号旧路径有错接/缺边；当前墨迹仍保留结构，旧分解历史根因未证实。逐路径保锚/3次限制不能更换表示，未重置旧计数。新增有界几何表示迁移，源/完整组/外部不变/拓扑/独立角色/Native/回执/局部实际视觉均程序约束；离线通过不替代原始整图实机复验。见[专项记录](2026-12-01-bounded-geometry-reconstruction.md)。
+
+## BUG202 — 新候选线宽限制误用于既有路径，阻断局部组查询
+2026-12-01 / #20。原图实机66暴露；3,954条路径中3条合法旧宽度超过20，新的无损裁剪器因错误复用候选限制而拒绝整个查询，Main重复跨组尝试。保留旧正线宽、不缩细外部片段，新候选仍受原限；技术错误立即交回Scheduler。实际原索引只读0错误；完整原图模型/CAD续验待执行。见[记录](2026-12-01-existing-path-width-compatibility.md)。
+
+## BUG203 — 受控修复视觉入口无匹配缓存时不补拍
+2026-12-01 / #20。真实Main67已自主调用视觉入口，Native版本改变后旧报告不可复用；回调只抛不可用，没有新捕获/视觉请求，包装又隐藏具体原因。统一补齐受控局部新源/CAD观察、Native括号、图像与范围验证、有效结果复用、独立历史/非验收标记和安全原因交接；1139项离线通过，原图真实补拍与最终验收待执行。见[记录](2026-12-01-repair-inspection-fresh-capture.md)。
+
+
+## BUG204 — 修正规划缺少强制当前CAD对照，保护端点提案拒绝误结束回合
+2026-12-01 / #20。实机68的Main把源图清晰当作CAD正确，并尝试已迁移标注。首次实际有界几何提案因未精确连接受保护端点被正确拒绝，但Runtime将该可纠正参数问题错误交回Scheduler。生产调用现在固定开启当前修正观察：先处理已提交待验批次，匹配源/文档/Native/裁片/像素的局部源CAD观察可复用，否则获取新观察；局部通过仅跳过该旧缺陷的模型修改，全部窗口仍独立验收。未派发端点错误返回精确端口及边界，允许受预算约束的同轮调整；实现/Native/服务错误仍交接。无证据的历史报告安全跳过。详见[记录](2026-12-01-current-repair-planning.md)。
+
+
+## BUG205 — 修正Main仅获报告/图片编号，手算CAD裁片看错部位
+2026-12-01 / #20。实机69明确见到Main选择错误局部后以局部粗线推断根号不可辨，而完整当前CAD截图有可见符号。直接复用校准A/B装配：源范围遵循当前报告、CAD使用其plot_frame像素框；缺失/越界/错WCS拒绝，运行前检查图像仍有效。保留真实疑问，未提升验收。详见[记录](2026-12-01-paired-repair-images.md)。
+
+
+## BUG206 — 已知Native TEXT落入空路径组诊断且布局路由缺失
+2026-12-01 / #20。实机70确认查询框略紧导致0路径；既有TEXT可定向原生读回，既有refit在当前路径未暴露且编译禁止。补上真实类型/字面值诊断和同owner/ROI受控布局路由；直接写、跨区ID和原验收门保持。
+
+## BUG207 — 索引标注读取冲突无用户事实接入和稳定续跑
+2026-12-01 / #20。真实双读纯文字发生字面值/方向冲突，用户已明确回答。新增用户专用clarify回执、自动问题汇总、源/请求/manifest绑定、幂等/显式替代、局部重开、模型反向提案拒绝和原始读数不改写。明确源事实不替代两次独立纯文字成员证明及后续Native/权限/视觉。详见[记录](2026-12-01-native-text-and-source-confirmations.md)。
+
+
+## BUG208 — 仅按矩形精确相等绑定确认，同路径组裁片变化后重新冲突
+2026-12-01 / #20。71实际同5条源路径，框底边变化4px，正确文字/角度仍因确认未命中而被拒。新增独立当前索引成员绑定、完整ID相同且各边最多8px变化的受限复用、旧索引/错ID/遗漏拒绝、问题去重与绑定版本升级单次局部重开。已回答源标注优先，原生前缀仍最高优先级；不改原用户/读取证据或质量结论。见[记录](2026-12-01-source-label-membership-identity.md)。
+
+
+## BUG209 — 邻近Native文字框微小交叠遮蔽完整字形组
+2026-12-01 / #20。实机72原始目标五条路径完整，邻近TEXT框仅重叠4px即触发早返回，主模型误路由图形。修复为完整路径组与邻近Native上下文并列；零包含路径才允许诊断回退，布局须目标中心在缺陷内，编译器拒绝将明确用户确认文字按图形替换。旧证据保留、0unknown，原始整图仍待验。见[记录](2026-12-01-adjacent-native-text-context.md)。
+
+
+## BUG210 — 截图超时后已有成功终态，原状态缺完整恢复证明且Cader不对账
+2026-12-01 / #20。73实机原请求超时，原journal随后success且恢复动作ACK，但成功状态缺capture完整证明，旧Cader只观察不恢复。MCP成功回执保留深拷贝native_detail；Cader仅凭匹配原终态及完整恢复证明判安全待验，不重拍或验收旧图，允许原连接后续对账。旧73证据不能事后补造，仍保持unknown及Saved=false。见[记录](2026-12-01-late-capture-restoration.md)。
+
+
+## BUG211 — 旧截图终态人工审核后缺少合法新基线装配入口
+2026-12-01 / #20。旧73仍frozen/unknown，不允许改写原历史；原恢复仅接受无冻结历史。新增Host-only明确审核分支，严格限定唯一截图未知、原终态/空实体变更/恢复ACK、用户回执和新保存源/快照哈希；旧屏障不解除，其它未知不放行，新映射/源验证不变。见[记录](2026-12-01-operator-capture-baseline.md)。
+
+## BUG212 — 路径字形被误判非文字，拟合失败未进入独立文字复核
+
+2026-12-01 / #20。真实Main将路径表示/无邻近TEXT当成非文字语义。无曲线候选时新增一次有界OCR假设及既有双独立源复核，不写CAD；支持结果供Main选择并复用，范围、墨迹、分歧和服务失败仍拒绝。50项定向DSH fixture、1222项全量测试及smoke通过；原始真实大图整体验收仍待完成。见[记录](2026-12-01-path-label-role-fallback.md)。
+
+## BUG213 — 几何组查询缺少编译器实际额度，Main误判无法修正
+
+2026-12-01 / #20。真实Main把3次旧路径修正当成3次组迁移，且将21条旧路径臆断为需24个以上新图元，未尝试已有受控几何入口。组迁移实际使用次数为0。查询和编译器现在复用额度函数、曝光实际shape上限和计数单位，旧历史保留、不放宽门禁。45项定向fixture通过；真实整体待复验。见[记录](2026-12-01-geometry-budget-assembly.md)。
+
+BUG212实机跟进：初版只覆盖拟合失败，直接查询文字组仍会漏调用独立源预审；已补同一有界入口和真实工具集轨迹，最终1233项/定向55项/smoke通过。Main自述几何工具不可用尚不能单独证明漏注册；后续按实际激活记录区分。真实整图仍待验，不关闭#20。
+
+## BUG214 — 修正输入需手算绝对坐标，范围拒绝缺少可恢复的框架反馈
+
+2026-12-01 / #20。真实77的激活轨迹证明图形/文字入口存在；模型先后提交越界几何、与当前缺陷不相交的文字框。前者正确拒绝，后者的参数错误还被当作技术失败结束回合。增加显式repair-normalized查询和group-normalized形状，依据实际展示原图框转换后仍执行全部旧门；参数错误返回明确框架，可在同一受控回合修正。未证明原有传输矩阵本身错误。见[记录](2026-12-01-explicit-repair-coordinate-frames.md)。
+
+BUG214补充：真实77的完整几何组比报告单路径列表多6个成员，Main误认为不可观测。保留完整组与精确框外段检查，补充只读成员范围元数据及expected_ids派发前纠错；真实回归待冷加载，不能据fixture认定整图通过。
+
+BUG215（已证实、修复版待实机）：真实78越过完整组成员问题后，第一提案缺266/666源像素且端口不同，第二提案仍有点越界；均dispatched:false。不是MCP失联或工具未暴露。Main靠目测坐标，现补只读数值源墨迹横竖跨度；不保证完整线、斜线/曲线、文字或工程语义，不改变覆盖/拓扑阈值。新模块隔离入口，旧支持worker保持原字节，78未使用新观测；不得热更新或宣称整图通过。
+
+BUG216（已证实模型定位不符；修复待真实冷加载）：同一源SHA下，“TV栏分式文字”报告框实际裁出左侧符号，已保存原图裁片与映射依据。未证明SourceDefectScope矩阵换算错误；现有提示已经声明局部0..1，仍出现模型估计/参照框混淆。新增程序编号网格、两次独立纯源选ID、严格绑定和对应局部CAD复核；修正上下文只接纳已定位局部失败，原父框不再成为写目标。定位未决不完成任务、不扩展为整窗候选；旧失败/修订计数/unknown保留。新功能尚未在真实模型部署；79正在独立执行首个25旧→17新复合几何事务，未完成。
+
+BUG217（已证实、实机新修复待验）：真实79已确认42次几何写入0unknown，局部视觉未通过。二值前景把灰色抗锯齿边缘等同实黑宽线，实际采用候选新增灰度比1.448；同时局部effect_bounds把未修改旧内容算入当前修复。隔离新worker加16倍超采样灰度质量异常筛查与effective_ink_width，旧覆盖/拓扑/角色仍必需；局部仅核对mutable bounds，Native及原始全部窗口继续约束只读边缘。
+
+BUG218（已证实纠参能力缺口，原拒绝正确）：真实80的单位文字肉眼可辨且隔离，但Main边界切到首字形；现有纯源检查返回CUT_CONNECTED_INK_OR_EMPTY，Main未使用已存在定位工具补完整框。实际旧OCR候选还混入邻近斜杠且touches_crop_edge，另一次没有候选，不能据此宣称源图不可读。新增隔离worker对切边组件提供最多8像素的只读完整框假设，并用原隔离函数再次核查；原状态仍uncertain，无字面值/写入批准。实际旧框可由通用算法向左补4像素，原图SHA不变，无CAD/model调用；不当作真正修复通过。旧运行worker未改。
+
+BUG218后续状态（03:45）：原始大图真实81已验证安全纠参闭环：Main自主采纳新范围并重查组，错误字面值由独立源读者拒绝后据源反馈更正，新证据通过后8次Native写入确认及真实局部视觉pass、0unknown。不是整图通过；源Roles与Native/视觉门均保留。源定位BUG216也已实际调用；灰度BUG217旧候选诊断拒绝有效，但真实几何线宽再修仍待验证，不能据文字成功宣称几何修复全部通过。
+
+BUG219（已证实分解与语义定位问题，修复待冷加载）：真实81宽框跨owner被拒；20顶点闭合大路径经原图数值叠图确认为表格外框，开发Agent此前据模型描述判断为字形串线过早。新增写入原型未加载CAD并已撤下、私有证据保留。实际交付为隔离只读组件/行框观测与局部查询，供Main选更小的完整文字，再走旧源/Native/权限/视觉门。不能把原框拒绝、OCR无候选或数值列表截断等同全图不可读。详见2026-12-02-local-source-decomposition.md。
+BUG220（真实误路由与Schema缺口已证实，修复待冷加载）：82缩小文字框后遇到NO_COMPLETE_ISOLATED_LABEL_HYPOTHESIS，未使用实际已有的独立源probe；不是源模型对新假设的否决。补充经完整组验证的结构化只读入口，保留unresolved及全部写入/源门。另有polyline省略closed被源编译拒绝，现按种类完善模型Schema与派发前校验，不补默认值。82项定向测试/typecheck通过；首次新fixture缺少CAD注册前置的失败保留。见2026-12-02-tool-proposal-admission.md，完整测试/实机另记。
+
+## BUG221 — 逐删除完整几何读回导致大图批次超时
+
+2026-12-02 / #20。已证实每个删除均查询约四千实体几何，实际约30秒；已知前缀超时不等同未知Native执行。新增明确能力协商的ModelSpace ID-only完整枚举，严格ACK/目标缺失验证；观察失败仍冻结、不重放、不用COM异常作缺失依据，不刷新全图缓存。Node1388/0skip与MCP420/34skip通过；原83仍旧版，真实优化及整体验收未完成。见[记录](2026-12-02-delete-presence-readback.md)。
+
+## BUG222 — 正确文字保护拒绝缺少可执行子查询，Main误判线宽能力不存在
+
+2026-12-02 / #20。实际84两次SOURCE_GEOMETRY_LITERAL_TEXT_PROTECTED，0Native；Main误说全Harness无法改线宽，实际几何primitive已有width。新增同框内保守不含文字分区、原完整group逐一预检与下一步只读入口，保留文字保护和全部执行/验收门；不是新写工具。1399/1399全量、73定向、typecheck/smoke通过；新fixture两类失败保留。新版本尚未真实模型/CAD加载，整图仍未通过。见[记录](2026-12-02-text-free-geometry-queries.md)。
+
+## BUG223 — 未提交报告的MALFORMED_RESPONSE未覆盖只读格式恢复
+
+2026-12-02 / #20。实际85 source-reader0工具/0report即因无效结束JSON失败，输出293且无新CAD修改；原schemaRepair未进入。仅SourceLabel观察在MALFORMED/length、无report/工具、同源SHA/未取消/原预算下重读1次。语义reject/uncertain、已有报告和写请求不重试，耗尽仍Scheduler安全暂停。1412全量/133定向/typecheck/smoke通过，新版本尚未真实加载；原owner的人工warm恢复已继续真实Native迁移，0unknown，不冒充自动重试成功。见[记录](2026-12-02-source-report-format-retry.md)。
+
+## BUG224 — Main将显示裁片位置用于原始截图裁剪，连续返回空白
+
+2026-12-02 / #20。真实请求选中的两框均0黑像素；同位置按已显示裁片偏移换算后为9417/10532黑像素。实际工具缺少显示视图输入模式，原图矩阵需Main手算；不能仅凭日志断言模型内部意图。新增显式显示ref+0..1裁剪，程序严格绑定本次Agent/图像/字节并变换、越界拒绝，不猜测fallback，不扩源观察或写权限。typecheck、33定向、1430全量（0skip）、smoke通过；新入口尚未真实模型/CAD加载，旧86仍在执行。见[证据与限制](2026-12-02-displayed-image-coordinates.md)。
+
+
+## BUG225 — 紧边几何裁片缺少边缘观察与合法重新查询反馈
+
+2026-12-02 / #20。真实87小闭合框的源门多次派发前拒绝；只读原图诊断证明同一框padding0/1/2/4的栅格接触数为2/1/0/1，不能把裁片接触直接当物理端口或盲目扩大框。补充严格绑定源观测、有限完整组预检的只读重新查询入口，所有源/Native/拓扑/权限/视觉门保留。新代码未加载87，真实修复与整图仍待验。见[记录](2026-12-02-geometry-boundary-context.md)。
+
+
+## BUG226 — 大图全量读回共用短工具超时并显示UNKNOWN
+
+2026-12-02 / #20。真实87保存前只读query_entities超时，0新增未知写入；Saved=false触发合法拒绝。独立488453ms读回证明3910实体与磁盘只读副本严格一致，但不改变Saved或验收。增加可选独立observation_timeout_ms与保留原错误的CAD_OBSERVATION_TIMEOUT分类；普通写入、保存、截图与总任务额度不变。旧运行87尚未加载，完整真实回归待验。见[记录](2026-12-02-observation-deadline.md)。
+
+BUG225实际输入补查：四个扩框候选均碰到相邻文字保护，故新建议为空；保留原门并公开rejected_queries与right/bottom-exclusive的实际像素边。替代亚像素诊断仍拒绝全部四个真实旧提案，未证明原拓扑门误拒，未修改Python worker。不能把反馈补齐称为方框实机修复或整图通过。
+
+
+## BUG227 — 整窗视觉评审缺少当前Native文字事实
+
+2026-12-02 / #20。真实87快照129个Text，但完整窗口/高清局部评审只收到对象数和哈希；模型反复从栅格猜字时缺少现有CAD字符串作为核对证据。补充当前查询的有界文字/WCS框、记录哈希与省略数，不使用计划值或声称像素映射，不改变独立源读取或任何验收门。新版本未加载，是否改善真实误判仍待实机，不能据此把旧失败改为通过。见[记录](2026-12-02-native-text-review-context.md)。
+
+## BUG228 — 表示迁移清空报告导致未见窗口排序历史丢失
+
+2026-12-02 / #20。源码确认全局报告退休与只看window_review的排序耦合；实际编译Harness负对照的两类迁移场景均复现。新增仅调度用途、同owner/源/窗口/请求绑定的实际检查提示；验收报告仍退休，全部窗口/Native/全局/DWG不放宽。31项首轮定向及103项联合定向/typecheck通过，完整套件、CI与实机另记。见[记录](2026-12-02-window-scheduling-and-runtime-limits.md)。
+
+## BUG229 — 128配置漏改真实DSH运行时的硬编码64上界
+
+2026-12-02 / #20。88实际同owner授权更新后，在模型/绘图前初始化失败；配置/执行层接受128但createLiveRuntime仍拒绝大于64，旧测试也错误地期待65失败。现统一复用MAX_CORRECTION_ROUNDS，实际DSH构造65/128及非法边界、用量/起点保留已测试；不是实机续跑成功。此前完整支持的判断撤回，原失败保留。见同上记录。
+
+## BUG230 — 初始化失败显示虚构0/3和不存在的quality路径
+
+2026-12-02 / #20。质量结果为空时终端套用新任务默认文字，尽管原任务处于64轮待验；ROOT监测只看旧quality又晚发现初始化失败。现明确白名单配置错误，指向实际verification.json，不暴露任意异常或宣称新质量结果；私有监测同时核对最新verification/暂停及进程。离线终端/保存报告测试通过，新版本真实结果另记。见同上记录。
+## BUG231 — 独立原图定位仍收到父报告坐标
+
+2026-12-02 / #20。真实读者明确按location里的normalized值计算网格；源码和实际DSH负对照证实type/location被传给独立读者。新增强制语义目标结构/坐标提示拒绝、仅语义输入、source-object-grid/2及旧证据拒绝，合法坐标印字单独作为待查literal。44定向、typecheck、1467全量0skip、smoke通过，真实新版本和整图尚未通过；旧失败、初版诊断断言失败与系统待机/TRANSPORT均保留。见[记录](2026-12-02-semantic-source-target.md)。
+
+## BUG232 — 栅格边缘与精确几何端点混用
+
+2026-12-02 / #20。真实90模型把最右像素作为几何裁剪边，外部连接门正确拒绝；实际组/报告哈希诊断复现差1，原4个合法重查选项未被使用。增加绑定组的line/polyline端点引用，由编译器在帧转换后解析；不吸附数字、不放宽拓扑/源/Native/权限门。64定向、typecheck、1480全量0skip、smoke通过；新版本未加载，真实修正和整图仍待验。见[记录](2026-12-02-geometry-port-references.md)。
+
+## BUG233 — 标签查询拒绝丢失容量事实及合法后续入口
+
+2026-12-03 / #20。真实91查询70路径/514顶点被原63路径限制正确拒绝，工具层丢失cause计数，与空组同码，Main未继续拆分即退出。增加白名单有界计数与原有只读定位入口，不加额度、不选子标签或批准任何内容。typecheck、68定向、1485全量0skip、smoke通过，CI/新版实机待记；旧91仍运行旧代码。见[实施与证据](2026-12-03-label-query-feedback.md)。
+
+## BUG234 — 空格数量差异误触发源事实核对及历史拒绝阻塞
+
+2026-12-03 / #20。实际两个clear纯源读者仅普通空格数量不同，被严格比较及历史拒绝/提问逻辑视为字值冲突。仅当前完整纯源协议下允许此排版差异；原始读数、明确用户确认、Native字值不改，字距视觉仍必验。旧拒绝经完整校验才可新独立读取，最近真实拒绝优先。168定向、1501全量0skip、typecheck、smoke通过；原45拒绝只读复放仍保留、0新待问。新版CI/冷加载/整图仍待验，旧91安全保存后保持。见[记录](2026-12-03-source-label-spacing.md)。
+
+## BUG235 — 几何越界拒绝未指明实际图元/点
+
+2026-12-03 / #20。原大图三条真实拒绝提案经只读编译复放确认实际中心线越界，原门正确拒绝；包装仅总码/框，模型重复提交。补受组绑定的白名单有界诊断，区分中心线与笔宽，输入不变/不吸附/不放宽。typecheck、51定向、1507全量0skip、smoke通过；真实writer尚未加载，实机与整图待验。见[实施记录](2026-12-03-geometry-scope-feedback.md)。
+
+BUG235复验跟进（03:43）：141c6db两组完整CI通过；修复版93已实际加载并恢复3852全映射，0unknown、预算继承，4990保护路径无变化/错误。新版具体反馈尚未在真实Main触发，模型纠错效果及整图仍待验；不以冷加载成功升级为质量通过。
+
+## BUG236 — 配对边界外文字被误列为局部必要待验条件
+
+2026-12-03 / #20。真实93两次pass提交附带“边界外完整文字不可见”被原Schema正确拒绝。实际源/CAD裁片诊断确认后一例为两侧同范围裁切，缺口为范围分类。补充已有Skill条件说明，不删不确定、不改原门或验收记录。typecheck、1507全量0skip、smoke通过；真实Vision新资源和分类效果仍待验，候选改进未标为根治。见[记录](2026-12-03-crossing-window-scope.md)。
+
+## BUG237 — 只读查询被当作阶段提交并掩盖中断
+
+2026-12-03 / #20。真实Main8192输出后公开文本为空却成功；旧finish reason未记录，不能仅据token断言原因。源码及真实DSH/生产包装器确定性负对照确认：任意extraTool成功的submitted标记会掩盖max-tokens。改为明确控制提交；记录规范化finish，区分截断与空stop并沿用有限续跑；恢复指令只带完整证据哈希/计数/近32操作，原账本完整。见[记录](2026-12-03-response-and-scope-budget.md)。69定向通过，真实新版与整图待验。
+
+## BUG238 — 空验证scope占位耗尽2048历史容量且错误降为UNKNOWN
+
+2026-12-03 / #20。真实2048条source scope中1623个0，425个正数；实际源预留851、visual正范围1523。仅切换就分配历史是已证实原因。新运行时只在检查预留时计数，恢复保留全部正数与累计用量、忽略旧0占位；历史存储容量依据原已批准任务调用预算派生，每scope重试及全部任务上限不变。新增准确错误目录。69定向通过，旧失败/检查点不改，真实迁移待验。见同上记录。
+
+BUG237–238最终离线复验：typecheck、81定向、1524全量0skip、smoke通过。全量捕获空尾答分类边界后按真实批次/查询区分修正，旧路径验收断言未放宽；新增DSH已确认前缀正常stop与截断对照。旧失败保留，CI及新核心实机待记。
+
+05:06跟进：b1e7d11两组五项CI全绿，94原生恢复3831/0unknown；真实范围恢复逐键核对425源/1523视觉正数均保留，仅滤1623个0占位，原851累计及所有用量/上限不变。BUG238恢复分支实机通过；BUG237响应恢复仍待观察，原35窗/全局/DWG未通过，Issue20保持开放。详见上述实施记录和私有scope-migration-observed94。
+
+## BUG239 — 用户已确认图形分类，但几何独立读取没有受控事实入口
+
+真实回归中两读者对短笔／字面字符分歧，源门正确拒绝且0派发；用户确认后只能记文字，不能消费图形分类。新增区域化用户确认回执、Main/两独立读取装配、事实绑定检查、定向重开及即时澄清事件，未删除或覆盖原分歧，不用用户事实替代数值源、Native、权限或视觉。typecheck及77定向通过；中间1538全量/smoke通过，最终全量、CI和原图实机待记。详见[实施记录](2026-12-04-source-geometry-clarification.md)。Issue20保持开放。
+
+
+20:32 BUG239 实机接入失败保留：attempt95 的真实恢复回执确认3831实体，实际 `/quality clarify` 已登记用户的图形分类，但首次续跑在 reference 阶段因 SOURCE_REPAIR_GROUP_CHECKPOINT_INVALID 拒绝，未调用新模型或派发绘图。已安全保存，0 unknown；不是 CAD COM 故障，也不是符号已修复或整图通过。根因确认：新装配使用了非标准组键，且允许超过现有16个规划种子的组；已有 fixture 未把装配输出交给生产组校验器。
+
+修复复用原校验器：规范摘要键、同成员组去重替换、按最多16个规划种子分组并保留全部路径；每个实际几何查询仍独立解析完整成员，不把规划种子冒充完整组。旧版已标记 applied 的失败组通过版本化派生迁移修复，原回执、完整旧组和尝试历史保留；其他组尝试按组身份映射，不重置预算、轮次或Native状态。加载时立即运行生产组校验器，避免再次延迟到模型阶段才失败。
+
+同时补齐图形→文字的反向执行保护：有效分类事实内的完整路径不能作为文字替换成员，查询和实际派发共用 candidate 门；只是包围框相交的邻近文字不受此阻断，篡改回执拒绝。新增实际登记→加载→生产调度校验、旧 applied 组迁移幂等、33条规划路径完整覆盖与邻近文字负例。原始真实检查点只读预检9个已有组状态全部有效，预算/Native成员未变，0模型/0CAD；不是绘图通过。实际检查命令日志 geometry-canonical-*，全量结果及CI随后追加。
+
+
+## BUG240 — 截断恢复重复读取同一完整 Native 快照
+
+来源Issue20、原始大图attempt96实机账本。模型一次局部建议在源证据门被拒（0写入），随后readonly几何组查询后的响应OUTPUT_TRUNCATED。生产恢复分支先checkpoint读取完整快照成功，紧接着又observe同一图纸；第二次读取超时。此后保存前身份检查超时，保存明确failed_before_dispatch（0unknown），没有保存成功回执；不能把working副本冒充已保存稿或重放旧写入。系统同期物理可用内存约1.2GB、工具执行出现长时间延迟；低内存是环境观察，尚未证明它是COM超时唯一原因。已主动请求用户释放非CAD程序内存，保留原CAD/writer与证据。
+
+复用已有canReuseValidatedObservation：截断恢复只先做一次新的完整读回，把同一快照交给checkpoint进行对象token、连接、文档、Native目标及操作前沿校验和源检查，再组装有界恢复摘要。不是缓存旧快照、放宽Native检查或提高token。新增task.output_retry证据事件，失败读回仍暂停，0后续修正/重放。实际Scheduler集成fixture验证一次fresh read即可恢复并完成独立区域验收；readback-fail负例仍0绘图/0retry事件。初次新增测试有unknown类型编译错误，已修正测试类型，日志保留。typecheck及40定向已通过；全量/smoke/CI与修复版实机待记。运行中的旧进程未热更新。
+
+
+22:54环境复核补充：Windows System/Kernel-Power506/507记录21:30:47进入新型待机（Lid），22:21:22恢复；22:21:55再次进入（Lid），22:46:26恢复。区间与Native读回、保存前校验的长墙钟延迟相吻合；此前“内存偏紧”的观察不能独自解释该时间缺口，保留旧诊断并追加这项已证实事实。没有修改系统电源策略，已提示回归期间接电开盖避免待机。恢复后的定向只读生命周期核对：原专用CAD PID/活动工作路径匹配，3826实体、Saved=false、ReadOnly=false、quiescent=true，1个文档；0写入。该轻量检查不是完整Native快照、Cader绑定清除或验收通过。原writer和未保存工作图保留，未启动新恢复或重放操作。
+
+
+23:12 BUG240后续：b2abf2a精确提交完整五项CI47360281743通过。旧进程同所有者续跑在get_backend_status失败，0新增Native写入；保持原writer/未保存窗口。独立未保存严格审计r2通过：3826实体源账本ID完整对应，3825未替换实体字段未变，6条旧Handle按已确认回执退休，1个新TEXT的字面值/旋转/边界与源修正一致，206641ms，0写入/0Open-SaveAs-Close-Activate。Saved=false；这不是原MCP保存回执或新基线批准。首次私有辅助脚本因切片端点组装错误漏入验证段，读取后NameError，未形成严格证明；failure.json和旧脚本保留，修正r2先保存实际读取再校验，未拿旧失败冒充通过。
+
+一次性operatorSave97脚本及具体方案已完成、编译并验证未授权时拒绝，尚未SaveAs。此前actual user operator-save74回执明确scope=operator-reviewed-save74-once-and-controlled-fork，不能作为本次新的人工SaveAs批准；已请求新的明确受控保存/恢复决定。方案绑定当前严格Native证明、原清单/账本摘要、当前代码及CI，独占新目录、不覆盖旧图、不重放、保存后严格前后一致才能关闭本轮专用writer/CAD并另建工作副本。199131476tokens、5399steps、78轮、原起点/256M/128轮/12月5日23:00:48均保留。实际审批未收到，不创建approved回执、不消费新grant、不关闭原CAD。原始35窗口/全局/最终DWG仍未验收，Issue20保持打开。
+
+
+## BUG241 — 可选几何查询失败中止有效主查询
+
+来源Issue20、attempt97真实模型/AutoCAD原始大图回归。主范围几何组校验证书实际通过；程序另外尝试padding1/2/4/8的只读建议时，8px候选出现SOURCE_GEOMETRY_EXTERIOR_CHANGED（外部重裁端点约2e-13像素差异，严格摘要拒绝）。未列入可选候选拒绝类型的错误冒泡，令有效的主查询也失败，并误触整个修正片段的evidence/model-failed交接。该次0绘图写入、0unknown，随后正常保存了未改变的3826实体待验稿。不是MCP执行故障，也不是模型已经修好。
+
+离线重现使用实际冻结索引；主框、padding1/2/4均通过，padding8被拒，旧advisory整体报错。诊断中的topology-presence开关明确是合成测试输入，不是实际源观测、CAD结果或验收。首个只测主框的诊断未重现该异常，已保留，沿调用链定位到可选建议循环后才确认根因。
+
+修复只隔离可选扩框/子框的该类拒绝，保留rejected_queries证据，绝不推荐失败范围；不改裁片数学、epsilon、外部摘要或任何主框/源/端口/Native/权限/视觉门。直接查询不通过的框仍失败。新增完全合成近重复顶点fixture：有效主框不受失败8px建议污染，原图/报告/账本不变；真实DSH/Scheduler集成完成主框受控事务并保留原负例。另澄清工具与Skill能力：优先参数化primitive，线宽是已实现覆盖参数，不等于支持HATCH/SOLID或任意填充；任何点状覆盖仍须独立源、拓扑及实际渲染校验。没有针对该图案硬编码几何。
+
+类型检查、37定向、1546全量0skip（71670ms）和smoke已通过；随后补齐能力表述与提示语，最终复验和CI另记。原始待验稿正在独立严格Saved/只读重开复核；修复版实机尚待加载，不以离线诊断或单元通过冒充真实绘图完成。
+
+
+## BUG242 — 只读局部通过误作废无关窗口及重复就绪持久化
+
+来源Issue20及attempt98大图回归的有限多轮扫描；此前死循环假设已被后续真实观察/游标推进否定，不能与本项混淆。源码确认：observedScopePass且没有Native写入时，仍执行全区域native_path_revision_invalidates_whole_snapshot；已awaiting且ID/checks未变的恢复区域还会先写drawing再写awaiting。实际清单已近100MB，额外序列化/历史复制与重新检查拖慢验收。当前所有者的无关已验窗口被误作废这一结果由合成集成fixture重现，不冒充实机已观察过的验收通过丢失。
+
+修复：恢复就绪始终保留原始新Native/全图/逐项校验，只跳过状态、IDs、checks均未变时的重复持久化。局部只读通过只复用inspectSourceRepair真实前后括号留下的完整Native快照；无关verified窗口必须再次通过既有sourceWindowPairsAccepted针对当前Native/source/document/view的完整校验，陈旧绑定仍失效，当前局部通过不能授予完整窗口或任务通过。真实写入和其它无法证明无写入的路径仍作废旧证据；只读检查点可使用同一份已验证快照，不新增截图或Native请求。失败报告保留。
+
+101项定向通过。新增用例由同一Scheduler预热生成完整有效窗口，再验证只读No-op保留其原始证据且当前区域仍走新完整窗口；陈旧快照强制重验、外部Native漂移拒绝；恢复就绪重复持久化为0但仍要求新的完整窗口或拒绝Native漂移。旧83a2e87函数的隔离负向对照在保留证据断言处确实失败；固定版同用例通过。首个直接TS测试命令和首版私有negative probe分别因fixture .js/私有导入路径错误失败，日志保留；修正为仓库dist测试入口和绝对导入后才取得上述有效对照。不是CAD或模型失败。
+
+原始证据：noop-evidence-*.log及旧函数隔离fixture，均在私有runs。全量/CI和修复版真实CAD加载另记；原35窗口/全局/最终DWG仍未通过。
+
+BUG242最终本地125定向/1551全量/typecheck/smoke通过；首轮full仅bootstrap时点假设失败，改成两个pending区域覆盖下一frontier，仍要求3/2新读取。实机旧代码未热改，准备在严格证据审核及精确提交CI后受控加载。最新待机造成CHECKPOINT_READBACK_FAILED但0unknown，用户仅延长原时限到12月6日23:00:48，其它总上限和计数保留。当前Saved=false未作为Saved恢复证据。
+
+## BUG243 — 前16条规划路径被误用为完整子对象修复白名单
+
+2026-12-05 / Issue20。原始大图静态诊断确认：完整小对象位于已独立定位的当前缺陷框内、4条路径均为当前owner且已ACK，但不含初始first16提示路径，sourceLabelGroup报OUTSIDE_REPAIR_SCOPE。较大范围合法不能消除此缺口，增加Prompt无法修复该程序门。旧提示列表仍限16且冻结key不变；Harness在同一受控缺陷crop内重新计算全部真实相交的本owner已确认路径，文字/几何组查询及派发共同使用，恢复完整子对象的合法入口。框外/其它owner/无原始anchor/unknown/漏成员仍拒绝；不扩大缺陷crop，不跳过两次源读取、源隔离与覆盖、端口外部证书、Native、权限、串行ACK或局部/完整窗口/全图/DWG验收。104定向和typecheck通过，完整/负对照/实机结果另记。
+
+BUG243最终本地复验：pnpm typecheck、1561/1561全量（0skip，63152ms）和pnpm smoke通过；108项定向已覆盖纯Native文字诊断回归。隔离4b519ba旧runIndexedRegions的同一DSH新用例按预期失败于缺少create:text，当前实现通过，0真实模型/CAD调用。首轮1558/1559失败已保留：空路径提示被新scope错误拒绝，现保留空scope的原生文字诊断，并加无锚点不得批准路径及未定位fallback不得扩展的负例。原图冻结索引复查：同一完整子对象4成员可查询，当前缺陷内46个本owner已确认成员与16条提示分离，原key/index/work均不变；这仍不代表源纯文字或视觉通过。原始日志query-membership-*、旧函数负对照及label-child-membership-fixed-static-audit均在私有runs。待精确提交CI和真实受控恢复，整图仍未通过。
+
+## BUG244 — 拒绝反馈缺少可修正的具体信息
+
+2026-12-05 / Issue20，来源attempt99真实Main。几何提案连续被EXTERIOR_CONNECTION_REQUIRED拒绝但只有完整端口表，没有明确漏接项；局部OCR请求越界则被包装为LOCALIZATION_UNAVAILABLE，实际reason为LOCATION_SCOPE_INVALID，易被误解为服务故障。现在保留全部原端口匹配条件及容差，收集全部缺失端口索引，仅把程序计算的原group精确引用/坐标返回为connection_diagnostic，不生成/修正线段、不吸附、不授权。已知定位范围错误返回标准query refusal、当前原始坐标frame/owner_view与使用原缺陷默认范围的只读重试入口，其它服务/资源失败不改类。118定向/typecheck通过，新代码尚未加载到旧实机进程；整图仍未通过。
+
+BUG244最终复验：typecheck、118定向、1570/1570全量（0skip，60554ms）、smoke通过；隔离13ecb98旧编译器/旧Harness的两项新增断言均预期失败，固定版通过，0真实模型/Native调用。旧错误/日志均保留。真实进程仍为958d9d2，不能宣称已热加载新TS。
+
+## BUG245 — 概览结果覆盖未解决的高清缺陷
+
+2026-12-06 / Issue20。原始大图真实轨迹确认：独立高清局部曾判失败，之后不相交位置的文字修正并未消除该处差异，但较大配对窗口返回pass。此时其它窗口仍失败，尚未观察到整图错误完成；已证实的是概览漏检和旧调度可能抹掉局部待验状态的缺口。
+
+复用原SourceWindow配对、独立定位、真实局部截图、报告Schema和Native前后读回。将已失败/不确定/中断的细节范围与实际原报告SHA持久化为待验义务；概览pass不能删除。完整窗口通过前，程序补做相同源坐标范围的真实配对检查，单独核对旧主张；旧主张不是标准答案，真实证据可否定误报，不能强迫修改。每个局部结果绑定源/文档/原crop、显式条件与完整Native读回；成功解析仍不足以通过。取消时保留实际请求范围，不能补造模型报告或读回。
+
+细节复用摘要使用窗口内完整Native实体记录，不能只用实体ID/包围框目录。端点或样式变化即使包围框相同也重新待验；当前源/文档、旧主张变化也重新待验。旧泛化局部pass不自动算作新显式复核；完整35窗口、全局与保存重开DWG门不变，不修改原始失败记录。新增报告条件ID遵守共享Schema的64字符限制，完整目标哈希仍参与绑定。
+
+121项定向与typecheck通过，旧72aec68验证器隔离负对照预期失败：它错误接受删除高清义务的概览bundle。首轮全量1583/1586的失败保留，分别为新额外高清检查的旧计数断言、过长条件ID导致格式修复、扩大停止条件影响旧uncertain调度；现恢复原概览调度语义、修正Schema ID，并增加真实DSH协议夹具覆盖。全量、CI与修复版实机加载另记，不能宣称整图通过。
+
+BUG245最终本地检查：121定向、1586/1586全量（0skip，100432.8381ms）、typecheck和smoke通过。目录摘要替换为完整局部Native记录摘要、64字符报告条件ID、取消/归档pending范围及真实DSH协议夹具均覆盖。实际加载/整图回归仍待验，原错误证据不删除。
+
+BUG245续跑补充：prepareCheckpointResume原先会删除旧owner的window_review；仅在当前调度持久化义务不足以覆盖冷恢复。现先提取该报告内真实失败/取消的细节范围与旧报告摘要，再移除旧窗口和全部旧解决记录；负证据跨恢复保留，视觉通过不继承。三个冷恢复负例覆盖失败、取消和已有义务；原清单字节摘要不变，新Native ID/原有unknown拒绝不变。57项定向/typecheck已过，完整/CI另记。
+
+冷恢复补充最终验证：typecheck、57定向、1589/1589全量（0skip）及smoke通过；a446旧函数隔离负对照三个断言均失败，修复版通过。a446原提交CI已成功；补充提交/实机加载单列。低内存及现有保存核验不伪装unknown写入或整图质量通过。
+
+## BUG246 — 新候选迁移错误地使用历史容器归属
+
+2026-12-06 / Issue20。4079077虽通过fixture/CI，在真实冻结清单的零Native/零模型静态迁移校验仍拒绝172个邻窗归档记录：报告review_scope绑定另一source_tile，而所在历史容器是当前区域。该候选尚未进入真实恢复，未影响原CAD；这不是CAD写入未知。仅跳过错误会丢失条件，按容器扩大范围也不合法。
+
+现在从各区域历史汇总实际负证据，按原报告声明的source_tile及同源绝对crop分配；无声明的旧报告只能按实际包含范围分配，找不到范围或声明与crop冲突仍拒绝。当前调度和冷恢复复用同一目录；删除旧报告前保留正确owner的义务，不继承旧视觉通过、不改写旧清单。真实冻结清单复查459个细节条件在8个owner保留，已知漏检点仍在；这是状态/坐标验证，不是视觉通过。另有静态取景估算，不作为已实现的批量复核能力。
+
+最终typecheck、78定向、1593/1593全量（0skip，84367.9827ms）和smoke通过；隔离407旧prepareCheckpointResume在“条件仅位于邻窗归档”断言上预期失败，新实现通过。初次测试直接源导入路径失败、负对照输出文件重名失败均保留，改用包导出和独立文件后获得有效结果。当前3805实体Saved=true，严格Native与重开副本/源账本全部一致，0unknown；完整35窗口/全局/最终DWG仍未通过。CI和新TS实机消费另记。
+
+## BUG247 — 高清义务的重复复核成本
+
+2026-12-06 / Issue20，来自BUG245/246真实冻结清单：459个历史细节条件虽合法保留，逐条重新截图/模型调用会重复观察相邻像素并挤占同一任务剩余预算。不是提高6000步/256M上限，也不删除条件。
+
+新增受控同窗分组：共享范围最长边最多256原图像素、每组最多24个独立条件；较大原范围保持单独验证。每个目标仍有单独checklist ID，缺失/uncertain/范围或成员改变均不通过；原35窗口/全局/DWG另验。共享真实报告只保存一次，以完整目标/范围摘要引用，不合成模型结论。源图显示放大附带原坐标转换，不创造细节；原生plot_frame真实内容须在横纵方向均达到每源像素4个像素，不能用PNG外边尺寸或插值冒充。失败/取消保留义务；局部复核重新计算本次裁片内可见条件和坐标，不把其它子目标硬塞进小裁片。旧主张保留原始证据，仅向模型提供无猜测坐标/实体ID的待证语义摘要。
+
+100项定向、1608/1608全量（0skip，63125.3562ms）、typecheck/smoke通过。真实DSH/Schema/图片装配夹具中，两个相邻条件用一次共享复核，连同两个原概览共3次capture回调；隔离dbcfafc旧函数实为4次并在新增断言预期失败。都是确定性模型/Native夹具，0真实模型/CAD新调用。真实冻结清单按程序规划为175组，459/459 key保留；这只是计划，失败后的定位/局部复核及原完整窗口/全局/DWG还会产生实际费用，不能宣称已节省284次真实调用或已通过。首版测试把无Native目录场景误当两个概览，已修成具有实际fixture目录的两概览并保留失败日志。新运行时实机消费和精确CI另记。
+
+## BUG248 — 冷恢复丢弃已确认事实的局部修复seed
+
+2026-12-06 / Issue20，已证实。attempt100真实双图片装配正常，但seed保留旧owner的evidence_sha256；清除旧报告后Scheduler计算当前key不同，合法局部组被静默丢弃，退回完整窗口和默认成员。用现有证据key函数重算当前epoch，binding/3重装一次；不修改原清单、授权或预算。冻结清单静态重放与新增两类旧revision fixture通过；旧0e2函数预期失败。新代码真实消费待验。
+
+## BUG249 — 已确认源事实未进入独立视觉复核
+
+2026-12-06 / Issue20，装配缺口已证实，是否导致每一处既往误报不能一概归因。统一校验真实CLI回执及源SHA、排除被替代事实，只注入当前裁片可见交集；局部/配对/细节/全局V问题复用，缓存和细节解决记录绑定同一事实摘要。源文字/方向/图形分类已确认仍不能代替实际CAD质量判断。DSH双图片请求与范围/篡改/替代/缓存更新集成覆盖；旧0e2配对函数在实际question缺事实断言预期失败。新代码真实V消费待验。
+
+## BUG250 — 共享细节报告解决记录读取空bundle
+
+2026-12-06 / Issue20，组件层证实，未观测为attempt100实际CAD异常。共享报告规范化后单项只含group_key；调度仍对detail.bundle摘要会遇到undefined。改取对应实际共享bundle，不制造报告/通过。完整Scheduler fixture两项独立条件共用一份有效报告并存储真实摘要；隔离旧runIndexedRegions预期ERR_INVALID_ARG_TYPE。1616全量/typecheck/smoke通过；真实消费与精确提交CI另记。
+
+BUG248/249 实机补充（2026-12-06，5b6484c）：原始大图attempt101首次真实局部复核实际使用36×42裁片且携带校验的确认事实，报告有效fail；随后Main自主选择文字组及批次执行，7个Native修改确认，独立读回及自动近景视觉通过本批，0unknown。证实这两项修复在真实链路消费，不把源事实当成CAD通过。全部35窗口/全局/保存重开DWG仍待验，BUG250真实消费仍待验。原图与封存账本/旧失败未变。
+
+## BUG251 — 渐进修正的视觉入口忽略Main问题，只返回旧观察
+
+2026-12-06 / Issue20，代码缺口已证实：已有cader_review_cad_view向controlledReview传question和signal，但indexed修正绑定的inspectRepair没有入参，复用旧失败并忽略新只读问题。真实Main报告某缺陷已不存在而不写，不能据此证明V误报；需要独立核对，而原入口缺少这条路径。
+
+复用现工具/inspectSourceRepair/reassessCadView和原串行Scheduler：固定原范围与要求，将Main问题作为不具授权的假设，提供实际Native记录（含无bbox时已ACK源工作项映射），保留源事实，复用有效实际截图。先持久化请求，再单次独立复核；改写问题复用同一原观察链的结果，失败/取消保留待验，原V失败不改写。原始报告摘要作为epoch根，复核自身报告不产生可无限重投的新epoch。预provider单轮预算拒绝单独记deferred并让原Scheduler续跑。Main未调用而只读结束时程序补做同入口；pass后再次核对Native，仍不授予整区/任务通过。
+
+类型检查、90项早期定向、83项含旧路径兼容的定向、最终1633/1633全量（0skip，56521.2557ms）与smoke通过，均组件/真实DSH加确定性模型/Native夹具。首次全量1631中两项失败，暴露第一次索取观察被误当新复核，已修正并保留旧失败；不能算实际AutoCAD通过。初版Native事实误取空间摘要导致TS拒绝，随后改用完整读回与ACK映射；fixture最初无bbox，新增非空顶点断言发现并补齐。新实现实机消费与精确提交CI待验。
+
+BUG251真实消费补充（2026-12-06，c66fb5e）：原始大图attempt102的Main自主调用原受控视觉工具，并完成同一实际图像/原要求下的独立重审；Native前后摘要一致、源事实保留，结果有效fail且4项缺陷未清除。既往失败保留，0unknown，全部完整验收仍待通过。这证明入口被真实模型和CAD链路消费，不证明V此前误报、不证明整个缺陷或图纸已解决。
