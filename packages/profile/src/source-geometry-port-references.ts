@@ -22,6 +22,16 @@ export function sourceGeometryPortReferences(group: PortGroup) {
     });
 }
 
+/** Describe only the exact missing vertices found by the compiler. This is
+ * repair feedback, never a snapped proposal, permission or source verdict. */
+export function sourceGeometryConnectionFeedback(error:unknown,group:PortGroup){
+    if(!(error instanceof Error)||error.message!=='SOURCE_GEOMETRY_EXTERIOR_CONNECTION_REQUIRED')return {};
+    const ids=(error.cause as {missing_protected_port_indices?:unknown}|undefined)?.missing_protected_port_indices;
+    if(!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length||ids.some(n=>!Number.isSafeInteger(n)||n<0||n>=group.protected_ports.length))return {};
+    const ports=sourceGeometryPortReferences(group);
+    return {connection_diagnostic:{required_port_count:ports.length,missing_protected_ports:ids.map(n=>ports[n]!),coordinate_system:'original-source-pixels; exact geometric clip vertices',all_required:true,proposal_not_modified:true,not_source_approval:true}};
+}
+
 /** Resolve only explicitly selected endpoints AFTER numeric frame conversion.
  * References are bound by the caller's unchanged group/source/index digest
  * gate. Numeric points are never snapped or clamped to a nearby port. */

@@ -868,3 +868,9 @@ BUG242最终本地125定向/1551全量/typecheck/smoke通过；首轮full仅boot
 2026-12-05 / Issue20。原始大图静态诊断确认：完整小对象位于已独立定位的当前缺陷框内、4条路径均为当前owner且已ACK，但不含初始first16提示路径，sourceLabelGroup报OUTSIDE_REPAIR_SCOPE。较大范围合法不能消除此缺口，增加Prompt无法修复该程序门。旧提示列表仍限16且冻结key不变；Harness在同一受控缺陷crop内重新计算全部真实相交的本owner已确认路径，文字/几何组查询及派发共同使用，恢复完整子对象的合法入口。框外/其它owner/无原始anchor/unknown/漏成员仍拒绝；不扩大缺陷crop，不跳过两次源读取、源隔离与覆盖、端口外部证书、Native、权限、串行ACK或局部/完整窗口/全图/DWG验收。104定向和typecheck通过，完整/负对照/实机结果另记。
 
 BUG243最终本地复验：pnpm typecheck、1561/1561全量（0skip，63152ms）和pnpm smoke通过；108项定向已覆盖纯Native文字诊断回归。隔离4b519ba旧runIndexedRegions的同一DSH新用例按预期失败于缺少create:text，当前实现通过，0真实模型/CAD调用。首轮1558/1559失败已保留：空路径提示被新scope错误拒绝，现保留空scope的原生文字诊断，并加无锚点不得批准路径及未定位fallback不得扩展的负例。原图冻结索引复查：同一完整子对象4成员可查询，当前缺陷内46个本owner已确认成员与16条提示分离，原key/index/work均不变；这仍不代表源纯文字或视觉通过。原始日志query-membership-*、旧函数负对照及label-child-membership-fixed-static-audit均在私有runs。待精确提交CI和真实受控恢复，整图仍未通过。
+
+## BUG244 — 拒绝反馈缺少可修正的具体信息
+
+2026-12-05 / Issue20，来源attempt99真实Main。几何提案连续被EXTERIOR_CONNECTION_REQUIRED拒绝但只有完整端口表，没有明确漏接项；局部OCR请求越界则被包装为LOCALIZATION_UNAVAILABLE，实际reason为LOCATION_SCOPE_INVALID，易被误解为服务故障。现在保留全部原端口匹配条件及容差，收集全部缺失端口索引，仅把程序计算的原group精确引用/坐标返回为connection_diagnostic，不生成/修正线段、不吸附、不授权。已知定位范围错误返回标准query refusal、当前原始坐标frame/owner_view与使用原缺陷默认范围的只读重试入口，其它服务/资源失败不改类。118定向/typecheck通过，新代码尚未加载到旧实机进程；整图仍未通过。
+
+BUG244最终复验：typecheck、118定向、1570/1570全量（0skip，60554ms）、smoke通过；隔离13ecb98旧编译器/旧Harness的两项新增断言均预期失败，固定版通过，0真实模型/Native调用。旧错误/日志均保留。真实进程仍为958d9d2，不能宣称已热加载新TS。

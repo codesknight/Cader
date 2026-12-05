@@ -109,7 +109,7 @@ export{normalizeLegacyVisionTimeout}from'./interrupted-source-resume.js';
 export {sourceSegmentInterval,splitSourceGeometry,sourceExteriorSegments} from './source-geometry-clip.js';
 export {sourceGeometryPixelShapes,sourcePrimitivePath,sourceGeometryTargets,sourceGeometryPenBounds,sourceGeometryScopeFeedback} from './source-geometry-primitives.js';
 export {isProgressiveStageSubmission,progressiveStageTools,progressiveResponseCode,progressiveRecoveryEvidence} from './progressive-response.js';
-export {sourceGeometryPortReferences,sourceGeometryResolvedPixelShapes} from './source-geometry-port-references.js';
+export {sourceGeometryPortReferences,sourceGeometryConnectionFeedback,sourceGeometryResolvedPixelShapes} from './source-geometry-port-references.js';
 export {sourceGeometryGroup} from './source-geometry-group.js';
 export {sourceGeometryBoundaryContext,sourceGeometryQueryAlternatives,SOURCE_GEOMETRY_WIDTH_CAPABILITY} from './source-geometry-query-alternatives.js';
 

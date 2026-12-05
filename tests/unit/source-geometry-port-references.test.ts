@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {assertToolArguments,sourceGeometryPrimitiveSchema} from '@cader/dsh-adapter';
-import {sourceGeometryPortReferences,sourceGeometryResolvedPixelShapes,sourceGeometryCandidate,sourceGeometryGroup,sourceDigest} from '@cader/profile';
+import {sourceGeometryPortReferences,sourceGeometryConnectionFeedback,sourceGeometryResolvedPixelShapes,sourceGeometryCandidate,sourceGeometryGroup,sourceDigest} from '@cader/profile';
 import {geometryFixture} from './source-geometry-fixture.js';
 
 const group:any={bounds:[100,200,180,260],protected_ports:[{side:'left',coordinate:217.25},{side:'right',coordinate:228.5},{side:'top',coordinate:135.5},{side:'bottom',coordinate:160.25}]};
@@ -35,7 +35,22 @@ test('compiler binds references to the exact queried group and preserves exterio
     assert.equal(actual.targets.length,3);assert.equal(g.exterior_certificate.equivalent,true);
     assert.deepEqual(actual.inside[0]!.points,[[50,60],[90,60]]);
     assert.throws(()=>sourceGeometryCandidate(f.index,f.work,g,{...p,group_ref:'0'.repeat(64)}),/GROUP_CHANGED/);
-    assert.throws(()=>sourceGeometryCandidate(f.index,f.work,g,{...p,shapes:[{kind:'line',start:[50,60],end:[89,60]}]}),/EXTERIOR_CONNECTION_REQUIRED/,'Numeric raster-edge coordinates are NOT silently snapped');
+    assert.throws(()=>sourceGeometryCandidate(f.index,f.work,g,{...p,shapes:[{kind:'line',start:[50,60],end:[89,60]}]}),error=>{
+        assert.equal((error as Error).message,'SOURCE_GEOMETRY_EXTERIOR_CONNECTION_REQUIRED');
+        assert.deepEqual((error as Error).cause,{missing_protected_port_indices:[1]});
+        const feedback=sourceGeometryConnectionFeedback(error,g).connection_diagnostic!;
+        assert.deepEqual(feedback.missing_protected_ports,[sourceGeometryPortReferences(g)[1]]);
+        assert.equal(feedback.required_port_count,2);assert.equal(feedback.proposal_not_modified,true);return true;
+    },'Numeric raster-edge coordinates are NOT silently snapped');
     assert.throws(()=>sourceGeometryCandidate(f.index,f.work,g,{...p,shapes:[{kind:'line',start:{protected_port:0},end:[91,60]}]}),/TARGET_OUTSIDE_SCOPE/);
     assert.equal(f.work.pending_source_geometry,undefined);assert.equal(f.work.active_batch,undefined);
+});
+
+for(const indices of [[],[0,0],[-1],[4],[.5],[NaN],['0']]as const)test('connection feedback refuses invalid compiler indices '+JSON.stringify(indices),()=>{
+    assert.deepEqual(sourceGeometryConnectionFeedback(Error('SOURCE_GEOMETRY_EXTERIOR_CONNECTION_REQUIRED',{cause:{missing_protected_port_indices:indices}}),group),{});
+});
+test('all missing protected vertices are reported without inventing a line proposal',()=>{
+    const error=Error('SOURCE_GEOMETRY_EXTERIOR_CONNECTION_REQUIRED',{cause:{missing_protected_port_indices:[1,3]}}),before=structuredClone(group);
+    assert.deepEqual(sourceGeometryConnectionFeedback(error,group).connection_diagnostic!.missing_protected_ports,[sourceGeometryPortReferences(group)[1],sourceGeometryPortReferences(group)[3]]);
+    assert.deepEqual(group,before);assert.deepEqual(sourceGeometryConnectionFeedback(Error('OTHER'),group),{});
 });

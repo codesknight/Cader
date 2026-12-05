@@ -70,12 +70,14 @@ export function sourceGeometryCandidate(index: ReferenceIndex, work: SourceWorkl
     const inside = sourceGeometryTargets(index.source, proposal.bounds, sourceGeometryResolvedPixelShapes(group, proposal.shapes, proposal.coordinate_space));
     // Raster proximity cannot prove CAD connectivity. Every preserved exterior
     // endpoint must have an exact replacement vertex at the same boundary.
-    for (const port of group.protected_ports) {
+    const missing_protected_port_indices:number[]=[];
+    for (const [portIndex,port] of group.protected_ports.entries()) {
         const vertical = port.side === 'left' || port.side === 'right';
         const edge = group.bounds[port.side === 'left' ? 0 : port.side === 'right' ? 2 : port.side === 'top' ? 1 : 3];
         if (!inside.some(item => item.points.some(p => Math.abs(p[vertical ? 0 : 1] - edge) < 1e-7 && Math.abs(p[vertical ? 1 : 0] - port.coordinate) < 1e-7)))
-            throw Error('SOURCE_GEOMETRY_EXTERIOR_CONNECTION_REQUIRED');
+            missing_protected_port_indices.push(portIndex);
     }
+    if(missing_protected_port_indices.length)throw Error('SOURCE_GEOMETRY_EXTERIOR_CONNECTION_REQUIRED',{cause:{missing_protected_port_indices}});
     for (const item of inside) {
         const t = index.tiles[group.owner]!.owner;
         item.owner_point = [(t[0] + t[2]) / 2, (t[1] + t[3]) / 2];

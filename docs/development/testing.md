@@ -904,3 +904,7 @@ BUG243最终本地复验：pnpm typecheck、1561/1561全量（0skip，63152ms）
 据现有工具Schema和本次真实选择补充Skill：独立读者拒绝拟合候选后，Main仍可通过已存在的单path直接proposal提出源图可见的简单笔画，不必把整段混合公式塞进graphic-group；candidate_ref与path互斥，全部源/Native/权限/视觉/修正次数门保持。只是已实现能力说明，不新增执行入口或承诺修复通过；后续实际资源加载和选择单列。BUG243精确提交958d9d2五项CI已通过，Issue20#issuecomment-7440367326已更新，原任务仍未整图通过。
 
 单路径能力说明最终复验：pnpm typecheck、1561/1561全量（0skip，88678ms）及pnpm smoke通过。只补齐已有direct path/candidate_ref互斥能力的说明，未改工具Schema、Native执行或验收实现；真实采用及最终图纸质量仍待证据。
+
+BUG244：pnpm typecheck与118项定向（6310ms，0skip）通过。新DSH定位越界用例验证0本地OCR/0源读者/0CAD写入，具体query错误及合法默认范围重试提示；端口用例验证真实编译器全部漏接索引和精确绑定反馈，非法索引不得生成反馈，数值边缘仍拒绝、不吸附。全量/旧函数负对照/CI另记，真实旧958d9d2进程尚未消费新TS。
+
+BUG244最终复验：typecheck、118定向、1570/1570全量（0skip，60554ms）、smoke通过；隔离13ecb98旧编译器/旧Harness的两项新增断言均预期失败，固定版通过，0真实模型/Native调用。旧错误/日志均保留。真实进程仍为958d9d2，不能宣称已热加载新TS。

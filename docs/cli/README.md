@@ -1046,3 +1046,5 @@ A readonly local repair observation does not complete its original window. It pr
 The first16 paths shown for a local repair are planning hints, not a complete-object allowlist. Within the same localized defect crop, Harness recomputes acknowledged owned membership for both queries and dispatch, so Main may select a complete child omitted from those hints. Complete membership, independent source evidence, Native, permission and visual checks remain mandatory; unrelated, incomplete and unknown writes remain blocked.
 
 Single-path refinement accepts either a fitter candidate_ref or a direct path hypothesis in original source pixels, never both. A rejected fitter candidate does not disable this entry. Direct proposals still require the same source, Native, permission, revision-limit and visual checks.
+
+An out-of-scope local analysis returns SOURCE_LABEL_LOCATION_SCOPE_INVALID with the current source frame/owner view and a readonly default-scope retry, rather than an OCR-service failure. Missing geometric connections return every missing protected_port reference in connection_diagnostic. The proposal stays rejected; Harness does not add or snap lines.
