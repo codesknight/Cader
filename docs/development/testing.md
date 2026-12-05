@@ -940,3 +940,9 @@ Node24.9.0、pnpm11.28.5，最终pnpm typecheck通过；pnpm test 1633/1633、0s
 Main low候选配置曾通过1616/1616（0skip、56414.8736ms）、typecheck/smoke，真实请求/工具/Native回执有一失败及后续局部成功，不能只报成功。候选初版CRLF重复被字节保护在变更前拒绝；第二版正确。审计证据首选首个low agent而缺工具，也被断言拒绝，改为关联实际成功agent并同时记录先前max-tokens失败。仓库默认已恢复off，新最终默认配置复验与精确CI另记。没有把候选或新TS静态通过冒充整图实测通过。
 
 BUG251最终默认配置复验：恢复仓库Main渐进off后，pnpm typecheck、1633/1633全量（0skip、58435.1212ms）及smoke再次通过。隔离4769040旧runIndexedRegions运行新增三项真实DSH确定性场景，三项均在额外复核次数0而预期1的断言失败；当前实现通过，0真实模型/Native调用。旧全量/测试装配失败保留。当前Saved=true的3792实体严格Native与已保存重开副本一致，3789旧实体字段完全未变，其余变化全部对应本轮已ACK的局部替换，源ID完整、0unknown；只读观察492031ms、0新Open/SaveAs/Close/Activate。仍不是整图验收，新TS实机消费待验。
+
+### 2026-12-06 / Issue20 / BUG251真实消费
+
+c66fb5e在原始大图attempt102实际运行，Main自主调用受控视觉入口，独立重审已完成；实际图片证据及原要求相同、Native前后摘要一致，结果有效fail并保留4项缺陷，0unknown、quality_accepted=false。私有证明actual-readonly-reassessment-proof.json包含报告/原报告/manifest摘要及预算快照，不把该负向真实消费写成整图通过。此次仅更新脱敏文档，未改产品代码；文档提交的本地检查与CI另记。
+
+文档提交本地复验：pnpm typecheck、pnpm test 1633/1633（0skip、59045.3184ms）及pnpm smoke通过。smoke明确realModelEvaluated/cadEvaluated/fullAppProfileEvaluated均为false；真实消费只引用上述独立attempt102证据。精确提交CI后续核对。
