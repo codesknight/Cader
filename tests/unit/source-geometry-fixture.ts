@@ -3,8 +3,9 @@ import {mkdtemp,readFile} from 'node:fs/promises';import {resolve} from 'node:pa
 import {IMAGE_VIEW_PREPARATION,SOURCE_GEOMETRY_ROLE_REVISION} from '@cader/dsh-adapter';
 import {sourceGeometryGroup,sourceGeometryCandidate,sourceGeometrySupportInput,assertSourceGeometryEvidence,prepareSourceGeometryRevision,reconcileSourceBatch,verifySourceCheckpoint,finalizeSourceGeometryRevision,sourceItemOperation,createSourceWorklist,sourceDigest,reconcileKnownSourceCheckpoint} from '@cader/profile';
 
-export function geometryFixture(options?:{protectedText?:boolean;historicalWidth?:number;crossing?:boolean}):any{
+export function geometryFixture(options?:{protectedText?:boolean;historicalWidth?:number;crossing?:boolean;badOptionalExterior?:boolean}):any{
  const items:any[]=[{id:'old',kind:'path',status:'proposal',points:[[60,60],[70,59],[80,60]],closed:false,stroke_width:options?.historicalWidth??1,bounds:[60,59,80,60],pixel_length:21},{id:'safe',kind:'path',status:'proposal',points:[[150,150],[160,150]],closed:false,stroke_width:1,bounds:[150,150,160,150],pixel_length:10}];
+ if(options?.badOptionalExterior)items.push({id:'near_vertex',kind:'path',status:'proposal',points:[[95,20],[95,30],[95+1e-10,30],[95,60]],bounds:[95,20,95+1e-10,60],closed:false,stroke_width:1,pixel_length:40,owner_point:[70,70]});
  if(options?.crossing)Object.assign(items[0],{points:[[30,60],[110,60]],bounds:[30,60,110,60],pixel_length:80});
  if(options?.protectedText)items.push({id:'label',kind:'text',status:'proposal',text:'SAFE',bounds:[90,50,110,90],quad:[[90,50],[110,50],[110,90],[90,90]],score:1,alternatives:[]});
  const index:any={version:1,source:{sha256:'a'.repeat(64),width:200,height:200},engine:{coordinate_system:'original-pixels-top-left-y-down'},coverage:{},semantics:'not_verified',quality_accepted:false,tiles:[{owner:[0,0,100,200],view:[0,0,130,200]},{owner:[100,0,200,200],view:[70,0,200,200]}],items};

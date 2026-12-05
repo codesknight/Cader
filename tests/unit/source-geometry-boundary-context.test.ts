@@ -45,6 +45,25 @@ test('a clear raster boundary provides no expansion advice',()=>{
     assert.equal(sourceGeometryBoundaryContext(f.index,f.work,f.group,scope,f.report).suggestions.length,0);
 });
 
+test('an optional exterior-certificate refusal does not poison a valid primary query or weaken the rejected box',()=>{
+    const f=fixture();
+    // A synthetic nearly repeated vertex outside the primary ROI. Splitting
+    // this path in the8px expansion changes an endpoint below1e-8; the exact
+    // exterior certificate must STILL reject it. No private drawing fixture.
+    const path:any={id:'near_vertex',kind:'path',status:'proposal',points:[[95,20],[95,30],[95+1e-10,30],[95,60]],bounds:[95,20,95+1e-10,60],closed:false,stroke_width:1,pixel_length:40,owner_point:[70,70]};
+    f.index.items.push(path);f.work.items[path.id]={status:'committed',entity_ids:[3],operation_ids:['fixture-near']};f.work.index_sha256=sourceDigest(f.index);
+    const primary=sourceGeometryGroup(f.index,f.work,[50,50,90,90],scope),before=sourceDigest({index:f.index,work:f.work,primary,report:f.report});
+    assert.throws(()=>sourceGeometryGroup(f.index,f.work,[42,42,98,98],scope),/SOURCE_GEOMETRY_EXTERIOR_CHANGED/);
+    const result=sourceGeometryBoundaryContext(f.index,f.work,primary,scope,f.report);
+    assert.deepEqual(result.suggestions.map(s=>s.padding),[1,2,4]);
+    assert.deepEqual(result.rejected_queries,[{padding:8,bounds:[42,42,98,98],reason:'SOURCE_GEOMETRY_EXTERIOR_CHANGED'}]);
+    assert.equal(sourceDigest({index:f.index,work:f.work,primary,report:f.report}),before);
+    assert.equal(result.native_writes_dispatched,0);assert.equal(result.quality_accepted,false);
+    // Directly querying the bad primary remains a hard refusal, even through
+    // boundary-context construction; only optional candidates are isolated.
+    assert.throws(()=>sourceGeometryBoundaryContext(f.index,f.work,{...primary,bounds:[42,42,98,98]},scope,{...f.report,bounds:[42,42,98,98]}),/SOURCE_GEOMETRY_EXTERIOR_CHANGED/);
+});
+
 for(const fault of ['source','bounds','stale-group','changed-index','unknown','busy'] as const)test('boundary advice retains evidence/transaction gate: '+fault,()=>{
     const f=fixture();
     if(fault==='source')f.report.source_sha256='b'.repeat(64);

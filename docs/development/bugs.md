@@ -838,3 +838,14 @@ BUG237–238最终离线复验：typecheck、81定向、1524全量0skip、smoke�
 23:12 BUG240后续：b2abf2a精确提交完整五项CI47360281743通过。旧进程同所有者续跑在get_backend_status失败，0新增Native写入；保持原writer/未保存窗口。独立未保存严格审计r2通过：3826实体源账本ID完整对应，3825未替换实体字段未变，6条旧Handle按已确认回执退休，1个新TEXT的字面值/旋转/边界与源修正一致，206641ms，0写入/0Open-SaveAs-Close-Activate。Saved=false；这不是原MCP保存回执或新基线批准。首次私有辅助脚本因切片端点组装错误漏入验证段，读取后NameError，未形成严格证明；failure.json和旧脚本保留，修正r2先保存实际读取再校验，未拿旧失败冒充通过。
 
 一次性operatorSave97脚本及具体方案已完成、编译并验证未授权时拒绝，尚未SaveAs。此前actual user operator-save74回执明确scope=operator-reviewed-save74-once-and-controlled-fork，不能作为本次新的人工SaveAs批准；已请求新的明确受控保存/恢复决定。方案绑定当前严格Native证明、原清单/账本摘要、当前代码及CI，独占新目录、不覆盖旧图、不重放、保存后严格前后一致才能关闭本轮专用writer/CAD并另建工作副本。199131476tokens、5399steps、78轮、原起点/256M/128轮/12月5日23:00:48均保留。实际审批未收到，不创建approved回执、不消费新grant、不关闭原CAD。原始35窗口/全局/最终DWG仍未验收，Issue20保持打开。
+
+
+## BUG241 — 可选几何查询失败中止有效主查询
+
+来源Issue20、attempt97真实模型/AutoCAD原始大图回归。主范围几何组校验证书实际通过；程序另外尝试padding1/2/4/8的只读建议时，8px候选出现SOURCE_GEOMETRY_EXTERIOR_CHANGED（外部重裁端点约2e-13像素差异，严格摘要拒绝）。未列入可选候选拒绝类型的错误冒泡，令有效的主查询也失败，并误触整个修正片段的evidence/model-failed交接。该次0绘图写入、0unknown，随后正常保存了未改变的3826实体待验稿。不是MCP执行故障，也不是模型已经修好。
+
+离线重现使用实际冻结索引；主框、padding1/2/4均通过，padding8被拒，旧advisory整体报错。诊断中的topology-presence开关明确是合成测试输入，不是实际源观测、CAD结果或验收。首个只测主框的诊断未重现该异常，已保留，沿调用链定位到可选建议循环后才确认根因。
+
+修复只隔离可选扩框/子框的该类拒绝，保留rejected_queries证据，绝不推荐失败范围；不改裁片数学、epsilon、外部摘要或任何主框/源/端口/Native/权限/视觉门。直接查询不通过的框仍失败。新增完全合成近重复顶点fixture：有效主框不受失败8px建议污染，原图/报告/账本不变；真实DSH/Scheduler集成完成主框受控事务并保留原负例。另澄清工具与Skill能力：优先参数化primitive，线宽是已实现覆盖参数，不等于支持HATCH/SOLID或任意填充；任何点状覆盖仍须独立源、拓扑及实际渲染校验。没有针对该图案硬编码几何。
+
+类型检查、37定向、1546全量0skip（71670ms）和smoke已通过；随后补齐能力表述与提示语，最终复验和CI另记。原始待验稿正在独立严格Saved/只读重开复核；修复版实机尚待加载，不以离线诊断或单元通过冒充真实绘图完成。

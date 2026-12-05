@@ -35,12 +35,15 @@ export function sourceGeometryBoundaryContext(index:ReferenceIndex,work:SourceWo
             const candidate=sourceGeometryGroup(index,work,bounds,scope);
             suggestions.push({padding,bounds,path_count:candidate.prior.length,next_readonly_action:{tool:'cader_source_geometry_group',arguments:{bounds,coordinate_space:'source-pixels'}}});
         }catch(error){
-            if(!/^SOURCE_GEOMETRY_(GROUP_SCOPE|OUTSIDE_PERCEPTION|LITERAL_TEXT_PROTECTED|GROUP_CAPACITY_OR_UNRELATED|EXTERIOR_CAPACITY|PORT_CAPACITY|OWNED_NATIVE_REQUIRED)$/.test((error as Error).message))throw error;
+            // A rejected optional expansion cannot invalidate the already
+            // certified primary group. Keep the exterior refusal as evidence;
+            // never offer that box or relax its certificate.
+            if(!/^SOURCE_GEOMETRY_(GROUP_SCOPE|OUTSIDE_PERCEPTION|LITERAL_TEXT_PROTECTED|GROUP_CAPACITY_OR_UNRELATED|EXTERIOR_CAPACITY|EXTERIOR_CHANGED|PORT_CAPACITY|OWNED_NATIVE_REQUIRED)$/.test((error as Error).message))throw error;
             rejected_queries.push({padding,bounds,reason:(error as Error).message});
         }
     }
     return {contract:'source-geometry-boundary-context/1' as const,source_sha256:index.source.sha256,original_bounds:[...group.bounds],source_topology:structuredClone(report.source_topology),raster_edges:{left:{x:group.bounds[0]},right:{x:group.bounds[2]-1},top:{y:group.bounds[1]},bottom:{y:group.bounds[3]-1}},raster_coordinate_system:'original-source-integer-pixel-indices; bounds right/bottom exclusive',suggestions,rejected_queries,read_only:true,native_writes_dispatched:0,quality_accepted:false,
-        meaning:'Source edge pixels may be cropped closed shapes or genuine crossing strokes. They are not physical connection approval. Optional bounded queries may include NEW ink or literal text: Main must inspect and freshly query one complete relevant box, then submit its exact returned group_ref/bounds. No automatic expansion, old proposal reuse, topology relaxation, text masking or write. All original perception/480px/14px halo/source-role/coverage/ports/Native/visual gates remain.'};
+        meaning:'Source edge pixels may be cropped closed shapes or genuine crossing strokes. Rejected optional expansions do not invalidate this certified primary group and never authorize those rejected bounds. They are not physical connection approval. Optional bounded queries may include NEW ink or literal text: Main must inspect and freshly query one complete relevant box, then submit its exact returned group_ref/bounds. No automatic expansion, old proposal reuse, topology relaxation, text masking or write. All original perception/480px/14px halo/source-role/coverage/ports/Native/visual gates remain.'};
 }
 
 /** A refused mixed ROI stays refused. These are bounded readonly queries only;
@@ -72,7 +75,7 @@ export function sourceGeometryQueryAlternatives(index:ReferenceIndex,work:Source
             const group=sourceGeometryGroup(index,work,cell,scope);
             suggestions.push({bounds:[...cell],group_ref:group.group_ref,path_count:group.prior.length,next_readonly_action:{tool:'cader_source_geometry_group',arguments:{bounds:[...cell],coordinate_space:'source-pixels'}}});
         }catch(error){
-            if(!/^SOURCE_GEOMETRY_(GROUP_SCOPE|OUTSIDE_PERCEPTION|LITERAL_TEXT_PROTECTED|GROUP_CAPACITY_OR_UNRELATED|EXTERIOR_CAPACITY|PORT_CAPACITY|OWNED_NATIVE_REQUIRED)$/.test((error as Error).message))throw error;
+            if(!/^SOURCE_GEOMETRY_(GROUP_SCOPE|OUTSIDE_PERCEPTION|LITERAL_TEXT_PROTECTED|GROUP_CAPACITY_OR_UNRELATED|EXTERIOR_CAPACITY|EXTERIOR_CHANGED|PORT_CAPACITY|OWNED_NATIVE_REQUIRED)$/.test((error as Error).message))throw error;
         }
     }
     return {contract:'source-geometry-query-alternatives/1' as const,source_sha256:index.source.sha256,index_sha256:work.index_sha256,requested_bounds:[...bounds],original_query_still_refused:true,
