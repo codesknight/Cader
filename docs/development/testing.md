@@ -972,3 +972,7 @@ BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm tes
 
 
 2026-12-07 BUG254–256最终本地检查：pnpm typecheck、96项及79项分阶段定向、pnpm test1672/1672（0skip，62520.2605ms）、pnpm smoke通过。首轮全量1670/1671保留：上下文观察历史需分别记录真实crop及原target_crop，否则会漏掉待验义务；已修复并保持原5次DSH评审要求，显式核对全部旧高清条件。真实1672检查不含新付费模型或实机修复版消费；旧Owner6000步暂停，不热更新。原图3799只读Native核对独立通过，Saved=false；后续保存/模型验收另记。
+
+2026-12-07 进度保存实测补充：私有受控维护脚本只执行一次SaveAs和一次只读Open；3799实体保存前后Native相同，重开副本严格Native相同，Saved=true、0新增unknown、0新模型调用。writer正常退出，专用CAD保留；原失败MCP保存及所有旧证据不改写。report.json、三份Native快照和逐步actions.jsonl位于attempt-103/operator-progress-save104/。该维护保存不等于Cader BUG254新入口实测或整图验收通过。待审批104驱动node --check通过，授权文件未创建、grant未签发、新模型未启动。精确48158df跨平台五项CI全部成功；步骤6000上限已到，8000申请未获答复，时间授权独立生效。
+
+保存记录文档跟进本地检查：pnpm typecheck通过，pnpm test1672/1672（0skip，59880.7059ms）通过；git diff --check通过。仅变更脱敏开发文档，未改Harness/Python/MCP，未重复smoke或发起付费调用。日志为save104-doc-followup-{typecheck,test}.log；本次文档提交精确CI另行留存，不将此前48158df的CI冒认为新提交CI。
