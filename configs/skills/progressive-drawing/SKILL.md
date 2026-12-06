@@ -10,6 +10,8 @@ The Harness selects this skill for large references or complex/staged drawing. U
 
 For an actually reported local graphic representation defect, Available may expose `cader_source_geometry_group` and `cader_apply_source_batch` mode `refine-source-geometry`. Consult `references/verification-and-repair.md`; these bounded primitives use the same controlled execution and independent gates, preserve exterior geometry and all prior history, and cannot approve text or the whole drawing.
 
+Coverage refusals may include bounded original-source pixel locations in `coverage_diagnostics`. Use these with actual source views to revise a hypothesis; complete counts, independent gates and final acceptance still decide. Older runtimes may omit this advisory field.
+
 Source observers submit an explicit normalized BASE-crop frame; the Harness performs crop-to-source and source-to-CAD transforms. Main CAD operations use the supplied shared CAD frame, never locally rescaled coordinates. An independently agreed geometric subset is a **partial draft**, with omitted content and topology still pending; `partial_verified` cannot satisfy complete source coverage. A Skill grants no execution rights.
 
 ## Activation

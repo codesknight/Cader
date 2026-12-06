@@ -946,3 +946,9 @@ BUG251最终默认配置复验：恢复仓库Main渐进off后，pnpm typecheck�
 c66fb5e在原始大图attempt102实际运行，Main自主调用受控视觉入口，独立重审已完成；实际图片证据及原要求相同、Native前后摘要一致，结果有效fail并保留4项缺陷，0unknown、quality_accepted=false。私有证明actual-readonly-reassessment-proof.json包含报告/原报告/manifest摘要及预算快照，不把该负向真实消费写成整图通过。此次仅更新脱敏文档，未改产品代码；文档提交的本地检查与CI另记。
 
 文档提交本地复验：pnpm typecheck、pnpm test 1633/1633（0skip、59045.3184ms）及pnpm smoke通过。smoke明确realModelEvaluated/cadEvaluated/fullAppProfileEvaluated均为false；真实消费只引用上述独立attempt102证据。精确提交CI后续核对。
+
+### 2026-12-06 / Issue20 / BUG252
+
+先保留旧实现红测：Python4项因缺少coverage_diagnostics失败；适配器16项中14个非法反馈断言预期失败、2项兼容性通过。新增坐标/顺序/边界/截断/计数测试及独立源像素fixture区分2px单路径支持与1px整体覆盖。实现后pnpm typecheck、16项适配器及21项Python几何支持定向通过。全量/格式/协议smoke/精确CI及新worker实际消费另记，未宣称整图通过。
+
+最终本地检查：pnpm typecheck、pnpm test 1649/1649（0skip，59613.3909ms）、pnpm smoke通过；uv run --project cader-mcp ruff check cader-mcp、ruff format --check cader-mcp、pytest -q cader-mcp/tests（171通过）及cader-mcp smoke（offline-protocol三项）通过。离线重放实际冻结输入，新旧全部原报告字段完全相同，仍为拒绝；新增6个位置与独立数值诊断完全对应，原允许值不变。上述重放0新模型/0新CAD调用，精确提交CI和真实新worker消费另记。

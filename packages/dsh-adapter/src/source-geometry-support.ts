@@ -68,6 +68,15 @@ export interface SourceGeometrySupportReport {
     ports_match: boolean;
     port_groups_match: boolean;
     protected_ports_match: boolean;
+    coverage_diagnostics?: {
+        contract: 'source-geometry-coverage-diagnostics/1';
+        coordinate_system: 'original-source-pixels';
+        tolerance_pixels: 1;
+        sample_limit: 16;
+        missing: {count: number; allowed: number; samples: Point[]; truncated: boolean};
+        unexplained: {count: number; allowed: number; samples: Point[]; truncated: boolean};
+        not_source_approval: true;
+    };
     source_observations?: {contract:'source-axis-observations/1';coordinate_system:'original-source-pixels';min_run_pixels:number;truncated:boolean;runs:{axis:'horizontal'|'vertical';start:Point;end:Point;thickness:number;pixels:number;effective_ink_width?:number}[];not_source_approval:true};
     ink_fidelity?: {contract:'source-grayscale-ink-mass/1';source_mass:number;proposal_mass:number;ratio:number|null;interior_margin:number;supersampling:16;matched:boolean;not_source_approval:true};
     path_checks: {
@@ -102,6 +111,29 @@ export function parseSourceGeometrySupport(value: unknown, input: SourceGeometry
     const topology = (t: SourceGeometryTopology) => t && integer(t.components) && integer(t.holes) && Array.isArray(t.ports) && t.ports.length <= 2048 && t.ports.every(p => ['top', 'bottom', 'left', 'right'].includes(p.side) && Number.isFinite(p.coordinate) && p.coordinate >= b[p.side === 'top' || p.side === 'bottom' ? 0 : 1] && p.coordinate <= b[p.side === 'top' || p.side === 'bottom' ? 2 : 3]) && groups(t);
     if (!r || r.method !== 'source-geometry-candidate-support/1' || r.source_sha256 !== input.source.sha256 || !same(r.bounds, b) || !same(r.proposed_item_ids, input.items.map(i => i.id)) || r.quality_accepted !== false || r.semantics !== 'not_verified' || typeof r.geometry_supported !== 'boolean' || typeof r.source_blank !== 'boolean' || r.source_blank !== (r.source_pixels === 0) || ![r.source_pixels, r.proposal_pixels, r.missing_pixels, r.unexplained_pixels].every(integer) || r.source_pixels > area || r.proposal_pixels > area || r.missing_pixels > r.source_pixels || r.unexplained_pixels > r.proposal_pixels || !topology(r.source_topology) || !topology(r.proposal_topology) || !Array.isArray(r.path_checks) || r.path_checks.length !== input.items.length || r.path_checks.some((c, i) => c.id !== input.items[i]!.id || typeof c.source_supported !== 'boolean' || ![c.rendered_pixels, c.unexplained_pixels, c.width_envelope_pixels, c.width_envelope_unexplained_pixels].every(integer)))
         throw Error('SOURCE_GEOMETRY_SUPPORT_REPORT_INVALID');
+    if (r.coverage_diagnostics !== undefined) {
+        const d = r.coverage_diagnostics;
+        const locations = (row: typeof d.missing, count: number, allowed: number) => {
+            if (!row || row.count !== count || row.allowed !== allowed || row.truncated !== (count > 16) ||
+                !Array.isArray(row.samples) || row.samples.length !== Math.min(count, 16)) return false;
+            let previous = -1;
+            for (const point of row.samples) {
+                if (!Array.isArray(point) || point.length !== 2 || !point.every(Number.isSafeInteger) ||
+                    point[0] < b[0] || point[0] >= b[2] || point[1] < b[1] || point[1] >= b[3]) return false;
+                const ordinal = (point[1] - b[1]) * (b[2] - b[0]) + point[0] - b[0];
+                if (ordinal <= previous) return false;
+                previous = ordinal;
+            }
+            return true;
+        };
+        if (!d || d.contract !== 'source-geometry-coverage-diagnostics/1' ||
+            d.coordinate_system !== 'original-source-pixels' || d.tolerance_pixels !== 1 ||
+            d.sample_limit !== 16 || d.not_source_approval !== true ||
+            !locations(d.missing, r.missing_pixels, Math.max(1, Math.floor(r.source_pixels * .015))) ||
+            !locations(d.unexplained, r.unexplained_pixels, Math.max(1, Math.floor(r.proposal_pixels * .01)))) {
+            throw Error('SOURCE_GEOMETRY_COVERAGE_DIAGNOSTICS_INVALID');
+        }
+    }
     if(r.source_observations!==undefined){
         const m=r.source_observations,point=(p:Point)=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&p[0]>=b[0]&&p[0]<b[2]&&p[1]>=b[1]&&p[1]<b[3];
         if(!m||m.contract!=='source-axis-observations/1'||m.coordinate_system!=='original-source-pixels'||m.not_source_approval!==true||!Number.isSafeInteger(m.min_run_pixels)||m.min_run_pixels<3||m.min_run_pixels>11||typeof m.truncated!=='boolean'||!Array.isArray(m.runs)||m.runs.length>64||m.runs.some(v=>!['horizontal','vertical'].includes(v.axis)||!point(v.start)||!point(v.end)||!Number.isSafeInteger(v.thickness)||v.thickness<1||v.thickness>Math.max(b[2]-b[0],b[3]-b[1])||!integer(v.pixels)||v.pixels>area||v.pixels===0||(v.axis==='horizontal'?(v.start[1]!==v.end[1]||v.end[0]-v.start[0]+1<m.min_run_pixels):(v.start[0]!==v.end[0]||v.end[1]-v.start[1]+1<m.min_run_pixels))))throw Error('SOURCE_GEOMETRY_OBSERVATIONS_INVALID');

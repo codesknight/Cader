@@ -207,3 +207,78 @@ def test_exterior_context_cannot_supply_all_missing_proposed_geometry(tmp_path):
     request["items"] = []
     with pytest.raises(ValueError, match="EXTERIOR_CONTAINS_INTERIOR"):
         geometry_support(path, request)
+
+
+@pytest.mark.parametrize("kind", ["missing", "unexplained", "blank"])
+def test_coverage_diagnostics_use_original_pixels_and_bound_samples(tmp_path, kind):
+    image = np.full((80, 100), 255, np.uint8)
+    if kind == "missing":
+        image[30, 30:61] = 0
+    path = tmp_path / "coverage-source.png"
+    cv2.imwrite(str(path), image)
+    request = {
+        "source": {
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "width": 100,
+            "height": 80,
+        },
+        "bounds": [20, 20, 80, 60],
+        "items": [],
+    }
+    if kind == "unexplained":
+        request["items"].append(
+            {
+                "id": "unsupported",
+                "kind": "path",
+                "points": [[30, 30], [60, 30]],
+                "closed": False,
+                "stroke_width": 1,
+            }
+        )
+    report = geometry_support(path, request)
+    diagnostic = report["coverage_diagnostics"]
+    assert diagnostic["contract"] == "source-geometry-coverage-diagnostics/1"
+    assert diagnostic["coordinate_system"] == "original-source-pixels"
+    assert diagnostic["tolerance_pixels"] == 1 and diagnostic["sample_limit"] == 16
+    assert diagnostic["not_source_approval"]
+    for field in ["missing", "unexplained"]:
+        row = diagnostic[field]
+        if field == kind:
+            assert row["count"] == 31
+            assert row["samples"] == [[x, 30] for x in range(30, 46)]
+            assert row["truncated"] and row["allowed"] == 1
+        else:
+            assert row == {"count": 0, "allowed": 1, "samples": [], "truncated": False}
+    assert report["geometry_supported"] is (kind == "blank")
+    assert report["quality_accepted"] is False
+
+
+def test_per_path_support_does_not_hide_stricter_global_coverage_failure(tmp_path):
+    image = np.full((80, 100), 255, np.uint8)
+    image[30, 30:61] = 0
+    path = tmp_path / "two-tolerances.png"
+    cv2.imwrite(str(path), image)
+    report = geometry_support(
+        path,
+        {
+            "source": {
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                "width": 100,
+                "height": 80,
+            },
+            "bounds": [20, 20, 80, 60],
+            "items": [
+                {
+                    "id": "offset",
+                    "kind": "path",
+                    "points": [[30, 32], [60, 32]],
+                    "closed": False,
+                    "stroke_width": 1,
+                }
+            ],
+        },
+    )
+    assert report["path_checks"][0]["source_supported"]
+    assert not report["geometry_supported"]
+    assert report["coverage_diagnostics"]["missing"]["samples"][0] == [30, 30]
+    assert report["coverage_diagnostics"]["unexplained"]["samples"][0] == [30, 32]

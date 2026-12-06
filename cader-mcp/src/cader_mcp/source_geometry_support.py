@@ -101,8 +101,23 @@ def geometry_support(image_path, request):
     predicted = (rendered > 127).astype(np.uint8) * 255
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
     source_pixels, proposal_pixels = int((ink > 0).sum()), int((predicted > 0).sum())
-    missing = int(((ink > 0) & (cv2.dilate(predicted, kernel) == 0)).sum())
-    extra = int(((predicted > 0) & (cv2.dilate(ink, kernel) == 0)).sum())
+    missing_mask = (ink > 0) & (cv2.dilate(predicted, kernel) == 0)
+    extra_mask = (predicted > 0) & (cv2.dilate(ink, kernel) == 0)
+    missing = int(missing_mask.sum())
+    extra = int(extra_mask.sum())
+
+    def coverage_locations(mask, count, allowed):
+        # The SAME composite raster and tolerance as the gate, not the wider
+        # per-path check or a union of separately antialiased path masks.
+        rows, columns = np.nonzero(mask)
+        return {
+            "count": count,
+            "allowed": allowed,
+            "samples": [
+                [int(x + left), int(y + top)] for y, x in zip(rows[:16], columns[:16], strict=True)
+            ],
+            "truncated": count > 16,
+        }
 
     def topology(mask):
         count, labels = cv2.connectedComponents(mask, connectivity=8)
@@ -191,6 +206,19 @@ def geometry_support(image_path, request):
         "proposal_pixels": proposal_pixels,
         "missing_pixels": missing,
         "unexplained_pixels": extra,
+        "coverage_diagnostics": {
+            "contract": "source-geometry-coverage-diagnostics/1",
+            "coordinate_system": "original-source-pixels",
+            "tolerance_pixels": 1,
+            "sample_limit": 16,
+            "missing": coverage_locations(
+                missing_mask, missing, max(1, math.floor(source_pixels * 0.015))
+            ),
+            "unexplained": coverage_locations(
+                extra_mask, extra, max(1, math.floor(proposal_pixels * 0.01))
+            ),
+            "not_source_approval": True,
+        },
         "source_topology": a,
         "proposal_topology": b,
         "ports_match": ports_match,
