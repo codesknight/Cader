@@ -1064,3 +1064,6 @@ MainAgent配置的generation.progressive_reasoning_effort对Harness渐进阶段�
 ### 局部几何覆盖拒绝的位置反馈
 
 `SOURCE_GEOMETRY_SOURCE_SUPPORT_REQUIRED` 可携带 `source_feedback.coverage_diagnostics`：缺失和多余像素的完整计数、现有允许值，以及每类最多16个原图像素位置（左上原点、y向下）。`truncated` 表示仅列出部分位置；这些不是CAD坐标、绘图指令或验收通过。适配器核对原范围、计数、样本容量、顺序及截断标志；旧报告可不含此字段。单路径2px支持与组合图形1px覆盖是不同检查，前者通过不能覆盖后者失败。所有原容差、源角色、拓扑/端口、Native、视觉及完整图纸验收保持不变。
+
+
+截图失败诊断：`CAD_CAPTURE_FAILED_FROZEN`表示截图执行或状态恢复结果未确认，保留原请求与图纸并通过`/mcp doctor`核查；不得重复导出、重连解锁或把已有PNG当作验收。原后端不可查询时，先人工审核隔离范围再受控恢复。`CAD_CAPTURE_PENDING_VERIFICATION`表示原生回执证明未发生打印修改或状态完整恢复，但没有形成可验收图像；仍交回Scheduler核验，不能宣称完成。旧清单中的这两条固定内部消息也会映射到对应诊断，不改写原审计。

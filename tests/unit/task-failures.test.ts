@@ -7,6 +7,26 @@ import { createLiveRuntime, LlmError, defineTool, CadObservationTimeoutError } f
 import type { StreamChunk } from '@cader/dsh-adapter';
 import { runTask, runLiveSmoke, describeFailure, failureFromError,agentFailure } from '@cader/profile';
 
+const captureCases = [
+  ['CAD_CAPTURE_FAILED_FROZEN', 'inspect /mcp doctor and original capture audit; no export replay', /CAD写入已冻结/, /不得重复导出/],
+  ['CAD_CAPTURE_PENDING_VERIFICATION', 'native receipt proves no plot mutation or complete restoration; image review has not passed', /状态完整恢复/, /尚未通过视觉或整图验收/],
+] as const;
+for (const [code, legacy, meaning, safety] of captureCases) {
+  for (const message of [code, code + ': ' + legacy]) test('capture diagnostics preserve the exact internal cause: ' + message, () => {
+    for (const result of [describeFailure(message, 'verification'), failureFromError(new Error(message))]) {
+      assert.equal(result.errorCode, code); assert.equal(result.source, 'verification');
+      assert.match(result.hint, meaning); assert.match(result.hint, safety);
+    }
+  });
+  test('capture diagnostics reject arbitrary suffixed messages: ' + code, () => {
+    const secret = code + ': private-response-sk-sensitive';
+    assert.equal(describeFailure(secret, 'verification').errorCode, 'UNKNOWN');
+    assert.equal(describeFailure(code + ': ' + legacy, 'provider').errorCode, 'UNKNOWN');
+    assert.equal(failureFromError(new Error(secret)).errorCode, 'RUNTIME_INIT_FAILED');
+    assert.doesNotMatch(JSON.stringify(describeFailure(secret, 'verification')), /private-response|sk-sensitive/);
+  });
+}
+
 for(const cause of ['REPAIR_ROUND_LIMIT_INVALID','arbitrary-private-provider-response'])test('quality runtime init failure preserves prior task context without invented0/3 or a missing quality report: '+cause,async()=>{
  const prior={task_id:'existing-task',phase:'pending_verification',correction_round:64,correction_round_limit:64},factory:typeof createLiveRuntime=async()=>{throw Error(cause);};
  const owner:any={facts:()=>({transport:'connected',frozen:false,operations:[],session_counts:{committed:0,unknown:0}})};

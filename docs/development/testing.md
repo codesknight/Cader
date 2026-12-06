@@ -956,3 +956,11 @@ c66fb5e在原始大图attempt102实际运行，Main自主调用受控视觉入�
 7de59e2的精确五job CI成功。真实原图/模型/COM回归：Main收到新反馈后修改同组提案，源支持通过、两角色clear；17个Native操作确认、局部实际视觉pass且读回摘要相等。全字段独立观察3799实体与保存/重开副本完全一致（Saved=true、0unknown，501031ms），所有源ID对应。该实机是旧Node c66加新独立worker/动态Skill7de的兼容路径，新适配器严格校验另有16项组件与冻结实际报告解析证明，不能写成完整新Node app-profile已实测。初版私有证据审计误把SourceWindowPairBundle当原始Review，被断言拒绝；按实际parts/accepted校验后才记录通过，旧审计错误保留。整图仍未验收。
 
 真实消费文档提交复验：pnpm typecheck、pnpm test 1649/1649（0skip、58779.3652ms）和pnpm smoke通过。此次只更新脱敏文档，Python产品与Skill未再变动，沿用7de59e2的171项Python/格式/协议证明；精确文档提交CI另核。
+
+
+### 2026-12-06 / Issue20 / BUG253
+
+新增裸代码/精确历史截图错误映射及任意后缀、服务商消息负例，验证公开提示区分unknown冻结与已证实恢复的待验状态。测试不模拟真实CAD通过，也不修改现有任务；真实截图unknown仍保留。定向、全量、smoke与精确提交CI待记录。无Python产品变更。
+
+
+BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm test 1655/1655（0skip，107338.2749ms）；pnpm smoke通过（真实模型/CAD/full app profile均未由该smoke评估）。实际冻结清单离线重放证明旧映射UNKNOWN、新映射CAD_CAPTURE_FAILED_FROZEN，原清单哈希不变，0新模型/0新CAD调用。未改Python产品，不重复Python检查；精确提交CI后续核对，真实冻结owner未热加载，整图仍未通过。

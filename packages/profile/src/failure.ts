@@ -2,6 +2,8 @@ import type { AgentResult, PublicEvent } from '@cader/dsh-adapter';
 
 export type FailureSource = 'provider' | 'agent' | 'mcp' | 'configuration' | 'runtime' | 'verification' | 'usage';
 const hints: Record<string, string> = {
+  CAD_CAPTURE_FAILED_FROZEN: '截图请求的执行或状态恢复结果尚未确认，CAD写入已冻结；保留原连接、原请求审计和图纸，通过/mcp doctor核对原请求。不得重复导出、重连解锁或将已有PNG视为验收通过；原后端不可查询时须人工审核隔离范围后受控恢复。',
+  CAD_CAPTURE_PENDING_VERIFICATION: '截图未形成可验收图像；原生回执已证明未发生打印修改或状态完整恢复，这与未知截图冻结不同。保留原报告并交回Scheduler，在原绑定和预算内重新核验；尚未通过视觉或整图验收。',
   SOURCE_REPAIR_GROUP_CHECKPOINT_INVALID:'源图待修组检查点不符合执行约束，未派发新操作；保留原图和检查点，校验成员摘要、规划组边界后受控续跑。',
   SOURCE_LABEL_EXPLICIT_GRAPHIC_PROTECTED:'这些源图笔画已由用户确认为图形符号，不能作为文字替换；使用图形修复入口并重新独立验证。',
   SOURCE_GEOMETRY_CONFIRMATION_INVALID:'源图图形分类回执无效，未派发；保留原证据，通过用户确认入口核对来源、区域和完整性。',
@@ -100,15 +102,29 @@ const hints: Record<string, string> = {
 const known = new Set([...Object.keys(hints), 'EMPTY_RESPONSE', 'CONTEXT_WINDOW_EXCEEDED', 'NO_ADAPTER',
   'UNKNOWN', 'AGENT_FAILED', 'CHILD_FAILED', 'DELEGATION_BUDGET_EXCEEDED', 'CLEANUP_FAILED']);
 
+// Older checkpoints contain these exact internal messages in failure.code.
+// Do not parse arbitrary exception/provider prefixes or forward their suffixes.
+const captureMessages = new Map([
+  ['CAD_CAPTURE_FAILED_FROZEN: inspect /mcp doctor and original capture audit; no export replay', 'CAD_CAPTURE_FAILED_FROZEN'],
+  ['CAD_CAPTURE_PENDING_VERIFICATION: native receipt proves no plot mutation or complete restoration; image review has not passed', 'CAD_CAPTURE_PENDING_VERIFICATION'],
+]);
+function captureFailureCode(value: unknown) {
+  if (value === 'CAD_CAPTURE_FAILED_FROZEN' || value === 'CAD_CAPTURE_PENDING_VERIFICATION') return value;
+  return typeof value === 'string' ? captureMessages.get(value) : undefined;
+}
+
 /** Never expose arbitrary exception names/messages or provider response bodies as diagnostics. */
 export function describeFailure(code: unknown, source: FailureSource) {
-  const errorCode = typeof code === 'string' && (known.has(code) || /^HTTP_[1-5][0-9]{2}$/.test(code))
-    ? code : 'UNKNOWN';
+  const candidate = source === 'verification' ? captureFailureCode(code) ?? code : code;
+  const errorCode = typeof candidate === 'string' && (known.has(candidate) || /^HTTP_[1-5][0-9]{2}$/.test(candidate))
+    ? candidate : 'UNKNOWN';
   return { errorCode, source, hint: hints[errorCode] ?? 'Inspect sanitized run events and verification.json for this failure.' };
 }
 
 export function failureFromError(error: unknown, source: FailureSource = 'runtime') {
   const value = error as { name?: string; code?: string; message?: string } | null;
+  const captureCode = captureFailureCode(value?.message);
+  if (captureCode) return describeFailure(captureCode, 'verification');
   if(value?.name==='CadObservationTimeoutError'&&value.code==='CAD_OBSERVATION_TIMEOUT')return describeFailure(value.code,'verification');
   if (value?.name === 'CadControlError' && ['LEGACY_REQUEST_REQUIRES_REVIEW', 'REQUEST_JOURNAL_MISMATCH',
     'NO_FROZEN_REQUEST', 'RECONCILIATION_RESULT_UNVERIFIABLE'].includes(value.code ?? ''))

@@ -938,3 +938,13 @@ BUG251真实消费补充（2026-12-06，c66fb5e）：原始大图attempt102的Ma
 新增可选coverage_diagnostics，直接取同一现有组合掩码，返回完整计数/原允许值及每类最多16个原图坐标样本。适配器校验框架/范围/整数/顺序/容量/截断和计数绑定；仍以全部旧门判定几何，诊断不授予源语义或写权。4项Python及14项适配器边界用例在旧实现预期失败；实现后定向通过。完整测试、精确CI及真实新worker消费后续记录。保存文件核验通过不等于活动窗口Saved=true；当前旧窗口及连接保留，不关闭、不签发新恢复授权。
 
 真实消费（7de59e2 worker/Skill、c66旧Node）：Main收到具体位置后实际调整同组，原门下源支持及两个角色通过；17个Native操作/局部实际视觉通过，0unknown。随后普通Harness保存3799实体，完整Native与重开文件相等，Saved=true，无额外人工保存。所有旧字段冻结重放不变、1649 Node/171 Python及精确五job CI通过。该反馈缺口已修复并在兼容链路实际消费；完整新Node app-profile和整图质量通过不在此结论内。
+
+
+## BUG253 — 截图冻结的具体原因降级为UNKNOWN
+
+2026-12-06 / Issue20，报告映射缺口已证实。截图执行层抛出CAD_CAPTURE_FAILED_FROZEN加固定说明，渐进任务将该消息保留为failure.code；公开错误目录既缺少该码，也不识别这条内部消息，显示UNKNOWN。另有原生回执证明未修改/完整恢复的CAD_CAPTURE_PENDING_VERIFICATION，需与未知冻结分别呈现。
+
+新增两个固定安全提示，仅匹配裸代码或两条精确历史内部消息；服务商字段不解析历史消息，任意后缀仍拒绝，不回显原异常。旧清单和unknown记录均不改写，未解除屏障、重试导出或把PNG/几何一致当作截图恢复证明。定向、全量及CI结果另记；当前冻结owner未热加载新代码。
+
+
+BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm test 1655/1655（0skip，107338.2749ms）；pnpm smoke通过（真实模型/CAD/full app profile均未由该smoke评估）。实际冻结清单离线重放证明旧映射UNKNOWN、新映射CAD_CAPTURE_FAILED_FROZEN，原清单哈希不变，0新模型/0新CAD调用。未改Python产品，不重复Python检查；精确提交CI后续核对，真实冻结owner未热加载，整图仍未通过。
