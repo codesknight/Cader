@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import type {ComFileArtifact,VerificationDocument,VerificationQuery} from '@cader/dsh-adapter';
 
 export interface FileVerificationEvidence {status:'verified';contract:'autocad-verification-query/1';geometry_scope:'legacy_summary_partial';snapshot_revision:null;document:VerificationDocument;entity_count:number;summary_sha256:string;checked_at:string;verification:'hash-identical readonly DWG reopen and supported summary comparison; full geometry/semantic verifier remains separate'}
-export interface LocalArtifact {path:string;bytes:number;sha256:string;requested_path?:string;file_contract?:ComFileArtifact;file_verification?:FileVerificationEvidence}
+export interface LocalArtifact {path:string;bytes:number;sha256:string;requested_path?:string;original_requested_path?:string;file_contract?:ComFileArtifact;file_verification?:FileVerificationEvidence}
 export const filePathKey=(path:string)=>process.platform==='win32'?resolve(path).toLowerCase():resolve(path);
 export async function verifyArtifactBytes(path:string,expected:{sha256:string;byte_size:number}){
   const info=await lstat(path);

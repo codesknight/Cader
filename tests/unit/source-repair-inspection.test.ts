@@ -1,14 +1,51 @@
 import test from'node:test';import assert from'node:assert/strict';
-import {inspectSourceRepair,sourceRepairPlanningViews,sourceWindowReviewScope,sourceDigest}from'@cader/profile';
+import {inspectSourceRepair,sourceRepairPlanningViews,sourceWindowReviewScope,sourceDigest,sourceDetailTargetsByRegion}from'@cader/profile';
 import{geometryFixture}from'./source-geometry-fixture.js';import{fixtureWindowEvidence}from'./source-window-fixture.js';
 import{labelFact}from'./source-user-fact-fixture.js';
 
 function fixture(){const f=geometryFixture(),history:any[]=[],reports:any[]=[];let captures=0,reads=0,mutable=structuredClone(f.entities),pixelCurrent=true;const crop={left:50,top:50,width:40,height:40};
  const make=(scope:any,verdict='fail')=>({image_ref:'actual-fixture-'+captures,review_valid:true,evidence:{document:'owned',reference:{sha256:f.index.source.sha256},review_scope:scope,...fixtureWindowEvidence(scope)},structured:{verdict,defects:[],checklist:[{requirement_id:'indexed_repair_observation',status:verdict}]},scope_report:{scope_id:scope.id,checked_entity_ids:[],geometry_checks:[]}});
- const runtime:any={setVerificationScope(){},async isCadReviewCurrent(){return pixelCurrent;},async reviewCadView(question:string){captures++;const q=JSON.parse(question);assert.equal(q.purpose,'bounded-repair-observation-only');assert.ok(!q.entity_snapshot.length);return make(q.review_scope);}};
+ const runtime:any={setVerificationScope(){},async isCadReviewCurrent(){return pixelCurrent;},async reviewCadView(question:string){captures++;const q=JSON.parse(question);assert.equal(q.purpose,'bounded-repair-observation-only');assert.ok(!q.entity_snapshot.length);return {...make(q.review_scope),requirements:question};}};
  const options:any={index:f.index,work:f.work,tile:0,crop,document:'owned',sourcePath:'explicitly-synthetic-fixture',task:'generic local repair',runtime,reports,history,async observe(){reads++;return{entities:structuredClone(mutable)};},async assertSource(){},guard:()=>()=>{},onReview(){}};
  return{...f,history,reports,runtime,options,make,get captures(){return captures;},get reads(){return reads;},setPixel(v:boolean){pixelCurrent=v;},mutate(){mutable[1].constant_width++;}};
 }
+test('small repair observation includes context without changing candidate or acceptance scope',async()=>{
+ const f=fixture(),before=sourceDigest(f.work),tile=structuredClone(f.index.tiles[0]),crop=structuredClone(f.options.crop);
+ const result=await inspectSourceRepair(f.options),request=JSON.parse(result.review.requirements),observed=request.review_scope.view.sourceView.crop;
+ assert(observed.left<crop.left&&observed.top<crop.top);assert(observed.width>crop.width&&observed.height>crop.height);
+ assert.deepEqual(request.observation_target_source_crop,crop);assert.match(request.requirements[0].description,/不扩大修改权限或最终验收/);
+ assert.equal(request.review_scope.view.sourceView.display_scale,Math.min(8,Math.ceil(768/Math.max(observed.width,observed.height))));
+ assert.deepEqual(f.history[0].crop,observed);assert.deepEqual(f.history[0].target_crop,crop);
+ const targets=sourceDetailTargetsByRegion(f.index,[{id:'source_tile_0',source_path_inspection_history:f.history}])[0]!.targets;
+ assert.equal(targets.length,1);assert.deepEqual(targets[0]!.crop,crop,'Context must neither discard nor enlarge the original pending target');
+ assert.deepEqual(f.options.crop,crop);assert.deepEqual(f.index.tiles[0],tile);assert.equal(sourceDigest(f.work),before);assert.equal(f.history[0].quality_accepted,false);
+});
+test('context history rejects a target that does not match its original request',async()=>{
+ const f=fixture();await inspectSourceRepair(f.options);f.history[0].target_crop.left--;
+ assert.throws(()=>sourceDetailTargetsByRegion(f.index,[{id:'source_tile_0',source_path_inspection_history:f.history}]),/SOURCE_RETAINED_DETAIL_TARGET_INVALID/);
+});
+test('repair context is clamped to the existing parent window',async()=>{
+ const f=fixture();f.options.crop={left:0,top:0,width:10,height:10};const r=await inspectSourceRepair(f.options),c=(r.review.evidence as any).review_scope.view.sourceView.crop,parent=f.index.tiles[0].view;
+ assert.equal(c.left,parent[0]);assert.equal(c.top,parent[1]);assert(c.left+c.width<=parent[2]&&c.top+c.height<=parent[3]);
+});
+test('already broad repair observations retain their exact view',async()=>{
+ const f=fixture();f.options.crop={left:0,top:0,width:128,height:128};const r=await inspectSourceRepair(f.options);assert.deepEqual((r.review.evidence as any).review_scope.view.sourceView.crop,f.options.crop);
+});
+test('a narrow legacy crop cannot suppress fresh contextual observation',async()=>{
+ const f=fixture(),crop=f.options.crop,local={...f.index,tiles:f.index.tiles.map((t:any)=>({...t,view:[crop.left,crop.top,crop.left+crop.width,crop.top+crop.height]}))};
+ f.reports.push(f.make(sourceWindowReviewScope(local,0,f.entities,'owned',sourceDigest(f.entities),false).binding));
+ assert.equal((await inspectSourceRepair(f.options)).reused,false);assert.equal(f.captures,1);
+});
+test('context pixels do not extend the target coverage of a cached observation',async()=>{
+ const f=fixture(),local={...f.index,tiles:f.index.tiles.map((t:any)=>({...t,view:[10,10,128,128]}))},old:any=f.make(sourceWindowReviewScope(local,0,f.entities,'owned',sourceDigest(f.entities),false).binding);
+ old.requirements=JSON.stringify({observation_target_source_crop:f.options.crop});f.reports.push(old);f.options.crop={left:45,top:45,width:2,height:2};
+ assert.equal((await inspectSourceRepair(f.options)).reused,false);assert.equal(f.captures,1);
+});
+test('a confirmed fact visible only in context invalidates its old observation',async()=>{
+ const f=fixture();await inspectSourceRepair(f.options);f.work.source_label_confirmations=[labelFact(f.index.source.sha256,[20,20,30,30])];
+ const r=await inspectSourceRepair(f.options);assert.equal(r.reused,false);assert.equal(f.captures,2);assert.equal(JSON.parse(r.review.requirements).source_user_facts.labels[0].text,'R1');
+});
+
 test('missing eligible repair evidence captures a real-interface pair once, then reuses it without acceptance',async()=>{const f=fixture(),before=sourceDigest(f.work),first=await inspectSourceRepair(f.options);assert.equal(first.reused,false);assert.equal(first.review.structured!.verdict,'fail');assert.equal(f.captures,1);assert.equal(f.reads,2);assert.equal(f.history[0].usable_for_replanning,true);assert.equal(f.history[0].quality_accepted,false);assert.equal(sourceDigest(f.work),before);const second=await inspectSourceRepair(f.options);assert.equal(second.reused,true);assert.equal(f.captures,1);assert.equal(f.reads,3);assert.equal(f.history.length,1);});
 
 test('new actual user fact forces a scoped reassessment instead of reusing old ambiguous source interpretation',async()=>{

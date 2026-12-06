@@ -969,3 +969,6 @@ BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm tes
 实际恢复补充：attempt103单次MCP fork及新Native读回通过，3799实体完整双射，原文件不改写，新连接0unknown；原截图unknown仍在封存清单。verify-continuity103.mjs通过：原请求/源哈希/全部源ID与累计起点保留，221540678 tokens／5944步／89轮起跑，6000步／256M／128轮等不变，仅按用户批准延长时限。560条source与1711条visual正用量范围记录全部保留，499项旧细节待验义务完整继承；这些计数不代表视觉通过或已证实499个缺陷。所有旧pass退役，真实CLI重新加载/1A等源事实，实际继续进入correcting，尚未原35窗口/全局/DWG验收。
 
 本轮文档与操作记录复验：pnpm typecheck、pnpm test1655/1655（0skip，60192.149ms）、pnpm smoke通过；smoke自身realModelEvaluated/cadEvaluated/fullAppProfileEvaluated均false，真实Native恢复由上述独立attempt103证据支撑。未修改Python产品或相邻MCP。另为本轮活动执行临时保持系统运行，20分钟或owner暂停/退出即释放；不改变持久电源计划，不能保证人工待机后的请求恢复。私有完整轨迹、原文件和失败记录均保留，提交只含脱敏结论。
+
+
+2026-12-07 BUG254–256最终本地检查：pnpm typecheck、96项及79项分阶段定向、pnpm test1672/1672（0skip，62520.2605ms）、pnpm smoke通过。首轮全量1670/1671保留：上下文观察历史需分别记录真实crop及原target_crop，否则会漏掉待验义务；已修复并保持原5次DSH评审要求，显式核对全部旧高清条件。真实1672检查不含新付费模型或实机修复版消费；旧Owner6000步暂停，不热更新。原图3799只读Native核对独立通过，Saved=false；后续保存/模型验收另记。

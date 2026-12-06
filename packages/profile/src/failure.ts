@@ -2,6 +2,7 @@ import type { AgentResult, PublicEvent } from '@cader/dsh-adapter';
 
 export type FailureSource = 'provider' | 'agent' | 'mcp' | 'configuration' | 'runtime' | 'verification' | 'usage';
 const hints: Record<string, string> = {
+  SOURCE_RETAINED_DETAIL_TARGET_INVALID:'修复观察的上下文、原候选范围或报告绑定不一致，已停止验收；保留原报告与图纸，校验范围后再继续，不能丢弃旧待验条件。',
   CAD_CAPTURE_FAILED_FROZEN: '截图请求的执行或状态恢复结果尚未确认，CAD写入已冻结；保留原连接、原请求审计和图纸，通过/mcp doctor核对原请求。不得重复导出、重连解锁或将已有PNG视为验收通过；原后端不可查询时须人工审核隔离范围后受控恢复。',
   CAD_CAPTURE_PENDING_VERIFICATION: '截图未形成可验收图像；原生回执已证明未发生打印修改或状态完整恢复，这与未知截图冻结不同。保留原报告并交回Scheduler，在原绑定和预算内重新核验；尚未通过视觉或整图验收。',
   SOURCE_REPAIR_GROUP_CHECKPOINT_INVALID:'源图待修组检查点不符合执行约束，未派发新操作；保留原图和检查点，校验成员摘要、规划组边界后受控续跑。',
@@ -67,6 +68,7 @@ const hints: Record<string, string> = {
   REFERENCE_CHANGED_RESELECT_REQUIRED:'已授权的参考图快照发生变化；请重新选择原图，旧任务不会自动重放。',
   REFERENCE_TASK_MISMATCH:'恢复请求的原图或DWG目标与封存任务不一致；未重放绘图。请显式发起新的任务。',
   DWG_SAVE_FAILED:'DWG未完成保存或文件校验；查看保存操作的原始错误。未知保存结果不得重放或宣称交付。',
+  DWG_DELIVERY_VERIFICATION_FAILED:'DWG已取得保存回执，但独立文件交付核验尚未通过；保留原回执、文件和只读验收文档，不重复保存或接管验收图。',
   ACCOUNT_QUOTA: 'Check provider account quota and billing before retrying.',
   AUTH: 'Check the configured provider credential and endpoint; do not share the key.',
   RATE_LIMIT: 'Wait for the provider rate limit to recover before retrying.',
@@ -112,10 +114,17 @@ function captureFailureCode(value: unknown) {
   if (value === 'CAD_CAPTURE_FAILED_FROZEN' || value === 'CAD_CAPTURE_PENDING_VERIFICATION') return value;
   return typeof value === 'string' ? captureMessages.get(value) : undefined;
 }
+function savedArtifactFailureCode(value: unknown) {
+  if(value==='DWG_SAVE_FAILED'||value==='DWG_DELIVERY_VERIFICATION_FAILED')return value;
+  if(typeof value!=='string'||!value.startsWith('DWG_SAVE_FAILED: '))return;
+  // Legacy invokeTool errors used a JSON envelope. Recognize the category
+  // only; never forward nested messages, paths or provider bodies.
+  try{const detail=JSON.parse(value.slice('DWG_SAVE_FAILED: '.length));if(detail&&typeof detail==='object'&&!Array.isArray(detail)&&typeof detail.message==='string')return 'DWG_SAVE_FAILED';}catch{}
+}
 
 /** Never expose arbitrary exception names/messages or provider response bodies as diagnostics. */
 export function describeFailure(code: unknown, source: FailureSource) {
-  const candidate = source === 'verification' ? captureFailureCode(code) ?? code : code;
+  const candidate = source === 'verification' ? captureFailureCode(code) ?? savedArtifactFailureCode(code) ?? code : code;
   const errorCode = typeof candidate === 'string' && (known.has(candidate) || /^HTTP_[1-5][0-9]{2}$/.test(candidate))
     ? candidate : 'UNKNOWN';
   return { errorCode, source, hint: hints[errorCode] ?? 'Inspect sanitized run events and verification.json for this failure.' };
@@ -125,6 +134,8 @@ export function failureFromError(error: unknown, source: FailureSource = 'runtim
   const value = error as { name?: string; code?: string; message?: string } | null;
   const captureCode = captureFailureCode(value?.message);
   if (captureCode) return describeFailure(captureCode, 'verification');
+  const artifactCode=savedArtifactFailureCode(value?.message);
+  if(artifactCode)return describeFailure(artifactCode,'verification');
   if(value?.name==='CadObservationTimeoutError'&&value.code==='CAD_OBSERVATION_TIMEOUT')return describeFailure(value.code,'verification');
   if (value?.name === 'CadControlError' && ['LEGACY_REQUEST_REQUIRES_REVIEW', 'REQUEST_JOURNAL_MISMATCH',
     'NO_FROZEN_REQUEST', 'RECONCILIATION_RESULT_UNVERIFIABLE'].includes(value.code ?? ''))
@@ -140,12 +151,14 @@ export function failureFromError(error: unknown, source: FailureSource = 'runtim
   return describeFailure(source === 'mcp' ? 'MCP_CONNECTION_FAILED' : 'RUNTIME_INIT_FAILED', source);
 }
 
-export function agentFailure(results: readonly AgentResult[], events: readonly PublicEvent[], mainId?: string,terminalCause?:{code:string;source?:string}|null) {
+export function agentFailure(results: readonly AgentResult[], events: readonly PublicEvent[], mainId?: string,terminalCause?:{code:string;source?:string;stage?:string}|null) {
   const main = results.find(result => result.id === mainId);
   const failed = main?.status !== 'succeeded' ? main : results.find(result => result.status !== 'succeeded'&&!result.recovered_by);
   if (!failed) return undefined;
   const provider = events.find(event => event.type === 'model.error' && event.agentId === failed.id);
   const selected=describeFailure(failed.errorCode ?? provider?.code ?? 'AGENT_FAILED', provider ? 'provider' : 'agent');
+  const fileCause=terminalCause?.source==='verification'&&terminalCause.stage==='saving'?savedArtifactFailureCode(terminalCause.code):undefined;
+  if(fileCause&&['OUTPUT_TRUNCATED','EMPTY_RESPONSE','AGENT_FAILED','INVOCATION_MODEL_STEP_BUDGET_EXCEEDED'].includes(selected.errorCode))return describeFailure(fileCause,'verification');
   // A failed earlier bounded reader is not the cause of a later, concrete
   // terminal worker failure. Preserve provider quota/auth/time failures.
   if(terminalCause?.source==='verification'&&['SOURCE_RESIDUAL_HELPER_FAILED','SOURCE_HELPER_RESOURCE_EXHAUSTED'].includes(terminalCause.code)&&['INVOCATION_MODEL_STEP_BUDGET_EXCEEDED','AGENT_FAILED'].includes(selected.errorCode))return describeFailure(terminalCause.code,'verification');

@@ -90,7 +90,7 @@ export async function reassessSourceRepair(options: Options) {
   }
   const guard = options.guard();
   const entry: SourceRepairInspection = {contract: 'cader-source-repair-inspection/1',
-    crop: structuredClone(options.crop), before_sha256: beforeSha, requested_scope: scope,
+    crop: structuredClone(scope.view.sourceView.crop),...base.observation_target_source_crop?{target_crop:structuredClone(base.observation_target_source_crop)}:{}, before_sha256: beforeSha, requested_scope: scope,
     review: prior, usable_for_replanning: false, quality_accepted: false,
     reassessment: {epoch_sha256: epoch, question_sha256: sourceDigest(question),
       basis_image_sha256: evidence.sha256, request_status: 'requested'}};

@@ -11,6 +11,25 @@ const captureCases = [
   ['CAD_CAPTURE_FAILED_FROZEN', 'inspect /mcp doctor and original capture audit; no export replay', /CAD写入已冻结/, /不得重复导出/],
   ['CAD_CAPTURE_PENDING_VERIFICATION', 'native receipt proves no plot mutation or complete restoration; image review has not passed', /状态完整恢复/, /尚未通过视觉或整图验收/],
 ] as const;
+for(const code of ['DWG_SAVE_FAILED','DWG_DELIVERY_VERIFICATION_FAILED'])test('terminal file failure supersedes an earlier truncated reader: '+code,()=>{
+ const runs:any[]=[{id:'reader',status:'failed',errorCode:'OUTPUT_TRUNCATED'},{id:'main',status:'succeeded'}];
+ for(const raw of [code,...code==='DWG_SAVE_FAILED'?['DWG_SAVE_FAILED: '+JSON.stringify({message:'private-path-and-body'})]:[]]){
+  const result=agentFailure(runs,[],'main',{code:raw,source:'verification',stage:'saving'});
+  assert.equal(result!.errorCode,code);assert.equal(result!.source,'verification');assert.doesNotMatch(JSON.stringify(result),/private-path-and-body/);
+ }
+ assert.equal(agentFailure(runs,[],'main',{code,source:'verification',stage:'vision'})!.errorCode,'OUTPUT_TRUNCATED');
+});
+for(const code of ['QUOTA','AUTH','TRANSPORT'])test('a file failure does not erase a concrete provider failure: '+code,()=>{
+ const runs:any[]=[{id:'main',status:'failed',errorCode:code}],events:any[]=[{type:'model.error',agentId:'main',code}];
+ assert.equal(agentFailure(runs,events,'main',{code:'DWG_SAVE_FAILED',source:'verification',stage:'saving'})!.errorCode,code);
+});
+test('legacy file failure envelopes remain bounded diagnostics, never arbitrary raw bodies',()=>{
+ const raw='DWG_SAVE_FAILED: '+JSON.stringify({message:'private-body'});
+ assert.equal(describeFailure(raw,'verification').errorCode,'DWG_SAVE_FAILED');
+ assert.equal(failureFromError(new Error(raw)).errorCode,'DWG_SAVE_FAILED');
+ assert.equal(describeFailure(raw,'provider').errorCode,'UNKNOWN');
+ for(const suffix of ['private-body','[]','{}','{"message":42}'])assert.equal(describeFailure('DWG_SAVE_FAILED: '+suffix,'verification').errorCode,'UNKNOWN');
+});
 for (const [code, legacy, meaning, safety] of captureCases) {
   for (const message of [code, code + ': ' + legacy]) test('capture diagnostics preserve the exact internal cause: ' + message, () => {
     for (const result of [describeFailure(message, 'verification'), failureFromError(new Error(message))]) {

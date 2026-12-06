@@ -59,7 +59,7 @@ export class ExecutionSession {
   private taskGrant?: { id: string; target: string | null; newAllowed: boolean; created: Set<number>; requireNew:boolean; outputPath?:string;plan:QualityPlan;preventDuplicateCreates?:boolean };
   private artifactOwner?:{task:string;connection:string|null;target:string|null};
   private localConnectionId: string | null = null;
-  private taskEntities = new Map<string,{connection:string|null;target:string|null;created:Set<number>;startMark:number;newOperation?:string;freshRequired:boolean}>();
+  private taskEntities = new Map<string,{connection:string|null;target:string|null;created:Set<number>;startMark:number;newOperation?:string;freshRequired:boolean;artifactDirectory?:string}>();
   async authorizeTask(id: string, plan: QualityPlan, confirm?: Approval, controls?:{freshDrawing:boolean;outputPath:string},repairRoundLimit=3) {
     if(this.mode==='read-only'||this.frozen)return false;
     if(!Number.isSafeInteger(repairRoundLimit)||repairRoundLimit<1||repairRoundLimit>MAX_CORRECTION_ROUNDS)throw Error('TASK_REPAIR_LIMIT_INVALID');
@@ -92,7 +92,7 @@ export class ExecutionSession {
       await verifyArtifactBytes(fork.working.path,expected.source);await verifyArtifactBytes(expected.source.path,expected.source);
       record.outcome='committed';record.stage='confirmed';record.target=this.scratch;record.restored_entity_ids=ids;record.duration_ms=Date.now()-started;
       await this.audit({...record,phase:'checkpoint_restored',task_id:taskId,fork,observed:rows,quality_accepted:false});this.operations.push(record);
-      this.taskEntities.set(taskId,{connection:this.localConnectionId,target:this.scratch,created:new Set(ids),startMark:0,newOperation:record.operation_id,freshRequired:true});
+      this.taskEntities.set(taskId,{connection:this.localConnectionId,target:this.scratch,created:new Set(ids),startMark:0,newOperation:record.operation_id,freshRequired:true,artifactDirectory:resolve(expected.output_directory)});
       return {fork,snapshot:{document:this.scratch,entities:rows,observed_at:new Date().toISOString(),scope:'full_document' as const},operation:structuredClone(record)};
     }catch(error){
       if(error instanceof ExecutionReceiptError){record.execution_receipt=error.receipt;record.outcome=error.outcome;record.dispatched=error.outcome!=='failed_before_dispatch';}
@@ -114,7 +114,7 @@ export class ExecutionSession {
     return {owned,target:task?.target??null,connection:task?.connection??null,
       new_drawing_confirmed:Boolean(owned&&task?.newOperation&&operations.some(op=>op.operation_id===task.newOperation&&op.outcome==='committed')),
       geometry_confirmed:owned?operations.filter(op=>op.outcome==='committed'&&(/^(?:draw_|add_dimension|copy_entity|mirror_entity)/.test(op.tool)||op.tool==='fork_checkpoint'&&Boolean(op.restored_entity_ids?.length))).length:0,
-      entity_ids:owned?[...task!.created]:[]};
+      entity_ids:owned?[...task!.created]:[],artifact_output_directory:owned?task?.artifactDirectory??null:null};
   }
   taskArtifact(id:string){
     if(this.frozen||this.artifactOwner?.task!==id||this.artifactOwner.connection!==this.localConnectionId||this.artifactOwner.target!==this.scratch)return null;
@@ -124,17 +124,25 @@ export class ExecutionSession {
   async saveTaskArtifact(id:string,path:string,confirm?:Approval,signal?:AbortSignal){
     const scope=this.taskScope(id);
     if(!scope.owned||!scope.new_drawing_confirmed||!scope.geometry_confirmed||this.taskGrant?.id!==id)throw new Error('TASK_EXECUTION_REQUIRED');
+    // A verified fork binds its document to the reviewed MCP output root.
+    // Keep the original requested alias, but save only in that bound namespace.
+    if(scope.artifact_output_directory&&(/^(?:\\\\|\/\/)/.test(path)||path.split(/[\\/]/).includes('..')))throw new Error('P1_LOCAL_PATH_WITHOUT_TRAVERSAL_REQUIRED');
+    const requested=resolve(path),output=scope.artifact_output_directory?resolve(scope.artifact_output_directory,basename(path)):path;
     const ctx=await createToolRuntime();
     try{
       const tool=this.definitions(confirm).find(tool=>tool.name.endsWith('__save_drawing'));
       if(!tool)throw new Error('DWG_SAVE_UNAVAILABLE');
       ctx.tools.register(tool);
       const cached=this.taskArtifact(id);
-      if(!cached?.file_contract||cached.requested_path!==resolve(path)){
-        const result=await invokeTool(ctx,tool.name,{file_path:path},signal);
-        if(result.isError)throw new Error('DWG_SAVE_FAILED: '+JSON.stringify(result.error));
+      if(!cached?.file_contract||cached.requested_path!==resolve(output)){
+        const result=await invokeTool(ctx,tool.name,{file_path:output},signal);
+        if(result.isError)throw new Error('DWG_SAVE_FAILED',{cause:result.error});
       }
-      if(!this.lastArtifact||resolve(path)!==(this.lastArtifact.requested_path??this.lastArtifact.path))throw new Error('DWG_ARTIFACT_MISMATCH');
+      if(!this.lastArtifact||resolve(output)!==(this.lastArtifact.requested_path??this.lastArtifact.path))throw new Error('DWG_ARTIFACT_MISMATCH');
+      if(requested!==resolve(output)){
+        this.lastArtifact.original_requested_path=requested;
+        await this.audit({phase:'task_artifact_output_bound',task_id:id,target:scope.target,original_requested_path:requested,requested_path:resolve(output),reviewed_output_directory:scope.artifact_output_directory});
+      }
       if(this.lastArtifact.file_contract)return await this.verifyTaskArtifact(id,signal);
       await verifyArtifactBytes(this.lastArtifact.path,{sha256:this.lastArtifact.sha256,byte_size:this.lastArtifact.bytes});
       return {kind:'local-dwg' as const,...this.lastArtifact,document:scope.target,task_id:id,verification:'DWG header, file hash and post-save CAD query; reopen not evaluated'};
@@ -397,11 +405,12 @@ export class ExecutionSession {
   }
   facts(since = 0) {
     const operations = this.operations.slice(since).map(operation => structuredClone(operation));
+    const artifactDirectory=[...this.taskEntities.values()].find(task=>task.connection===this.localConnectionId&&task.target===this.scratch&&task.artifactDirectory)?.artifactDirectory;
     const count=(items:CadOperationRecord[])=>Object.fromEntries(['committed','committed_observation_failed','unknown','blocked_not_dispatched','failed_before_dispatch'].map(outcome=>[outcome,items.filter(op=>op.outcome===outcome).length]));
     const stale=this.observedAt===null||this.operations.slice(Math.max(0,this.observedOperationMark)).some(op=>op.dispatched);
     const frozenOperation=this.freeze?[...this.operations,...this.fileOperations].find(op=>op.operation_id===this.freeze!.operation_id):undefined;
     return { frozen: this.frozen, local_connection_id:this.localConnectionId, write_state: this.frozen ? 'frozen' : this.bindingError ? 'binding_mismatch' : this.scratch ? 'scratch_bound' : 'new_scratch_required',
-      freeze: this.freeze ?? null, transport: this.client ? 'connected' : 'disconnected',
+      freeze: this.freeze ?? null, transport: this.client ? 'connected' : 'disconnected',...(artifactDirectory?{artifact_output_directory:artifactDirectory}:{}),
       cad_observation: { source: 'last_successful_full_query', observed_at: this.observedAt, entity_count: this.observedCount,
         native_identity: this.evidence?'canonical_iunknown_lifecycle; COM revision unsupported':'legacy_COM_name_guard; no authoritative instance/revision', cached: true, scope:'full_document',stale_due_to_mutations:stale,
         interpretation:stale?'Cached count is stale; it does not describe the current drawing. Controlled reads remain available.':'Last full observation; not a native revision guarantee.' },

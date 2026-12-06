@@ -1067,3 +1067,9 @@ MainAgent配置的generation.progressive_reasoning_effort对Harness渐进阶段�
 
 
 截图失败诊断：`CAD_CAPTURE_FAILED_FROZEN`表示截图执行或状态恢复结果未确认，保留原请求与图纸并通过`/mcp doctor`核查；不得重复导出、重连解锁或把已有PNG当作验收。原后端不可查询时，先人工审核隔离范围再受控恢复。`CAD_CAPTURE_PENDING_VERIFICATION`表示原生回执证明未发生打印修改或状态完整恢复，但没有形成可验收图像；仍交回Scheduler核验，不能宣称完成。旧清单中的这两条固定内部消息也会映射到对应诊断，不改写原审计。
+
+
+受控检查点恢复会沿用该次审核的MCP输出根。程序后续保存保留原文件名，并在返回值中同时给出原请求别名`original_requested_path`、管理目录下请求路径`requested_path`和实际独占产物`path`；`/quality`分别显示请求别名与`managed_requested_path`。新路径仍按当前权限审批，旧别名的授权不自动覆盖另一目录；MCP固定根与禁止覆盖不变。若保存末端失败，具体`DWG_SAVE_FAILED`或`DWG_DELIVERY_VERIFICATION_FAILED`不会再被较早的输出截断/空响应盖住；原模型失败和详细原生错误仍在审计中保留。
+
+
+小范围修复观察会为长边小于128原图像素的候选补充同一父窗口内32–64像素上下文，Source/CAD均按实际新观察框配对。它帮助辨认被裁断的结构，不能增加原图分辨率、扩展写入框或替代最终验收。缓存既要覆盖真实上下文，也要覆盖该次原候选目标；上下文中的用户确认事实变化也重新核对。

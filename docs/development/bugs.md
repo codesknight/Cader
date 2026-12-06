@@ -948,3 +948,24 @@ BUG251真实消费补充（2026-12-06，c66fb5e）：原始大图attempt102的Ma
 
 
 BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm test 1655/1655（0skip，107338.2749ms）；pnpm smoke通过（真实模型/CAD/full app profile均未由该smoke评估）。实际冻结清单离线重放证明旧映射UNKNOWN、新映射CAD_CAPTURE_FAILED_FROZEN，原清单哈希不变，0新模型/0新CAD调用。未改Python产品，不重复Python检查；精确提交CI后续核对，真实冻结owner未热加载，整图仍未通过。
+
+
+## BUG254 — 检查点恢复后仍以旧任务目录保存
+
+2026-12-06 / Issue20，实机与源码均证实。本轮隔离恢复使用新的审核输出根，MCP正确将新文档绑定到该根；Cader丢弃验证后的output_directory，saveTaskArtifact仍把旧original outputPath的dirname发给MCP，因而OUTPUT_DIRECTORY_ALREADY_BOUND。此前恢复和任务输出共用根目录时没有触发该缺口。该次回执证明native_invoked=false、not_dispatched，0unknown，不可解释为CAD保存未知。
+
+修复：仅在完整fork/映射/新读回通过后，把审核根存入当前任务的所属记录。程序保存保持文件名、使用该根；返回原请求别名与管理路径，审批检查实际路径，原任务旧路径授权不会扩散到新路径。只读/拒绝/路径穿越不能派发，重复核验复用已确认产物。MCP固定输出根、独占目录、文件校验和只读重开保护不变。旧stdIO实现红测：合法fixture复现OUTPUT_DIRECTORY_ALREADY_BOUND及旧别名自动授权，失败证据保留；首版fixture错误使用非契约工作文件名，其失败单独保留且不算根因复现。修复版完整检查与真实重新保存待验。
+
+## BUG255 — 保存末端失败被较早OUTPUT_TRUNCATED遮盖
+
+2026-12-06 / Issue20，已证实。真实清单failure处于saving且DWG_SAVE_FAILED，agentFailure却选择更早未标恢复的截断reader，runTask沿用其OUTPUT_TRUNCATED。将工具错误的详细cause留在原操作审计，仅抛固定保存码；兼容旧JSON封装的安全分类。明确保存/交付失败可替代先前截断、空响应和普通Agent失败，保留真实QUOTA/AUTH/TRANSPORT等provider原因及旧记录。两项旧实现终止原因负例预期失败。完整检查与实机呈现待验，不能把诊断修复称为整图通过。
+
+
+## BUG256 — 小范围修复观察裁断图形，反复形成不确定结论
+
+2026-12-06 / Issue20。实机报告与原始像素检查确认一处57×41观察范围截断结构；这是该处上下文不足的证据，不证明所有旧视觉fail均为误报。已有sourceRepairPlanningViews支持更大且已绑定的观察窗口，但inspectSourceRepair总是使用精确候选小框。
+
+对长边小于128像素的修复观察添加32–64像素上下文，严格夹在原父窗口内，复用原sourceWindowReviewScope、真实MCP局部导出、Native前后读回和源事实。观察范围明确单独标识原候选crop及归一化框；不改写候选权限、源支持门、最终细节/窗口/全局验收。旧小crop不能当作新上下文缓存，新的窄目标报告也不能因图片有更广上下文而覆盖另一目标；上下文内源事实变化重新核对。真实模型重验受6000步上限及待批步骤影响，不能以组件测试宣称原整图通过。
+
+
+2026-12-07 BUG254–256最终本地检查：pnpm typecheck、96项及79项分阶段定向、pnpm test1672/1672（0skip，62520.2605ms）、pnpm smoke通过。首轮全量1670/1671保留：上下文观察历史需分别记录真实crop及原target_crop，否则会漏掉待验义务；已修复并保持原5次DSH评审要求，显式核对全部旧高清条件。真实1672检查不含新付费模型或实机修复版消费；旧Owner6000步暂停，不热更新。原图3799只读Native核对独立通过，Saved=false；后续保存/模型验收另记。

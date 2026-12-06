@@ -1069,3 +1069,9 @@ In progressive local repair, `cader_review_cad_view` first supplies the current 
 
 
 Capture diagnostics: `CAD_CAPTURE_FAILED_FROZEN` means execution or state restoration remains unconfirmed. Preserve the original request and drawing, inspect `/mcp doctor`, and never replay an export, unlock by reconnecting, or accept an existing PNG as verification. If the original backend cannot be queried, obtain operator review of the isolation scope before controlled recovery. `CAD_CAPTURE_PENDING_VERIFICATION` means a native receipt proves no plot mutation or complete restoration, but no acceptable image is available; the Scheduler must still verify it. The two exact historical internal messages map to these diagnostics without rewriting original audits.
+
+
+A reviewed checkpoint retains its MCP output root for subsequent programmatic saves. The filename is preserved; results distinguish `original_requested_path`, the managed request path `requested_path`, and the actual exclusive artifact `path`. `/quality` exposes the requested alias and `managed_requested_path`. Permission checks use the actual managed path; consent for an old alias does not grant a different directory. MCP root binding and overwrite protection remain enforced. A terminal `DWG_SAVE_FAILED` or `DWG_DELIVERY_VERIFICATION_FAILED` takes precedence over an earlier incidental truncated/empty response; original model failures and detailed native diagnostics remain in the audit.
+
+
+Repair observations for candidates shorter than 128 original pixels include 32–64 pixels of context within the same existing parent window. Source/CAD views use the same actual observation frame. Context helps interpret clipped structures; it adds no source resolution, write authority, or final acceptance. Cached observations must cover both the context and their original candidate target; changed user facts visible in that context trigger reassessment.

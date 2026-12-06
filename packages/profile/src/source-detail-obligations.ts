@@ -12,7 +12,7 @@ export interface RetainedSourceDetailTarget {
 export interface SourceDetailResolution {
  key:string;claims_sha256:string;document:string;native_detail_sha256:string;review_bundle_sha256:string;source_user_facts_sha256?:string;
 }
-export type SourceDetailObservation=Pick<SourceRepairInspection,'crop'|'review'|'before_sha256'|'after_sha256'|'usable_for_replanning'>&{requested_scope?:any;disputed_defects?:unknown[]};
+export type SourceDetailObservation=Pick<SourceRepairInspection,'crop'|'target_crop'|'review'|'before_sha256'|'after_sha256'|'usable_for_replanning'>&{requested_scope?:any;disputed_defects?:unknown[]};
 /** Preserve actual reports. A requested but failed detail becomes a pending
  * observation, never a fabricated model verdict or Native bracket. */
 export function sourceDetailHistory(region:{source_path_inspection_history?:SourceRepairInspection[];window_review?:unknown;source_path_pending_review?:unknown;source_path_review_history?:any[]}){
@@ -60,18 +60,23 @@ export function sourceDetailTargets(index:ReferenceIndex,tile:number,history:rea
  const pending=new Map<string,{target:RetainedSourceDetailTarget}>(),source=index.source.sha256,view=index.tiles[tile]!.view;
  for(const target of remembered){assertRetainedSourceDetail(target,source,view);pending.set(target.key,{target:structuredClone(target)});}
  for(const h of history){
-  const r=h.review,e=r?.evidence as any,c=h.crop;
+  const r=h.review,e=r?.evidence as any,c=h.target_crop??h.crop;
   const scope=h.requested_scope??e?.review_scope;
-  if(!r||scope?.source_sha256!==source||(!h.requested_scope&&e?.reference?.sha256!==source)||sourceDigest(scope.view?.sourceView?.crop)!==sourceDigest(c))continue;
+  if(!r||scope?.source_sha256!==source||(!h.requested_scope&&e?.reference?.sha256!==source))continue;
+  if(h.target_crop){
+   let target;try{target=JSON.parse(r.requirements).observation_target_source_crop;}catch{}
+   const context=h.crop;
+   if(!c||![c.left,c.top,c.width,c.height].every(Number.isSafeInteger)||c.width<=0||c.height<=0||c.left<context.left||c.top<context.top||c.left+c.width>context.left+context.width||c.top+c.height>context.top+context.height||sourceDigest(scope.view?.sourceView?.crop)!==sourceDigest(context)||sourceDigest(target??null)!==sourceDigest(c))throw Error('SOURCE_RETAINED_DETAIL_TARGET_INVALID');
+  }else if(sourceDigest(scope.view?.sourceView?.crop)!==sourceDigest(c))continue;
   const key=sourceDigest({source,crop:c});
   if(r.review_valid&&r.structured?.verdict==='pass')continue;
   if(r.review_valid&&!['fail','uncertain'].includes(r.structured?.verdict??''))continue;
   // A history container may archive a neighboring window's actual bundle.
   // Respect its bound owner, not the container that happened to retain it.
   const declared=/^source_tile_(\d+)(?::|$)/.exec(scope.region??'');
-  const contains=(v:readonly number[])=>c.left>=v[0]!&&c.top>=v[1]!&&c.left+c.width<=v[2]!&&c.top+c.height<=v[3]!;
-  if(declared){const owner=Number(declared[1]);if(!index.tiles[owner])throw Error('SOURCE_RETAINED_DETAIL_OWNER_REQUIRED');if(!contains(index.tiles[owner]!.view))throw Error('SOURCE_RETAINED_DETAIL_INVALID');if(owner!==tile)continue;}
-  else if(!contains(view)){if(!index.tiles.some(t=>contains(t.view)))throw Error('SOURCE_RETAINED_DETAIL_OWNER_REQUIRED');continue;}
+  const contains=(v:readonly number[],box=c)=>box.left>=v[0]!&&box.top>=v[1]!&&box.left+box.width<=v[2]!&&box.top+box.height<=v[3]!;
+  if(declared){const owner=Number(declared[1]);if(!index.tiles[owner])throw Error('SOURCE_RETAINED_DETAIL_OWNER_REQUIRED');if(!contains(index.tiles[owner]!.view)||h.target_crop&&!contains(index.tiles[owner]!.view,h.crop))throw Error('SOURCE_RETAINED_DETAIL_INVALID');if(owner!==tile)continue;}
+  else if(!contains(view)||h.target_crop&&!contains(view,h.crop)){if(!index.tiles.some(t=>contains(t.view)&&(!h.target_crop||contains(t.view,h.crop))))throw Error('SOURCE_RETAINED_DETAIL_OWNER_REQUIRED');continue;}
   const target=pending.get(key)?.target??{key,source_sha256:source,crop:structuredClone(c),claims:[]};
   const claim={report_sha256:sourceDigest(r),...e?.captured_at?{captured_at:e.captured_at as string}:{},defects:structuredClone(h.disputed_defects??r.structured?.defects??[]),uncertainties:structuredClone(r.structured?.uncertainties??[])};
   if(!target.claims.some(p=>p.report_sha256===claim.report_sha256))target.claims.push(claim);
