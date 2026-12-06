@@ -952,3 +952,7 @@ c66fb5e在原始大图attempt102实际运行，Main自主调用受控视觉入�
 先保留旧实现红测：Python4项因缺少coverage_diagnostics失败；适配器16项中14个非法反馈断言预期失败、2项兼容性通过。新增坐标/顺序/边界/截断/计数测试及独立源像素fixture区分2px单路径支持与1px整体覆盖。实现后pnpm typecheck、16项适配器及21项Python几何支持定向通过。全量/格式/协议smoke/精确CI及新worker实际消费另记，未宣称整图通过。
 
 最终本地检查：pnpm typecheck、pnpm test 1649/1649（0skip，59613.3909ms）、pnpm smoke通过；uv run --project cader-mcp ruff check cader-mcp、ruff format --check cader-mcp、pytest -q cader-mcp/tests（171通过）及cader-mcp smoke（offline-protocol三项）通过。离线重放实际冻结输入，新旧全部原报告字段完全相同，仍为拒绝；新增6个位置与独立数值诊断完全对应，原允许值不变。上述重放0新模型/0新CAD调用，精确提交CI和真实新worker消费另记。
+
+7de59e2的精确五job CI成功。真实原图/模型/COM回归：Main收到新反馈后修改同组提案，源支持通过、两角色clear；17个Native操作确认、局部实际视觉pass且读回摘要相等。全字段独立观察3799实体与保存/重开副本完全一致（Saved=true、0unknown，501031ms），所有源ID对应。该实机是旧Node c66加新独立worker/动态Skill7de的兼容路径，新适配器严格校验另有16项组件与冻结实际报告解析证明，不能写成完整新Node app-profile已实测。初版私有证据审计误把SourceWindowPairBundle当原始Review，被断言拒绝；按实际parts/accepted校验后才记录通过，旧审计错误保留。整图仍未验收。
+
+真实消费文档提交复验：pnpm typecheck、pnpm test 1649/1649（0skip、58779.3652ms）和pnpm smoke通过。此次只更新脱敏文档，Python产品与Skill未再变动，沿用7de59e2的171项Python/格式/协议证明；精确文档提交CI另核。
