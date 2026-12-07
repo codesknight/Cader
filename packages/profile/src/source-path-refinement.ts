@@ -1,3 +1,4 @@
+import {sourcePathRevisionCount} from './source-path-history.js';
 import{SOURCE_GROUNDING_REVISION}from'@cader/dsh-adapter';
 import{groundedSourceRepairReports,sourceWindowRepairParts}from'./source-window-review.js';
 import type { ReferenceIndex, SourceItem } from '@cader/dsh-adapter';
@@ -67,7 +68,7 @@ export function sourcePathRepairEvidenceKey(index:ReferenceIndex,work:SourceWork
  if(work.active_batch||work.pending_source_label||Object.values(work.items).some(s=>s.pending_path_revision))return previous??legacy;
  if(previous===upgraded)return upgraded;
  const needs=index.items.some(item=>{
-  const s=work.items[item.id];if(item.kind!=='path'||sourceItemOwner(index,item)!==tile||!s||!['committed','verified'].includes(s.status)||(s.path_revision_history?.length??0)+(s.path_revision?1:0)>=3)return false;
+  const s=work.items[item.id];if(item.kind!=='path'||sourceItemOwner(index,item)!==tile||!s||!['committed','verified'].includes(s.status)||sourcePathRevisionCount(s)>=3)return false;
   return s.source_path_rejections?.some(r=>r.observation_contract==='numeric-source-path-review/3'&&r.source_sha256===index.source.sha256&&!s.source_path_rejections!.some(n=>n.observation_contract==='numeric-source-path-review/4'&&n.source_sha256===r.source_sha256&&n.target_sha256===r.target_sha256));
  });
  return needs?upgraded:legacy;
@@ -201,7 +202,7 @@ export function prepareSourcePathRefinement(index:ReferenceIndex,work:SourceWork
     if(!['committed','verified'].includes(s.status)||s.entity_ids.length!==1||!verifySourceCheckpoint(index,work,entities).ok||verifySourceItem(index,item,s,entities).some(c=>c.status!=='pass'))throw Error('SOURCE_PATH_REFINEMENT_NATIVE_PRECONDITION');
     const p=evidence.support,r=evidence.reading,row=r?.items?.find((v:any)=>v.id===id);
     if(p?.source_sha256!==index.source.sha256||p.method!=='independent-source-raster-support/1'||p.checks?.length!==1||p.checks[0]?.id!==id||p.checks[0]?.source_supported!==true||r?.source_sha256!==index.source.sha256||r.complete_source_accepted!==false||r.index_item_ids?.length!==1||r.index_item_ids[0]!==id||r.items?.length!==1||row?.status!=='clear'||!r.attempts?.length)throw Error('SOURCE_PATH_REFINEMENT_SOURCE_PROOF_REQUIRED');
-    if((s.path_revision_history?.length??0)+(s.path_revision?1:0)>=3)throw Error('SOURCE_PATH_REFINEMENT_LIMIT');
+    if(sourcePathRevisionCount(s)>=3)throw Error('SOURCE_PATH_REFINEMENT_LIMIT');
     if(sourceDigest(sourceItemOperation(index,item,s).arguments)===sourceDigest(sourceItemOperation(index,target,{...s,path_revision:undefined}).arguments))throw Error('SOURCE_PATH_REFINEMENT_UNCHANGED');
     revision={source_sha256:index.source.sha256,parent_index_sha256:work.index_sha256,target:structuredClone(target),target_sha256:sourceDigest(target),evidence_sha256:sourceDigest(evidence),prior:{entity_id:s.entity_ids[0]!,item:structuredClone(item),state:structuredClone(s)},operations:[],complete:false,quality_accepted:false};
   }

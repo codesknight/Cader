@@ -996,3 +996,5 @@ BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm tes
 2026-12-07 / BUG260–261：初步72项定向通过；新增完整旧/1回归后全量首次1693/1694（旧隐藏契约断言），失败保留。最终pnpm typecheck、pnpm test1694/1694（0skip，69363.8686ms）、pnpm smoke通过。加载器→Scheduler→实际DSH夹具验证准确局部目标与Canonical evidence同一；图片额度0/1及原2额度测试都保持上限，不附加超额图片、不开放CAD权限。真实109是旧实现负证据：整窗fallback、unknown tool、0绘图变更/0unknown；新代码实机及精确CI待验。
 
 2026-12-07 / attempt110技能方法指导复验：pnpm typecheck、pnpm test1694/1694（0skip，95190.6793ms）、pnpm smoke通过。未改产品TS/Python或权限，不新增镜像实现测试；这些离线检查不代表真实图纸通过。运行时Skill Registry在每次read重新读取已注册资源，后续以skill.loaded的精确SHA证明实际消费；旧JS进程未热更新。
+
+2026-12-07 / BUG262：pnpm typecheck、pnpm test1703/1703（0skip，84156.0764ms）、pnpm smoke通过。9项新增验证覆盖多代多目标证据大小不乘增、所有不同记录保留、原输入不变、保守次数不减少、非法计数拒绝、实际几何编译器原组审计保留、去重后单路径派发前仍受原上限约束。原读取超限/格式保护测试保持通过。首轮错误TS直跑和第二轮88/89的测试预期错误均保留，不记为产品修复成功证据。Python代码未变；原图严格Native/恢复消费及精确CI后续另记。

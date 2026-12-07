@@ -135,3 +135,5 @@ export {activeSourceFrameTarget,sourceFrameIntentChecks,sourceFrameRepairState,s
 export {retainedSourceDetails,sourceDetailState,sourceDetailHistory,sourceDetailCheckId,sourceDetailNativeScope,sourceDetailNativeHash,assertRetainedSourceDetail,sourceDetailTargetsByRegion} from './source-detail-obligations.js';
 export {sourceDetailReviewGroups,sourceDetailGroupImageResolved} from './source-detail-groups.js';
 export {scopedSourceUserFacts} from './source-user-facts.js';
+
+export {sourcePathRevisionCount,uniqueSourcePathRevisions,sourceGeometryPathHistory} from './source-path-history.js';

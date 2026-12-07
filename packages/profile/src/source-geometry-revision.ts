@@ -1,4 +1,5 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import {sourceGeometryPathHistory} from './source-path-history.js';
 import { join } from 'node:path';
 import { parseReferenceIndex } from '@cader/dsh-adapter';
 import type { ReferenceIndex, SourceItem, PixelBox, SourceGeometryInputPrimitive } from '@cader/dsh-adapter';
@@ -126,8 +127,8 @@ export function prepareSourceGeometryRevision(index: ReferenceIndex, work: Sourc
         assertSourceGeometryEvidence(index, group, c.inside, evidence,work.source_geometry_confirmations);
         if (!verifySourceCheckpoint(index, work, entities).ok)
             throw Error('SOURCE_GEOMETRY_NATIVE_PRECONDITION');
-        const history = group.prior.flatMap(p => [...p.state.path_revision_history ?? [], ...p.state.path_revision ? [p.state.path_revision] : []]);
-        r = { contract: 'cader-source-geometry-revision/1', source_sha256: index.source.sha256, parent_index_path: work.index_path, parent_index_sha256: work.index_sha256, proposal: structuredClone(proposal), group: structuredClone(group), evidence: structuredClone(evidence), targets: c.targets.map(item => ({ item, state: { status: 'accepted', entity_ids: [], operation_ids: [], geometry_lineage: c.lineage, path_revision_history: structuredClone(history), source_evidence: { kind: 'bounded-source-geometry-migration', evidence_sha256: sourceDigest(evidence), quality_accepted: false } } })), deleted_entity_ids: [], operations: [], complete: false, quality_accepted: false };
+        const {history,duplicate_count} = sourceGeometryPathHistory(group.prior.map(p=>p.state));
+        r = { contract: 'cader-source-geometry-revision/1', source_sha256: index.source.sha256, parent_index_path: work.index_path, parent_index_sha256: work.index_sha256, proposal: structuredClone(proposal), group: structuredClone(group), evidence: structuredClone(evidence), targets: c.targets.map(item => ({ item, state: { status: 'accepted', entity_ids: [], operation_ids: [], geometry_lineage: c.lineage, path_revision_history: structuredClone(history), ...(duplicate_count?{path_revision_history_duplicate_count:duplicate_count}:{}), source_evidence: { kind: 'bounded-source-geometry-migration', evidence_sha256: sourceDigest(evidence), quality_accepted: false } } })), deleted_entity_ids: [], operations: [], complete: false, quality_accepted: false };
     }
     const leaves: Leaf[] = [...r.targets.filter(t => !t.entity_id).map(t => sourceItemOperation(index, t.item, t.state)), ...r.group.prior.filter(p => !r!.deleted_entity_ids.includes(p.state.entity_ids[0]!)).map(p => ({ tool: 'mcp__autocad__delete_entity', arguments: { object_id: p.state.entity_ids[0]! } }))];
     if (!leaves.length || leaves.length > capacity)

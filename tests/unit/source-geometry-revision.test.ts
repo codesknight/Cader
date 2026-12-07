@@ -28,3 +28,11 @@ for(const used of [0,1,2,3])test('query and compiler share geometry quota, indep
 });
 test('unrelated historical geometry groups do not consume the queried ROI quota',()=>{const f=fixture();f.work.source_geometry_revisions=Array.from({length:3},()=>({group:{bounds:[150,150,190,190],prior:[{item:{id:'unrelated'},state:{}}]}}));assert.equal(sourceGeometryMigrationBudget(f.work,f.group).remaining,3);assert.equal(sourceGeometryCandidate(f.index,f.work,f.group,f.proposal).inside.length,1);});
 test('disjoint geometry with shared lineage still consumes migration quota',()=>{const f=fixture();f.work.source_geometry_revisions=[{group:{bounds:[150,150,190,190],prior:[{item:{id:'unrelated'},state:{geometry_lineage:['old']}}]}}];assert.equal(sourceGeometryMigrationBudget(f.work,f.group).used,1);});
+
+test('actual geometry compiler stores unique ancestor evidence once per target while preserving original prior states and quota',()=>{
+ const f=fixture(),ancestor:any={source_sha256:f.index.source.sha256,target_sha256:'historical',operations:[{operation_id:'ancestral'}],evidence:'x'.repeat(8192)},history=[ancestor,structuredClone(ancestor),structuredClone(ancestor)];
+ f.work.items.old.path_revision_history=structuredClone(history);f.group.prior[0].state.path_revision_history=structuredClone(history);
+ const {group_ref:old,...body}=f.group;f.group.group_ref=sourceDigest(body);f.proposal.group_ref=f.group.group_ref;f.evidence.group_ref=f.group.group_ref;f.support.input_sha256=sourceDigest(sourceGeometrySupportInput(f.index,f.group,f.candidate.inside));
+ f.prepare();const r=f.work.pending_source_geometry,target=r.targets[0].state;
+ assert.equal(target.path_revision_history.length,1);assert.equal(target.path_revision_history_duplicate_count,2);assert.equal(r.group.prior[0].state.path_revision_history.length,3);assert.deepEqual(r.group.prior[0].state.path_revision_history,history);assert.equal(f.work.items.old.path_revision_history.length,3);assert.equal(r.complete,false);assert.equal(r.quality_accepted,false);
+});

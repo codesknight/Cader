@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import {uniqueSourcePathRevisions} from './source-path-history.js';
 import {sourceItemView,sourceLiteralKey,sourceReadingAgreementKey,parseSourceTypography}from'@cader/dsh-adapter';
 import type { ReferenceIndex, SourceItem,reviewIndexedSource,SourceInkProposal } from '@cader/dsh-adapter';
 import type { CadOperationRecord } from './execution.js';
@@ -27,6 +28,7 @@ export type SourceState = {
     path_revision?: SourcePathRevision;
     pending_path_revision?: SourcePathRevision;
     path_revision_history?: SourcePathRevision[];
+    path_revision_history_duplicate_count?:number;
     geometry_lineage?: string[];
     source_path_rejections?: import('./source-path-refinement.js').SourcePathRejection[];
     initial_typography?: SourceTextInkProof;
@@ -110,7 +112,7 @@ export function reconcileKnownSourceCheckpoint(index:ReferenceIndex,work:SourceW
     const suffix=confirmed.slice(previous.length);
     if(work.active_batch?.mode==='refine-source-label')reconcileSourceLabelRevision(work,operations);
     if(work.active_batch?.mode==='refine-source-geometry')reconcileSourceGeometryRevision(work,operations);
-    const revisions=Object.values(work.items).flatMap(s=>[s.path_revision,...s.path_revision_history??[]].filter((r):r is SourcePathRevision=>Boolean(r)));
+    const revisions=uniqueSourcePathRevisions(Object.values(work.items).flatMap(s=>[s.path_revision,...s.path_revision_history??[]].filter((r):r is SourcePathRevision=>Boolean(r))));
     for(const op of suffix){
         const name=op.tool.split('__').at(-1);
         if(name==='save_drawing'&&!op.created_entity_ids?.length)continue;

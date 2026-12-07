@@ -124,7 +124,7 @@ export async function runTask(root: string, input: { task: string; mcpPath?: str
         owner:input.executionOwner!,signal:input.signal,confirm:input.confirmTask,resume:qualityResume,referenceTask:input.referenceTask,alwaysVisual:input.alwaysVisual,
         onState:state=>{currentTaskState=state;},
         emit:event=>{if(event.type==='task.phase')qualityPhase=String(event.phase);events.push(event);input.onEvent?.(event);},
-        persist:state=>atomicPrivateState(join(directory,'quality.json'),cleanEnvironment(redactSecrets(JSON.stringify(state,null,2),config.profiles))),
+        persist:state=>atomicPrivateState(join(directory,'quality.json'),cleanEnvironment(redactSecrets(JSON.stringify(state),config.profiles))),
         request:{skill:input.skill,image:input.image,history:input.history,summary:input.summary,domain:input.domain}});
       if(qualityEnabled&&input.executionOwner?.facts().frozen){
         quality=await executeQuality();

@@ -148,3 +148,5 @@ for(const fault of ['none','native','document','source','restore','cleanup','unk
  if(fault==='native')entities[0]!.coordinates[0]++;if(fault==='document')report.evidence.document='foreign';if(fault==='source')report.evidence.reference.sha256='b'.repeat(64);if(fault==='restore')report.evidence.capture_receipt.restoration_verified=false;if(fault==='cleanup')report.evidence.capture_receipt.cleanup_verified=false;if(fault==='unknown_capture')report.evidence.capture_receipt.mutation_uncertain=true;if(fault==='foreign_id')report.evidence.review_scope.entity_ids=[9];
  const admitted=currentSourceRepairReports(f.index,'owned',entities,[report]);assert.equal(admitted.length,fault==='none'?1:0);assert.equal(report.structured.verdict,'fail','Inspection never changes a failed report into acceptance');
 });
+
+test('deduplicated inherited path history still enforces the original three-revision gate before dispatch',()=>{const f=fixture();f.s.path_revision_history=[];f.s.path_revision_history_duplicate_count=3;assert.throws(()=>f.prepare(),/SOURCE_PATH_REFINEMENT_LIMIT/);assert.equal(f.work.active_batch,undefined);assert.equal(f.s.pending_path_revision,undefined);});
