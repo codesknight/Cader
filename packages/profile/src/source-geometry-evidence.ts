@@ -2,7 +2,7 @@ import { IMAGE_VIEW_PREPARATION, SOURCE_GEOMETRY_ROLE_REVISION, parseSourceGeome
 import type {SourceGeometryClassification, ReferenceIndex, SourceItem, SourceGeometryRoleEvidence, SourceGeometrySupportInput, SourceGeometrySupportReport } from '@cader/dsh-adapter';
 import type { SourceGeometryGroup } from './source-geometry-group.js';
 import { sourceDigest } from './source-worklist.js';
-import {sourceFrameTarget,sourceRectangle} from './source-frame-target.js';
+import {sourceFrameTarget,sourceRectangle,sourceFrameVisualRequirements} from './source-frame-target.js';
 import {assertSourceGeometryConfirmation} from './source-geometry-confirmation.js';
 import type {SourceWorklist} from './source-worklist.js';
 import {effectiveSourcePath} from './source-path-refinement.js';
@@ -61,4 +61,18 @@ export function activeSourceFrameTarget(index:ReferenceIndex,work:SourceWorklist
 export function sourceFrameIntentChecks(index:ReferenceIndex,work:SourceWorklist){
  const target=activeSourceFrameTarget(index,work);
  return (work.source_geometry_confirmations??[]).filter(f=>f.classification==='frame-outline-intent').map(f=>{assertSourceGeometryConfirmation(f);const count=target?.frames.filter(r=>r.confirmation_id===f.receipt_id).length??0;return{id:'source_frames_'+f.receipt_id.slice(0,16),status:count===f.restoration!.expected_count?'pass' as const:'fail' as const,evidence:JSON.stringify({confirmation_id:f.receipt_id,expected:f.restoration!.expected_count,current_closed_frame_targets:count,scope:f.bounds,note:'Native consistency and actual visual checks remain independently required'})};});
+}
+
+/** User goals are independently outstanding until current acknowledged target
+ * evidence exists. A reader saying raw scan pixels match cannot waive them. */
+export function sourceFrameRepairState(index:ReferenceIndex,work:SourceWorklist,box:[number,number,number,number]){
+ const facts=scopedGeometryClassifications(work.source_geometry_confirmations??[],index.source.sha256,box).filter(f=>f.classification==='frame-outline-intent');
+ if(!facts.length)return [];
+ const target=activeSourceFrameTarget(index,work);
+ return facts.map(f=>{const count=target?.frames.filter(r=>r.confirmation_id===f.receipt_id).length??0;return{confirmation_id:f.receipt_id,bounds:f.bounds,expected_closed_frames:f.restoration!.expected_count,current_acknowledged_frames:count,status:count===f.restoration!.expected_count?'pass' as const:'pending' as const,authority:'Program goal progress only; not a visual verdict or write authorization'};});
+}
+export function sourceFrameClearance(index:ReferenceIndex,work:SourceWorklist,target:[number,number,number,number],visible:[number,number,number,number],checklist:{requirement_id:string;status:string}[]=[]){
+ const facts=scopedGeometryClassifications(work.source_geometry_confirmations??[],index.source.sha256,visible);
+ const requirements=sourceFrameVisualRequirements({geometry:facts.map(f=>({confirmation_id:f.receipt_id,classification:f.classification,restoration:f.restoration}))});
+ return sourceFrameRepairState(index,work,target).every(f=>f.status==='pass')&&requirements.every(r=>checklist.some(c=>c.requirement_id===r.id&&c.status==='pass'));
 }

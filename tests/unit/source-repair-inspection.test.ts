@@ -1,7 +1,7 @@
 import test from'node:test';import assert from'node:assert/strict';
 import {inspectSourceRepair,sourceRepairPlanningViews,sourceWindowReviewScope,sourceDigest,sourceDetailTargetsByRegion}from'@cader/profile';
 import{geometryFixture}from'./source-geometry-fixture.js';import{fixtureWindowEvidence}from'./source-window-fixture.js';
-import{labelFact}from'./source-user-fact-fixture.js';
+import{labelFact,frameFact}from'./source-user-fact-fixture.js';
 
 function fixture(){const f=geometryFixture(),history:any[]=[],reports:any[]=[];let captures=0,reads=0,mutable=structuredClone(f.entities),pixelCurrent=true;const crop={left:50,top:50,width:40,height:40};
  const make=(scope:any,verdict='fail')=>({image_ref:'actual-fixture-'+captures,review_valid:true,evidence:{document:'owned',reference:{sha256:f.index.source.sha256},review_scope:scope,...fixtureWindowEvidence(scope)},structured:{verdict,defects:[],checklist:[{requirement_id:'indexed_repair_observation',status:verdict}]},scope_report:{scope_id:scope.id,checked_entity_ids:[],geometry_checks:[]}});
@@ -76,4 +76,13 @@ for(const fault of ['none','missing-file','missing-frame','missing-world','missi
  assert.equal(result.comparisonImage,'explicitly-offline-current-cad.png');assert.deepEqual(result.comparisonImageView.crop,{left:0,top:165,width:2560,height:1110});
  assert.deepEqual(result.imageView.crop,{left:45,top:45,width:50,height:50},'A follows the observed wider window, not the smaller historical repair box');assert.notDeepEqual(result.imageView.crop,result.comparisonImageView.crop,'Source and CAD use their own pixel coordinate systems');
  assert.equal(f.captures,0);assert.equal(f.reads,0);
+});
+
+
+test('old inspection with the same frame fact but missing its visual condition is not reused',async()=>{
+ const f=fixture();f.work.source_geometry_confirmations=[frameFact(f.index.source.sha256,[55,55,85,85],2)];const original=f.runtime.reviewCadView;
+ f.runtime.reviewCadView=async(q:string)=>{const review=await original(q),request=JSON.parse(q);review.structured.checklist=request.requirements.map((r:any)=>({requirement_id:r.id,status:'pass'}));return review;};
+ const first=await inspectSourceRepair(f.options),parsed=JSON.parse(first.review.requirements);assert(parsed.requirements.some((r:any)=>r.id.startsWith('source_frames_intent_')));
+ const old=structuredClone(first.review);parsed.requirements=parsed.requirements.filter((r:any)=>!r.id.startsWith('source_frames_intent_'));old.requirements=JSON.stringify(parsed);old.structured!.checklist=old.structured!.checklist.filter((r:any)=>!r.requirement_id.startsWith('source_frames_intent_'));
+ f.history[0].review=old;const second=await inspectSourceRepair(f.options);assert.equal(second.reused,false);assert.equal(f.captures,2);assert.equal((await inspectSourceRepair(f.options)).reused,true);assert.equal(f.captures,2);assert.equal(f.work.pending_source_geometry,undefined);
 });

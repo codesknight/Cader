@@ -978,3 +978,7 @@ BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm tes
 ## BUG258 — 完整补框意图的数量约束直到全局才检查
 
 2026-12-07 / Issue20，已证实。真实attempt106已装配新用户意图、框目标eligible=true，但Main提供的完整范围候选只有1个闭矩形，其余为开口路径，最终数量预期4；继而在包括旁侧断续线的更大ROI反复源拓扑拒绝，每次先支付全图读回，均dispatched=false。不能把这个结果说成BUG257已经完成原图修复。新增完整作用域的候选数量预检，在昂贵快照和源检查前返回SOURCE_FRAME_INTENT_INCOMPLETE，附实际确认/候选数量及保持原图、端口、其他断线和合法重新查询的反馈；不替模型构造或修改图形。较小局部组允许渐进绘制，最终当前ACK目标数量仍必验，已准入事务前缀不被新预检中断。定向46项包括实际DSH夹具通过；完整测试、精确CI及真实修复消费另记。
+
+## BUG259 — 局部原图一致性pass跳过尚未完成的用户修复目标
+
+2026-12-07 / Issue20，真实attempt107证实：frame事实已加载且expected_count=4，局部观察问题却只有indexed_repair_observation，结果review_valid=true/verdict=pass；SOURCE_REPAIR_SCOPE_CURRENTLY_CLEAR据此跳过Main，实际Main调用0。原模型回答与错误清场推论分别保留，不把该pass改写成fail。新增框条件注入和旧缓存缺项拒绝；清场同时检查当前ACK目标数量及明确视觉条件，向Main提供source_frame_goal_state，不允许视觉复核清除程序待办。无进展标记SOURCE_FRAME_INTENT_PENDING。75项定向、Node1688、typecheck/smoke通过；修复版精确CI及原图消费尚待验证。旧107已安全保存/只读文件核对、正常退役writer，0unknown，三个旧CAD窗口全部保留。
