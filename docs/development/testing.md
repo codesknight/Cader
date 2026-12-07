@@ -976,3 +976,9 @@ BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm tes
 2026-12-07 进度保存实测补充：私有受控维护脚本只执行一次SaveAs和一次只读Open；3799实体保存前后Native相同，重开副本严格Native相同，Saved=true、0新增unknown、0新模型调用。writer正常退出，专用CAD保留；原失败MCP保存及所有旧证据不改写。report.json、三份Native快照和逐步actions.jsonl位于attempt-103/operator-progress-save104/。该维护保存不等于Cader BUG254新入口实测或整图验收通过。待审批104驱动node --check通过，授权文件未创建、grant未签发、新模型未启动。精确48158df跨平台五项CI全部成功；步骤6000上限已到，8000申请未获答复，时间授权独立生效。
 
 保存记录文档跟进本地检查：pnpm typecheck通过，pnpm test1672/1672（0skip，59880.7059ms）通过；git diff --check通过。仅变更脱敏开发文档，未改Harness/Python/MCP，未重复smoke或发起付费调用。日志为save104-doc-followup-{typecheck,test}.log；本次文档提交精确CI另行留存，不将此前48158df的CI冒认为新提交CI。
+
+2026-12-07 attempt104真实联合续跑：实际6000→8000步骤授权已单独记录，其他额度与总起点不变；重新固定ae9b09a及精确五项CI（47677358757）。新鲜3799完整Native与保存快照一致，两个文档Saved=true，仅正常Quit专用旧实例、0额外Save、0unknown，原文件哈希未变。PID复用及ROT host消失的两次预检拒绝保留；通过已有MCP映像身份机制和只读定位原CAD完成核查，不修改相邻MCP。一次新grant成功恢复3799完整双射，503项细节待验义务、全部源ID、历史正用量范围及原始请求保留，连续性检查通过。首个连续性检查早于新quality.json落盘，失败不当作产品根因；恢复清单和实际事实CLI回执随后一致。
+
+真实Vision已消费新上下文/原目标双范围绑定，Native前后相同、图片SHA核对一致，有效fail保留5项差异。真实Main随后多轮工具调用，首个候选被源图独立证明在CAD派发前拒绝；调整后的draw_polyline和delete_entity均ACK，自动批次视觉有效pass后继续绘制。局部轨迹及图像/回执在私有attempt-104/actual-main-local-replacement-visual-proof.json，不是完整35窗口／全局／DWG验收通过。没有重放旧unknown，没有沿用旧视觉通过；BUG254新Cader保存入口尚待本轮最终保存实测。
+
+本次脱敏文档本地复验：pnpm typecheck通过，pnpm test1672/1672（0skip，66838.8086ms）通过。仅文档变更，未修改产品Harness/Python/MCP、未重复smoke；原1672代码与smoke检查见前述记录。实际续跑使用ae9b09a，不声称文档提交后热加载。精确文档提交CI单独留存。
