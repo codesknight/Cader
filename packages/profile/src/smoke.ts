@@ -129,7 +129,7 @@ export {sourceLabelSpacingRecheck} from './source-label-revision.js';
 export {sourceQueryBounds,sourceQueryFrame,sourceNormalizedPorts} from './source-query-frame.js';
 
 export {recordSourceGeometryConfirmation,loadSourceGeometryConfirmations,assertSourceGeometryConfirmation,pendingSourceGeometryQuestions,pendingConfirmedSourceGeometryOwner} from './source-geometry-confirmation.js';
-export {sourceRectangle,sourceFrameTarget,sourceFrameVisualRequirements} from './source-frame-target.js';
+export {sourceRectangle,sourceFrameTarget,sourceFrameVisualRequirements,assertSourceFrameCandidate} from './source-frame-target.js';
 export {activeSourceFrameTarget,sourceFrameIntentChecks} from './source-geometry-evidence.js';
 
 export {retainedSourceDetails,sourceDetailState,sourceDetailHistory,sourceDetailCheckId,sourceDetailNativeScope,sourceDetailNativeHash,assertRetainedSourceDetail,sourceDetailTargetsByRegion} from './source-detail-obligations.js';

@@ -1,5 +1,6 @@
 import{SOURCE_GROUNDING_REVISION}from'@cader/dsh-adapter';
 import{scopedGeometryClassifications}from'@cader/dsh-adapter';
+import{assertSourceFrameCandidate}from'./source-frame-target.js';
 import{pendingSourceGeometryQuestions,pendingConfirmedSourceGeometryOwner}from'./source-geometry-confirmation.js';
 import {sourceQueryBounds,sourceQueryFrame,sourceNormalizedPorts} from './source-query-frame.js';
 import {MAX_SOURCE_GEOMETRY_SHAPES,sourceGeometryScopeFeedback} from './source-geometry-primitives.js';
@@ -455,6 +456,7 @@ export async function runIndexedRegions(c: Context) {
                         if(['SOURCE_GEOMETRY_EXTERIOR_CONNECTION_REQUIRED','SOURCE_GEOMETRY_PORT_REFERENCE_INVALID','SOURCE_GEOMETRY_TARGET_OUTSIDE_SCOPE','SOURCE_GEOMETRY_FRAME_INVALID','SOURCE_GEOMETRY_NORMALIZED_POINT_INVALID','SOURCE_GEOMETRY_NORMALIZED_RADIUS_INVALID'].includes((error as Error).message))throw Error(JSON.stringify({code:(error as Error).message,dispatched:false,...sourceGeometryScopeFeedback(error,group.bounds),...sourceGeometryConnectionFeedback(error,group),source_bounds:group.bounds,protected_ports:group.protected_ports,protected_port_references:sourceGeometryPortReferences(group),normalized_protected_ports:sourceNormalizedPorts(group.bounds,group.protected_ports),source_crop:{left:group.bounds[0],top:group.bounds[1],width:group.bounds[2]-group.bounds[0],height:group.bounds[3]-group.bounds[1]},feedback:'Keep exact queried group_ref/bounds. Use source-pixels or explicit group-normalized shapes (0..1 in source_crop, circle/arc radius relative to its shorter side, width in source pixels). Use protected_port_references (line/polyline endpoint {protected_port:index}) for exact geometric connection edges, not source_boundary_context.raster_edges last-pixel indices. Numeric coordinates are never snapped. A different box requires a fresh successful readonly cader_source_geometry_group query, never editing this group_ref/bounds. No clamping or CAD dispatch.'}));
                         throw error;
                     }
+                    if(!work.pending_source_geometry)assertSourceFrameCandidate(index,group.bounds,candidate.inside,work.source_geometry_confirmations);
                     const needed=(work.pending_source_geometry?work.pending_source_geometry.targets.filter(t=>!t.entity_id).length+group.prior.length-work.pending_source_geometry.deleted_entity_ids.length:candidate.targets.length+group.prior.length);
                     if(needed>capacity)throw Error('SOURCE_GEOMETRY_PATCH_CAPACITY');
                     const guard=readOnlyGuard(),before=await c.observe();let evidence=work.pending_source_geometry?.evidence;

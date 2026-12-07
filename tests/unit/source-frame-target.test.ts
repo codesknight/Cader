@@ -5,7 +5,7 @@ import {resolve,join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {readReferenceImage} from '@cader/config';
 import {scopedGeometryClassifications,assertSourceFrameTargetReport,parseSourceGeometrySupport} from '@cader/dsh-adapter';
-import {sourceRectangle,sourceFrameTarget,sourceFrameIntentChecks,activeSourceFrameTarget,sourceFrameVisualRequirements,scopedSourceUserFacts,sourceDigest,assertSourceGeometryConfirmation,recordSourceGeometryConfirmation,recordSourceLabelConfirmation,loadSourceGeometryConfirmations,sourceGeometryCandidate,sourceGeometrySupportInput,assertSourceGeometryEvidence,reconcileSourceBatch,finalizeSourceGeometryRevision} from '@cader/profile';
+import {sourceRectangle,sourceFrameTarget,assertSourceFrameCandidate,sourceFrameIntentChecks,activeSourceFrameTarget,sourceFrameVisualRequirements,scopedSourceUserFacts,sourceDigest,assertSourceGeometryConfirmation,recordSourceGeometryConfirmation,recordSourceLabelConfirmation,loadSourceGeometryConfirmations,sourceGeometryCandidate,sourceGeometrySupportInput,assertSourceGeometryEvidence,reconcileSourceBatch,finalizeSourceGeometryRevision} from '@cader/profile';
 import {geometryFixture} from './source-geometry-fixture.js';
 import {frameFact} from './source-user-fact-fixture.js';
 
@@ -64,4 +64,15 @@ test('same validated target survives serial ACK/index migration; pending or reti
 test('frame-intent visual requirements stay distinct from a user or Native completion assertion',()=>{
  const f=frameFact('a'.repeat(64),[40,40,95,95],4),facts=scopedSourceUserFacts({source_sha256:f.source_sha256,source_geometry_confirmations:[f]},f.source_sha256,{left:50,top:50,width:20,height:20});
  const checks=sourceFrameVisualRequirements(facts);assert.equal(checks.length,1);assert.match(checks[0]!.description,/当前可见交集/);assert.match(checks[0]!.description,/其它导线/);assert.match(checks[0]!.description,/共4框/);
+});
+
+
+test('complete intent preflight rejects an incomplete count before expensive source/Native checks, without modifying targets',()=>{
+ const f=geometryFixture(),fact=frameFact(f.index.source.sha256,[55,55,85,85],2),rect:any={id:'one',kind:'path',closed:true,points:[[60,60],[68,60],[68,80],[60,80]],stroke_width:1},targets=[rect],before=structuredClone(targets);
+ let diagnostic:any;try{assertSourceFrameCandidate(f.index,[50,50,90,90],targets,[fact]);assert.fail('Must refuse incomplete full-scope target');}catch(error){diagnostic=JSON.parse((error as Error).message);}
+ assert.equal(diagnostic.code,'SOURCE_FRAME_INTENT_INCOMPLETE');assert.equal(diagnostic.dispatched,false);assert.equal(diagnostic.proposal_not_modified,true);assert.equal(diagnostic.frame_intent_counts[0].expected_closed_frames,2);assert.equal(diagnostic.frame_intent_counts[0].proposed_closed_frames,1);assert.deepEqual(targets,before);
+ const second={...rect,id:'two',points:[[72,60],[80,60],[80,80],[72,80]]};assert.doesNotThrow(()=>assertSourceFrameCandidate(f.index,[50,50,90,90],[rect,second],[fact]));
+ assert.throws(()=>assertSourceFrameCandidate(f.index,[50,50,90,90],[{...rect,closed:false},second],[fact]),/SOURCE_FRAME_INTENT_INCOMPLETE/);
+ assert.doesNotThrow(()=>assertSourceFrameCandidate(f.index,[58,58,70,82],targets,[fact]),'Partial progress remains legal; final count is separate');
+ assert.doesNotThrow(()=>assertSourceFrameCandidate(f.index,[50,50,90,90],targets,[]),'No new restrictions on unconfirmed ordinary tasks');
 });
