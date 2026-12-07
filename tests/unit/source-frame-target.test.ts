@@ -5,7 +5,7 @@ import {resolve,join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {readReferenceImage} from '@cader/config';
 import {scopedGeometryClassifications,assertSourceFrameTargetReport,parseSourceGeometrySupport} from '@cader/dsh-adapter';
-import {sourceRectangle,sourceFrameTarget,assertSourceFrameCandidate,sourceFrameIntentChecks,sourceFrameRepairState,sourceFrameClearance,activeSourceFrameTarget,sourceFrameVisualRequirements,scopedSourceUserFacts,sourceDigest,assertSourceGeometryConfirmation,recordSourceGeometryConfirmation,recordSourceLabelConfirmation,loadSourceGeometryConfirmations,sourceGeometryCandidate,sourceGeometrySupportInput,assertSourceGeometryEvidence,reconcileSourceBatch,finalizeSourceGeometryRevision} from '@cader/profile';
+import {sourceRectangle,sourceFrameTarget,assertSourceFrameCandidate,sourceFrameIntentChecks,sourceFrameRepairState,sourceFrameClearance,activeSourceFrameTarget,sourceFrameVisualRequirements,scopedSourceUserFacts,sourceDigest,assertSourceGeometryConfirmation,pendingConfirmedSourceGeometryOwner,recordSourceGeometryConfirmation,recordSourceLabelConfirmation,loadSourceGeometryConfirmations,sourceGeometryCandidate,sourceGeometrySupportInput,assertSourceGeometryEvidence,reconcileSourceBatch,finalizeSourceGeometryRevision} from '@cader/profile';
 import {geometryFixture} from './source-geometry-fixture.js';
 import {frameFact} from './source-user-fact-fixture.js';
 
@@ -75,4 +75,17 @@ test('complete intent preflight rejects an incomplete count before expensive sou
  assert.throws(()=>assertSourceFrameCandidate(f.index,[50,50,90,90],[{...rect,closed:false},second],[fact]),/SOURCE_FRAME_INTENT_INCOMPLETE/);
  assert.doesNotThrow(()=>assertSourceFrameCandidate(f.index,[58,58,70,82],targets,[fact]),'Partial progress remains legal; final count is separate');
  assert.doesNotThrow(()=>assertSourceFrameCandidate(f.index,[50,50,90,90],targets,[]),'No new restrictions on unconfirmed ordinary tasks');
+});
+
+
+test('legacy raw-pass clearance requeues its confirmed frame goal exactly once without a new fact or budget reset',async()=>{
+ const f=await stored();await recordSourceGeometryConfirmation(f.root,f.manifest,f.input);const initial=await loadSourceGeometryConfirmations(f.manifest,f.saved),legacy=structuredClone(initial),region=legacy.progressive.regions[0];
+ delete legacy.progressive.source_worklist.source_frame_goal_routing_revision;region.source_path_repair_requested=false;region.status='awaiting_region_review';region.source_path_group_state.attempted=region.source_path_group_state.groups.map((_:any,i:number)=>i);region.source_path_group_state.pass_attempts=7;
+ const budget=structuredClone(legacy.budget),ids=[...legacy.progressive.source_worklist.source_geometry_confirmation_applied_ids],before=await readFile(f.manifest,'utf8');
+ const next=await loadSourceGeometryConfirmations(f.manifest,legacy),current=next.progressive.regions[0];assert.equal(current.source_path_repair_requested,true);assert.equal(pendingConfirmedSourceGeometryOwner(next.progressive.regions,next.progressive.source_worklist),'source_tile_0');assert.equal(current.source_path_group_history.at(-1).reason,'frame_goal_clearance_routing_migration');assert.equal(current.source_path_group_state.pass_attempts,7);assert.deepEqual(next.budget,budget);assert.deepEqual(next.progressive.source_worklist.source_geometry_confirmation_applied_ids,ids);assert.equal(next.progressive.source_worklist.source_geometry_confirmations.length,1);assert.equal(await readFile(f.manifest,'utf8'),before);
+ const count=current.source_path_group_history.length;current.source_path_repair_requested=false;current.source_path_group_state.attempted=current.source_path_group_state.groups.map((_:any,i:number)=>i);const again=await loadSourceGeometryConfirmations(f.manifest,next);assert.equal(again.progressive.regions[0].source_path_repair_requested,false);assert.equal(again.progressive.regions[0].source_path_group_history.length,count);assert.deepEqual(again.budget,budget);
+ const pending=structuredClone(legacy);pending.progressive.source_worklist.pending_source_geometry={complete:false};await assert.rejects(loadSourceGeometryConfirmations(f.manifest,pending),/SOURCE_GEOMETRY_CONFIRMATION_PREFIX_PENDING/);
+});
+test('frame routing migration does not reopen an already applied nonliteral classification',async()=>{
+ const f=await stored();await recordSourceGeometryConfirmation(f.root,f.manifest,{kind:'geometry',bounds:f.input.bounds,classification:'nonliteral-graphic'});const first=await loadSourceGeometryConfirmations(f.manifest,f.saved),region=first.progressive.regions[0];region.source_path_repair_requested=false;region.source_path_group_state.attempted=region.source_path_group_state.groups.map((_:any,i:number)=>i);const history=region.source_path_group_history.length;const again=await loadSourceGeometryConfirmations(f.manifest,first);assert.equal(again.progressive.regions[0].source_path_repair_requested,false);assert.equal(again.progressive.regions[0].source_path_group_history.length,history);assert.equal(again.progressive.source_worklist.source_frame_goal_routing_revision,undefined);assert.deepEqual(again.budget,first.budget);
 });

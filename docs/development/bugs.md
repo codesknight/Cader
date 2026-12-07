@@ -982,3 +982,5 @@ BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm tes
 ## BUG259 — 局部原图一致性pass跳过尚未完成的用户修复目标
 
 2026-12-07 / Issue20，真实attempt107证实：frame事实已加载且expected_count=4，局部观察问题却只有indexed_repair_observation，结果review_valid=true/verdict=pass；SOURCE_REPAIR_SCOPE_CURRENTLY_CLEAR据此跳过Main，实际Main调用0。原模型回答与错误清场推论分别保留，不把该pass改写成fail。新增框条件注入和旧缓存缺项拒绝；清场同时检查当前ACK目标数量及明确视觉条件，向Main提供source_frame_goal_state，不允许视觉复核清除程序待办。无进展标记SOURCE_FRAME_INTENT_PENDING。75项定向、Node1688、typecheck/smoke通过；修复版精确CI及原图消费尚待验证。旧107已安全保存/只读文件核对、正常退役writer，0unknown，三个旧CAD窗口全部保留。
+
+BUG259恢复兼容补充：真实108的补框owner仍为repair_requested=false，原事实已应用且组已尝试；所以仅修scopePass还不能优先处理旧状态。新增独立frame-goal-clearance/1路由迁移标记，复用既有确认加载器的完整Native支持种子，旧补框事实重排一次并保留previous_group及所有计数；非补框分类不重开、活动前缀拒绝迁移。63项定向及Node1690通过；新迁移的真实消费待验，原图仍未通过。

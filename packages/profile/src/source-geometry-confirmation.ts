@@ -10,6 +10,7 @@ import {sourceItemOwner} from './source-worklist.js';
 import {loadSourceLabelConfirmations} from './source-label-confirmation.js';
 import {effectiveSourcePath,sourcePathRepairContext} from './source-path-refinement.js';
 const GROUP_BINDING_REVISION='canonical-planning-seeds/2';
+const FRAME_GOAL_ROUTING_REVISION='frame-goal-clearance/1';
 const common={kind:z.literal('geometry'),bounds:z.tuple([z.number().int().nonnegative(),z.number().int().nonnegative(),z.number().int().positive(),z.number().int().positive()]),note:z.string().max(2000).optional()};
 const inputSchema=z.discriminatedUnion('classification',[
  z.object({...common,classification:z.literal('nonliteral-graphic')}).strict(),
@@ -57,8 +58,13 @@ export async function loadSourceGeometryConfirmations(manifest:string,saved:any)
  const result=structuredClone(saved),next=result.progressive.source_worklist,index:ReferenceIndex=JSON.parse(await readFile(work.index_path,'utf8'));if(index.source.sha256!==work.source_sha256)throw Error('SOURCE_GEOMETRY_CONFIRMATION_SOURCE_CHANGED');
  const applied=new Set<string>(next.source_geometry_confirmation_applied_ids??[]);
  const migrate=next.source_geometry_confirmation_binding_revision!==GROUP_BINDING_REVISION;
- if(facts.some(f=>migrate||!applied.has(f.receipt_id))&&(work.active_batch||work.pending_source_label||work.pending_source_geometry||Object.values(work.items??{}).some((s:any)=>s.pending_path_revision)))throw Error('SOURCE_GEOMETRY_CONFIRMATION_PREFIX_PENDING');
- for(const f of facts){if(f.bounds[2]>index.source.width||f.bounds[3]>index.source.height)throw Error('SOURCE_GEOMETRY_CONFIRMATION_SOURCE_CHANGED');if(applied.has(f.receipt_id)&&!migrate)continue;
+ // Older readers could clear the planning flag from a raw-scan pass. Requeue
+ // those already-confirmed frame goals once, without inventing a new receipt,
+ // retrying a Native prefix or resetting the independent geometry migration cap.
+ const migrateFrames=next.source_frame_goal_routing_revision!==FRAME_GOAL_ROUTING_REVISION;
+ const needsRouting=(f:SourceGeometryConfirmation)=>migrate||!applied.has(f.receipt_id)||migrateFrames&&f.classification==='frame-outline-intent';
+ if(facts.some(needsRouting)&&(work.active_batch||work.pending_source_label||work.pending_source_geometry||Object.values(work.items??{}).some((s:any)=>s.pending_path_revision)))throw Error('SOURCE_GEOMETRY_CONFIRMATION_PREFIX_PENDING');
+ for(const f of facts){if(f.bounds[2]>index.source.width||f.bounds[3]>index.source.height)throw Error('SOURCE_GEOMETRY_CONFIRMATION_SOURCE_CHANGED');if(!needsRouting(f))continue;
   const paths=index.items.filter(i=>i.kind==='path'&&['committed','verified'].includes(next.items[i.id]?.status)&&effectiveSourcePath(index,i,next.items[i.id]).points.every(([x,y])=>x>=f.bounds[0]-1&&x<=f.bounds[2]+1&&y>=f.bounds[1]-1&&y<=f.bounds[3]+1));
   for(const owner of new Set(paths.map(i=>sourceItemOwner(index,i)))){const region=result.progressive.regions.find((r:any)=>r.id==='source_tile_'+owner),view=index.tiles[owner]!.view;if(!region)continue;
    const ids=paths.filter(i=>sourceItemOwner(index,i)===owner).map(i=>i.id);if(ids.length>63)throw Error('SOURCE_GEOMETRY_CONFIRMATION_REPAIR_GROUP_CAPACITY');if(!ids.length)continue;
@@ -78,10 +84,10 @@ export async function loadSourceGeometryConfirmations(manifest:string,saved:any)
    }
    if(groups.length>64)throw Error('SOURCE_GEOMETRY_CONFIRMATION_REPAIR_GROUP_CAPACITY');
    sourcePathRepairContext(index,next,owner,null,targets[0]!,[],groups);
-   (region.source_path_group_history??=[]).push({reason:'explicit_user_source_geometry_classification',binding_revision:GROUP_BINDING_REVISION,confirmation_id:f.receipt_id,previous_group:structuredClone(prior??null),quality_accepted:false});region.source_path_group_state={...prior,round:prior?.round??result.round,evidence_sha256:prior?.evidence_sha256??hash(region.source_path_pending_review??region.window_review??null),groups,cursor:targets[0],attempted,pass_attempts:prior?.pass_attempts??0,native_progress:prior?.native_progress??0};region.source_path_repair_requested=true;region.status='pending';region.failure=null;
+   (region.source_path_group_history??=[]).push({reason:migrateFrames&&applied.has(f.receipt_id)&&f.classification==='frame-outline-intent'?'frame_goal_clearance_routing_migration':'explicit_user_source_geometry_classification',binding_revision:GROUP_BINDING_REVISION,...f.classification==='frame-outline-intent'?{frame_goal_routing_revision:FRAME_GOAL_ROUTING_REVISION}:{},confirmation_id:f.receipt_id,previous_group:structuredClone(prior??null),quality_accepted:false});region.source_path_group_state={...prior,round:prior?.round??result.round,evidence_sha256:prior?.evidence_sha256??hash(region.source_path_pending_review??region.window_review??null),groups,cursor:targets[0],attempted,pass_attempts:prior?.pass_attempts??0,native_progress:prior?.native_progress??0};region.source_path_repair_requested=true;region.status='pending';region.failure=null;
   }applied.add(f.receipt_id);
  }
- next.source_geometry_confirmations=facts;next.source_geometry_confirmation_applied_ids=[...applied];next.source_geometry_confirmation_binding_revision=GROUP_BINDING_REVISION;return result;
+ next.source_geometry_confirmations=facts;next.source_geometry_confirmation_applied_ids=[...applied];next.source_geometry_confirmation_binding_revision=GROUP_BINDING_REVISION;if(facts.some(f=>f.classification==='frame-outline-intent'))next.source_frame_goal_routing_revision=FRAME_GOAL_ROUTING_REVISION;return result;
 }
 export function pendingSourceGeometryQuestions(work:any){
  const rows:any[]=[],seen=new Set<string>();for(const r of [...work?.source_geometry_rejections??[]].reverse()){
