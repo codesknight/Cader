@@ -984,3 +984,11 @@ BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm tes
 2026-12-07 / Issue20，真实attempt107证实：frame事实已加载且expected_count=4，局部观察问题却只有indexed_repair_observation，结果review_valid=true/verdict=pass；SOURCE_REPAIR_SCOPE_CURRENTLY_CLEAR据此跳过Main，实际Main调用0。原模型回答与错误清场推论分别保留，不把该pass改写成fail。新增框条件注入和旧缓存缺项拒绝；清场同时检查当前ACK目标数量及明确视觉条件，向Main提供source_frame_goal_state，不允许视觉复核清除程序待办。无进展标记SOURCE_FRAME_INTENT_PENDING。75项定向、Node1688、typecheck/smoke通过；修复版精确CI及原图消费尚待验证。旧107已安全保存/只读文件核对、正常退役writer，0unknown，三个旧CAD窗口全部保留。
 
 BUG259恢复兼容补充：真实108的补框owner仍为repair_requested=false，原事实已应用且组已尝试；所以仅修scopePass还不能优先处理旧状态。新增独立frame-goal-clearance/1路由迁移标记，复用既有确认加载器的完整Native支持种子，旧补框事实重排一次并保留previous_group及所有计数；非补框分类不重开、活动前缀拒绝迁移。63项定向及Node1690通过；新迁移的真实消费待验，原图仍未通过。
+
+## BUG260 — 确认规划种子的证据键失配并回退整窗
+
+2026-12-07 / Issue20，真实109确认。Frame owner已重排，但首个bounded-repair观察目标实际回退整块窗口；加载器沿用prior.evidence_sha256，Scheduler用sourcePathRepairEvidenceKey计算不同值并丢弃groups。已让加载器复用相同规范计算，保留原标识/组在history；Frame目标使用事实边界，观察上下文由既有inspection单独添加；旧frame路由迁移为/2。组合夹具由新事实、旧/1事实及陈旧证据键实际经过加载器/Scheduler/DSH，断言target_crop准确且仍需Main/独立检查。原图模型绘图复验待验，未宣称完成。
+
+## BUG261 — 图片额度耗尽后工具消失导致unknown tool
+
+2026-12-07 / Issue20。真实109主Agent的三个图像调用后继续请求，工具when条件将已注册cader_view_image隐藏，轨迹出现unknown tool。保留已授权入口，额度检查在执行层返回结构化IMAGE_VIEW_BUDGET_EXHAUSTED且不附加图片，目录crop_allowed=false；原onlyTools/源范围/图片预算仍有效。0/1额度实际DSH夹具验证入口持续可发现、明确拒绝、无超额图片或CAD工具。首次全量1693/1694保留：旧测试明确断言隐藏入口；更新为新可发现拒绝契约，仍核实2次额度最多总3个附件及额外调用错误。最终1694/1694通过。

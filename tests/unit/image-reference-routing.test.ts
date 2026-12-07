@@ -71,3 +71,10 @@ test('newly opened workspace image joins the next Available catalog with observe
  try{const r=await runtime.run('MainAgent','Open the fixture image');assert.equal(r.status,'succeeded',JSON.stringify(r));assert.equal(steps,2);}
  finally{await runtime.dispose();if(old===undefined)delete process.env[key];else process.env[key]=old;}
 });
+
+
+for(const cap of [0,1])test('image view budget stays discoverable and refuses extra pixels explicitly: '+cap,async()=>{
+ const old=process.env[key];process.env[key]='offline-image-catalog';const f=await fixture('budget-visible-'+cap);let steps=0;
+ f.runtime.ctx.on('llm/stream',async function*(request):AsyncGenerator<StreamChunk>{steps++;assert(request.tools?.some(t=>t.name==='cader_view_image'),'Registered budget-limited tool must not disappear');const c=catalog(request.messages);assert.equal(c.find(i=>i.image_ref==='original')!.crop_allowed,steps===1&&cap>0);if(steps<=cap+1){yield*call('cader_view_image',{image_ref:'original',left:0,top:0,width:5,height:5});return;}const text=JSON.stringify(request.messages);assert.match(text,/IMAGE_VIEW_BUDGET_EXHAUSTED/);assert.doesNotMatch(text,/unknown tool/);assert.match(text,/view_attached/);yield*done();});
+ try{const result=await f.runtime.run('MainAgent','Bounded offline image budget fixture',{image:original,onlyTools:['cader_view_image'],maxImageViews:cap});assert.equal(result.status,'succeeded',JSON.stringify(result));assert.equal(steps,cap+2);assert.equal(f.events.filter(e=>e.type==='image.attached').length,1+cap);const errors=f.events.filter(e=>e.type==='tool.result'&&e.isError);assert.equal(errors.length,1);assert.match(JSON.stringify(errors[0]),/IMAGE_VIEW_BUDGET_EXHAUSTED/);assert.ok(!result.tools.some(t=>t.includes('autocad')));}finally{await f.runtime.dispose();if(old===undefined)delete process.env[key];else process.env[key]=old;}
+});

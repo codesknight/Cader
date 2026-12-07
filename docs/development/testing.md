@@ -992,3 +992,5 @@ BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm tes
 2026-12-07 / BUG259：定向75/75，pnpm typecheck、pnpm test1688/1688（0skip，83274.5766ms）、pnpm smoke通过。新增真实DSH夹具的“视觉pass但程序目标pending仍进入Main”、同事实旧缓存缺条件失效、当前ACK与必要视觉条件双约束、无关区域不阻断。首轮TS7006失败保留，已修正类型。真实107是旧实现负例：Main0调用、原通用观察pass导致错误跳过，未有绘图变化、未整图通过；完整证据私有保留。修复后真实消费和精确CI另记。
 
 2026-12-07 / BUG259旧状态路由：63项定向、pnpm typecheck、pnpm test1690/1690（0skip，74993.6768ms）、pnpm smoke通过。真实108确认事实已应用但规划flag已被旧版clear，新增一次性Frame路由迁移；测试确认不重置用量/原始事实/历史尝试，不重开无关nonliteral，不重放活动前缀。新迁移尚待精确CI及真实消费。
+
+2026-12-07 / BUG260–261：初步72项定向通过；新增完整旧/1回归后全量首次1693/1694（旧隐藏契约断言），失败保留。最终pnpm typecheck、pnpm test1694/1694（0skip，69363.8686ms）、pnpm smoke通过。加载器→Scheduler→实际DSH夹具验证准确局部目标与Canonical evidence同一；图片额度0/1及原2额度测试都保持上限，不附加超额图片、不开放CAD权限。真实109是旧实现负证据：整窗fallback、unknown tool、0绘图变更/0unknown；新代码实机及精确CI待验。

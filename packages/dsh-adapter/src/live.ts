@@ -559,7 +559,7 @@ export async function createLiveRuntime(options: LiveOptions) {
                 } },
                 async execute(args:any) {
                   assertToolArguments(viewTool,args);
-                  if(imageViews>=(request.maxImageViews??Infinity))throw new Error('IMAGE_VIEW_BUDGET_EXHAUSTED: use the attached source and verified observations; return to planning instead of repeating crops');
+                  if(imageViews>=(request.maxImageViews??Infinity))throw new Error(JSON.stringify({code:'IMAGE_VIEW_BUDGET_EXHAUSTED',registered:true,used:imageViews,limit:request.maxImageViews,remaining:0,view_attached:false,next:'Use already attached source/CAD images and Available.image_catalog; do not repeat crops. Use offered independent source preflights or hand back to Scheduler if further evidence is required. This grants no extra views, CAD writes or acceptance.'}));
                   if (!imageRefs.includes(args.image_ref)) throw new Error('IMAGE_REFERENCE_DENIED');
                   let crop={left:args.left,top:args.top,width:args.width,height:args.height};
                   let rotation=args.rotation as 0|90|180|270|undefined,expectedSourceSha:string|undefined;
@@ -581,7 +581,7 @@ export async function createLiveRuntime(options: LiveOptions) {
                   imageViews++;
                   return JSON.stringify({...result,image_ref:args.image_ref,view_ref});
                 },
-              };agentCtx.tools.register(viewTool,{when:()=>imageViews<(request.maxImageViews??Infinity)});
+              };agentCtx.tools.register(viewTool);
               allowed.push('cader_view_image');
               };
               if(imageRefs.length)enableImageView();
@@ -658,7 +658,7 @@ export async function createLiveRuntime(options: LiveOptions) {
                   return {image_ref:ref,...(sourceViewLimits?{source_sha256:source?.source_sha256}:source),
                     purposes:purposes.length?purposes:[cadImageSnapshots.get(path)?.purpose??'opened workspace image'],
                     ...(cadImageSnapshots.has(path)&&(!request.independentEvidence||request.cadReview)?{cad_capture_snapshot:cadImageSnapshots.get(path)}:{}),
-                    crop_allowed:active.some(tool=>tool.name==='cader_view_image')&&(!sourceViewLimits||path===request.image),
+                    crop_allowed:active.some(tool=>tool.name==='cader_view_image')&&imageViews<(request.maxImageViews??Infinity)&&(!sourceViewLimits||path===request.image),
                     crop_coordinates:sourceViewLimits?'normalized-BASE-0..1':'selected-image-original-pixel-edges'};
                 }),
                 remaining_image_views:request.maxImageViews===undefined?null:Math.max(0,request.maxImageViews-imageViews),

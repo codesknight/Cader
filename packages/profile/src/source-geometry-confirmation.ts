@@ -8,9 +8,9 @@ import type {SourceGeometryClassification,ReferenceIndex} from '@cader/dsh-adapt
 import {readQualityManifest} from './quality-store.js';
 import {sourceItemOwner} from './source-worklist.js';
 import {loadSourceLabelConfirmations} from './source-label-confirmation.js';
-import {effectiveSourcePath,sourcePathRepairContext} from './source-path-refinement.js';
+import {effectiveSourcePath,sourcePathRepairContext,sourcePathRepairEvidenceKey} from './source-path-refinement.js';
 const GROUP_BINDING_REVISION='canonical-planning-seeds/2';
-const FRAME_GOAL_ROUTING_REVISION='frame-goal-clearance/1';
+const FRAME_GOAL_ROUTING_REVISION='frame-goal-clearance/2';
 const common={kind:z.literal('geometry'),bounds:z.tuple([z.number().int().nonnegative(),z.number().int().nonnegative(),z.number().int().positive(),z.number().int().positive()]),note:z.string().max(2000).optional()};
 const inputSchema=z.discriminatedUnion('classification',[
  z.object({...common,classification:z.literal('nonliteral-graphic')}).strict(),
@@ -68,7 +68,10 @@ export async function loadSourceGeometryConfirmations(manifest:string,saved:any)
   const paths=index.items.filter(i=>i.kind==='path'&&['committed','verified'].includes(next.items[i.id]?.status)&&effectiveSourcePath(index,i,next.items[i.id]).points.every(([x,y])=>x>=f.bounds[0]-1&&x<=f.bounds[2]+1&&y>=f.bounds[1]-1&&y<=f.bounds[3]+1));
   for(const owner of new Set(paths.map(i=>sourceItemOwner(index,i)))){const region=result.progressive.regions.find((r:any)=>r.id==='source_tile_'+owner),view=index.tiles[owner]!.view;if(!region)continue;
    const ids=paths.filter(i=>sourceItemOwner(index,i)===owner).map(i=>i.id);if(ids.length>63)throw Error('SOURCE_GEOMETRY_CONFIRMATION_REPAIR_GROUP_CAPACITY');if(!ids.length)continue;
-   const left=Math.max(view[0],f.bounds[0]-32),top=Math.max(view[1],f.bounds[1]-32),right=Math.min(view[2],f.bounds[2]+32),bottom=Math.min(view[3],f.bounds[3]+32);if(right<=left||bottom<=top)continue;
+   // Frame goal bounds are the actual target; the inspection entry separately
+   // adds and labels context when needed. Do not promote padding to an edit ROI.
+   const pad=f.classification==='frame-outline-intent'?0:32;
+   const left=Math.max(view[0],f.bounds[0]-pad),top=Math.max(view[1],f.bounds[1]-pad),right=Math.min(view[2],f.bounds[2]+pad),bottom=Math.min(view[3],f.bounds[3]+pad);if(right<=left||bottom<=top)continue;
    const prior=region.source_path_group_state,groups:any[]=[],attempted:number[]=[];
    // Replace only this fact's derived groups; preserve the raw old checkpoint.
    for(const [n,g]of (prior?.groups??[]).entries()){
@@ -84,7 +87,8 @@ export async function loadSourceGeometryConfirmations(manifest:string,saved:any)
    }
    if(groups.length>64)throw Error('SOURCE_GEOMETRY_CONFIRMATION_REPAIR_GROUP_CAPACITY');
    sourcePathRepairContext(index,next,owner,null,targets[0]!,[],groups);
-   (region.source_path_group_history??=[]).push({reason:migrateFrames&&applied.has(f.receipt_id)&&f.classification==='frame-outline-intent'?'frame_goal_clearance_routing_migration':'explicit_user_source_geometry_classification',binding_revision:GROUP_BINDING_REVISION,...f.classification==='frame-outline-intent'?{frame_goal_routing_revision:FRAME_GOAL_ROUTING_REVISION}:{},confirmation_id:f.receipt_id,previous_group:structuredClone(prior??null),quality_accepted:false});region.source_path_group_state={...prior,round:prior?.round??result.round,evidence_sha256:prior?.evidence_sha256??hash(region.source_path_pending_review??region.window_review??null),groups,cursor:targets[0],attempted,pass_attempts:prior?.pass_attempts??0,native_progress:prior?.native_progress??0};region.source_path_repair_requested=true;region.status='pending';region.failure=null;
+   const evidence=sourcePathRepairEvidenceKey(index,next,owner,region.source_path_pending_review??region.window_review,prior?.evidence_sha256);
+   (region.source_path_group_history??=[]).push({reason:migrateFrames&&applied.has(f.receipt_id)&&f.classification==='frame-outline-intent'?'frame_goal_clearance_routing_migration':'explicit_user_source_geometry_classification',binding_revision:GROUP_BINDING_REVISION,...f.classification==='frame-outline-intent'?{frame_goal_routing_revision:FRAME_GOAL_ROUTING_REVISION}:{},confirmation_id:f.receipt_id,previous_group:structuredClone(prior??null),quality_accepted:false});region.source_path_group_state={...prior,round:prior?.round??result.round,evidence_sha256:evidence,groups,cursor:targets[0],attempted,pass_attempts:prior?.pass_attempts??0,native_progress:prior?.native_progress??0};region.source_path_repair_requested=true;region.status='pending';region.failure=null;
   }applied.add(f.receipt_id);
  }
  next.source_geometry_confirmations=facts;next.source_geometry_confirmation_applied_ids=[...applied];next.source_geometry_confirmation_binding_revision=GROUP_BINDING_REVISION;if(facts.some(f=>f.classification==='frame-outline-intent'))next.source_frame_goal_routing_revision=FRAME_GOAL_ROUTING_REVISION;return result;
