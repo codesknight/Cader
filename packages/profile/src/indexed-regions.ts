@@ -1,3 +1,5 @@
+import {isSourceLabelHypothesisRefusal} from './source-label-query-refusal.js';
+import {sourceWindowVisitKey} from './source-window-visit.js';
 import {sourcePathRevisionCount} from './source-path-history.js';
 import{SOURCE_GROUNDING_REVISION}from'@cader/dsh-adapter';
 import{scopedGeometryClassifications}from'@cader/dsh-adapter';
@@ -716,15 +718,15 @@ export async function runIndexedRegions(c: Context) {
                 if(labelFallbacks.has(key))return labelFallbacks.get(key);
                 const remember=(result:unknown)=>{labelFallbacks.set(key,result);c.emit({type:'source.label_role_fallback',region:region.id,id,source_sha256:index.source.sha256,source_index_sha256:work.index_sha256,result,read_only:true,native_writes_dispatched:0,quality_accepted:false});return result;};
                 const unresolved=(reason:string)=>{
-                    let next_readonly_action:unknown;
+                    let next_readonly_action:unknown,query_refusal:unknown;
                     if(['LOCAL_OCR_NOT_AVAILABLE','NO_COMPLETE_ISOLATED_LABEL_HYPOTHESIS'].includes(reason)&&sourceBatch.canRefineLabel&&!work.pending_source_label&&!work.pending_source_geometry){
                         // A machine locator failing to offer a label is not an
                         // independent source rejection. Offer the existing probe
                         // only after validating the COMPLETE current group.
                         try{const paths=sourceLabelGroup(index,work,searchBounds,sourceRepairQueryScope(index,work,tile,repair));next_readonly_action={tool:'cader_review_source_label',arguments:{ids:paths.map(p=>p.id),bounds:[...searchBounds]},agent_must_supply:['text','rotation'],source_sha256:index.source.sha256,index_sha256:work.index_sha256,source_reading:'not_attempted_by_this_locator_fallback',previous_source_rejections_still_apply:true,instruction:'If the actual source is readable, propose ONE complete literal and CAD direction to this independent read-only probe. An empty OCR list is not a prohibition. A cut box must still be corrected and its complete current IDs queried. Do not infer a literal from component shapes.',native_writes_dispatched:0,quality_accepted:false};}
-                        catch(error){if(!/^SOURCE_LABEL_(?:GROUP_|OUTSIDE_|SCOPE_|REGION_)/.test((error as Error).message)&&!['SOURCE_LABEL_OWNED_PATH_REQUIRED','SOURCE_LABEL_PATH_OUTSIDE_BOX','SOURCE_LABEL_CROSS_OWNER_VIEW_REQUIRED','SOURCE_LABEL_TARGET_OUTSIDE_OWNER_VIEW','SOURCE_LABEL_TARGET_OWNER_INVALID'].includes((error as Error).message))throw error;}
+                        catch(error){if(!isSourceLabelHypothesisRefusal(error))throw error;query_refusal={code:(error as Error).message,dispatched:false,bounds:[...searchBounds],next:'Choose one complete smaller observed label within the current defect/owner bounds and query it afresh. This optional hypothesis remains unavailable; no source reading, CAD or task acceptance.'};}
                     }
-                    return remember({status:'unresolved',reason,classification:'unclassified-source-ink',...next_readonly_action?{next_readonly_action}:{},read_only:true,native_writes_dispatched:0,quality_accepted:false});
+                    return remember({status:'unresolved',reason,classification:'unclassified-source-ink',...next_readonly_action?{next_readonly_action}:{},...query_refusal?{query_refusal}:{},read_only:true,native_writes_dispatched:0,quality_accepted:false});
                 };
                 if(!sourceBatch.canRefineLabel||work.pending_source_label)return unresolved('SOURCE_LABEL_REVIEW_NOT_AVAILABLE');
                 const locations=await localizeLabels(searchBounds,onFatal);
@@ -734,12 +736,12 @@ export async function runIndexedRegions(c: Context) {
                     if(h.isolation_status!=='clear'||h.touches_crop_edge)continue;
                     let paths:ReturnType<typeof sourceLabelGroup>;
                     try{paths=sourceLabelGroup(index,work,h.bounds,sourceRepairQueryScope(index,work,tile,repair));}
-                    catch(error){if(/^SOURCE_LABEL_(?:GROUP_|OUTSIDE_|SCOPE_|REGION_)/.test((error as Error).message)||['SOURCE_LABEL_OWNED_PATH_REQUIRED','SOURCE_LABEL_PATH_OUTSIDE_BOX','SOURCE_LABEL_CROSS_OWNER_VIEW_REQUIRED','SOURCE_LABEL_TARGET_OUTSIDE_OWNER_VIEW','SOURCE_LABEL_TARGET_OWNER_INVALID'].includes((error as Error).message))continue;throw error;}
+                    catch(error){if(isSourceLabelHypothesisRefusal(error))continue;throw error;}
                     if(!paths.some(p=>anchors.includes(p.id)))continue;
                     const ids=paths.map(p=>p.id),confirmation=matchingSourceLabelConfirmation(work.source_label_confirmations??[],index.source.sha256,h.bounds,{ids,memberships:sourceLabelConfirmationMemberships(index,work.source_label_confirmations??[]),index_sha256:work.index_sha256});
                     // Reading rotation is only a proposal. Independent source
                     // readers must confirm the literal AND actual CAD direction.
-                    proposal=labelProposal({ids,bounds:h.bounds,text:confirmation?.text??h.text_hypothesis,rotation:confirmation?.rotation??h.input_rotation_clockwise});break;
+                    try{const hypothesis=labelProposal({ids,bounds:h.bounds,text:confirmation?.text??h.text_hypothesis,rotation:confirmation?.rotation??h.input_rotation_clockwise});sourceLabelCandidate(index,work,hypothesis,sourceRepairQueryScope(index,work,tile,repair));proposal=hypothesis;break;}catch(error){if(isSourceLabelHypothesisRefusal(error))continue;throw error;}
                 }
                 if(!proposal)return unresolved('NO_COMPLETE_ISOLATED_LABEL_HYPOTHESIS');
                 const candidate=sourceLabelCandidate(index,work,proposal,sourceRepairQueryScope(index,work,tile,repair));
@@ -1005,7 +1007,7 @@ export async function runIndexedRegions(c: Context) {
     // which original windows THIS owner has actually inspected. Otherwise a
     // repair of the first failed window resets every window to "unseen" and
     // permanently starves the rest. This marker affects ordering ONLY.
-    const windowVisitKey=(r:ProgressiveRegion)=>sourceDigest({contract:'source-window-visit/1',region:r.id,view:index.tiles[Number(r.id.replace('source_tile_',''))]?.view,source:index.source.sha256,request:c.task,connection:terminalFacts.local_connection_id,native_target:terminalFacts.native_target,document:p.document});
+    const windowVisitKey=(r:ProgressiveRegion)=>sourceWindowVisitKey({region:r.id,view:index.tiles[Number(r.id.replace('source_tile_',''))]?.view,source:index.source.sha256,request:c.task,connection:terminalFacts.local_connection_id,native_target:terminalFacts.native_target,document:p.document});
     const reviewedWindow=(r:ProgressiveRegion)=>Boolean(r.window_review||r.source_window_visit?.purpose==='scheduling-only'&&r.source_window_visit.binding_sha256===windowVisitKey(r));
     const pendingRegions = p.regions.filter(r => r.status !== 'verified').sort((a,b)=>Number(reviewedWindow(a))-Number(reviewedWindow(b)));
     // At most eight read-only full-window reviews share a real native bracket.

@@ -1094,3 +1094,6 @@ Confirmed frame planning uses the exact confirmed target box. Inspection context
 
 
 Quality state uses compact JSON. Geometric replacements retain each distinct ancestral path revision, the complete original group audit and the previous conservative revision count, without multiplying identical history into every descendant. This changes storage only; source/Native/visual gates, quotas and the 256MiB reader limit remain. An older oversized record stays preserved and blocked until a trusted, value-equivalent storage migration is verified; do not truncate history, edit counters or replay drawing to work around it.
+
+
+An optional readonly label hypothesis that fails existing size, membership or confirmed-graphic protection is unavailable, rather than a technical evidence failure. It cannot grant writes; choose another complete, freshly queried child. Resource/provider/source-change/Native failures still pause. A strictly reviewed checkpoint fork can rebind a validated scheduling-only window-visit marker to its new owner, with original manifest provenance. This preserves inspection order only: all old reports, Native/visual acceptance and detail resolutions are retired, and every window/global/DWG condition still needs current verification.

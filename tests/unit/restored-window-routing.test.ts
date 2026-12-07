@@ -1,7 +1,7 @@
 import {fixtureWindowEvidence} from './source-window-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runIndexedRegions, createSourceWorklist, sourceItemOperation, sourceDigest } from '@cader/profile';
+import { runIndexedRegions, createSourceWorklist, sourceItemOperation, sourceDigest,rebindReviewedSourceWindowVisit } from '@cader/profile';
 
 function fixture(options: { twoRegions?: boolean; changedBefore?: boolean; changedAfter?: boolean; uncertain?: boolean; missing?: boolean; noReceipt?: boolean; newCommitted?: boolean; revision?:'complete'|'incomplete'|'foreign'|'hash'|'unmapped' } = {}) {
   const index: any = { source: { sha256: 'a'.repeat(64), width: 100, height: 100 }, tiles: [{ owner: [0,0,100,100], view: [0,0,100,100] }],
@@ -139,4 +139,11 @@ for(const drift of [false,true])test('unchanged awaiting readiness avoids transi
  await assert.rejects(runIndexedRegions(c),drift?/SOURCE_RESTORED_NATIVE_MISMATCH/:/FRESH_WINDOW_STILL_REQUIRED/);
  assert.equal(saves,0,'No repeated transient drawing/ready writes for an unchanged pending window');
  assert.equal(observed.questions.length,initialReviews);assert.equal(observed.models,0);assert.notEqual(p.regions[0].status,'verified');
+});
+
+
+test('reviewed migrated scheduling metadata visits unseen window first on new owner and grants no window pass',async()=>{
+ const {c,p,observed}=fixture({twoRegions:true}),review=c.runtime.reviewCadView;c.runtime.reviewCadView=async(q:string)=>({...await review(q),review_valid:false});await runIndexedRegions(c);const facts=c.owner.facts(),old={region:p.regions[0].id,view:c.index.tiles[0].view,source:c.index.source.sha256,request:c.task,connection:facts.local_connection_id,native_target:facts.native_target,document:p.document},target={...old,connection:'reviewed-new-owner',native_target:{instance_id:'new-mcp',document_id:'new-doc'}};const marker=rebindReviewedSourceWindowVisit(p.regions[0].source_window_visit,old,target,'c'.repeat(64));assert(marker);
+ for(const r of p.regions){delete r.window_review;delete r.last_review;delete r.final_sha256;r.status='pending';r.failure=null;}p.regions[0].source_window_visit=marker;
+ c.owner.facts=()=>({...facts,local_connection_id:target.connection,native_target:target.native_target,operations:facts.operations.map((op:any)=>({...op,execution_receipt:{...op.execution_receipt,result_document_id:'new-doc'}}))});c.runtime={...c.runtime};await runIndexedRegions(c);assert.equal(observed.questions[1].review_scope.region,'source_tile_1:pair:0');assert.ok(p.regions.every((r:any)=>r.status!=='verified'));assert.equal(p.regions[0].window_review,undefined);
 });

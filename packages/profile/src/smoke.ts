@@ -137,3 +137,6 @@ export {sourceDetailReviewGroups,sourceDetailGroupImageResolved} from './source-
 export {scopedSourceUserFacts} from './source-user-facts.js';
 
 export {sourcePathRevisionCount,uniqueSourcePathRevisions,sourceGeometryPathHistory} from './source-path-history.js';
+
+export {sourceWindowVisitKey,rebindReviewedSourceWindowVisit} from './source-window-visit.js';
+export {isSourceLabelHypothesisRefusal} from './source-label-query-refusal.js';

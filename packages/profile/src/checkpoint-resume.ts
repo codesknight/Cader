@@ -1,3 +1,4 @@
+import {rebindReviewedSourceWindowVisit} from './source-window-visit.js';
 import{createHash}from'node:crypto';import{SOURCE_LABEL_REPORT_REVISION,parseExecutionEnvelope}from'@cader/dsh-adapter';import type{CheckpointFork,ReferenceIndex}from'@cader/dsh-adapter';import{sourceDigest,assertSourceWorklist,verifySourceItem,verifySourceCheckpoint,sourceTextBounds}from'./source-worklist.js';
 import{importReferenceImage}from'./reference-input.js';
 import{sourceDetailTargetsByRegion}from'./source-detail-obligations.js';
@@ -77,7 +78,10 @@ export function prepareCheckpointResume(original:any,input:{task_id:string;appro
   const targets=detailTargets.find(r=>r.region===region.id)!.targets;
   if(targets.length)region.source_detail_targets=targets;
   delete region.source_detail_resolutions;
+  const previous=original.progressive.regions.find((r:any)=>r.id===region.id),view=index.tiles[Number(region.id.replace('source_tile_',''))]?.view;
+  const visit=rebindReviewedSourceWindowVisit(previous?.source_window_visit,{region:region.id,view,source:index.source.sha256,request:original.original_request,connection:original.execution.local_connection_id,native_target:original.execution.native_target,document:original.progressive.document},{region:region.id,view,source:index.source.sha256,request:q.original_request,connection:execution.local_connection_id,native_target:execution.native_target,document:p.document},input.original_manifest_sha256);
   region.status='pending';region.entity_ids=[];region.batches=[];region.failure=null;region.repairs=0;delete region.last_review;delete region.window_review;delete region.source_window_visit;delete region.final_sha256;delete region.checks;
+  if(visit)region.source_window_visit=visit;
  }
  // Original request/hash/plan and all source IDs remain unchanged.
  if(q.request_sha256!==createHash('sha256').update(q.original_request).digest('hex'))fail('ORIGINAL_REQUEST_CHANGED');return q;
