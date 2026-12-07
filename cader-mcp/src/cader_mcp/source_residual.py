@@ -55,6 +55,13 @@ def compare(image_path, native, *, missing_output=False):
         image = 255 - image
     # Independent continuous-contrast coverage, NOT the generator's Otsu or
     # connected-component selection. A pale but visible slash must be checked.
+    frame_report = None
+    if native.get("frame_completion") is not None:
+        from .source_frame_target import frame_target
+
+        image, frame_report = frame_target(image, native["frame_completion"], source)
+        if not frame_report["eligible"]:
+            raise ValueError("SOURCE_FRAME_TARGET_STALE")
     background = float(np.median([image[0, 0], image[0, -1], image[-1, 0], image[-1, -1]]))
     ink = ((background - image.astype(np.float32)) >= 32).astype(np.uint8) * 255
     rendered, text_mask = np.zeros_like(ink), np.zeros_like(ink)
@@ -156,6 +163,7 @@ def compare(image_path, native, *, missing_output=False):
     critical_pixels = int(critical.sum())
     report = {
         "version": 1,
+        **({"frame_completion": frame_report} if frame_report is not None else {}),
         "source_sha256": source["sha256"],
         "snapshot_sha256": native["snapshot_sha256"],
         "document": native["document"],
@@ -254,7 +262,7 @@ def propose_gaps(image_path, native):
     }
 
 
-def path_support(image_path, request):
+def path_support(image_path, request, *, expected_image=None):
     """Independent source-pixel support, not a semantic or completeness claim."""
     import cv2
     import numpy as np
@@ -268,6 +276,10 @@ def path_support(image_path, request):
     image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE)
     if image is None or image.shape != (source["height"], source["width"]):
         raise ValueError("SOURCE_SUPPORT_DIMENSIONS_INVALID")
+    if expected_image is not None:
+        if expected_image.shape != image.shape or expected_image.dtype != image.dtype:
+            raise ValueError("SOURCE_FRAME_TARGET_DIMENSIONS_INVALID")
+        image = expected_image
     if np.median([image[0, 0], image[0, -1], image[-1, 0], image[-1, -1]]) < 128:
         image = 255 - image
     background = float(np.median([image[0, 0], image[0, -1], image[-1, 0], image[-1, -1]]))

@@ -10,7 +10,11 @@ import {sourceItemOwner} from './source-worklist.js';
 import {loadSourceLabelConfirmations} from './source-label-confirmation.js';
 import {effectiveSourcePath,sourcePathRepairContext} from './source-path-refinement.js';
 const GROUP_BINDING_REVISION='canonical-planning-seeds/2';
-const inputSchema=z.object({kind:z.literal('geometry'),bounds:z.tuple([z.number().int().nonnegative(),z.number().int().nonnegative(),z.number().int().positive(),z.number().int().positive()]),classification:z.literal('nonliteral-graphic'),note:z.string().max(2000).optional()}).strict();
+const common={kind:z.literal('geometry'),bounds:z.tuple([z.number().int().nonnegative(),z.number().int().nonnegative(),z.number().int().positive(),z.number().int().positive()]),note:z.string().max(2000).optional()};
+const inputSchema=z.discriminatedUnion('classification',[
+ z.object({...common,classification:z.literal('nonliteral-graphic')}).strict(),
+ z.object({...common,classification:z.literal('frame-outline-intent'),restoration:z.object({kind:z.literal('complete-frames'),expected_count:z.number().int().min(1).max(16),description:z.string().trim().min(1).max(1000)}).strict()}).strict(),
+]);
 const hash=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const overlaps=(a:number[],b:number[])=>a[0]!<b[2]!&&a[2]!>b[0]!&&a[1]!<b[3]!&&a[3]!>b[1]!;
 export interface SourceGeometryConfirmation extends SourceGeometryClassification {
@@ -20,9 +24,11 @@ export function assertSourceGeometryConfirmation(f:SourceGeometryConfirmation){
  let input:z.infer<typeof inputSchema>;try{input=inputSchema.parse(JSON.parse(f.raw_input));}catch{throw Error('SOURCE_GEOMETRY_CONFIRMATION_INVALID');}
  const {receipt_id,...body}=f;
  if(f.contract!=='cader-source-geometry-confirmation/1'||f.origin!=='interactive-user-command'||f.quality_accepted!==false||f.not_source_observation!==true||!f.task_id||![f.request_sha256,f.manifest_sha256].every(x=>/^[a-f0-9]{64}$/.test(x))||hash(body)!==receipt_id||hash(input.bounds)!==hash(f.bounds)||input.classification!==f.classification||!Number.isFinite(Date.parse(f.at)))throw Error('SOURCE_GEOMETRY_CONFIRMATION_INVALID');
+ if(hash('restoration'in input?input.restoration:null)!==hash(f.restoration??null))throw Error('SOURCE_GEOMETRY_CONFIRMATION_INVALID');
  scopedGeometryClassifications([f],f.source_sha256,f.bounds);return f;
 }
 function assertNoTextConflict(work:any,f:SourceGeometryConfirmation){
+ if(f.classification==='frame-outline-intent')return; // Frame intent never classifies or changes an enclosed label.
  const labels=work.source_label_confirmations??[],retired=new Set(labels.map((x:any)=>x.supersedes));
  if(labels.some((x:any)=>!retired.has(x.receipt_id)&&overlaps(x.bounds,f.bounds)))throw Error('SOURCE_GEOMETRY_CONFIRMATION_TEXT_CONFLICT');
 }
@@ -33,8 +39,8 @@ export async function recordSourceGeometryConfirmation(workspace:string,manifest
  if(!work||saved.quality_accepted||saved.phase==='complete'||!saved.reference_task?.image)throw Error('SOURCE_GEOMETRY_CONFIRMATION_TASK_REQUIRED');
  const image=await readReferenceImage(workspace,saved.reference_task.image.path);
  if(createHash('sha256').update(image.data).digest('hex')!==work.source_sha256||input.bounds[2]>image.width||input.bounds[3]>image.height)throw Error('SOURCE_GEOMETRY_CONFIRMATION_SOURCE_CHANGED');
- const current=await loadSourceGeometryConfirmations(manifest,await loadSourceLabelConfirmations(manifest,saved)),old=current.progressive.source_worklist.source_geometry_confirmations?.find((f:SourceGeometryConfirmation)=>hash(f.bounds)===hash(input.bounds));if(old)return old;
- const body={contract:'cader-source-geometry-confirmation/1' as const,origin:'interactive-user-command' as const,task_id:saved.task_id,request_sha256:saved.request_sha256,manifest_sha256:createHash('sha256').update(raw).digest('hex'),source_sha256:work.source_sha256,bounds:input.bounds,classification:input.classification,raw_input:JSON.stringify(input),at:new Date().toISOString(),quality_accepted:false as const,not_source_observation:true as const};
+ const current=await loadSourceGeometryConfirmations(manifest,await loadSourceLabelConfirmations(manifest,saved)),old=current.progressive.source_worklist.source_geometry_confirmations?.find((f:SourceGeometryConfirmation)=>hash(f.bounds)===hash(input.bounds)&&f.classification===input.classification);if(old){if(hash(old.restoration??null)!==hash('restoration'in input?input.restoration:null))throw Error('SOURCE_GEOMETRY_CONFIRMATION_CONFLICT');return old;}
+ const body={contract:'cader-source-geometry-confirmation/1' as const,origin:'interactive-user-command' as const,task_id:saved.task_id,request_sha256:saved.request_sha256,manifest_sha256:createHash('sha256').update(raw).digest('hex'),source_sha256:work.source_sha256,bounds:input.bounds,classification:input.classification,...'restoration'in input?{restoration:input.restoration}:{},raw_input:JSON.stringify(input),at:new Date().toISOString(),quality_accepted:false as const,not_source_observation:true as const};
  const fact={...body,receipt_id:hash(body)};assertSourceGeometryConfirmation(fact);assertNoTextConflict(current.progressive.source_worklist,fact);
  if((await readQualityManifest(manifest)).raw!==raw)throw Error('SOURCE_GEOMETRY_CONFIRMATION_TASK_CHANGED');
  const directory=join(dirname(manifest),'source-geometry-confirmations');await mkdir(directory,{recursive:true});await writeFile(join(directory,fact.receipt_id+'.json'),JSON.stringify(fact,null,2),{flag:'wx'});return fact;
@@ -80,7 +86,7 @@ export async function loadSourceGeometryConfirmations(manifest:string,saved:any)
 export function pendingSourceGeometryQuestions(work:any){
  const rows:any[]=[],seen=new Set<string>();for(const r of [...work?.source_geometry_rejections??[]].reverse()){
   const a=r.evidence?.attempts,b=r.bounds;if(r.source_sha256!==work.source_sha256||!Array.isArray(b)||b.length!==4||!Array.isArray(a)||a.length!==2||!a.every((x:any)=>x.reading?.source_region_observable===true&&x.reading?.source_blank===false)||!a.some((x:any)=>x.reading.contains_literal_text===true)||!a.some((x:any)=>x.reading.contains_literal_text===false))continue;
-  const key=hash(b);if(seen.has(key)||(work.source_geometry_confirmations??[]).some((f:SourceGeometryConfirmation)=>f.source_sha256===r.source_sha256&&f.bounds[0]<=b[0]&&f.bounds[1]<=b[1]&&f.bounds[2]>=b[2]&&f.bounds[3]>=b[3]))continue;seen.add(key);
+  const key=hash(b);if(seen.has(key)||(work.source_geometry_confirmations??[]).some((f:SourceGeometryConfirmation)=>f.classification==='nonliteral-graphic'&&f.source_sha256===r.source_sha256&&f.bounds[0]<=b[0]&&f.bounds[1]<=b[1]&&f.bounds[2]>=b[2]&&f.bounds[3]>=b[3]))continue;seen.add(key);
   rows.push({source_sha256:r.source_sha256,bounds:b,question:'此原图区域内短笔/交叉线是图形符号还是字面文字？确认只解决该源图区域的分类，不是CAD或验收通过。',reply_command:'/quality clarify '+JSON.stringify({kind:'geometry',bounds:b,classification:'nonliteral-graphic'}),quality_accepted:false});if(rows.length>=8)break;
  }return rows;
 }

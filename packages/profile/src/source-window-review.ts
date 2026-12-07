@@ -1,4 +1,5 @@
 import {SOURCE_GROUNDING_REVISION,sourceGroundingBounds,groundingClaim}from'@cader/dsh-adapter';
+import {sourceFrameVisualRequirements} from './source-frame-target.js';
 import type{SourceGroundingEvidence}from'@cader/dsh-adapter';
 import type {ReferenceIndex,createLiveRuntime} from '@cader/dsh-adapter';
 import {sourceWindowReviewScope,sourceDigest,sourceBatchReviewAccepted} from './source-worklist.js';
@@ -87,6 +88,7 @@ export async function reviewSourceWindowPairs(options:{runtime:Pick<Runtime,'set
   options.runtime.setVerificationScope('source-region-full:'+(partFacts?sourceDigest({scope:part.binding.id,source_user_facts_sha256:partFacts.sha256}):part.binding.id));
   const requirements=[{id:'indexed_region_fidelity',description:'核对当前原图A与CAD图B全部可见内容：符号含义、文字/数值/小数点、必要线宽、相对布局和窗口内连接一致，无遗漏或新增。允许未指定的字体、抗锯齿和源像素矢量近似差异，不能以近似为由豁免文字错误、缺线、错误连接或不可读内容。同窗边界的共同截断是预期取景，跨窗完整性及全图连接另验。每项缺陷提供本次Image A局部0..1的source_bounds。'}];
   requirements.push(...detailRequirements(focus,part.view.sourceView.crop));
+  requirements.push(...sourceFrameVisualRequirements(partFacts));
   const question={review_scope:part.binding,source_user_facts:partFacts,requirements,original_request:options.task,entity_snapshot:[],native_snapshot_summary:part.binding.native_window_catalog,verification_scope:'independent-source-window-pair',note:'Only this single A/B pair is supplied. Inspect every visible source detail, including content without matching Native geometry. checked_entity_ids and defect entity_ids must be empty. No individual pixel/entity mapping is claimed; every other part must independently pass before the whole window can pass.'};
   const review=await options.runtime.reviewCadView(JSON.stringify(question),options.signal,options.sourcePath,undefined,part.view);
   const entry:PairPart={scope:part.binding,review};result.parts.push(entry);await options.onReview?.(review,i,result);
@@ -132,7 +134,7 @@ export function sourceWindowPairsAccepted(bundle:SourceWindowPairBundle,index:Re
  try{const facts=scopedSourceUserFacts(sourceUserFacts,index.source.sha256,sourceWindowReviewScope(index,tile,entities,document,before).view.sourceView.crop);if(bundle.source_user_facts_sha256!==facts?.sha256)return false;}catch{return false;}
  let expected:ReturnType<typeof sourceWindowPairScopes>;try{expected=sourceWindowPairScopes(index,tile,entities,document,before,bundle.focus_target_keys??[]);}catch{return false;}
  if(sourceDigest(bundle.parent_scope)!==sourceDigest(expected.parent.binding)||bundle.parts.length!==expected.parts.length)return false;
- const accepted=(review:Review,scope:WindowScope['binding'])=>{const evidence=review.evidence as any;return sourceDigest(evidence?.review_scope)===sourceDigest(scope)&&scopedNativeWindowContainsTargets(evidence)&&/^[a-f0-9]{64}$/.test(evidence?.sha256??'')&&Math.max(evidence?.width??0,evidence?.height??0)>=2048&&evidence?.capture_receipt?.stage==='complete'&&evidence?.capture_receipt?.mutation_uncertain===false&&evidence?.capture_receipt?.restoration_verified===true&&evidence?.capture_receipt?.cleanup_verified===true&&sourceBatchReviewAccepted(review,index.source.sha256,document,before,after,'indexed_region_fidelity');};
+ const accepted=(review:Review,scope:WindowScope['binding'])=>{const evidence=review.evidence as any;return sourceDigest(evidence?.review_scope)===sourceDigest(scope)&&scopedNativeWindowContainsTargets(evidence)&&/^[a-f0-9]{64}$/.test(evidence?.sha256??'')&&Math.max(evidence?.width??0,evidence?.height??0)>=2048&&evidence?.capture_receipt?.stage==='complete'&&evidence?.capture_receipt?.mutation_uncertain===false&&evidence?.capture_receipt?.restoration_verified===true&&evidence?.capture_receipt?.cleanup_verified===true&&sourceBatchReviewAccepted(review,index.source.sha256,document,before,after,'indexed_region_fidelity')&&sourceFrameVisualRequirements(scopedSourceUserFacts(sourceUserFacts,index.source.sha256,scope.view.sourceView.crop)).every(r=>review.structured?.checklist.some(c=>c.requirement_id===r.id&&c.status==='pass'));};
  if(requiredDetails.some(target=>!bundle.required_details?.some(d=>sourceDigest(d.target)===sourceDigest(target))))return false;
  if(bundle.required_details){
   if(new Set(bundle.required_details.map(d=>d.target?.key)).size!==bundle.required_details.length)return false;

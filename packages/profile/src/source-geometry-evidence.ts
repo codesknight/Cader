@@ -2,6 +2,12 @@ import { IMAGE_VIEW_PREPARATION, SOURCE_GEOMETRY_ROLE_REVISION, parseSourceGeome
 import type {SourceGeometryClassification, ReferenceIndex, SourceItem, SourceGeometryRoleEvidence, SourceGeometrySupportInput, SourceGeometrySupportReport } from '@cader/dsh-adapter';
 import type { SourceGeometryGroup } from './source-geometry-group.js';
 import { sourceDigest } from './source-worklist.js';
+import {sourceFrameTarget,sourceRectangle} from './source-frame-target.js';
+import {assertSourceGeometryConfirmation} from './source-geometry-confirmation.js';
+import type {SourceWorklist} from './source-worklist.js';
+import {effectiveSourcePath} from './source-path-refinement.js';
+import type {SourceFrameTargetInput} from '@cader/dsh-adapter';
+import type {SourceGeometryConfirmation} from './source-geometry-confirmation.js';
 export interface SourceGeometryEvidence {
     group_ref: string;
     targets_sha256: string;
@@ -11,13 +17,14 @@ export interface SourceGeometryEvidence {
     };
     roles: SourceGeometryRoleEvidence;
 }
-export function sourceGeometrySupportInput(index: ReferenceIndex, group: SourceGeometryGroup, targets: SourceItem[]): SourceGeometrySupportInput {
-    return { source: index.source, bounds: group.bounds, items: targets, outside: group.outside.map(r => r.target), ports: group.protected_ports, context_sha256: group.group_ref };
+export function sourceGeometrySupportInput(index: ReferenceIndex, group: SourceGeometryGroup, targets: SourceItem[],confirmations:readonly SourceGeometryConfirmation[]=[]): SourceGeometrySupportInput {
+    const frame=sourceFrameTarget(index,group.bounds,targets,confirmations);
+    return { source: index.source, bounds: group.bounds, items: targets, outside: group.outside.map(r => r.target), ports: group.protected_ports, context_sha256: group.group_ref,...frame?{frame_completion:frame}:{} };
 }
 export function assertSourceGeometryEvidence(index: ReferenceIndex, group: SourceGeometryGroup, targets: SourceItem[], e: SourceGeometryEvidence,confirmations:readonly SourceGeometryClassification[]=[]) {
     if (!e || e.group_ref !== group.group_ref || e.targets_sha256 !== sourceDigest(targets))
         throw Error('SOURCE_GEOMETRY_EVIDENCE_BINDING');
-    const input = sourceGeometrySupportInput(index, group, targets), support = parseSourceGeometrySupport(e.support?.report, input);
+    const input = sourceGeometrySupportInput(index, group, targets,confirmations as readonly SourceGeometryConfirmation[]), support = parseSourceGeometrySupport(e.support?.report, input);
     if (support.input_sha256 !== sourceDigest(input) || !support.geometry_supported)
         throw Error('SOURCE_GEOMETRY_SOURCE_SUPPORT_REQUIRED');
     const roles = e.roles, b = group.bounds;
@@ -29,4 +36,29 @@ export function assertSourceGeometryEvidence(index: ReferenceIndex, group: Sourc
         if (!a.id || r.status !== 'clear' || r.source_region_observable !== true || r.contains_literal_text !== false || r.source_blank !== support.source_blank || !Array.isArray(r.uncertainties) || r.uncertainties.length || !r.evidence || !(/^[a-f0-9]{64}$/.test(a.view_sha256) && /^[a-f0-9]{64}$/.test(a.context_sha256)) || sourceDigest(a.view.crop) !== sourceDigest(crop) || a.view.display_scale !== Math.min(8, Math.max(1, Math.ceil(768 / Math.max(crop.width, crop.height)))))
             throw Error('SOURCE_GEOMETRY_INDEPENDENT_ROLES_REQUIRED');
     }
+}
+
+/** Current acknowledged targets only. Archived revisions or retired IDs cannot
+ * mask residuals or satisfy a new user's frame count. */
+export function activeSourceFrameTarget(index:ReferenceIndex,work:SourceWorklist):SourceFrameTargetInput|undefined{
+ const all=work.source_geometry_confirmations??[];if(!all.some(f=>f.classification==='frame-outline-intent'))return undefined;for(const f of all)assertSourceGeometryConfirmation(f);
+ const frames:SourceFrameTargetInput['frames']=[],used=new Map<string,SourceFrameTargetInput['confirmations'][number]>(),seen=new Set<string>();
+ for(const rev of work.source_geometry_revisions??[]){const report=(rev.evidence?.support.report as SourceGeometrySupportReport)?.frame_completion;if(!rev.complete||rev.unknown||!report)continue;
+  if(!report.eligible||report.quality_accepted!==false)throw Error('SOURCE_FRAME_TARGET_INVALID');
+  const {group_ref,...groupBody}=rev.group;if(sourceDigest(groupBody)!==group_ref)throw Error('SOURCE_GEOMETRY_GROUP_CHANGED');
+  const reviewedFacts=(rev.evidence.roles.user_source_facts??[]).map(r=>{const f=all.find(f=>f.receipt_id===r.receipt_id);if(!f)throw Error('SOURCE_FRAME_CONFIRMATION_BINDING');return f;});
+  const ids=new Set(rev.evidence.support.report.proposed_item_ids),inside=rev.targets.map(t=>t.item).filter(t=>ids.has(t.id));assertSourceGeometryEvidence(index,rev.group,inside,rev.evidence,reviewedFacts);
+  for(const frame of report.frames){const fact=all.find(f=>f.receipt_id===frame.confirmation_id),declared=report.confirmations.find(f=>f.receipt_id===frame.confirmation_id);if(!fact||!declared||sourceDigest(declared)!==sourceDigest(scopedGeometryClassifications([fact],index.source.sha256,fact.bounds)[0]))throw Error('SOURCE_FRAME_CONFIRMATION_BINDING');
+   const item=index.items.find(i=>i.id===frame.item_id),state=work.items[frame.item_id];if(!item||item.kind!=='path'||!state)continue;
+   if(!['committed','verified'].includes(state.status)||state.pending_path_revision)continue;
+   const path=effectiveSourcePath(index,item,state);if(sourceDigest(sourceRectangle(path))!==sourceDigest(frame.bounds)||path.stroke_width!==frame.width)continue;
+   const key=sourceDigest({confirmation_id:frame.confirmation_id,bounds:frame.bounds});if(seen.has(key))continue;seen.add(key);used.set(fact.receipt_id,declared);frames.push(structuredClone(frame));
+  }
+ }
+ if(!frames.length)return undefined;if(used.size>8||frames.length>128)throw Error('SOURCE_FRAME_TARGET_CAPACITY');
+ return {contract:'source-user-frame-target/1',confirmations:[...used.values()],frames};
+}
+export function sourceFrameIntentChecks(index:ReferenceIndex,work:SourceWorklist){
+ const target=activeSourceFrameTarget(index,work);
+ return (work.source_geometry_confirmations??[]).filter(f=>f.classification==='frame-outline-intent').map(f=>{assertSourceGeometryConfirmation(f);const count=target?.frames.filter(r=>r.confirmation_id===f.receipt_id).length??0;return{id:'source_frames_'+f.receipt_id.slice(0,16),status:count===f.restoration!.expected_count?'pass' as const:'fail' as const,evidence:JSON.stringify({confirmation_id:f.receipt_id,expected:f.restoration!.expected_count,current_closed_frame_targets:count,scope:f.bounds,note:'Native consistency and actual visual checks remain independently required'})};});
 }

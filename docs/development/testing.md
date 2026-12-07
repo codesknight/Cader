@@ -982,3 +982,6 @@ BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm tes
 真实Vision已消费新上下文/原目标双范围绑定，Native前后相同、图片SHA核对一致，有效fail保留5项差异。真实Main随后多轮工具调用，首个候选被源图独立证明在CAD派发前拒绝；调整后的draw_polyline和delete_entity均ACK，自动批次视觉有效pass后继续绘制。局部轨迹及图像/回执在私有attempt-104/actual-main-local-replacement-visual-proof.json，不是完整35窗口／全局／DWG验收通过。没有重放旧unknown，没有沿用旧视觉通过；BUG254新Cader保存入口尚待本轮最终保存实测。
 
 本次脱敏文档本地复验：pnpm typecheck通过，pnpm test1672/1672（0skip，66838.8086ms）通过。仅文档变更，未修改产品Harness/Python/MCP、未重复smoke；原1672代码与smoke检查见前述记录。实际续跑使用ae9b09a，不声称文档提交后热加载。精确文档提交CI单独留存。
+# 2026-12-07 BUG257 补框目标检查（Issue20）
+
+`pnpm typecheck`、`pnpm test`1684/1684（0skip，78618.4262ms）、`pnpm smoke`通过；Python ruff check、ruff format --check、pytest185/185（12.41s）和`uv run --project cader-mcp cader-mcp smoke`通过。新增原图不变、窄确认/宽上下文、伪造回执/范围/线宽/见证拒绝、当前ACK目标数量、DSH视觉漏项拒绝、全图同一期望目标及无关导线仍失败等检查。旧实现隔离负对照按原扫描拒绝完整框，新实现仅在用户明确意图和源锚点成立时允许。都是组件/DSH夹具及离线协议，未代替真实模型/CAD/整图验收；详见[当日日志](2026-12-07.md)。旧fixture及格式失败、无入口的Python模块空运行保留，不记通过。原图实机续跑与精确CI另记。

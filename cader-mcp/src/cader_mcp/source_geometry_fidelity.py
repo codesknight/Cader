@@ -24,6 +24,12 @@ def geometry_fidelity(image_path, request):
     corners = [image[0, 0], image[0, -1], image[-1, 0], image[-1, -1]]
     if np.median(corners) < 128:
         image = 255 - image
+    if request.get("frame_completion") is not None and not observations:
+        from .source_frame_target import frame_target
+
+        image, _ = frame_target(
+            image, request["frame_completion"], request["source"], request["bounds"]
+        )
     background = float(np.median([image[0, 0], image[0, -1], image[-1, 0], image[-1, -1]]))
     if background < 32:
         raise ValueError("SOURCE_GEOMETRY_BACKGROUND_UNRESOLVED")

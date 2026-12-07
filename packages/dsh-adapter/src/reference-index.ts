@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import {assertSourceFrameTargetReport} from './source-geometry-support.js';
 import { readFile, mkdir, stat, rename, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -81,6 +82,7 @@ async function localSourceCheck(root: string, workspace: string, runDirectory: s
     return { report, path: output };
 }
 export async function compareSourceNative(root: string, workspace: string, runDirectory: string, path: string, input: {
+    frame_completion?:import('./source-geometry-support.js').SourceFrameTargetInput;
     source: ReferenceIndex['source'];
     snapshot_sha256: string;
     document: unknown;
@@ -93,6 +95,8 @@ export async function compareSourceNative(root: string, workspace: string, runDi
     const value = await localSourceCheck(root, workspace, runDirectory, path, input, signal, 'native'), report = value.report;
     if (report.snapshot_sha256 !== input.snapshot_sha256 || JSON.stringify(report.document) !== JSON.stringify(input.document) || typeof report.geometry_residual_clear !== 'boolean' || !Array.isArray(report.missing) || !Array.isArray(report.extra))
         throw new Error('SOURCE_RESIDUAL_REPORT_BINDING_INVALID');
+    if(input.frame_completion){assertSourceFrameTargetReport(report.frame_completion,input.frame_completion,input.source);if(!report.frame_completion.eligible)throw Error('SOURCE_FRAME_TARGET_STALE');}
+    else if(report.frame_completion!==undefined)throw Error('SOURCE_FRAME_TARGET_UNREQUESTED');
     return value;
 }
 export async function checkSourcePaths(root: string, workspace: string, runDirectory: string, path: string, index: ReferenceIndex, items: SourceItem[], signal: AbortSignal) {

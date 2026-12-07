@@ -76,8 +76,8 @@ export type {SourceLabelLocations,LabelLocationCrop} from './source-label-locati
 export {nominalPlotFrame} from './plot-frame.js';
 
 export {checkSourceGeometry} from './reference-index.js';
-export {parseSourceGeometrySupport} from './source-geometry-support.js';
-export type {SourceGeometrySupportInput,SourceGeometryPrimitive,SourceGeometryInputPrimitive,SourceGeometryPortReference,SourceGeometryProposal,SourceGeometrySupportReport,SourceGeometryPort} from './source-geometry-support.js';
+export {parseSourceGeometrySupport,assertSourceFrameTargetReport} from './source-geometry-support.js';
+export type {SourceFrameTargetInput,SourceFrameTargetReport,SourceGeometrySupportInput,SourceGeometryPrimitive,SourceGeometryInputPrimitive,SourceGeometryPortReference,SourceGeometryProposal,SourceGeometrySupportReport,SourceGeometryPort} from './source-geometry-support.js';
 export {observeSourceGeometry,scopedGeometryClassifications,SOURCE_GEOMETRY_ROLE_REVISION} from './source-geometry-observation.js';
 export type {SourceGeometryRoleEvidence,SourceGeometryRoleReading,SourceGeometryClassification} from './source-geometry-observation.js';
 

@@ -1,4 +1,14 @@
 import type { PixelBox, ReferenceIndex, SourceItem } from './reference-index.js';
+import type {SourceGeometryClassification} from './source-geometry-observation.js';
+export interface SourceFrameTargetInput {
+ contract:'source-user-frame-target/1';confirmations:SourceGeometryClassification[];
+ frames:{item_id:string;confirmation_id:string;bounds:PixelBox;width:number}[];
+}
+export interface SourceFrameTargetReport extends Omit<SourceFrameTargetInput,'contract'> {
+ contract:'source-confirmed-frame-target/1';eligible:boolean;added_pixels:number;raw_source_pixels:number;
+ witnesses:{item_id:string;corner_max_distance:number;edge_support:number[];measured_width:number;width_supported:boolean;anchored:boolean}[];
+ quality_accepted:false;
+}
 type Point = [
     number,
     number
@@ -52,6 +62,7 @@ export interface SourceGeometryTopology {
     port_groups: number[][];
 }
 export interface SourceGeometrySupportReport {
+    frame_completion?:SourceFrameTargetReport;
     method: 'source-geometry-candidate-support/1';
     source_sha256: string;
     input_sha256: string;
@@ -91,6 +102,7 @@ export interface SourceGeometrySupportReport {
     semantics: 'not_verified';
 }
 export interface SourceGeometrySupportInput {
+    frame_completion?:SourceFrameTargetInput;
     observations_only?:true;
     source: ReferenceIndex['source'];
     bounds: PixelBox;
@@ -103,12 +115,25 @@ export interface SourceGeometrySupportInput {
 }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const near = (a: SourceGeometryPort, b: SourceGeometryPort) => a.side === b.side && Math.abs(a.coordinate - b.coordinate) <= 1.5;
+/** Shared by proposal and final residual readers. No target may appear without
+ * the exact host-selected receipt and frame definitions in its hashed input. */
+export function assertSourceFrameTargetReport(value:unknown,input:SourceFrameTargetInput,source:ReferenceIndex['source']):asserts value is SourceFrameTargetReport{
+ const f=value as SourceFrameTargetReport,integer=(n:unknown)=>Number.isSafeInteger(n)&&Number(n)>=0;
+ if(!f||f.contract!=='source-confirmed-frame-target/1'||!same(f.confirmations,input.confirmations)||!same(f.frames,input.frames)||f.quality_accepted!==false||typeof f.eligible!=='boolean'||!integer(f.added_pixels)||!integer(f.raw_source_pixels)||f.added_pixels>source.width*source.height||f.raw_source_pixels>source.width*source.height||!Array.isArray(f.witnesses)||f.witnesses.length!==input.frames.length)throw Error('SOURCE_FRAME_TARGET_REPORT_INVALID');
+ for(const [i,w]of f.witnesses.entries()){
+  const frame=input.frames[i]!,width=w?.measured_width;
+  if(!w||w.item_id!==frame.item_id||typeof w.anchored!=='boolean'||typeof w.width_supported!=='boolean'||!Number.isFinite(w.corner_max_distance)||w.corner_max_distance<0||!Number.isFinite(width)||width<0||!Array.isArray(w.edge_support)||w.edge_support.length!==4||w.edge_support.some(v=>!Number.isFinite(v)||v<0||v>1)||w.width_supported!==(width>0&&frame.width>=width*.6&&frame.width<=width*1.35+.1)||w.anchored!==(w.width_supported&&w.corner_max_distance<=2.5&&w.edge_support.filter(v=>v>=.5).length>=3&&w.edge_support.reduce((a,b)=>a+b,0)/4>=.55))throw Error('SOURCE_FRAME_TARGET_REPORT_INVALID');
+ }
+ if(f.eligible!==f.witnesses.every(w=>w.anchored)||!f.eligible&&f.added_pixels!==0)throw Error('SOURCE_FRAME_TARGET_REPORT_INVALID');
+}
 /** Validate the host worker's proposal evidence, never turn it into a CAD or
  * semantic verdict. Exact source and input hashes are checked by its runner. */
 export function parseSourceGeometrySupport(value: unknown, input: SourceGeometrySupportInput): SourceGeometrySupportReport {
     const r = value as SourceGeometrySupportReport, b = input.bounds, area = (b[2] - b[0]) * (b[3] - b[1]), integer = (n: unknown) => Number.isSafeInteger(n) && Number(n) >= 0;
     const groups = (t: SourceGeometryTopology) => Array.isArray(t.port_groups) && t.port_groups.length <= t.ports.length && t.port_groups.every(g => Array.isArray(g) && g.length > 0 && g.every(n => Number.isSafeInteger(n) && n >= 0 && n < t.ports.length)) && same(t.port_groups.flat().sort((a, b) => a - b), t.ports.map((_, i) => i));
     const topology = (t: SourceGeometryTopology) => t && integer(t.components) && integer(t.holes) && Array.isArray(t.ports) && t.ports.length <= 2048 && t.ports.every(p => ['top', 'bottom', 'left', 'right'].includes(p.side) && Number.isFinite(p.coordinate) && p.coordinate >= b[p.side === 'top' || p.side === 'bottom' ? 0 : 1] && p.coordinate <= b[p.side === 'top' || p.side === 'bottom' ? 2 : 3]) && groups(t);
+    if(input.frame_completion){assertSourceFrameTargetReport(r?.frame_completion,input.frame_completion,input.source);if(r.geometry_supported&&!r.frame_completion!.eligible)throw Error('SOURCE_FRAME_TARGET_REPORT_INVALID');}
+    else if(r?.frame_completion!==undefined)throw Error('SOURCE_FRAME_TARGET_UNREQUESTED');
     if (!r || r.method !== 'source-geometry-candidate-support/1' || r.source_sha256 !== input.source.sha256 || !same(r.bounds, b) || !same(r.proposed_item_ids, input.items.map(i => i.id)) || r.quality_accepted !== false || r.semantics !== 'not_verified' || typeof r.geometry_supported !== 'boolean' || typeof r.source_blank !== 'boolean' || r.source_blank !== (r.source_pixels === 0) || ![r.source_pixels, r.proposal_pixels, r.missing_pixels, r.unexplained_pixels].every(integer) || r.source_pixels > area || r.proposal_pixels > area || r.missing_pixels > r.source_pixels || r.unexplained_pixels > r.proposal_pixels || !topology(r.source_topology) || !topology(r.proposal_topology) || !Array.isArray(r.path_checks) || r.path_checks.length !== input.items.length || r.path_checks.some((c, i) => c.id !== input.items[i]!.id || typeof c.source_supported !== 'boolean' || ![c.rendered_pixels, c.unexplained_pixels, c.width_envelope_pixels, c.width_envelope_unexplained_pixels].every(integer)))
         throw Error('SOURCE_GEOMETRY_SUPPORT_REPORT_INVALID');
     if (r.coverage_diagnostics !== undefined) {

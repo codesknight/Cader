@@ -196,3 +196,6 @@ Individual path support and global composite coverage are different checks. A pa
 
 
 小范围观察的图像可包含比候选修复框更大的合法上下文。以observation_target_source_crop为当前候选范围，依据实际Source/CAD各自像素框读图；邻接结构只帮助解释，不加入本批写入，不改端口或扩大最终验收。上下文不提供新的原图分辨率。若原小框截断了图形，应先结合已绑定上下文与Native证据核对，而不是反复增删已确认几何；有不确定性仍明确保留，不把一次观察pass当作整图完成。
+
+
+扫描断缝和目标意图区分：若实际像素断开、而用户要完整框线，先主动确认该处意图，不能自行闭合或要求用户选择技术算法。Available中出现frame-outline-intent时，只在该事实范围内规划；当前能力仅为有原图角点、三边和线宽证据的轴对齐矩形框。可查询完整局部组，优先用rectangle图元表达目标框，结合原有笔画保留内部内容、边界端点和其它导线。普通nonliteral-graphic只确认类别，不能授权补断缝；frame-outline-intent也不确认字符类别。没有事实不能伪造确认文件、扩大范围或降低1px门。Harness将批准框边纳入单独期望目标，局部支持与全图残差共用；仍需两次源角色观察、实际CAD、每批/全窗/细节/全局/DWG验收，目标框数及视觉条件缺失不得完成。

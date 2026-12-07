@@ -1075,3 +1075,13 @@ A reviewed checkpoint retains its MCP output root for subsequent programmatic sa
 
 
 Repair observations for candidates shorter than 128 original pixels include 32–64 pixels of context within the same existing parent window. Source/CAD views use the same actual observation frame. Context helps interpret clipped structures; it adds no source resolution, write authority, or final acceptance. Cached observations must cover both the context and their original candidate target; changed user facts visible in that context trigger reassessment.
+
+
+When the user explicitly requests completion of scanned rectangular frame outlines, record the bounded target intent through the user-only confirmation lane:
+
+```text
+/quality clarify {"kind":"geometry","bounds":[100,100,200,180],"classification":"frame-outline-intent","restoration":{"kind":"complete-frames","expected_count":2,"description":"Complete only these frame outlines; do not connect other wires"}}
+/quality resume
+```
+
+Bounds use original source pixels. Count and description must reflect an actual user confirmation; no Agent tool creates this receipt. This version supports axis-aligned rectangular frames with observed corner anchors, at least three supported sides and measured stroke widths. Intent does not classify enclosed glyphs, grant writes or accept a drawing. The original image and ink remain unchanged; proposal support and final residual checks share a receipt-bound expected frame target. Exterior endpoints, original content, two independent source-role observations, serial writes, Native readback, actual visual conditions and final DWG verification remain required. Missing frame counts or visual conditions block completion; other wires and global pixel tolerances receive no exemption.

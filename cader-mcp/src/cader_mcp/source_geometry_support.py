@@ -86,6 +86,11 @@ def geometry_support(image_path, request):
     if np.median([image[0, 0], image[0, -1], image[-1, 0], image[-1, -1]]) < 128:
         image = 255 - image
     background = float(np.median([image[0, 0], image[0, -1], image[-1, 0], image[-1, -1]]))
+    frame_report = None
+    if request.get("frame_completion") is not None:
+        from .source_frame_target import frame_target
+
+        image, frame_report = frame_target(image, request["frame_completion"], source, box)
     left, top, right, bottom = box
     ink = ((background - image[top:bottom, left:right].astype(np.float32)) >= 32).astype(
         np.uint8
@@ -179,9 +184,18 @@ def geometry_support(image_path, request):
         port_groups_match = sorted(a["port_groups"]) == sorted(
             sorted(mapping[i] for i in group) for group in b["port_groups"]
         )
-    checks = path_support(image_path, {"source": source, "items": items})["checks"] if items else []
+    checks = (
+        path_support(
+            image_path,
+            {"source": source, "items": items},
+            expected_image=image if frame_report else None,
+        )["checks"]
+        if items
+        else []
+    )
     supported = (
-        missing <= max(1, math.floor(source_pixels * 0.015))
+        (frame_report is None or frame_report["eligible"])
+        and missing <= max(1, math.floor(source_pixels * 0.015))
         and extra <= max(1, math.floor(proposal_pixels * 0.01))
         and a["components"] == b["components"]
         and a["holes"] == b["holes"]
@@ -197,6 +211,7 @@ def geometry_support(image_path, request):
     )
     return {
         "method": "source-geometry-candidate-support/1",
+        **({"frame_completion": frame_report} if frame_report is not None else {}),
         "source_sha256": source["sha256"],
         "bounds": box,
         "proposed_item_ids": [i["id"] for i in items],

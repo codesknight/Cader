@@ -65,6 +65,7 @@ export function sourceLabelCandidate(index:ReferenceIndex,work:SourceWorklist,pr
  for(const fact of work.source_geometry_confirmations??[]){
   assertSourceGeometryConfirmation(fact);
   if(fact.source_sha256!==index.source.sha256)throw Error('SOURCE_GEOMETRY_CONFIRMATION_SOURCE_CHANGED');
+  if(fact.classification==='frame-outline-intent')continue;
   if(paths.some(p=>p.points.every(([x,y])=>x>=fact.bounds[0]-1&&x<=fact.bounds[2]+1&&y>=fact.bounds[1]-1&&y<=fact.bounds[3]+1)))throw Error('SOURCE_LABEL_EXPLICIT_GRAPHIC_PROTECTED');
  }
  const owner=sourceItemOwner(index,paths[0]!);
