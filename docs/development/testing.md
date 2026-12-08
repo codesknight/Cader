@@ -1000,3 +1000,5 @@ BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm tes
 2026-12-07 / BUG262：pnpm typecheck、pnpm test1703/1703（0skip，84156.0764ms）、pnpm smoke通过。9项新增验证覆盖多代多目标证据大小不乘增、所有不同记录保留、原输入不变、保守次数不减少、非法计数拒绝、实际几何编译器原组审计保留、去重后单路径派发前仍受原上限约束。原读取超限/格式保护测试保持通过。首轮错误TS直跑和第二轮88/89的测试预期错误均保留，不记为产品修复成功证据。Python代码未变；原图严格Native/恢复消费及精确CI后续另记。
 
 2026-12-07 / BUG263–264：158项定向通过（含实际DSH 1161px图形路径+空OCR可选兜底、严格恢复后ordering-only状态、真实Scheduler优先未见窗口与未经审核跨身份负例）；pnpm typecheck、pnpm test1723/1723（0skip，60753.1888ms）、pnpm smoke通过。源变化/provider/资源负例仍立即交接，候选拒绝没有读取/写入批准，旧验收在新owner全部退役。Python产品未变。真实112、精确CI及整图验收后续另记；没有把夹具当真实CAD。
+
+2026-12-08 / Issue20 同一所有者续跑记录：本日重跑 `pnpm typecheck`、`pnpm test`1723/1723（0skip，75652.9049ms）、`pnpm smoke`，全部通过。产品代码仍为a32563e；Python未变，未重跑Python。真实112只读超时后新鲜Native成功、原连接安全保存校验并续跑，unknown=0；一处新局部source/CAD复核有效pass，全部窗口/细节/全局/最终DWG仍待验。详见[当日日志](2026-12-08.md)，原始证据私有保留，不以离线测试替代整图验收。
