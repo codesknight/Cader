@@ -1008,3 +1008,5 @@ BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm tes
 2026-12-08 / 原图113及现有测量方法资源：完整只读3803 Native当前/保存副本匹配；一次新目录进度SaveAs及只读重开全字段一致、Saved=true，旧creator正常退役。113恢复完整双射与全部531细节条件、额度/实际用户事实连续性通过，全部35窗口和最终DWG仍待验。实机Main已在99f3680执行多轮，但候选因坐标/线宽偏离源测量在派发前拒绝；原测量的独立只读假设数值/灰度通过，无CAD、无付费模型、未纳入验收。仅补Skill方法说明后再跑 `pnpm typecheck`、`pnpm test`1724/1724（0skip，60981.367ms）、`pnpm smoke`通过；Python产品未变。详见当日日志，真实新资源加载与最终图纸结果后续记录。
 
 2026-12-08 / BUG266：两个旧实现真实DSH/Scheduler负例保留（额外Native读取、源检查期间Native漂移仍先调用源角色）；修复后73项定向、`pnpm typecheck`、`pnpm test`1725/1725（0skip，60362.3876ms）、`pnpm smoke`通过。数值拒绝无新增完整Native观察；支持候选必须有新的Native前检，漂移/unknown/角色拒绝/视觉失败继续禁止写入或完成。Python未改，实际113尚未加载排序修复，不以夹具当真实CAD速度或验收。新Skill说明的实际Main/Vision加载摘要另已验证，7961e62精确双CI成功。
+
+2026-12-08 / Issue20 / measured_line_hypotheses：最终pnpm typecheck通过；pnpm test1737/1737、0skip、61180.7659ms；pnpm smoke通过（DSH组件，非真实模型/CAD/full app profile）。新增实际DSH模型夹具从只读查询中选择并提交候选，以及literal、数值拒绝不写入；纯函数验证原分数值/独立端口变体/缺失宽度/歧义/非法轴/16上限/不完整声明。私有measured-lines-final-*保留；此前准备脚本错误与旧版负例未抹除。Python未改，未记旧检查为新执行。精确CI及实机消费另记。

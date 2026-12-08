@@ -111,6 +111,7 @@ export {sourceGeometryPixelShapes,sourcePrimitivePath,sourceGeometryTargets,sour
 export {isProgressiveStageSubmission,progressiveStageTools,progressiveResponseCode,progressiveRecoveryEvidence} from './progressive-response.js';
 export {sourceGeometryPortReferences,sourceGeometryConnectionFeedback,sourceGeometryResolvedPixelShapes} from './source-geometry-port-references.js';
 export {sourceGeometryGroup} from './source-geometry-group.js';
+export {sourceGeometryLineHypotheses} from './source-geometry-line-hypotheses.js';
 export {sourceGeometryBoundaryContext,sourceGeometryQueryAlternatives,SOURCE_GEOMETRY_WIDTH_CAPABILITY} from './source-geometry-query-alternatives.js';
 
 export {sourceGeometryMigrationBudget,sourceGeometryCandidate,prepareSourceGeometryRevision,reconcileSourceGeometryRevision,sourceGeometryProjection,finalizeSourceGeometryRevision} from './source-geometry-revision.js';
