@@ -1002,3 +1002,5 @@ BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm tes
 2026-12-07 / BUG263–264：158项定向通过（含实际DSH 1161px图形路径+空OCR可选兜底、严格恢复后ordering-only状态、真实Scheduler优先未见窗口与未经审核跨身份负例）；pnpm typecheck、pnpm test1723/1723（0skip，60753.1888ms）、pnpm smoke通过。源变化/provider/资源负例仍立即交接，候选拒绝没有读取/写入批准，旧验收在新owner全部退役。Python产品未变。真实112、精确CI及整图验收后续另记；没有把夹具当真实CAD。
 
 2026-12-08 / Issue20 同一所有者续跑记录：本日重跑 `pnpm typecheck`、`pnpm test`1723/1723（0skip，75652.9049ms）、`pnpm smoke`，全部通过。产品代码仍为a32563e；Python未变，未重跑Python。真实112只读超时后新鲜Native成功、原连接安全保存校验并续跑，unknown=0；一处新局部source/CAD复核有效pass，全部窗口/细节/全局/最终DWG仍待验。详见[当日日志](2026-12-08.md)，原始证据私有保留，不以离线测试替代整图验收。
+
+2026-12-08 / BUG265：旧实现真实DSH多步夹具第二步正文标记重复（2而非1），有效负例保留；首轮空回复的夹具错误单独保留。修复后最终 `pnpm typecheck`、`pnpm test`1724/1724（0skip，62511.7566ms）、`pnpm smoke`通过。三步请求89938／107195／124452字符，技能正文1／1／1份，每步新任务状态/预算仍可见，下一run独立切换资源；角色/权限/图像等现有全量回归保持通过。夹具无付费provider/无CAD，Python未改；当前旧writer在安全保存，不宣称真实加载或整图通过。
