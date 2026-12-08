@@ -16,6 +16,7 @@ export type { StreamChunk } from '@deepseek-ai/dsh-llm';
 export { LlmError } from '@deepseek-ai/dsh-llm';
 export { ChildPool } from './pool.js';
 export { ExecutionBudget } from './budget.js';
+export {planningOwner,sameUnwrittenPlanningOwner,planningRejectionKey} from './planning-slice.js';
 export { createManagedClient, createMcpClient, MANAGED_TOOLS, McpCallError, CadObservationTimeoutError } from './managed-client.js';
 export { NativeCreateNotInvokedError } from './managed-client.js';
 export { NativeCaptureSafeError } from './managed-client.js';

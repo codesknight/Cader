@@ -1,4 +1,5 @@
 import {sourceGeometryPrimitiveSchema} from './source-geometry-schema.js';
+import {planningOwner,sameUnwrittenPlanningOwner,planningRejectionKey} from './planning-slice.js';
 import {sourceGroundingCacheKey,locateSourceDefect as locateSourceDefectGrid} from './source-grounding.js';
 import {nominalPlotFrame} from './plot-frame.js';
 import type {CaptureReceipt} from './capture-evidence.js';
@@ -264,6 +265,7 @@ export async function createLiveRuntime(options: LiveOptions) {
       maxImageViews?:number;
       maxModelSteps?:number;
       schedulerStepSlice?:number;
+      schedulerPlanningContinuation?:{maxRenewals:1;review:()=>Promise<{allowed:boolean;reason:string}>};
       cadReview?: boolean;
       independentEvidence?:boolean;
       observationViewAware?:boolean;
@@ -275,6 +277,7 @@ export async function createLiveRuntime(options: LiveOptions) {
     } = {}): Promise<AgentResult> {
       const profile = profiles.get(profileId as ModelProfile['id']);
       if (!profile) throw new Error('UNKNOWN_MODEL_PROFILE');
+      if(request.schedulerPlanningContinuation&&(profile.role!=='main'||!request.harnessTask||!request.cadAction||!request.sourceBatch||!Number.isSafeInteger(request.schedulerStepSlice)||request.schedulerStepSlice!<1||request.schedulerPlanningContinuation.maxRenewals!==1||typeof request.schedulerPlanningContinuation.review!=='function'))throw Error('PLANNING_SLICE_SCOPE_INVALID');
       if(request.schemaRepair){
         const repair=request.schemaRepair,report=request.extraTools?.find(t=>t.name===repair.tool),fields=repair.preserveFields??[],properties=(report?.parameters as {properties?:Record<string,unknown>}|undefined)?.properties;
         if(profile.role!=='vision'||!/^cader_submit_\w+$/.test(repair.tool)||!Number.isSafeInteger(repair.maxSteps)||repair.maxSteps<1||repair.maxSteps>2||!Number.isSafeInteger(request.maxModelSteps)||request.maxModelSteps!<1||!request.onlyTools?.includes(repair.tool)||!report||!Array.isArray(fields)||fields.length>8||new Set(fields).size!==fields.length||fields.some(k=>!/^\w{1,64}$/.test(k)||!properties||!Object.hasOwn(properties,k)))throw Error('REPORT_SCHEMA_REPAIR_SCOPE_INVALID');
@@ -307,6 +310,8 @@ export async function createLiveRuntime(options: LiveOptions) {
         AbortSignal.timeout(turnTimeout)]);
       let text = '', currentText = '', errorCode: string | undefined, agentSteps = 0, outputTruncated=false,sourceBatchObserved=false;
       let schemaFailureStep:number|undefined,schemaRepairActive=false,schemaRepairSteps=0;
+      const initialPlanningOwner=planningOwner(options.executionState?.()),planningRejections=new Map<string,number>();
+      let planningRenewals=0,renewedRejectionCount=0,latestPlanningRejection:string|null=null;
       let schemaRepairBinding:Record<string,unknown>|undefined;
       const tools: string[] = [];
       let imageViews=0;
@@ -647,6 +652,7 @@ export async function createLiveRuntime(options: LiveOptions) {
                 remaining_model_steps: Math.max(0, modelStepLimit() - steps),
                 remaining_tool_calls: scheduled?budget.snapshot().remaining_round_tools:Math.max(0, options.runtime.max_tool_calls - calls),
                 execution_budget: scheduled ? budget.snapshot() : null,
+                ...(request.schedulerPlanningContinuation?{scheduler_planning_slice:{steps:agentSteps,step_slice:request.schedulerStepSlice,renewals:planningRenewals,max_renewals:1,unwritten_only:true}}:{}),
                 continuation_results: continuationResults,
                 model_request_timeout_ms:profile.timeout_ms,agent_turn_timeout_ms:turnTimeout,
                 max_parallel_subagents: profile.can_delegate ? pool.limit : 0,
@@ -733,7 +739,17 @@ export async function createLiveRuntime(options: LiveOptions) {
                 emit({type:'budget.handoff',...handoff,pending_count:pending.length,...budget.snapshot()});
                 return {kind:'reject'};
               }
-              if(request.schedulerStepSlice!==undefined&&agentSteps>=request.schedulerStepSlice){handoff={kind:'verification',code:'MODEL_SLICE_COMPLETE'};return {kind:'reject'};}
+              if(request.schedulerStepSlice!==undefined&&agentSteps>=request.schedulerStepSlice*(planningRenewals+1)){
+                const policy=request.schedulerPlanningContinuation;
+                if(policy&&planningRenewals<policy.maxRenewals&&(request.maxModelSteps===undefined||agentSteps<request.maxModelSteps)&&latestPlanningRejection!==null&&planningRejections.get(latestPlanningRejection)===1&&planningRejections.size>renewedRejectionCount&&sameUnwrittenPlanningOwner(initialPlanningOwner,options.executionState?.())){
+                  const decision=await policy.review();
+                  const stop=budget.taskStop();if(stop){handoff={kind:'budget',code:stop,renewable:false};return {kind:'reject'};}
+                  if(decision.allowed===true&&sameUnwrittenPlanningOwner(initialPlanningOwner,options.executionState?.())){
+                    planningRenewals++;renewedRejectionCount=planningRejections.size;
+                    emit({type:'budget.planning_slice_continued',agentId:id,role:profile.role,steps:agentSteps,renewals:planningRenewals,max_renewals:policy.maxRenewals,rejected_candidates:planningRejections.size,reason:decision.reason,same_agent_context:true,task_caps_unchanged:true,native_write_permission_granted:false});
+                  }else{handoff={kind:'verification',code:'MODEL_SLICE_COMPLETE'};return {kind:'reject'};}
+                }else{handoff={kind:'verification',code:'MODEL_SLICE_COMPLETE'};return {kind:'reject'};}
+              }
               let repairingSchema=false;
               if(request.maxModelSteps!==undefined&&agentSteps>=request.maxModelSteps){
                 if(request.schemaRepair&&schemaFailureStep===agentSteps&&schemaRepairSteps<request.schemaRepair.maxSteps){schemaRepairActive=true;schemaFailureStep=undefined;repairingSchema=true;}
@@ -781,6 +797,7 @@ export async function createLiveRuntime(options: LiveOptions) {
             });
             agentCtx.on('tools/result', (exec, result) => {
               tools.push(exec.name);
+              if(request.schedulerPlanningContinuation&&result.isError){const key=planningRejectionKey(exec.name,exec.arguments,result.error);if(key){planningRejections.set(key,(planningRejections.get(key)??0)+1);latestPlanningRejection=key;}}
               if(request.schemaRepair){
                 schemaFailureStep=undefined;schemaRepairBinding=undefined;
                 if(exec.name===request.schemaRepair.tool&&result.isError)try{

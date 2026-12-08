@@ -1016,3 +1016,5 @@ BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm tes
 2026-12-08 / Issue20 / 闭框规划资源前置：pnpm typecheck、pnpm test1737/1737（0skip，60205.6639ms）、pnpm smoke通过，资源57924bytes<65536。未新增与实现镜像的测试、产品TS/Python未改；组件smoke不是CAD/真实模型通过。另将真实Main三次数值拒绝与完整123行Native账本（14大行）交叉核查，无候选区间额外Native派发；这证明BUG266实际消费，非延迟因果基准或绘图成功。新方法资源实机消费另记。
 
 2026-12-08 / Issue20 / compact verification resource：最终pnpm typecheck通过、pnpm test1737/1737（0skip，60939.5283ms）、pnpm smoke通过；Python未改。首次1736/1737的旧正文标记失败保留，改为稳定资源标题，仍验证实际DSH三步各1份、最新task/budget、下一阶段隔离。相同夹具请求字符92163/109420/126677→53402/70659/87916（组件，不调用模型/CAD）。资源57924→16465bytes，旧版/新版/摘要均私有保留。实际Vision新摘要已加载，不能算真实Main规划、绘图或全图验收通过。
+
+2026-12-08 / BUG267：最终pnpm typecheck、pnpm test1752/1752（0skip，62711.3204ms）、pnpm smoke通过；Python未改。15项新增检查覆盖实际DSH同agent第9步继续/保留旧反馈/原累计step与0CAD，最大一次续片，重复/Native写入/unknown/换目标/pending/资源/总限/review期间换目标/非法角色与调用，及真实Source Scheduler第9步才准予几何写入并走原全部门。初次类型和过严范围校验失败保留。新代码实机待加载，当前114的真实标注写入不是新续片机制的成功证据。
