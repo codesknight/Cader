@@ -462,15 +462,22 @@ export async function runIndexedRegions(c: Context) {
                     if(!work.pending_source_geometry)assertSourceFrameCandidate(index,group.bounds,candidate.inside,work.source_geometry_confirmations);
                     const needed=(work.pending_source_geometry?work.pending_source_geometry.targets.filter(t=>!t.entity_id).length+group.prior.length-work.pending_source_geometry.deleted_entity_ids.length:candidate.targets.length+group.prior.length);
                     if(needed>capacity)throw Error('SOURCE_GEOMETRY_PATCH_CAPACITY');
-                    const guard=readOnlyGuard(),before=await c.observe();let evidence=work.pending_source_geometry?.evidence;
+                    const guard=readOnlyGuard();let evidence=work.pending_source_geometry?.evidence;
+                    let support:Awaited<ReturnType<Runtime['checkSourceGeometry']>>|undefined;
+                    if(!evidence){
+                        // Pure source evidence grants no Native authority. Reject
+                        // unsupported proposals before paying for a full CAD read;
+                        // supported candidates still cross both fresh Native guards.
+                        const input=sourceGeometrySupportInput(index,group,candidate.inside,work.source_geometry_confirmations);support=await runtime.checkSourceGeometry(c.sourcePath,input,c.signal);
+                        if(!support.report.geometry_supported)throw Error(JSON.stringify({code:'SOURCE_GEOMETRY_SOURCE_SUPPORT_REQUIRED',dispatched:false,source_feedback:support.report,source_bounds:group.bounds}));
+                    }
+                    await c.assertSource();guard();const before=await c.observe();
                     if(!evidence){
                         if(!verifySourceCheckpoint(index,work,before.entities).ok)throw Error('SOURCE_GEOMETRY_NATIVE_PRECONDITION');
-                        const input=sourceGeometrySupportInput(index,group,candidate.inside,work.source_geometry_confirmations),support=await runtime.checkSourceGeometry(c.sourcePath,input,c.signal);
-                        if(!support.report.geometry_supported)throw Error(JSON.stringify({code:'SOURCE_GEOMETRY_SOURCE_SUPPORT_REQUIRED',dispatched:false,source_feedback:support.report,source_bounds:group.bounds}));
                         runtime.setVerificationScope('source-geometry:'+sourceDigest({source:index.source.sha256,group:group.group_ref,targets:candidate.inside}));
                         let roles:Awaited<ReturnType<Runtime['observeSourceGeometry']>>;
                         try{roles=await runtime.observeSourceGeometry(c.sourcePath,index,group.bounds,c.signal,work.source_geometry_confirmations);}catch(error){markEvidenceError(error);throw error;}
-                        evidence={group_ref:group.group_ref,targets_sha256:sourceDigest(candidate.inside),support,roles};
+                        evidence={group_ref:group.group_ref,targets_sha256:sourceDigest(candidate.inside),support:support!,roles};
                         c.emit({type:'source.geometry_source_reviewed',evidence,quality_accepted:false});
                         try{assertSourceGeometryEvidence(index,group,candidate.inside,evidence,work.source_geometry_confirmations);}catch(error){if((error as Error).message!=='SOURCE_GEOMETRY_INDEPENDENT_ROLES_REQUIRED')throw error;(work.source_geometry_rejections??=[]).push({source_sha256:index.source.sha256,bounds:[...group.bounds],evidence:structuredClone(roles)});if(work.source_geometry_rejections.length>128)work.source_geometry_rejections.shift();await c.persist();const questions=pendingSourceGeometryQuestions(work);if(questions.length)c.emit({type:'task.source_clarification_required',questions,quality_accepted:false});throw Error(JSON.stringify({code:'SOURCE_GEOMETRY_INDEPENDENT_ROLES_REQUIRED',dispatched:false,source_feedback:roles.attempts,source_bounds:group.bounds}));}
                     }
