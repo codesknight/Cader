@@ -35,7 +35,7 @@ test('actual DSH retains one selected skill body while every step receives fresh
         output:{schema:{type:'string'},render:(_a,v)=>[{type:'text',text:String(v)}]},execute:async()=>{probes++;return 'Observed; no writes.';}}],
     });
     assert.equal(result.status,'succeeded',JSON.stringify({errorCode:result.errorCode,modelSteps:result.modelSteps,tools:result.tools}));assert.equal(probes,2);assert.equal(requests.length,3);
-    const marker='Before writes: target identity, units/scale status, permissions, frozen state, operation schema, region ownership and dependencies.';
+    const marker='# Verification and repair';
     t.diagnostic(JSON.stringify({request_chars:requests.map(m=>m.length),selected_skill_copies:requests.map(m=>m.split(marker).length-1),real_provider:false,real_CAD:false}));
     for(const [i,messages]of requests.entries()){
       assert.equal(messages.split(marker).length-1,1,'unchanged selected knowledge must not accumulate in retained per-step reminders');
