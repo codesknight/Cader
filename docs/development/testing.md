@@ -1019,3 +1019,5 @@ BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm tes
 
 2026-12-08 / BUG267：最终pnpm typecheck、pnpm test1752/1752（0skip，62711.3204ms）、pnpm smoke通过；Python未改。15项新增检查覆盖实际DSH同agent第9步继续/保留旧反馈/原累计step与0CAD，最大一次续片，重复/Native写入/unknown/换目标/pending/资源/总限/review期间换目标/非法角色与调用，及真实Source Scheduler第9步才准予几何写入并走原全部门。初次类型和过严范围校验失败保留。新代码实机待加载，当前114的真实标注写入不是新续片机制的成功证据。
 2026-12-08 / 115真实恢复与同owner源事实续接：f11371f两组精确CI48045379400／48045367233成功，最终1752/1752、typecheck及smoke记录不变。3791实体严格当前/保存只读重开与源ID双射通过，旧实体未修改字段保持，0unknown。恢复加载新JS后，在安全保存边界使用既有Core记录实际用户源确认；同一任务/连接/Native暖续跑的持久状态确认receipt已加载、对应疑问解除、原预算与起点保留。无新增产品代码或Python变更，不把该源事实/恢复检查或此前局部pass当整图验收；全部35窗口/全局/最终DWG未通过。BUG267真正续片实机消费待观察，详见当日日志。
+
+2026-12-08 / BUG268：旧实现实际DSH三步能力描述4／8／12份负例保留；修复后2／2／2，请求字符46831／50164／53497，Skill单份且每步状态刷新。新增同一DSH内工具启用→撤销，核对实际Schema与唯一当前catalog的available/schema_ref同步。最终pnpm typecheck、pnpm test1753/1753（0skip，63487.8619ms）、pnpm smoke通过；Python产品未改。115安全保存后的3786实体当前/保存重开严格Native一致、3785基线字段未改、1新TEXT与源修订匹配、6项确认删除退役、源ID完整、Saved=true、0unknown；原图/屏障保留，未计为整图通过。

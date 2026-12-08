@@ -36,7 +36,8 @@ test('actual DSH retains one selected skill body while every step receives fresh
     });
     assert.equal(result.status,'succeeded',JSON.stringify({errorCode:result.errorCode,modelSteps:result.modelSteps,tools:result.tools}));assert.equal(probes,2);assert.equal(requests.length,3);
     const marker='# Verification and repair';
-    t.diagnostic(JSON.stringify({request_chars:requests.map(m=>m.length),selected_skill_copies:requests.map(m=>m.split(marker).length-1),real_provider:false,real_CAD:false}));
+    t.diagnostic(JSON.stringify({request_chars:requests.map(m=>m.length),selected_skill_copies:requests.map(m=>m.split(marker).length-1),stable_capability_description_copies:requests.map(m=>m.split('Read-only fixture.').length-1),real_provider:false,real_CAD:false}));
+    assert.deepEqual(requests.map(m=>m.split('Read-only fixture.').length-1),[2,2,2], 'purpose and trigger of the same invariant capability must each appear once, not accumulate in budget reminders');
     for(const [i,messages]of requests.entries()){
       assert.equal(messages.split(marker).length-1,1,'unchanged selected knowledge must not accumulate in retained per-step reminders');
       assert(messages.includes('remaining_model_steps'));assert(messages.includes('execution_budget'));
@@ -49,4 +50,35 @@ test('actual DSH retains one selected skill body while every step receives fresh
     assert(requests[3]!.includes('# Task decomposition'));
     assert(!requests[3]!.includes(marker),'a fresh stage must load its selected resource without retaining the previous body');
   }finally{await runtime.dispose();if(old===undefined)delete process.env.CADER_SKILL_RETENTION_FIXTURE;else process.env.CADER_SKILL_RETENTION_FIXTURE=old;}
+});
+
+test('current capability section tracks activation and revocation without retaining stale catalog status',async()=>{
+  const old=process.env.CADER_CATALOG_FIXTURE;process.env.CADER_CATALOG_FIXTURE='offline-catalog-fixture';
+  const config=await loadConfig(process.cwd());config.profiles=config.profiles.map(p=>({...p,api_key_env:'CADER_CATALOG_FIXTURE'}));
+  let phase=0;const snapshots:{tools:string[];catalog:any;body:string}[]=[];
+  const tool=(name:string,execute:()=>Promise<string>)=>({name,description:name==='fixture_conditional'?'Conditional readonly capability.':'Advance fixture availability only.',parameters:{type:'object',properties:{},additionalProperties:false},output:{schema:{type:'string' as const},render:(_a:unknown,v:string)=>[{type:'text' as const,text:v}]},execute});
+  const runtime=await createLiveRuntime({...config,root:process.cwd(),runDirectory:resolve('.cader/tests/catalog-retention'),
+    toolAvailable:name=>name!=='fixture_conditional'||phase===1,
+    executionTools:[tool('fixture_phase',async()=>{phase++;return 'Fixture availability changed; no CAD.';}),tool('fixture_conditional',async()=>{throw Error('Not requested');})]});
+  const strings=(v:unknown):string[]=>typeof v==='string'?[v]:Array.isArray(v)?v.flatMap(strings):v&&typeof v==='object'?Object.values(v).flatMap(strings):[];
+  runtime.ctx.on('llm/stream',async function*(request):AsyncGenerator<StreamChunk>{
+    const candidates=strings(request.messages).flatMap(s=>s.split('\n')).filter(s=>s.startsWith('{"capabilities":'));
+    assert.equal(candidates.length,1,'only the current catalog is projected, including after revocation');
+    snapshots.push({tools:request.tools?.map(t=>t.name)??[],catalog:JSON.parse(candidates[0]!),body:JSON.stringify(request.messages)});
+    if(phase<2){const id=('catalog-phase-'+phase)as Extract<StreamChunk,{type:'tool-call-delta'}>['id'];
+      yield{type:'block-start',index:0,blockType:'tool-call'};yield{type:'tool-call-delta',index:0,id,name:'fixture_phase',argumentsDelta:'{}'};
+      yield{type:'block-end',index:0,block:{type:'tool-call',id,name:'fixture_phase',arguments:'{}'}};yield{type:'finish',reason:{kind:'tool-calls'}};
+    }else{yield{type:'block-start',index:0,blockType:'text'};yield{type:'text-delta',index:0,text:'Fixture complete.'};yield{type:'block-end',index:0,block:{type:'text',text:'Fixture complete.'}};yield{type:'finish',reason:{kind:'stop'}};}
+  });
+  try{
+    const result=await runtime.run('MainAgent','Observe fixture status only.',{harnessTask:true,onlyTools:['fixture_phase','fixture_conditional'],taskState:()=>({phase,quality_accepted:false})});
+    assert.equal(result.status,'succeeded');assert.equal(snapshots.length,3);
+    assert.deepEqual(snapshots.map(s=>s.tools.includes('fixture_conditional')),[false,true,false]);
+    const entry=snapshots.map(s=>s.catalog.capabilities.find((c:any)=>c.kind==='tool'&&c.name==='fixture_conditional'));
+    assert.deepEqual(entry.map(c=>c.available),[false,true,false]);
+    assert.deepEqual(entry.map(c=>c.input.schema_ref),[null,'tools.fixture_conditional.parameters',null]);
+    assert.equal(entry[2].unavailable_reason,'ENTRY_NOT_AVAILABLE_IN_THIS_ROLE_OR_PHASE');
+    assert(snapshots.every(s=>s.body.split('Conditional readonly capability.').length-1===2));
+    assert(snapshots.every(s=>!s.body.includes('offline-catalog-fixture')));
+  }finally{await runtime.dispose();if(old===undefined)delete process.env.CADER_CATALOG_FIXTURE;else process.env.CADER_CATALOG_FIXTURE=old;}
 });

@@ -1032,3 +1032,9 @@ BUG264已证实：同连接的source_window_visit会防止原失败窗口饿死�
 修复：复用原DSH pre-step与总任务预算门。仅Main/Harness/CAD/sourceBatch调用可请求一次Scheduler审查；需新且最近未重复的显式dispatched=false可恢复源预检拒绝，前后同一终端owner/Native目标、无程序写入，源哈希/当前区域/连接/工作图/无待完成事务由Scheduler再查并持久化。同一agent自然继续下一切片，原对话反馈、图像额度、实际tokens/steps/rounds全保留；最多续一次，写入后仍走原验收。供应商/语义拒绝、unknown、target漂移、pending、重复输入或总上限不续；不增任务上限、不开权限、不重放。
 
 最终typecheck、1752/1752测试（0skip，62711.3204ms）与smoke通过，含真实DSH9步仍保留首个失败消息、最多16步、已写/unknown/换图/待事务/并发review变化/总上限/重复拒绝与非法调用拒绝。实际Scheduler→DSH夹具在第9步才提交有效几何，经过全部原源/Native/视觉门。类型推断失败与初次过严参数校验失败均保留；生成配置标志不是权限条件，已纠正，保留所有真正安全边界。修复尚未载入当前真实114，真实消费另验。
+
+## BUG268：稳定能力目录随每步预算更新累积
+
+已证实：真实115输入持续增长；实际DSH三步负例中同一能力描述4／8／12份，选中Skill已经保持单份，故不是BUG265正文回归。目录/角色Skill/worker描述仍位于durable Available context，预算刷新会重复保留。
+
+修复复用原DSH section provider：每次assembly按当前Registry/toolSet重新投影能力目录，旧定义不再进入预算历史；当前可用状态、Schema引用与晚注册依然刷新。动态任务/预算、图片权限、执行guard、反馈历史、总上限和所有验收门保持。实际DSH三步描述2／2／2、同一Skill1／1／1；启用→撤销时实际工具Schema和唯一当前catalog同步，旧可用状态不残留。最终typecheck、1753/1753、smoke通过；初次fixture类型失败保留，Python未变。严格保存核对已通过，实机新代码消费及整图验收另记。
