@@ -1012,3 +1012,5 @@ BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm tes
 2026-12-08 / Issue20 / measured_line_hypotheses：最终pnpm typecheck通过；pnpm test1737/1737、0skip、61180.7659ms；pnpm smoke通过（DSH组件，非真实模型/CAD/full app profile）。新增实际DSH模型夹具从只读查询中选择并提交候选，以及literal、数值拒绝不写入；纯函数验证原分数值/独立端口变体/缺失宽度/歧义/非法轴/16上限/不完整声明。私有measured-lines-final-*保留；此前准备脚本错误与旧版负例未抹除。Python未改，未记旧检查为新执行。精确CI及实机消费另记。
 
 2026-12-08 / Issue20 / 114实机续跑：c633622两组精确CI48025518961／48025512150成功（完整五项检查另行私有归档）。严格113当前/保存重开3795实体和确认增删核对通过，445531ms、Saved=true、0unknown；新114真实fork完整映射与全部额度/541待验细节/35窗口保留核对通过，新连接首个批次视觉pass。不是整图/全部窗口/最终DWG验收通过；新候选对象的实际Main消费待验。无产品或Python新增改动，不将前述1737项或旧Python结果冒记为此次再运行。
+
+2026-12-08 / Issue20 / 闭框规划资源前置：pnpm typecheck、pnpm test1737/1737（0skip，60205.6639ms）、pnpm smoke通过，资源57924bytes<65536。未新增与实现镜像的测试、产品TS/Python未改；组件smoke不是CAD/真实模型通过。另将真实Main三次数值拒绝与完整123行Native账本（14大行）交叉核查，无候选区间额外Native派发；这证明BUG266实际消费，非延迟因果基准或绘图成功。新方法资源实机消费另记。
