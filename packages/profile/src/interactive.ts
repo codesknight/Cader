@@ -25,7 +25,7 @@ export const SLASH_COMMANDS = [
   ['/status', '工作区与CAD状态'], ['/model', '查看或切换配置模型'], ['/mcp', 'list / use <配置> / tools / doctor / recover / barrier / resolve / off'],
   ['/skills', 'list / use <技能> / off'], ['/domain', '查看或切换专业'], ['/context', '上下文统计'],
   ['/compact', '用模型总结上下文，保留原始对话'], ['/clear', '保存并新建空白会话'], ['/resume', '列出或恢复会话ID'],
-  ['/quality','查看质量；resume 安全重验；clarify JSON 记录源标注事实；accept [说明] 人工复核DWG，不授予写权'],
+  ['/quality','查看质量；resume 安全续验Native/视觉；clarify JSON 记录源标注事实；accept [说明] 人工复核DWG，不授予写权'],
   ['/undo', '检查受控撤销能力'], ['/checkpoint', '创建会话与工程引用检查点'], ['/permissions', 'read-only | ask | workspace-write | full-access；shell ask|deny'], ['/exit', '保存并退出'],
 ] as const;
 const Domains = z.object({ version: z.literal(1), domains: z.array(z.object({ id: z.string().regex(/^[a-z][a-z0-9-]*$/),

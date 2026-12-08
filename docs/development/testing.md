@@ -1023,3 +1023,5 @@ BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm tes
 2026-12-08 / BUG268：旧实现实际DSH三步能力描述4／8／12份负例保留；修复后2／2／2，请求字符46831／50164／53497，Skill单份且每步状态刷新。新增同一DSH内工具启用→撤销，核对实际Schema与唯一当前catalog的available/schema_ref同步。最终pnpm typecheck、pnpm test1753/1753（0skip，63487.8619ms）、pnpm smoke通过；Python产品未改。115安全保存后的3786实体当前/保存重开严格Native一致、3785基线字段未改、1新TEXT与源修订匹配、6项确认删除退役、源ID完整、Saved=true、0unknown；原图/屏障保留，未计为整图通过。
 
 2026-12-08 / 116：dd9226f精确CI48088459527／48088444896成功。严格恢复回执和不可变连续性复核确认3786完整源ID双射、556细节条件、646正source／1847正visual历史及实际用户事实保留；初始250935045 tokens／6534步／98轮和所有数量上限不变，仅按实际用户答复延至12月9日23:00:48。全部35窗口/旧通过重新待验，7个标记仅调度。实际新Vision局部clear不是整图通过；Main多步效果与最终验收继续执行。
+
+2026-12-09 / BUG269：真实116暖续跑零新模型请求而循环保存；私有审计确认committed的pending路径缺失native_checks。有效旧代码负例6项失败；首次fixture遗漏生产路由标记和TS18048错误分别保留。新刷新初版范围过宽，全量1761/1767，收紧到明确待验的只读续验分支后全量通过。最终帮助同步后的pnpm typecheck、pnpm test1767/1767（0skip，64373.8816ms）、pnpm smoke通过。14项新增检查覆盖缓存缺失/空/旧失败、变化/超时/source/owner/frozen/unknown/prefix、65目标全量边界，以及Native缓存在视觉失败前持久化；普通Agent入口及原完整Native/视觉约束保持。Python产品未改，真实加载和原图完整验收待续。

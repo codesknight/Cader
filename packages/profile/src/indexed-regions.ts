@@ -271,6 +271,17 @@ export async function runIndexedRegions(c: Context) {
         let compiledIds: string[] = [];
         const read = () => c.observe();
         const sync = async () => { reconcileSourceBatch(work, owner.facts().operations); await c.persist(); };
+        const rememberNativeChecks=(items:SourceItem[],snapshot:Snapshot,reason:string)=>{
+            const snapshotHash=sourceDigest(snapshot.entities),checks=items.flatMap(item=>{
+                const state=work.items[item.id]!,next=verifySourceItem(index,item,state,snapshot.entities);
+                if(sourceDigest(state.native_checks??null)!==sourceDigest(next)){
+                    (state.history??=[]).push({reason,previous_native_checks:structuredClone(state.native_checks??null),native_snapshot_sha256:snapshotHash,quality_accepted:false});
+                    state.native_checks=next;
+                }
+                return next;
+            });
+            region.checks=checks;return checks;
+        };
         const afterBatch = async () => {
             await sync();
             if(work.pending_source_geometry){
@@ -300,8 +311,11 @@ export async function runIndexedRegions(c: Context) {
             const selectedIds = selected.flatMap(i => work.items[i.id]!.entity_ids);
             const readTargets = () => c.observeTargets ? c.observeTargets(selectedIds) : read();
             const snapshot = await readTargets(), assertReadOnly = readOnlyGuard();
-            const checks = selected.flatMap(i => verifySourceItem(index, i, work.items[i.id]!, snapshot.entities));
-            region.checks = checks;
+            const checks = rememberNativeChecks(selected,snapshot,'native_check_before_batch_visual');
+            // A capture, visual request or later full read can fail. Preserve
+            // this Native-only result before awaiting them, without releasing
+            // pending review IDs or granting visual/task acceptance.
+            await c.persist();
             c.emit({ type: 'source.native_checks', region: region.id, checks });
             if (checks.some(check => check.status !== 'pass')) {
                 region.status = 'repairing';
@@ -936,6 +950,23 @@ export async function runIndexedRegions(c: Context) {
                 break;
             }
             const waiting = local.filter(i => work.items[i.id]!.status === 'committed'&&!(canAwaitWindow(i)));
+            if(c.verifyPendingOnly&&work.pending_review_ids?.some(id=>waiting.some(i=>i.id===id))&&
+                waiting.some(i=>!work.items[i.id]!.native_checks?.length||work.items[i.id]!.native_checks!.some(check=>check.status!=='pass'))&&
+                !work.active_batch&&!work.pending_source_label&&!work.pending_source_geometry&&!Object.values(work.items).some(s=>s.pending_path_revision||s.status==='unknown')){
+                // Older/interrupted observations can lack the admission cache.
+                // Obtain real current Native evidence instead of requiring the
+                // missing cache before the readonly verifier can run. No Agent
+                // turn, CAD replay, status promotion or visual pass occurs here.
+                await c.assertSource();const guard=readOnlyGuard();guard();
+                const ids=[...new Set(waiting.flatMap(i=>work.items[i.id]!.entity_ids))];
+                const targeted=Boolean(c.observeTargets&&ids.length&&ids.length<=64);
+                const snapshot=targeted?await c.observeTargets!(ids):await c.observe();
+                guard();await c.assertSource();guard();
+                if(!targeted&&!verifySourceCheckpoint(index,work,snapshot.entities).ok)throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');
+                const checks=rememberNativeChecks(waiting,snapshot,'pending_batch_native_observation_refreshed');
+                if(checks.some(check=>check.status!=='pass')){region.status='repairing';await c.persist();throw Error('SOURCE_BATCH_NATIVE_CHECK_FAILED');}
+                await c.persist();c.emit({type:'task.source_pending_native_refreshed',region:region.id,source_ids:waiting.map(i=>i.id),entity_count:ids.length,snapshot_sha256:sourceDigest(snapshot.entities),cad_replayed:false,quality_accepted:false});
+            }
             // Finish a bounded read-only observation before giving the Agent
             // another drawing turn. A missing closeup is not a CAD defect.
             if (waiting.length && (region.checks?.length ? region.checks.every(c => c.status === 'pass') : Boolean(p.recovered_checkpoint)) && waiting.every(i => work.items[i.id]!.native_checks?.length && work.items[i.id]!.native_checks!.every(c => c.status === 'pass'))) {
@@ -954,7 +985,7 @@ export async function runIndexedRegions(c: Context) {
                 catch (error) { if (!(error instanceof Error) || error.message !== 'SOURCE_BATCH_VISUAL_PENDING') throw error; region.status = 'repairing'; await c.persist(); }
                 continue;
             }
-            if(c.verifyPendingOnly){region.status='blocked';region.failure='SOURCE_LABEL_NEW_BATCH_VERIFICATION_REQUIRED';await c.persist();break;}
+            if(c.verifyPendingOnly){region.status='blocked';region.failure='SOURCE_PENDING_BATCH_VERIFICATION_REQUIRED';await c.persist();break;}
             const mark = owner.facts().operations.length, progress = sourceDigest(Object.entries(work.items).map(([id, s]) => [id, s.status, s.entity_ids, s.text ?? null, s.rotation ?? null]));
             await c.enter(region.status === 'repairing' ? 'correcting' : 'drawing');
             const schedulerState = { pending_creation: local.filter(i => ['accepted', 'pending'].includes(work.items[i.id]!.status)).length, awaiting_complete_window: local.filter(i => sourceGapMayAwaitWindow(index, work, i, p.document!)).length, committed_needing_batch_review: local.filter(i => work.items[i.id]!.status === 'committed' && !canAwaitWindow(i)).length, full_region_accepted: false, next: 'Choose a remaining source group when available. Deferred complete-window evidence is NOT a missing batch review; Scheduler owns its later full-window release.' };

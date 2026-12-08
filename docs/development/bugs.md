@@ -1038,3 +1038,9 @@ BUG264已证实：同连接的source_window_visit会防止原失败窗口饿死�
 已证实：真实115输入持续增长；实际DSH三步负例中同一能力描述4／8／12份，选中Skill已经保持单份，故不是BUG265正文回归。目录/角色Skill/worker描述仍位于durable Available context，预算刷新会重复保留。
 
 修复复用原DSH section provider：每次assembly按当前Registry/toolSet重新投影能力目录，旧定义不再进入预算历史；当前可用状态、Schema引用与晚注册依然刷新。动态任务/预算、图片权限、执行guard、反馈历史、总上限和所有验收门保持。实际DSH三步描述2／2／2、同一Skill1／1／1；启用→撤销时实际工具Schema和唯一当前catalog同步，旧可用状态不残留。最终typecheck、1753/1753、smoke通过；初次fixture类型失败保留，Python未变。严格保存核对已通过，实机新代码消费及整图验收另记。
+
+## BUG269：已提交待验项缺失Native检查缓存后循环等待
+
+confirmed：116单路径创建/删除均确认，截图前整图读取超时；后续读回和文件验证成功，但同owner暖续跑0模型请求并再次保存。实际待验路径committed、修订complete、0unknown，却没有native_checks，被标为SOURCE_LABEL_NEW_BATCH_VERIFICATION_REQUIRED。afterBatch在视觉结束才保存逐项Native检查，续验又以该缓存为前置，形成循环依赖。
+
+修复保留现有执行/原生/视觉门：实际Native检查先持久化；明确pending_review_ids的只读续验分支缺失/空/旧失败缓存时，重新原生查询及验证后进入原afterBatch。<=64目标定向查询，更多目标完整快照须通过全体校验；源/owner变化、unknown和未完成前缀不获放行。缓存恢复不改变committed、不清待验、不生成视觉成功。原缓存和失败留history，残余提示统一为SOURCE_PENDING_BATCH_VERIFICATION_REQUIRED。14项新增检查覆盖真实死锁形态与安全负例，连同既有测试1767/1767、typecheck/smoke通过；帮助同步后的最终检查及真实加载另记。首次fixture路由遗漏、TS18048和刷新范围过宽导致的1761/1767失败均保留，后者已收紧。不是增加超时、权限或预算；整体图纸仍待验。
