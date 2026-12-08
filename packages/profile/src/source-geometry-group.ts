@@ -1,4 +1,5 @@
 import type { PixelBox, ReferenceIndex, SourceItem, SourceGeometryPort } from '@cader/dsh-adapter';
+import {MAX_REFERENCE_PATH_POINTS} from '@cader/dsh-adapter';
 import type { SourceState, SourceWorklist } from './source-worklist.js';
 import { assertSourceWorklist, sourceDigest, sourceItemOwner } from './source-worklist.js';
 import { effectiveSourcePath } from './source-path-refinement.js';
@@ -71,7 +72,10 @@ export function sourceGeometryGroup(index: ReferenceIndex, work: SourceWorklist,
         prior.push({ item: structuredClone(item), effective: structuredClone(effective), state: structuredClone(state) });
         const owner = sourceItemOwner(index, item), point = item.owner_point ?? [(index.tiles[owner]!.owner[0] + index.tiles[owner]!.owner[2]) / 2, (index.tiles[owner]!.owner[1] + index.tiles[owner]!.owner[3]) / 2];
         for (const [n, path] of split.outside.entries()) {
-            if (path.points.length > 256)
+            // This is an exact compiler-preserved historical fragment, not a
+            // model-authored primitive. Keep its original joins/closure under
+            // the existing reference-index bound; proposal limits stay 256.
+            if (path.points.length > MAX_REFERENCE_PATH_POINTS)
                 throw Error('SOURCE_GEOMETRY_EXTERIOR_CAPACITY');
             const vertices = path.closed ? [...path.points, path.points[0]!] : path.points;
             const target: Path = { id: 'exterior_' + sourceDigest({ source: index.source.sha256, parent: work.index_sha256, id: item.id, bounds, n, path }).slice(0, 32), kind: 'path', status: 'proposal', ...path, bounds: sourceGeometryBounds(path), owner_point: [point[0]!, point[1]!], pixel_length: vertices.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - vertices[i]![0], p[1] - vertices[i]![1]), 0) };
@@ -80,7 +84,7 @@ export function sourceGeometryGroup(index: ReferenceIndex, work: SourceWorklist,
         }
         before.push(...sourceExteriorSegments({ ...effective, stroke_width: effective.stroke_width ?? 1 }, bounds));
     }
-    if (!prior.length || prior.length > 63 || prior.reduce((n, r) => n + r.effective.points.length, 0) > 4096 || outside.length > 48 || !prior.some(p => scope.source_ids.includes(p.item.id)))
+    if (!prior.length || prior.length > 63 || prior.reduce((n, r) => n + r.effective.points.length, 0) > MAX_REFERENCE_PATH_POINTS || outside.length > 48 || !prior.some(p => scope.source_ids.includes(p.item.id)))
         throw Error('SOURCE_GEOMETRY_GROUP_CAPACITY_OR_UNRELATED');
     // Fragment boundaries use exact intersections, so both representations have
     // the same exterior segment list. No statement about pixel-level rendering.

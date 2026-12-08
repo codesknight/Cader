@@ -6,6 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readReferenceImage } from '@cader/config';
 import {runSourceHelper,sourceHelperEnvironment} from './source-helper.js';
 import {parseSourceGeometrySupport,type SourceGeometrySupportInput} from './source-geometry-support.js';
+export const MAX_REFERENCE_PATH_POINTS = 4096;
 export type PixelBox = [
     number,
     number,
@@ -167,7 +168,7 @@ export function parseReferenceIndex(value: unknown, source: {
         if (item.group_id !== undefined && !/^\w{1,64}$/.test(item.group_id) || item.owner_point !== undefined && !point(item.owner_point))
             throw new Error('SOURCE_INDEX_GROUP_INVALID');
         if (item.kind === 'path') {
-            if (typeof item.closed !== 'boolean' || !Array.isArray(item.points) || item.points.length < (item.closed ? 3 : 2) || item.points.length > 4096 || !item.points.every(point) || !Number.isFinite(item.pixel_length) || item.pixel_length <= 0 || item.stroke_width !== undefined && (!Number.isFinite(item.stroke_width) || item.stroke_width <= 0))
+            if (typeof item.closed !== 'boolean' || !Array.isArray(item.points) || item.points.length < (item.closed ? 3 : 2) || item.points.length > MAX_REFERENCE_PATH_POINTS || !item.points.every(point) || !Number.isFinite(item.pixel_length) || item.pixel_length <= 0 || item.stroke_width !== undefined && (!Number.isFinite(item.stroke_width) || item.stroke_width <= 0))
                 throw new Error('SOURCE_INDEX_PATH_INVALID');
         }
         else if (item.kind === 'text') {
