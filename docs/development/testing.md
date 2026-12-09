@@ -1032,3 +1032,6 @@ BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm tes
 2026-12-09 / Issue20 / BUG271–272：实际DSH组件测试（非付费模型、非真实CAD）分别证明Available最新快照唯一、旧状态撤销且真实工具反馈保留；请求前预算不足0provider/0工具派发、真实usage计一次、并发共享预留、失败释放及在途检查点拒绝。首次预算fixture预期undefined而实际0，修正断言；首次全量1780/1781暴露queued continuation同轮反馈回归，修复工具来源observation且保留原安全断言。32项定向通过。最终pnpm typecheck、pnpm test 1781/1781（0skip，62718.9327ms）、pnpm smoke均通过，日志current-state-budget-final-r2-*保存在私有原始运行目录。Python/MCP未修改，未另跑Python测试；smoke明确realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false。
 
 真实118旧版安全停止后，严格检查当前及保存重开DWG：3777实体全Native一致、源ID完整，3776旧项未变，10旧片段退役和1新文字匹配受控修订，Saved=true、0unknown，耗时537000ms。观察0 Open/SaveAs/Close/Activate，旧backend保留；不是全图视觉通过。证据attempt-118/saved-checkpoint-proof-before119/report.json。最终用量256223548/6632步/102修正轮全部保留；未经新token授权不派发付费模型。新修复尚无真实API/CAD消费，精确CI和后续回归单独记录。
+
+
+BUG271/272提交86437b2的精确双CI48262429628／48262420115均成功，各5项检查；私有continuation-ci-86437b2.json已归档。真实新版本消费仍未执行，原额度耗尽且未获追加授权。
