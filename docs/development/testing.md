@@ -1056,3 +1056,16 @@ pnpm install --offline因C盘store缺tarball失败，保留日志；按锁定依
 120旧owner已安全暂停，独立当前及保存重开检查：3777实体完整Native及源ID一致、全部旧基线字段保持、Saved=true、0unknown，449765ms，观察0 Open/SaveAs/Close/Activate。实际258345384 tokens／6696步／102轮保持；这是保存/Native证据，不是35窗口、细节、全局或DWG视觉验收。
 
 帮助和中英文手册同步后的最终检查：pnpm typecheck、pnpm test1822/1822（0skip，74533.1838ms）、pnpm smoke全部通过；criteria-feedback-final-*完整日志保留。未调用付费模型或CAD。
+
+
+## 精确CI、用户口径实录与系统重启续接
+
+BUG274候选41cd818精确CI48276804381成功；BUG275/276提交a1f4c5c已正常快进合入并推送主开发分支。1822/1822、typecheck、DSH组件smoke通过；精确CI48284962304及主开发分支双workflow48285903158／48285893273均成功，每组5项检查完整归档。未修改独立AutoCAD-MCP。
+
+更正前条事件投影：120最终Core的修正轮数为103，并非102；258345384 tokens／6696模型步不变。close预检首先拒绝投影与Core不一致，之后按最终Core核实并保留103轮，没有重置额度。严格保存证明仍为3777实体完整Native一致、源ID完整、Saved=true、0unknown。按既有授权仅正常退出120专用writer/CAD，0额外Save、0强杀。
+
+121恢复成功，原3777实体映射连续、568细节条件与所有正scope计数保留，14个迁移标记仅调度，35窗口全部重新pending。实际用户工程验收答复通过用户CLI写入criterion回执，实际Core已应用该receipt_id；不是OCR/视觉通过。之后仅两次完整只读查询返回，无新模型请求或续画。系统LastBootUpTime为12月9日19:14:23，恢复原进程均不再存在；未将中断解释为CAD错误或未知绘图。
+
+独立持久化审计确认：121唯一写操作fork_checkpoint已committed、之后只读请求均有结果，0unknown、0模型请求、无pending事务；121保存工作副本与120严格已验证保存基线字节hash完全相同。保留121文件、消费授权、账本和失败状态，不接管旧副本、不重放未知请求。122在既有受控恢复授权下，以新一次性grant从未变的120严格保存基线另建工作副本，继续同一逻辑任务/验收口径。所有原用量、103修正轮、272M／8000步／128轮及Dec9 23:00:48截止保持；当前尚在恢复读取，未宣称整图通过。
+
+私有证据：attempt-121/interruption-audit-before122.json、continuity121.json、reviewed-visit-migration121.json、user-fidelity-confirmation-cli.json及continuation-plan122.json。首次恢复host在空CAD进程列表的PowerShell管道未写文件而派发前失败，显式写入空JSON数组后正常启动；未消费第二次grant或隐瞒失败。原始35窗口、保留细节、全局与最终DWG仍须真实模型/AutoCAD验收，Issue20与Milestone保持打开。
