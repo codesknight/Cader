@@ -141,3 +141,4 @@ export {sourcePathRevisionCount,uniqueSourcePathRevisions,sourceGeometryPathHist
 
 export {sourceWindowVisitKey,rebindReviewedSourceWindowVisit} from './source-window-visit.js';
 export {isSourceLabelHypothesisRefusal} from './source-label-query-refusal.js';
+export {recordSourceFidelityConfirmation,loadSourceFidelityConfirmations,assertSourceFidelityConfirmation,activeSourceFidelityConfirmation,sourceFidelityDescription}from'./source-fidelity-confirmation.js';

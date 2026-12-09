@@ -7,7 +7,7 @@ import {deflateSync} from 'node:zlib';
 import {loadConfig} from '@cader/config';
 import {createLiveRuntime} from '@cader/dsh-adapter';
 import type {StreamChunk} from '@cader/dsh-adapter';
-import {reviewSourceWindowPairs,sourceWindowPairsAccepted,reviewSourceGapBatch,sourceDigest} from '@cader/profile';
+import {reviewSourceWindowPairs,sourceWindowPairsAccepted,reviewSourceGapBatch,sourceDigest,recordSourceFidelityConfirmation} from '@cader/profile';
 import {fixtureWindowEvidence} from './source-window-fixture.js';
 import {labelFact,geometryFact,frameFact} from './source-user-fact-fixture.js';
 
@@ -20,6 +20,16 @@ function png(w:number,h:number){
  const raw=Buffer.alloc((w+1)*h,255);for(let y=0;y<h;y++)raw[y*(w+1)]=0;
  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',header),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);
 }
+
+test('actual DSH enforces an explicit engineering criterion checkbox and repairs omission without a new capture',async()=>{
+ const root=process.cwd(),dir=resolve('.cader/tests/source-engineering-runtime');await mkdir(dir,{recursive:true});const image=join(dir,'source.png');await writeFile(image,png(2048,2048));const sha=createHash('sha256').update(await readFile(image)).digest('hex'),task='Generic source redraw with explicit red annotation',manifest=join(dir,'quality.json');
+ await writeFile(manifest,JSON.stringify({task_id:'fixture',original_request:task,request_sha256:createHash('sha256').update(task).digest('hex'),phase:'pending_verification',quality_accepted:false,reference_task:{image:{path:image}},progressive:{source_worklist:{source_sha256:sha,items:{}},regions:[]}}));
+ const receipt=await recordSourceFidelityConfirmation(dir,manifest,{kind:'fidelity',mode:'engineering',note:'Actual CLI lane fixture only'}),facts={source_sha256:sha,source_fidelity_confirmations:[receipt]},config=await loadConfig(root);let captures=0,models=0;process.env.CADER_ENGINEERING_RUNTIME_FIXTURE='offline-fixture';
+ const runtime=await createLiveRuntime({...config,root,runDirectory:dir,profiles:config.profiles.map(p=>({...p,api_key_env:'CADER_ENGINEERING_RUNTIME_FIXTURE'})),captureCadView:async(_s,view)=>{captures++;return{path:image,evidence:{document:'owned',...fixtureWindowEvidence({view}),sha256:sha}};}});
+ runtime.ctx.on('llm/stream',async function*(request):AsyncGenerator<StreamChunk>{models++;const text=JSON.stringify(request.messages);assert.match(text,/acceptance_criteria/);assert.match(text,/engineering/);const schema:any=request.tools!.find(t=>t.name==='cader_submit_visual_report')!.parameters,ids:string[]=schema.properties.checklist.items.properties.requirement_id.enum;assert(ids.includes('source_fidelity_criteria'));const id=('engineering-'+models)as any,args=JSON.stringify({scope_id:schema.properties.scope_id.const,checked_entity_ids:[],verdict:'pass',defects:[],checklist:ids.filter(requirement_id=>models!==1||requirement_id!=='source_fidelity_criteria').map(requirement_id=>({requirement_id,status:'pass',evidence:'Synthetic engineering criterion check only'})),uncertainties:[]});yield{type:'block-start',index:0,blockType:'tool-call'};yield{type:'tool-call-delta',index:0,id,name:'cader_submit_visual_report',argumentsDelta:args};yield{type:'block-end',index:0,block:{type:'tool-call',id,name:'cader_submit_visual_report',arguments:args}};yield{type:'finish',reason:{kind:'tool-calls'}};});
+ const index:any={source:{sha256:sha,width:2048,height:2048},tiles:[{owner:[0,0,2048,2048],view:[0,0,2048,2048]}]},entities=[{object_id:1,bounding_box:{min:[0,0,0],max:[1000,1000,0]}}];
+ try{const bundle=await reviewSourceWindowPairs({runtime,index,tile:0,entities,document:'owned',snapshot:'state',sourcePath:image,task,sourceUserFacts:facts});assert.equal(captures,2);assert.equal(models,3);assert(sourceWindowPairsAccepted(bundle,index,0,entities,'owned','state','state',[],facts));assert(bundle.parts.every(p=>p.review.structured!.checklist.some(c=>c.requirement_id==='source_fidelity_criteria'&&c.status==='pass')));}finally{await runtime.dispose();}
+});
 
 for(const outcome of ['pass','uncertain']as const)test('actual DSH reconciles adjacent context with the same capture: '+outcome,async()=>{
  const root=process.cwd(),dir=resolve('.cader/tests/source-window-context-runtime-'+outcome);await mkdir(dir,{recursive:true});

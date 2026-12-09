@@ -8,23 +8,23 @@ import {assertRetainedSourceDetail,sourceDetailCheckId,sourceDetailNativeScope} 
 import type {RetainedSourceDetailTarget} from './source-detail-obligations.js';
 import {sourceDetailReviewGroups,sourceDetailGroupImageResolved} from './source-detail-groups.js';
 import type {SourceDetailReviewGroup} from './source-detail-groups.js';
-import {scopedSourceUserFacts} from './source-user-facts.js';
+import {scopedSourceUserFacts,sourceFidelityRequirements} from './source-user-facts.js';
 import type {SourceUserFacts} from './source-user-facts.js';
 
 type Runtime=Awaited<ReturnType<typeof createLiveRuntime>>;
 type Review=Awaited<ReturnType<Runtime['reviewCadView']>>;
 type WindowScope=ReturnType<typeof sourceWindowReviewScope>;
 type PairPart={scope:WindowScope['binding'];review:Review;initial_review?:Review;initial_context_review?:Review;context_reconciliation?:{version:1;neighbors:{part:number;scope_id:string;review_sha256:string}[]};source_groundings?:{defect_index:number;evidence:SourceGroundingEvidence}[];local_reviews?:{defect_index:number;scope:WindowScope['binding'];review:Review}[];pending_local_scopes?:{defect_index:number;scope:WindowScope['binding']}[]};
-function detailRequirements(targets:readonly RetainedSourceDetailTarget[],crop:{left:number;top:number;width:number;height:number}){
+function detailRequirements(targets:readonly RetainedSourceDetailTarget[],crop:{left:number;top:number;width:number;height:number},facts?:ReturnType<typeof scopedSourceUserFacts>){
  return targets.flatMap(target=>{
   const left=Math.max(target.crop.left,crop.left),top=Math.max(target.crop.top,crop.top),right=Math.min(target.crop.left+target.crop.width,crop.left+crop.width),bottom=Math.min(target.crop.top+target.crop.height,crop.top+crop.height);
   if(right<=left||bottom<=top)return [];
   const claims=target.claims.map(c=>({...c,defects:c.defects.map(raw=>{const d=raw as any;return{type:d?.type,evidence:d?.evidence,reference_target:d?.reference_target};})}));
-  return[{id:sourceDetailCheckId(target),description:'独立复核指定高清细节。旧主张只是待证假设，不是标准答案；用本次真实A/B像素确认或否定。pass表示本片段实际差异不存在且可核验，不是已看过；不清楚应uncertain。只核验当前裁片可见交集，不为不可见部分作结论；其它片段另验。完整对象的原图像素框：'+JSON.stringify(target.crop)+'；本次Image A可见交集的0..1框：'+JSON.stringify([[(left-crop.left)/crop.width,(top-crop.top)/crop.height],[(right-crop.left)/crop.width,(bottom-crop.top)/crop.height]])+'。已移除旧猜测坐标与实体ID，勿把旧说法当作像素事实：'+JSON.stringify(claims)}];
+  return[{id:sourceDetailCheckId(target),description:'独立复核指定高清细节。旧主张只是待证假设，不是标准答案；用本次真实A/B像素确认或否定。'+(facts?.acceptance_criteria?.mode==='engineering'?'pass表示当前必须条件均可核验且满足；用户允许的未指定轻微样式差异可记录建议，不能仅为符合旧主张而改图。漏线/错连/错字/压线/不可读及显式条件仍不得豁免；不明须uncertain。':'pass表示本片段实际差异不存在且可核验，不是已看过；不清楚应uncertain。')+'只核验当前裁片可见交集，不为不可见部分作结论；其它片段另验。完整对象的原图像素框：'+JSON.stringify(target.crop)+'；本次Image A可见交集的0..1框：'+JSON.stringify([[(left-crop.left)/crop.width,(top-crop.top)/crop.height],[(right-crop.left)/crop.width,(bottom-crop.top)/crop.height]])+'。已移除旧猜测坐标与实体ID，勿把旧说法当作像素事实：'+JSON.stringify(claims)}];
  });
 }
 function windowRequirements(focus:readonly RetainedSourceDetailTarget[],crop:{left:number;top:number;width:number;height:number},facts:ReturnType<typeof scopedSourceUserFacts>){
- return [{id:'indexed_region_fidelity',description:'核对当前原图A与CAD图B全部可见内容：符号含义、文字/数值/小数点、必要线宽、相对布局和窗口内连接一致，无遗漏或新增。允许未指定的字体、抗锯齿和源像素矢量近似差异，不能以近似为由豁免文字错误、缺线、错误连接或不可读内容。同窗边界的共同截断是预期取景，跨窗完整性及全图连接另验。每项缺陷提供本次Image A局部0..1的source_bounds。'},...detailRequirements(focus,crop),...sourceFrameVisualRequirements(facts)];
+ return [{id:'indexed_region_fidelity',description:'核对当前原图A与CAD图B全部可见内容：符号含义、文字/数值/小数点、必要线宽、相对布局和窗口内连接一致，无遗漏或新增。允许未指定的字体、抗锯齿和源像素矢量近似差异，不能以近似为由豁免文字错误、缺线、错误连接或不可读内容。同窗边界的共同截断是预期取景，跨窗完整性及全图连接另验。每项缺陷提供本次Image A局部0..1的source_bounds。'},...detailRequirements(focus,crop,facts),...sourceFrameVisualRequirements(facts),...sourceFidelityRequirements(facts)];
 }
 export interface SourceWindowPairBundle {
  contract:'cader-source-window-pairs/1';grounding_revision?:typeof SOURCE_GROUNDING_REVISION;parent_scope:WindowScope['binding'];
@@ -78,7 +78,8 @@ export function sourceWindowPairScopes(index:ReferenceIndex,tile:number,entities
 
 function acceptedPairReview(review:Review,scope:WindowScope['binding'],index:ReferenceIndex,document:string,before:string,after:string,sourceUserFacts?:SourceUserFacts){
  const evidence=review.evidence as any;
- return sourceDigest(evidence?.review_scope)===sourceDigest(scope)&&scopedNativeWindowContainsTargets(evidence)&&/^[a-f0-9]{64}$/.test(evidence?.sha256??'')&&Math.max(evidence?.width??0,evidence?.height??0)>=2048&&evidence?.capture_receipt?.stage==='complete'&&evidence?.capture_receipt?.mutation_uncertain===false&&evidence?.capture_receipt?.restoration_verified===true&&evidence?.capture_receipt?.cleanup_verified===true&&sourceBatchReviewAccepted(review,index.source.sha256,document,before,after,'indexed_region_fidelity')&&sourceFrameVisualRequirements(scopedSourceUserFacts(sourceUserFacts,index.source.sha256,scope.view.sourceView.crop)).every(r=>review.structured?.checklist.some(c=>c.requirement_id===r.id&&c.status==='pass'));
+ const facts=scopedSourceUserFacts(sourceUserFacts,index.source.sha256,scope.view.sourceView.crop);
+ return sourceDigest(evidence?.review_scope)===sourceDigest(scope)&&scopedNativeWindowContainsTargets(evidence)&&/^[a-f0-9]{64}$/.test(evidence?.sha256??'')&&Math.max(evidence?.width??0,evidence?.height??0)>=2048&&evidence?.capture_receipt?.stage==='complete'&&evidence?.capture_receipt?.mutation_uncertain===false&&evidence?.capture_receipt?.restoration_verified===true&&evidence?.capture_receipt?.cleanup_verified===true&&sourceBatchReviewAccepted(review,index.source.sha256,document,before,after,'indexed_region_fidelity')&&[...sourceFrameVisualRequirements(facts),...sourceFidelityRequirements(facts)].every(r=>review.structured?.checklist.some(c=>c.requirement_id===r.id&&c.status==='pass'));
 }
 /** Only original, already passing adjacent pairs may supply context. Never
  * chain reconsiderations or use a stale/failed/foreign report as a vote. */
@@ -119,7 +120,7 @@ export async function reviewSourceWindowPairs(options:{runtime:Pick<Runtime,'set
     await options.onReview?.(entry.review,i,result);
     const localFacts=scopedSourceUserFacts(options.sourceUserFacts,options.index.source.sha256,local.view.sourceView.crop);
     options.runtime.setVerificationScope('source-defect:'+(localFacts?sourceDigest({scope:local.binding.id,source_user_facts_sha256:localFacts.sha256}):local.binding.id));
-    const scopedRequirements=[requirements[0]!,...detailRequirements(focus,local.view.sourceView.crop)];
+    const scopedRequirements=windowRequirements(focus,local.view.sourceView.crop,localFacts);
     const localRequirements=entry.source_groundings?[...scopedRequirements,{id:'localized_source_target',description:'只核对原图A中是否确实包含被指称的参考对象/位置：'+JSON.stringify(groundingClaim(defects[d]!))+'。这里不是判断CAD好坏。若该源裁片实际是另一对象，或不能确认指定参考位置，标fail/uncertain，不把无关对象当成原缺陷。'}]:scopedRequirements;
     const checked=await options.runtime.reviewCadView(JSON.stringify({review_scope:local.binding,source_user_facts:scopedSourceUserFacts(options.sourceUserFacts,options.index.source.sha256,local.view.sourceView.crop),requirements:localRequirements,original_request:options.task,entity_snapshot:[],native_snapshot_summary:local.binding.native_window_catalog,verification_scope:'source-defect-closeup',disputed_claim:{type:defects[d]!.type,evidence:defects[d]!.evidence,authoritative:false},note:'Inspect this exact local source/CAD pair independently. The prior claim is unverified. Compare actual source strokes and meaning, not an idealized symbol or font. Keep real differences fail and unresolved evidence uncertain; no CAD edits are authorized by this observation.'}),options.signal,options.sourcePath,undefined,local.view);
     entry.pending_local_scopes=entry.pending_local_scopes.filter(p=>p.defect_index!==d);

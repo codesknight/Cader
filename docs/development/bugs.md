@@ -1081,3 +1081,14 @@ confirmed代码与离线负例：BUG270已修复TS编译器历史outside容量�
 在独立codex/preserved-path-python工作树修复，当前任务使用的根辅助程序保持未变。按角色选择上限：新items256，历史outside沿ReferenceIndex既有4096；不近似、不拆点、不变宽/闭合，原总点数8192、outside48、端口128及内部穿越/源支持/灰度/拓扑门不变。新增Python/TS常量一致检查，以及开/闭256/257/4096点的真实本地几何+灰度检查、4097拒绝、新提案257拒绝、总容量和穿入内部拒绝，10项回归覆盖。
 
 31项定向、195项Python、1803项JS、类型检查、DSH组件smoke及真正离线MCP协议3检查通过。首次测试行过长已格式化；离线依赖缓存不全，随后安装锁定依赖成功；最初python -m cli没有执行console main，未当作有效smoke，改用cader-mcp smoke获得实际discovery/round-trip/error-propagation证据。上游lifespan forward-reference警告保留。候选未集成到正在运行的120，精确CI与新代码真实消费另记。
+
+
+## BUG275：多图元联合Schema错误截断掩盖正确kind
+
+confirmed：真实120把受保护端口引用多包一层数组；原AJV前12条来自line/rectangle/circle分支，遗漏polyline的points具体错误。新增诊断专用discriminator投影，仅在原validator拒绝后使用；闭合/非闭合重复kind仍保留组内oneOf。原Schema、原校验、参数和派发权限完全不变；不支持或含索引引用时回退原诊断，const/default等字面数据不改写。6项测试覆盖准确路径、开闭合法提案、非法/未知kind、字面值、含索引引用与原拒绝语义。未把远端错误视作未派发。
+
+## BUG276：用户验收口径没有受控持久化与证据绑定入口
+
+confirmed缺口：真实120窗口反复将细微线宽、两字标签字距作为失败；这些视觉报告并不能证明源图/CAD根因。用户明确选择按工程内容与可读性验收。新增用户专用kind:fidelity回执，绑定源hash/原请求/原manifest，保留原报告，不篡改源事实或Native。engineering仅将未指定且无内容/可读性危害的细微字体、字距、线宽视作建议，所有真实缺陷与已明确条件仍强制。动态Main及窗口/局部高清/repair/final要求共同消费同一回执；必填source_fidelity_criteria缺失拒绝接受，旧facts hash/cache失效。
+
+新口径在安全边界应用，原实体/操作/计数/起点保持，旧视觉通过撤销并重新验证；同模式幂等，不购买额外重试，改模式须显式supersedes。未知/冻结/未完成前缀拒绝改动。新增12项回执/CLI/缓存负例与1项实际DSH确定性流，原Schema反馈6项，共19项新增。最终1822项JS测试通过，不是原图真实模型/CAD验收；120旧owner仍未热改。

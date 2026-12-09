@@ -27,7 +27,7 @@ import {sourceLabelCandidate,sourceLabelGroup,sourceLabelQueryFeedback,sourceLab
 import type {SourceLabelProposal,SourceLabelEvidence} from '@cader/dsh-adapter';
 import {discoverReportedSourceGaps,restoreArchivedSourceRepairs} from './source-local-gap.js';
 import {reviewSourceWindowPairs,sourceWindowPairsAccepted,sourceRetainedDetailAccepted} from './source-window-review.js';
-import {scopedSourceUserFacts} from './source-user-facts.js';
+import {scopedSourceUserFacts,sourceFidelityRequirements} from './source-user-facts.js';
 import {retainedSourceDetails,sourceDetailNativeHash,sourceDetailHistory,sourceDetailState,sourceDetailTargetsByRegion} from './source-detail-obligations.js';
 import {extendSourceGapIndex,reviewSourceGapBatch,sourceGapMayAwaitWindow,pendingGapOwnershipNeedsRepair,normalizePendingGapOwnership} from './source-gap.js';
 import type {SourceWindowPairBundle} from './source-window-review.js';
@@ -819,7 +819,7 @@ export async function runIndexedRegions(c: Context) {
             let inspectionSnapshot: Snapshot | undefined;
             let currentObservation:Review|undefined;let reassessmentRequested=false,observationRequestedByMain=false;
             const repairBox:[number,number,number,number]=[repair.crop.left,repair.crop.top,repair.crop.left+repair.crop.width,repair.crop.top+repair.crop.height];
-            const scopePass=(review:Review|undefined)=>{const visible=(review?.evidence as any)?.review_scope?.view?.sourceView?.crop??repair.crop;return Boolean(review?.review_valid&&review.structured?.verdict==='pass'&&review.structured.checklist?.length&&review.structured.checklist.every(row=>row.status==='pass')&&sourceFrameClearance(index,work,repairBox,[visible.left,visible.top,visible.left+visible.width,visible.top+visible.height],review.structured.checklist));};
+            const scopePass=(review:Review|undefined)=>{const visible=(review?.evidence as any)?.review_scope?.view?.sourceView?.crop??repair.crop;return Boolean(review?.review_valid&&review.structured?.verdict==='pass'&&review.structured.checklist?.length&&review.structured.checklist.every(row=>row.status==='pass')&&sourceFrameClearance(index,work,repairBox,[visible.left,visible.top,visible.left+visible.width,visible.top+visible.height],review.structured.checklist)&&sourceFidelityRequirements(scopedSourceUserFacts(work,index.source.sha256,visible)).every(r=>review.structured!.checklist.some(row=>row.requirement_id===r.id&&row.status==='pass')));};
             const inspectRepair=async(question?:string,reviewSignal?:AbortSignal)=>{
                 try{
                     const pending=region.source_path_pending_review as SourceWindowPairBundle|undefined;

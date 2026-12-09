@@ -1,3 +1,4 @@
+import {activeSourceFidelityConfirmation,sourceFidelityDescription}from'./source-fidelity-confirmation.js';
 import {pendingSourceLabelQuestions} from './source-label-confirmation.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { acceptancePlanSchema, parseAcceptancePlan, loadSkills, readReferenceImage,sourceConnectionReviewSchema,parseSourceConnectionReview,mergeConfirmedSourceConnections } from '@cader/config';
@@ -73,6 +74,7 @@ export function qualityTaskContext(saved: { task_id: string; phase: string; orig
     pending_reasons: [...new Set([...saved.checks.filter(c=>c.status!=='pass').map(c=>c.id),
       ...(saved.failure?[saved.failure.code]:[]),...(clipped?['capture_bounds']:[]),...(saved.visual_error?[saved.visual_error]:[]),...(last&&!last.review_valid?['visual_report_invalid']:[])])],
     failure:saved.failure??null,
+    source_acceptance_criteria:(()=>{const f=activeSourceFidelityConfirmation(saved.progressive?.source_worklist?.source_fidelity_confirmations);return f?{mode:f.mode,confirmation_id:f.receipt_id,description:sourceFidelityDescription(f.mode),criteria_only:true,quality_accepted:false}:null;})(),
     pending_source_clarifications:pendingSourceLabelQuestions(saved.progressive?.source_worklist),
     progressive:saved.progressive?{active_region:saved.progressive.active_region,last_tool_error:saved.progressive.last_tool_error??null,source_worklist:saved.progressive.source_worklist?{index_sha256:saved.progressive.source_worklist.index_sha256,counts:Object.values(saved.progressive.source_worklist.items).reduce<Record<string,number>>((a,v)=>(a[v.status]=(a[v.status]??0)+1,a),{}),active_batch:saved.progressive.source_worklist.active_batch?.ids??null}:null,regions:saved.progressive.regions.map(r=>({id:r.id,status:r.status,failure:r.failure,entity_count:r.entity_ids.length,batches:r.batches.length,...r.source_path_group_state?{repair_groups:{round:r.source_path_group_state.round,cursor:r.source_path_group_state.cursor,attempted_count:r.source_path_group_state.attempted.length,pass_attempts:r.source_path_group_state.pass_attempts??0}}:{}})),resume:'Same original connection, document, source and observed checkpoint only; never replay committed operations.'}:null,
     last_visual: last ? { review_valid: last.review_valid, result: last.structured, image_evidence: visualEvidenceSummary(last.evidence), image_ref: last.image_ref } : legacy ? { result: legacy.visual_report, image_evidence: visualEvidenceSummary(legacy.image_evidence) } : null,

@@ -1049,3 +1049,10 @@ BUG273提交3e5381b精确双CI48271225800／48271216696成功，每组5项跨平
 2026-12-09 / BUG274 / 独立工作树：旧版通用跨层契约负例3失败/4通过；新增outside4096与新proposal256各自边界、开闭路径、aggregate8192、真实geometry_fidelity和TS常量一致检查。uv run --no-sync --project cader-mcp pytest -q cader-mcp/tests/test_source_geometry_support.py：31通过；完整pytest：195通过（13.41s，无skip）；ruff check／ruff format --check最终通过（41文件）。使用子进程PYTHONPATH指向工作树，UV_PROJECT_ENVIRONMENT借用既有环境且--no-sync不改editable安装；实际module.__file__已核对为工作树，运行根辅助程序无diff。
 
 pnpm install --offline因C盘store缺tarball失败，保留日志；按锁定依赖正常install --ignore-scripts成功（37.7s），pnpm typecheck与pnpm test1803/1803（0skip，103580.7595ms）通过，pnpm smoke组件通过。python -m cader_mcp.cli空输出不算有效smoke；uv run --no-sync --project cader-mcp cader-mcp smoke实际三项协议检查通过，上游Pydantic forward-reference警告保留。以上均为离线/确定性测试，不是付费模型或AutoCAD验收；运行中120未加载候选。完整原日志legacy-geometry-worktree-*在原始工作目录私有运行区。
+
+
+2026-12-09 / BUG275–276 / 隔离工作树：pnpm typecheck通过；pnpm test 1822/1822（0skip，94392.3968ms）；pnpm smoke通过（DSH组件，realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false）。73项定向通过，新增19项，其中实际DSH确定性流复用2次截图、3次响应，缺新口径checklist先拒绝、有限格式修复后才接受，未伪装真实模型。早期typecheck发现误引用progressive变量，已删除无关通用分支；原日志保留。Python无新增修改，BUG274的195项及离线MCP三检查仍见前条；精确新提交CI及真实加载另记。
+
+120旧owner已安全暂停，独立当前及保存重开检查：3777实体完整Native及源ID一致、全部旧基线字段保持、Saved=true、0unknown，449765ms，观察0 Open/SaveAs/Close/Activate。实际258345384 tokens／6696步／102轮保持；这是保存/Native证据，不是35窗口、细节、全局或DWG视觉验收。
+
+帮助和中英文手册同步后的最终检查：pnpm typecheck、pnpm test1822/1822（0skip，74533.1838ms）、pnpm smoke全部通过；criteria-feedback-final-*完整日志保留。未调用付费模型或CAD。

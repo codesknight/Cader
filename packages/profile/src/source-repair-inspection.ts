@@ -2,7 +2,7 @@ import type {ReferenceIndex,createLiveRuntime} from '@cader/dsh-adapter';
 import {sourceDigest,verifySourceCheckpoint,sourceWindowReviewScope} from './source-worklist.js';
 import type {SourceWorklist} from './source-worklist.js';
 import {currentSourceRepairReports} from './source-path-refinement.js';
-import {scopedSourceUserFacts} from './source-user-facts.js';
+import {scopedSourceUserFacts,sourceFidelityRequirements} from './source-user-facts.js';
 import {sourceFrameVisualRequirements} from './source-frame-target.js';
 
 type Runtime=Awaited<ReturnType<typeof createLiveRuntime>>;
@@ -56,7 +56,7 @@ export async function inspectSourceRepair(options:{
   let priorFacts:string|undefined,priorRequirements:{id:string;description:string}[]=[];try{const q=typeof(review as any).requirements==='string'?JSON.parse((review as any).requirements):(review as any).requirements;priorFacts=q?.source_user_facts?.sha256;priorRequirements=q?.requirements??[];}catch{}
   const priorCrop=(review.evidence as any)?.review_scope?.view?.sourceView?.crop;
   if((review.evidence as any)?.reference?.sha256!==index.source.sha256||!priorCrop||scopedSourceUserFacts(work,index.source.sha256,priorCrop)?.sha256!==priorFacts||!covers(review)||!await runtime.isCadReviewCurrent(review))continue;
-  const expected=sourceFrameVisualRequirements(scopedSourceUserFacts(work,index.source.sha256,priorCrop));
+  const priorUserFacts=scopedSourceUserFacts(work,index.source.sha256,priorCrop),expected=[...sourceFrameVisualRequirements(priorUserFacts),...sourceFidelityRequirements(priorUserFacts)];
   if(expected.some(r=>!priorRequirements.some(p=>p.id===r.id&&p.description===r.description)||!review.structured?.checklist?.some((c:{requirement_id:string})=>c.requirement_id===r.id)))continue;
   guard();await options.assertSource();return {review,reused:true,before_sha256:beforeSha};
  }
@@ -68,7 +68,7 @@ export async function inspectSourceRepair(options:{
  const userFacts=scopedSourceUserFacts(work,index.source.sha256,context);
  runtime.setVerificationScope('source-repair-inspection:'+sourceDigest({scope:scoped.binding.id,target:crop,source_user_facts_sha256:userFacts?.sha256??null}));
  const normalizedTarget=[[(crop.left-context.left)/context.width,(crop.top-context.top)/context.height],[(crop.left+crop.width-context.left)/context.width,(crop.top+crop.height-context.top)/context.height]];
- const review=await runtime.reviewCadView(JSON.stringify({review_scope:scoped.binding,observation_target_source_crop:crop,source_user_facts:userFacts,requirements:[{id:'indexed_repair_observation',description:'只观察候选修复范围内的原图/CAD可见差异，给出明确缺陷、位置、依据、修正建议和不确定性。图像带有父窗口内的周围上下文，用于辨认被裁断的图形；当前Image A中的候选范围0..1框为'+JSON.stringify(normalizedTarget)+'。周围内容不扩大修改权限或最终验收，不把裁断或放大插值本身当作图元缺陷，不推断不可见内容，不验收整个窗口或任务。'},...sourceFrameVisualRequirements(userFacts)],original_request:options.task,entity_snapshot:[],native_snapshot_summary:scoped.binding.native_window_catalog,verification_scope:'independent-source-window-pair',purpose:'bounded-repair-observation-only',note:'The source/CAD pair shares the declared context window. Candidate edits remain restricted to observation_target_source_crop and their existing tool guards. Context is not a new acceptance scope or higher-resolution source. No individual pixel/entity mapping is claimed; checked_entity_ids and defect entity_ids must be empty. Return real differences and uncertainty honestly.'}),options.signal,options.sourcePath,undefined,scoped.view);
+ const review=await runtime.reviewCadView(JSON.stringify({review_scope:scoped.binding,observation_target_source_crop:crop,source_user_facts:userFacts,requirements:[{id:'indexed_repair_observation',description:'只观察候选修复范围内的原图/CAD可见差异，给出明确缺陷、位置、依据、修正建议和不确定性。图像带有父窗口内的周围上下文，用于辨认被裁断的图形；当前Image A中的候选范围0..1框为'+JSON.stringify(normalizedTarget)+'。周围内容不扩大修改权限或最终验收，不把裁断或放大插值本身当作图元缺陷，不推断不可见内容，不验收整个窗口或任务。'},...sourceFrameVisualRequirements(userFacts),...sourceFidelityRequirements(userFacts)],original_request:options.task,entity_snapshot:[],native_snapshot_summary:scoped.binding.native_window_catalog,verification_scope:'independent-source-window-pair',purpose:'bounded-repair-observation-only',note:'The source/CAD pair shares the declared context window. Candidate edits remain restricted to observation_target_source_crop and their existing tool guards. Context is not a new acceptance scope or higher-resolution source. No individual pixel/entity mapping is claimed; checked_entity_ids and defect entity_ids must be empty. Return real differences and uncertainty honestly.'}),options.signal,options.sourcePath,undefined,scoped.view);
  const entry:SourceRepairInspection={contract:'cader-source-repair-inspection/1',crop:structuredClone(context),target_crop:structuredClone(crop),before_sha256:beforeSha,requested_scope:scoped.binding,review,usable_for_replanning:false,quality_accepted:false};options.history.push(entry);
  options.onReview(review,beforeSha);
  if(!review.review_valid)throw Error('SOURCE_REPAIR_INSPECTION_INVALID');

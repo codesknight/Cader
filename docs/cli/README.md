@@ -1122,3 +1122,19 @@ For a valid uncertain window pair without a concrete defect, the Harness may reu
 
 
 Precisely preserved exterior paths use the existing4096-point contract in both TypeScript and Python source checks; new model proposals remain limited to256 points. Entering another validation layer does not turn historical geometry into a new proposal or simplify/split it. Aggregate resource caps, exterior/interior separation, source coverage, grayscale, topology, Native and visual checks remain mandatory.
+
+
+### User-confirmed source fidelity criteria
+
+For a source-backed progressive task, explicitly choose its acceptance criteria through the user CLI lane:
+
+```text
+/quality clarify {"kind":"fidelity","mode":"engineering","note":"Check engineering content and readability"}
+/quality resume
+```
+
+`engineering` keeps components, exact text/values/units, connections, relative layout, readability and every explicitly requested condition mandatory, including confirmed closed frames. Only unspecified minor font, spacing and lineweight differences without semantic change, obstruction or overlap are advisory. Missing wires, wrong connections, text errors and collisions remain failures. `source-appearance` requests source appearance fidelity. No criterion is assumed automatically.
+
+The receipt binds the original request/source; this is a user decision, never an Agent tool, source observation, write permission or acceptance. Changing mode requires `supersedes` with the current receipt ID; repeating the same mode is idempotent and cannot renew retries. The original manifest/reviews remain unchanged. Resume preserves Native entities, operations, all counters and the original start, invalidates prior visual acceptance and requires fresh criterion-bound window, detail, global and saved-DWG checks. Unknown/frozen writes or unfinished Native prefixes must be resolved first.
+
+Malformed tagged drawing proposals now report validation errors for the selected shape kind, including the precise port-reference path. Original Schema validation remains authoritative; improved diagnostics cannot authorize an invalid call.
