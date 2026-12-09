@@ -79,6 +79,17 @@ export interface SourceGeometrySupportReport {
     ports_match: boolean;
     port_groups_match: boolean;
     protected_ports_match: boolean;
+    topology_diagnostics?: {
+        contract:'source-geometry-topology-diagnostics/1';
+        failure_reasons:string[];
+        coordinate_system:'original-source-pixels; half-open crop';
+        sample_limit:16;
+        missing_source_contacts:{count:number;samples:(SourceGeometryPort&{raster_contact:Point})[]};
+        unexpected_proposal_contacts:{count:number;samples:(SourceGeometryPort&{raster_contact:Point})[]};
+        ambiguous_contacts:{count:number;samples:(SourceGeometryPort&{raster_contact:Point})[]};
+        protected_ports_observed_in_source:boolean;
+        not_source_approval:true;scope:string;
+    };
     coverage_diagnostics?: {
         contract: 'source-geometry-coverage-diagnostics/1';
         coordinate_system: 'original-source-pixels';
@@ -174,6 +185,13 @@ export function parseSourceGeometrySupport(value: unknown, input: SourceGeometry
         throw Error('SOURCE_GEOMETRY_SUPPORT_CONNECTIONS_INVALID');
     if (r.ports_match !== ports || r.protected_ports_match !== protectedPorts)
         throw Error('SOURCE_GEOMETRY_SUPPORT_PORTS_INVALID');
+    if(r.topology_diagnostics!==undefined){
+        const d=r.topology_diagnostics,missing=a.filter(p=>!z.some(q=>near(p,q))),extra=z.filter(q=>!a.some(p=>near(p,q))),ambiguous=[...a.filter(p=>z.filter(q=>near(p,q)).length>1),...z.filter(q=>a.filter(p=>near(p,q)).length>1)];
+        const contact=(p:SourceGeometryPort)=>({...p,raster_contact:p.side==='top'?[p.coordinate,b[1]]:p.side==='bottom'?[p.coordinate,b[3]-1]:p.side==='left'?[b[0],p.coordinate]:[b[2]-1,p.coordinate]});
+        const reasons: [string,boolean][]=[['MISSING_BOUNDARY_CONTACT',missing.length>0],['UNEXPECTED_BOUNDARY_CONTACT',extra.length>0],['AMBIGUOUS_BOUNDARY_CONTACT',ambiguous.length>0],['BOUNDARY_CONNECTIVITY_CHANGED',ports&&!portGroups],['COMPONENT_COUNT_CHANGED',r.source_topology.components!==r.proposal_topology.components],['HOLE_COUNT_CHANGED',r.source_topology.holes!==r.proposal_topology.holes],['SOURCE_INK_MISSING',r.missing_pixels>Math.max(1,Math.floor(r.source_pixels*.015))],['PROPOSAL_INK_UNEXPLAINED',r.unexplained_pixels>Math.max(1,Math.floor(r.proposal_pixels*.01))],['PROTECTED_CONTACT_NOT_OBSERVED_IN_SOURCE',!protectedPorts],['FRAME_TARGET_UNSUPPORTED',r.frame_completion!==undefined&&!r.frame_completion.eligible],['PATH_SOURCE_SUPPORT_FAILED',r.path_checks.some(c=>!c.source_supported||c.width_envelope_unexplained_pixels>Math.max(1,Math.floor(c.width_envelope_pixels*.01)))]];
+        const sample=(row:{count:number;samples:unknown[]},expected:SourceGeometryPort[])=>row?.count===expected.length&&same(row.samples,expected.slice(0,16).map(contact));
+        if(!d||d.contract!=='source-geometry-topology-diagnostics/1'||d.coordinate_system!=='original-source-pixels; half-open crop'||d.sample_limit!==16||d.not_source_approval!==true||d.protected_ports_observed_in_source!==protectedPorts||typeof d.scope!=='string'||!d.scope.length||d.scope.length>2000||!same(d.failure_reasons,reasons.filter(([,failed])=>failed).map(([code])=>code))||!sample(d.missing_source_contacts,missing)||!sample(d.unexpected_proposal_contacts,extra)||!sample(d.ambiguous_contacts,ambiguous))throw Error('SOURCE_GEOMETRY_TOPOLOGY_DIAGNOSTICS_INVALID');
+    }
     const supported = r.missing_pixels <= Math.max(1, Math.floor(r.source_pixels * .015)) && r.unexplained_pixels <= Math.max(1, Math.floor(r.proposal_pixels * .01)) && r.source_topology.components === r.proposal_topology.components && r.source_topology.holes === r.proposal_topology.holes && ports && portGroups && protectedPorts && r.path_checks.every(c => c.source_supported && c.width_envelope_unexplained_pixels <= Math.max(1, Math.floor(c.width_envelope_pixels * .01)));
     if (r.geometry_supported && !supported)
         throw Error('SOURCE_GEOMETRY_FALSE_SUPPORT');

@@ -214,6 +214,48 @@ def geometry_support(image_path, request):
             for c in checks
         )
     )
+
+    # Observations only: locate a rejected boundary condition without suggesting
+    # a connection, changing the proposal or weakening the original decision.
+    def contact(p):
+        x, y = {
+            "top": (p["coordinate"], top),
+            "bottom": (p["coordinate"], box[3] - 1),
+            "left": (left, p["coordinate"]),
+            "right": (box[2] - 1, p["coordinate"]),
+        }[p["side"]]
+        return {**p, "raster_contact": [x, y]}
+
+    missing_contacts = [p for p in a["ports"] if not any(matches(p, q) for q in b["ports"])]
+    extra_contacts = [q for q in b["ports"] if not any(matches(p, q) for p in a["ports"])]
+    ambiguous_contacts = [p for p in a["ports"] if sum(matches(p, q) for q in b["ports"]) > 1] + [
+        q for q in b["ports"] if sum(matches(p, q) for p in a["ports"]) > 1
+    ]
+    failures = [
+        code
+        for code, failed in [
+            ("MISSING_BOUNDARY_CONTACT", bool(missing_contacts)),
+            ("UNEXPECTED_BOUNDARY_CONTACT", bool(extra_contacts)),
+            ("AMBIGUOUS_BOUNDARY_CONTACT", bool(ambiguous_contacts)),
+            ("BOUNDARY_CONNECTIVITY_CHANGED", ports_match and not port_groups_match),
+            ("COMPONENT_COUNT_CHANGED", a["components"] != b["components"]),
+            ("HOLE_COUNT_CHANGED", a["holes"] != b["holes"]),
+            ("SOURCE_INK_MISSING", missing > max(1, math.floor(source_pixels * 0.015))),
+            ("PROPOSAL_INK_UNEXPLAINED", extra > max(1, math.floor(proposal_pixels * 0.01))),
+            ("PROTECTED_CONTACT_NOT_OBSERVED_IN_SOURCE", not protected_match),
+            ("FRAME_TARGET_UNSUPPORTED", frame_report is not None and not frame_report["eligible"]),
+            (
+                "PATH_SOURCE_SUPPORT_FAILED",
+                any(
+                    not c["source_supported"]
+                    or c["width_envelope_unexplained_pixels"]
+                    > max(1, math.floor(c["width_envelope_pixels"] * 0.01))
+                    for c in checks
+                ),
+            ),
+        ]
+        if failed
+    ]
     return {
         "method": "source-geometry-candidate-support/1",
         **({"frame_completion": frame_report} if frame_report is not None else {}),
@@ -244,6 +286,34 @@ def geometry_support(image_path, request):
         "ports_match": ports_match,
         "port_groups_match": port_groups_match,
         "protected_ports_match": protected_match,
+        "topology_diagnostics": {
+            "contract": "source-geometry-topology-diagnostics/1",
+            "failure_reasons": failures,
+            "coordinate_system": "original-source-pixels; half-open crop",
+            "sample_limit": 16,
+            "missing_source_contacts": {
+                "count": len(missing_contacts),
+                "samples": [contact(p) for p in missing_contacts[:16]],
+            },
+            "unexpected_proposal_contacts": {
+                "count": len(extra_contacts),
+                "samples": [contact(p) for p in extra_contacts[:16]],
+            },
+            "ambiguous_contacts": {
+                "count": len(ambiguous_contacts),
+                "samples": [contact(p) for p in ambiguous_contacts[:16]],
+            },
+            "protected_ports_observed_in_source": protected_match,
+            "not_source_approval": True,
+            "scope": (
+                "Boundary raster observations, not CAD entity endpoints "
+                "or connection instructions. "
+                "Query actual source geometry around a missing contact before replanning; preserve "
+                "its separate component and connectivity. Do not connect unrelated groups to make "
+                "counts match. protected_ports_match checks source observation only; proposal "
+                "ports_match, port_groups_match and every existing gate still apply."
+            ),
+        },
         "path_checks": checks,
         "semantics": "not_verified",
         "quality_accepted": False,

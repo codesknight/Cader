@@ -351,3 +351,89 @@ def test_per_path_support_does_not_hide_stricter_global_coverage_failure(tmp_pat
     assert not report["geometry_supported"]
     assert report["coverage_diagnostics"]["missing"]["samples"][0] == [30, 30]
     assert report["coverage_diagnostics"]["unexplained"]["samples"][0] == [30, 32]
+
+
+def test_missing_boundary_is_located_even_when_coverage_and_protected_source_match(tmp_path):
+    image, path, request = fixture(tmp_path)
+    image[60, 30:33] = 0
+    cv2.imwrite(str(path), image)
+    request["source"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    request["ports"] = [{"side": "left", "coordinate": 60}]
+    report = geometry_support(path, request)
+    assert report["missing_pixels"] <= report["coverage_diagnostics"]["missing"]["allowed"]
+    assert report["protected_ports_match"]  # Existing source-observation meaning is retained.
+    assert not report["ports_match"] and not report["geometry_supported"]
+    d = report["topology_diagnostics"]
+    assert d["protected_ports_observed_in_source"]
+    assert "MISSING_BOUNDARY_CONTACT" in d["failure_reasons"]
+    assert d["missing_source_contacts"] == {
+        "count": 1,
+        "samples": [{"side": "left", "coordinate": 60, "raster_contact": [30, 60]}],
+    }
+    assert d["not_source_approval"]
+    assert "not CAD entity endpoints" in d["scope"]
+
+
+def test_unexpected_contact_uses_last_pixel_of_half_open_crop(tmp_path):
+    _, path, request = fixture(tmp_path)
+    request["items"].append(
+        {
+            "id": "unexpected",
+            "kind": "path",
+            "points": [[107, 60], [109, 60]],
+            "closed": False,
+            "stroke_width": 1,
+        }
+    )
+    report = geometry_support(path, request)
+    assert not report["geometry_supported"]
+    d = report["topology_diagnostics"]
+    assert "UNEXPECTED_BOUNDARY_CONTACT" in d["failure_reasons"]
+    assert d["unexpected_proposal_contacts"]["samples"] == [
+        {"side": "right", "coordinate": 60, "raster_contact": [109, 60]},
+    ]
+
+
+def test_boundary_diagnostic_samples_are_bounded_without_hiding_counts(tmp_path):
+    image, path, request = fixture(tmp_path)
+    for y in range(31, 90, 3):
+        image[y, 30:33] = 0
+    cv2.imwrite(str(path), image)
+    request["source"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    report = geometry_support(path, request)
+    d = report["topology_diagnostics"]["missing_source_contacts"]
+    assert d["count"] == 20 and len(d["samples"]) == 16
+    assert not report["geometry_supported"]
+
+
+def test_correct_geometry_has_no_failure_reasons_or_missing_contacts(tmp_path):
+    _, path, request = fixture(tmp_path)
+    report = geometry_support(path, request)
+    assert report["geometry_supported"]
+    d = report["topology_diagnostics"]
+    assert d["failure_reasons"] == []
+    assert d["missing_source_contacts"]["count"] == 0
+    assert d["unexpected_proposal_contacts"]["count"] == 0
+
+
+def test_ambiguous_port_matching_does_not_suggest_a_unique_connection(tmp_path):
+    image, path, request = fixture(tmp_path)
+    image[50, 30:33] = 0
+    image[52, 30:33] = 0
+    cv2.imwrite(str(path), image)
+    request["source"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    request["items"].append(
+        {
+            "id": "merged-contacts",
+            "kind": "path",
+            "points": [[30, 51], [32, 51]],
+            "closed": False,
+            "stroke_width": 3,
+        }
+    )
+    report = geometry_support(path, request)
+    d = report["topology_diagnostics"]
+    assert not report["geometry_supported"]
+    assert "AMBIGUOUS_BOUNDARY_CONTACT" in d["failure_reasons"]
+    assert d["ambiguous_contacts"]["count"] > 0
+    assert not report["ports_match"]

@@ -1082,3 +1082,9 @@ BUG274候选41cd818精确CI48276804381成功；BUG275/276提交a1f4c5c已正常�
 独立只读Native检查122当前3777实体完整严格字段/Handle与基线一致、源ID双射、Saved=true、0unknown。122文件hash与已在120独立重开严格验证的不可变DWG完全相同；保存证明明确采用“当前严格Native＋字节相同的既有独立重开证明链”，没有谎称本次重新Open或拍图，0 Open/SaveAs/Close/Activate。随后按既有授权仅正常退休122专用writer/CAD，0额外Save、0强杀，原图和所有失败/消费grant保留。
 
 123以新一次性授权从该3777实体保存文件创建工作副本，保留原请求、35窗口、细节、全部计数/起点、用户源事实及工程验收口径，不复用旧视觉通过。启动前再次检查D盘free>10GB，当前恢复读取中，不宣称完整回执或新模型验收。运行产品为7422b6c（产品代码a1f4c5c＋记录文档），精确双CI48305571794／48305561976成功，五项检查归档；产品无新修改，无无意义重复全量测试。Issue20/Milestone仍未完成。私有证据partial-state-reconstruction-proof.json、saved-checkpoint-proof-before123/report.json、user-time-extension-to-20261210.json、continuation-plan123.json及全部旧文件。后续真实35窗口/细节/全局/DWG验收继续。
+
+2026-12-10 / BUG277：Python增加缺失边界但覆盖仍合格、额外右边界半开像素、歧义匹配、20总数/16样本及合法候选空诊断5项，pytest200通过（9.30s），实际离线MCP三检查通过；首次ruff E501保留并已拆行。TS增加透传不授权/旧报告兼容与9种篡改，43项定向通过。新增TS校验前的typecheck/1822/组件smoke均通过，最终新增后的全量另记。不把该隔离候选标为真实AutoCAD消费；原123真实两项ACK及后验与新诊断分开。
+
+BUG277最终：pnpm typecheck、pnpm test1832/1832（0skip，67149.2578ms）、pnpm smoke通过；Python200/200（9.30s）、ruff check及format --check（41文件）通过，离线MCP discovery/round-trip/error-propagation三检查通过，上游lifespan forward-reference警告保留。5项Python与10项TS新增；最终日志topology-feedback-final-*私有保存。候选未加载123，精确CI及真实消费后续另记。
+
+123实际自主局部修正：source_tile3的真实draw_polyline/delete_entity各1项确认，后续自动截图/真实视觉、Native后检及task.batch_verified=pass；随后继续其它区域。此为真实Main选择与受控执行，非ROOT固定计划；批次通过不升级整图，原35窗口/568细节/全局/最终DWG仍待验。
