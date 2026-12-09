@@ -1088,3 +1088,13 @@ BUG274候选41cd818精确CI48276804381成功；BUG275/276提交a1f4c5c已正常�
 BUG277最终：pnpm typecheck、pnpm test1832/1832（0skip，67149.2578ms）、pnpm smoke通过；Python200/200（9.30s）、ruff check及format --check（41文件）通过，离线MCP discovery/round-trip/error-propagation三检查通过，上游lifespan forward-reference警告保留。5项Python与10项TS新增；最终日志topology-feedback-final-*私有保存。候选未加载123，精确CI及真实消费后续另记。
 
 123实际自主局部修正：source_tile3的真实draw_polyline/delete_entity各1项确认，后续自动截图/真实视觉、Native后检及task.batch_verified=pass；随后继续其它区域。此为真实Main选择与受控执行，非ROOT固定计划；批次通过不升级整图，原35窗口/568细节/全局/最终DWG仍待验。
+
+## 2026-12-10：BUG277真实消费与预算暂停核对
+
+产品df2d458：typecheck、1832项TS测试、DSH组件smoke、200项Python测试、Ruff及离线MCP三检查通过，详细命令与原失败见当日日志。精确CI48346262637／48348920065／48348902949均成功，每组5项；CI不代表真实图纸验收。
+
+124实际Main收到两份新拓扑诊断拒绝反馈，另一次26点路径局部替换真实ACK并经自动视觉／Native批次后验通过；仍有全图待验条件。两项实际用户源事实经同一用户确认处理器代录，暖续跑载入后未重复提问，0新增绘图写入，原预算与连接保持。最终Core271630009 tokens／7031步／106轮，下一请求在provider调用前因剩余369991小于390416预留而暂停；非provider QUOTA。
+
+只读当前Native与已保存独立重开副本核对：3777实体完整严格字段／源ID一致，文件哈希不变、0unknown、177953ms。当前Saved=false，不据此关闭或fork，不伪称本窗口保存成功。观察0 Open／SaveAs／Close／Activate；原要求Saved=true的失败记录保留。当前Core无verified窗口，历史通过不越过后续Native失效。保持原35窗口、细节、全局及最终DWG未通过状态。
+
+实际失败候选的离线数值重跑证明新增诊断不改变旧拒绝；8个短路径补入候选及邻近外侧路径候选均仍失败，未将假设当修复或真实CAD。上述私有工具、完整日志与提案见2026-12-10.md；本轮仅更新记录，产品代码未再修改。
