@@ -5,6 +5,25 @@ import {loadConfig} from '@cader/config';
 import {createLiveRuntime} from '@cader/dsh-adapter';
 import type {StreamChunk} from '@cader/dsh-adapter';
 
+test('actual DSH projects only current Available state while retaining real tool feedback',async(t)=>{
+ const old=process.env.CADER_AVAILABLE_FIXTURE;process.env.CADER_AVAILABLE_FIXTURE='offline-available-fixture';
+ const config=await loadConfig(process.cwd());config.profiles=config.profiles.map(p=>({...p,api_key_env:'CADER_AVAILABLE_FIXTURE'}));
+ const runtime=await createLiveRuntime({...config,root:process.cwd(),runDirectory:resolve('.cader/tests/current-available')});
+ let state=0;const requests:string[]=[];
+ runtime.ctx.on('llm/stream',async function*(request):AsyncGenerator<StreamChunk>{
+  requests.push(JSON.stringify(request.messages));
+  if(state<3){const id=('available-step-'+state)as Extract<StreamChunk,{type:'tool-call-delta'}>['id'];yield{type:'block-start',index:0,blockType:'tool-call'};yield{type:'tool-call-delta',index:0,id,name:'fixture_advance_available',argumentsDelta:'{}'};yield{type:'block-end',index:0,block:{type:'tool-call',id,name:'fixture_advance_available',arguments:'{}'}};yield{type:'finish',reason:{kind:'tool-calls'}};}
+  else{yield{type:'block-start',index:0,blockType:'text'};yield{type:'text-delta',index:0,text:'Complete readonly fixture.'};yield{type:'block-end',index:0,block:{type:'text',text:'Complete readonly fixture.'}};yield{type:'finish',reason:{kind:'stop'}};}
+ });
+ try{
+  const result=await runtime.run('MainAgent','Readonly current-state fixture. No provider or CAD.',{harnessTask:true,skill:'progressive-drawing',skillResource:'verification-and-repair',taskState:()=>({current_snapshot_marker:'CURRENT_AVAILABLE_'+state,diagnostic:'x'.repeat(12000),phase:state===3?'vision':'correcting',quality_accepted:false}),onlyTools:['fixture_advance_available'],extraTools:[{name:'fixture_advance_available',description:'Advance fixture status only.',parameters:{type:'object',properties:{},additionalProperties:false},output:{schema:{type:'string'},render:(_a,v)=>[{type:'text',text:String(v)}]},async execute(){return 'READONLY_HISTORY_'+state++;}}]});
+  assert.equal(result.status,'succeeded');assert.equal(requests.length,4);
+  t.diagnostic(JSON.stringify({request_chars:requests.map(s=>s.length),state_copies:requests.map(s=>s.split('CURRENT_AVAILABLE_').length-1),real_provider:false,real_CAD:false}));
+  for(const [i,s]of requests.entries()){assert.equal(s.split('CURRENT_AVAILABLE_').length-1,1,'old Available task/budget/image snapshots must not remain in model history');assert(s.includes('CURRENT_AVAILABLE_'+i));for(let j=0;j<i;j++){assert(!s.includes('CURRENT_AVAILABLE_'+j));assert(s.includes('READONLY_HISTORY_'+j),'real tool observations must remain in conversation');}assert(!s.includes('offline-available-fixture'));}
+  assert(requests[3]!.length-requests[0]!.length<5000,'three state refreshes must not copy the large current diagnostic');
+ }finally{await runtime.dispose();if(old===undefined)delete process.env.CADER_AVAILABLE_FIXTURE;else process.env.CADER_AVAILABLE_FIXTURE=old;}
+});
+
 test('actual DSH retains one selected skill body while every step receives fresh task and budget state',async(t)=>{
   const old=process.env.CADER_SKILL_RETENTION_FIXTURE;
   process.env.CADER_SKILL_RETENTION_FIXTURE='offline-skill-retention-fixture';

@@ -12,9 +12,12 @@ export class ExecutionBudget {
   private roundTools = 0;
   private roundCad = 0;
   private tokens = 0;
+  private modelReservationId=0;
+  private readonly modelReservations=new Map<number,number>();
   constructor(private readonly config: RuntimeConfig) {}
-  restore(saved:{execution_round:number;tool_reservations:number;cad_reservations:number;reported_tokens:number;round_tool_reservations?:number;round_cad_reservations?:number}){
-    if(this.round||this.tools||this.cad||this.tokens)throw new Error('BUDGET_ALREADY_STARTED');
+  restore(saved:{execution_round:number;tool_reservations:number;cad_reservations:number;reported_tokens:number;round_tool_reservations?:number;round_cad_reservations?:number;model_token_reservations?:number}){
+    if(this.round||this.tools||this.cad||this.tokens||this.modelReservations.size)throw new Error('BUDGET_ALREADY_STARTED');
+    if(saved.model_token_reservations!==undefined&&saved.model_token_reservations!==0)throw new Error('BUDGET_CHECKPOINT_INVALID');
     if([saved.execution_round,saved.tool_reservations,saved.cad_reservations,saved.reported_tokens].some(v=>!Number.isSafeInteger(v)||v<0)||[saved.round_tool_reservations,saved.round_cad_reservations].some(v=>v!==undefined&&(!Number.isSafeInteger(v)||v<0)))throw new Error('BUDGET_CHECKPOINT_INVALID');
     this.round=saved.execution_round;this.tools=saved.tool_reservations;this.cad=saved.cad_reservations;this.tokens=saved.reported_tokens;
     // A legacy checkpoint without round reservations must yield to a NEW
@@ -47,8 +50,17 @@ export class ExecutionBudget {
     return undefined;
   }
   recordTokens(value: number) { if (Number.isFinite(value) && value > 0) this.tokens += value; }
+  reserveModelTokens(value:number):{id:number}|{stop:'TASK_TOKEN_REQUEST_BUDGET_INSUFFICIENT'}{
+    if(!Number.isSafeInteger(value)||value<1)throw Error('MODEL_REQUEST_ESTIMATE_INVALID');
+    const reserved=[...this.modelReservations.values()].reduce((a,b)=>a+b,0);
+    if(this.tokens+reserved+value>(this.config.max_task_tokens??2000000))return{stop:'TASK_TOKEN_REQUEST_BUDGET_INSUFFICIENT'};
+    const id=++this.modelReservationId;this.modelReservations.set(id,value);return{id};
+  }
+  releaseModelTokens(id:number){if(!this.modelReservations.delete(id))throw Error('MODEL_REQUEST_RESERVATION_INVALID');}
   snapshot() {
     return { execution_round: this.round, tool_reservations: this.tools, cad_reservations: this.cad,
+      model_token_reservations:[...this.modelReservations.values()].reduce((a,b)=>a+b,0),
+      remaining_task_tokens:Math.max(0,(this.config.max_task_tokens??2000000)-this.tokens-[...this.modelReservations.values()].reduce((a,b)=>a+b,0)),
       round_tool_reservations: this.roundTools, round_cad_reservations: this.roundCad, reported_tokens: this.tokens,
       remaining_round_tools: Math.max(0, this.config.max_tool_calls - this.roundTools),
       remaining_round_cad: Math.max(0, (this.config.max_cad_operations_per_round ?? 64) - this.roundCad),

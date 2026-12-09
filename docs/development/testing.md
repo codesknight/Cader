@@ -1027,3 +1027,8 @@ BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm tes
 2026-12-09 / BUG269：真实116暖续跑零新模型请求而循环保存；私有审计确认committed的pending路径缺失native_checks。有效旧代码负例6项失败；首次fixture遗漏生产路由标记和TS18048错误分别保留。新刷新初版范围过宽，全量1761/1767，收紧到明确待验的只读续验分支后全量通过。最终帮助同步后的pnpm typecheck、pnpm test1767/1767（0skip，64373.8816ms）、pnpm smoke通过。14项新增检查覆盖缓存缺失/空/旧失败、变化/超时/source/owner/frozen/unknown/prefix、65目标全量边界，以及Native缓存在视觉失败前持久化；普通Agent入口及原完整Native/视觉约束保持。Python产品未改，真实加载和原图完整验收待续。
 
 2026-12-09 / BUG270：有效旧版长路径负例在SOURCE_GEOMETRY_EXTERIOR_CAPACITY失败；fixture类型与停止前缀退役遗漏另行保留。4项新测试及pnpm typecheck通过；pnpm test1771/1771（0skip，68937.5094ms）、pnpm smoke通过（DSH组件，无付费模型/真实CAD/full app profile）。原图三个拒绝查询的纯函数对照范围外证书完整相等，无Native调用，不能替代真实Main/CAD修正。另117实机已完成原遗留批次定向原生、实际截图、真实视觉pass及后置全量读回，未重放；35窗口/细节/全局/最终DWG仍待验。Python/MCP产品未变，精确CI与BUG270实机加载后续另记。
+
+
+2026-12-09 / Issue20 / BUG271–272：实际DSH组件测试（非付费模型、非真实CAD）分别证明Available最新快照唯一、旧状态撤销且真实工具反馈保留；请求前预算不足0provider/0工具派发、真实usage计一次、并发共享预留、失败释放及在途检查点拒绝。首次预算fixture预期undefined而实际0，修正断言；首次全量1780/1781暴露queued continuation同轮反馈回归，修复工具来源observation且保留原安全断言。32项定向通过。最终pnpm typecheck、pnpm test 1781/1781（0skip，62718.9327ms）、pnpm smoke均通过，日志current-state-budget-final-r2-*保存在私有原始运行目录。Python/MCP未修改，未另跑Python测试；smoke明确realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false。
+
+真实118旧版安全停止后，严格检查当前及保存重开DWG：3777实体全Native一致、源ID完整，3776旧项未变，10旧片段退役和1新文字匹配受控修订，Saved=true、0unknown，耗时537000ms。观察0 Open/SaveAs/Close/Activate，旧backend保留；不是全图视觉通过。证据attempt-118/saved-checkpoint-proof-before119/report.json。最终用量256223548/6632步/102修正轮全部保留；未经新token授权不派发付费模型。新修复尚无真实API/CAD消费，精确CI和后续回归单独记录。

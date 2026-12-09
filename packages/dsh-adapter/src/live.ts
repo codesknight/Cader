@@ -32,6 +32,7 @@ import { ChildPool } from './pool.js';
 import { inspectSourceTypography } from './source-typography.js';
 import { modelExecutionState } from './execution-context.js';
 import { ExecutionBudget } from './budget.js';
+import {estimateModelRequest}from'./model-request-budget.js';
 import type { BudgetStop } from './budget.js';
 import { capabilityCatalog } from './capabilities.js';
 import {locateSourceLabels,type LabelLocationCrop} from './source-label-locations.js';
@@ -50,6 +51,9 @@ import {observeSourceGeometry} from './source-geometry-observation.js';
 import type {SourceGeometryClassification} from './source-geometry-observation.js';
 import type {SourceGeometryProposal,SourceGeometrySupportInput} from './source-geometry-support.js';
 import type {SourceLabelProposal} from './source-label-observation.js';
+declare module '@deepseek-ai/dsh-llm' {
+  interface MessageSourceMap {'cader-tool-continuation':{kind:'cader-tool-continuation'}}
+}
 
 /** Model projection only: ExecutionSession has already retained the complete
  * native postflight and receipt in its audit. Indexed construction must not
@@ -135,7 +139,7 @@ export async function createLiveRuntime(options: LiveOptions) {
   const taskDuration=()=>options.runtime.max_task_duration_ms??options.runtime.timeout_ms;
   const enableTaskBudget=()=>{scheduled=true;clearTimeout(deadline);const remaining=taskDuration()-(Date.now()-Date.parse(taskStartedAt));if(remaining<=0)lifetime.abort();else{deadline=setTimeout(()=>lifetime.abort(),remaining);deadline.unref();}};
   const executionStop=()=>lifetime.signal.aborted?'CANCELLED_OR_TIMEOUT':steps>=modelStepLimit()?'MODEL_STEP_BUDGET_EXCEEDED':budget.taskStop();
-  const restoreTaskBudget=(saved:{execution_round:number;tool_reservations:number;cad_reservations:number;reported_tokens:number;round_tool_reservations?:number;round_cad_reservations?:number;model_steps?:number;started_at?:string;agent_delegations?:number;source_review_reservations?:number;verification_scopes?:{source:[string,number][];visual:[string,number][]}})=>{
+  const restoreTaskBudget=(saved:{execution_round:number;tool_reservations:number;cad_reservations:number;reported_tokens:number;round_tool_reservations?:number;round_cad_reservations?:number;model_token_reservations?:number;model_steps?:number;started_at?:string;agent_delegations?:number;source_review_reservations?:number;verification_scopes?:{source:[string,number][];visual:[string,number][]}})=>{
     if(steps||calls||sourceReviewReservations||visualReviews)throw new Error('BUDGET_ALREADY_STARTED');
     const elapsed=Date.now()-Date.parse(saved.started_at??taskStartedAt);
     if(!Number.isFinite(elapsed)||elapsed<0||saved.model_steps!==undefined&&(!Number.isSafeInteger(saved.model_steps)||saved.model_steps<0))throw new Error('BUDGET_CHECKPOINT_INVALID');
@@ -144,7 +148,7 @@ export async function createLiveRuntime(options: LiveOptions) {
       if(!Array.isArray(entries)||entries.length>scopeLedgerCapacity||entries.some(row=>!Array.isArray(row)||row.length!==2||typeof row[0]!=='string'||!row[0]||row[0].length>200||!Number.isSafeInteger(row[1])||row[1]<0)||new Set(entries.map(row=>row[0])).size!==entries.length)throw new Error('BUDGET_CHECKPOINT_INVALID');
     }
     if([saved.agent_delegations??0,saved.source_review_reservations??0].some(n=>!Number.isSafeInteger(n)||n<0))throw new Error('BUDGET_CHECKPOINT_INVALID');
-    budget.restore({execution_round:saved.execution_round,tool_reservations:saved.tool_reservations,cad_reservations:saved.cad_reservations,reported_tokens:saved.reported_tokens,round_tool_reservations:saved.round_tool_reservations,round_cad_reservations:saved.round_cad_reservations});steps=saved.model_steps??0;taskStartedAt=saved.started_at??taskStartedAt;
+    budget.restore({execution_round:saved.execution_round,tool_reservations:saved.tool_reservations,cad_reservations:saved.cad_reservations,reported_tokens:saved.reported_tokens,round_tool_reservations:saved.round_tool_reservations,round_cad_reservations:saved.round_cad_reservations,model_token_reservations:saved.model_token_reservations});steps=saved.model_steps??0;taskStartedAt=saved.started_at??taskStartedAt;
     for(const [id,n]of scopes.source)if(n>0)scopeSourceCounts.set(id,n);for(const [id,n]of scopes.visual)if(n>0)scopeVisualCounts.set(id,n);
     emit({type:'budget.verification_scopes_restored',ignored_empty_source_scopes:scopes.source.filter(([,n])=>n===0).length,ignored_empty_visual_scopes:scopes.visual.filter(([,n])=>n===0).length,retained_source_scopes:scopeSourceCounts.size,retained_visual_scopes:scopeVisualCounts.size,positive_scope_counts_preserved:true,storage_capacity:scopeLedgerCapacity});
     delegations=saved.agent_delegations??0;sourceReviewReservations=saved.source_review_reservations??0;
@@ -225,6 +229,17 @@ export async function createLiveRuntime(options: LiveOptions) {
     }
     await ctx.plugin(piAi, { providers });
     await ctx.plugin(llmRetry);
+    ctx.on('llm/stream',async function*(request,next){
+      if(!scheduled){yield*next();return;}
+      const profile=options.profiles.find(p=>routeFor(p)===request.provider&&p.model===request.model);
+      if(!profile)throw LlmError.fromFailure({code:'MODEL_REQUEST_ESTIMATE_INVALID',message:'No reviewed output limit for model request'});
+      let estimate:ReturnType<typeof estimateModelRequest>;
+      try{estimate=estimateModelRequest(request,profile.generation.max_output_tokens);}catch{throw LlmError.fromFailure({code:'MODEL_REQUEST_ESTIMATE_INVALID',message:'Model request budget estimate unavailable'});}
+      const reservation=budget.reserveModelTokens(estimate.reserved_tokens);
+      if('stop'in reservation){emit({type:'budget.model_request_blocked',agentId:request.sessionId?String(request.sessionId):undefined,role:profile.role,code:reservation.stop,provider:request.provider,model:request.model,estimate,...budget.snapshot(),dispatched:false,task_caps_unchanged:true});throw LlmError.fromFailure({code:reservation.stop,message:'Remaining task allowance cannot reserve the next model input and output; preserve progress and review request size or explicitly authorized budget'});}
+      emit({type:'budget.model_request_reserved',agentId:request.sessionId?String(request.sessionId):undefined,role:profile.role,provider:request.provider,model:request.model,reservation_id:reservation.id,estimate,...budget.snapshot()});
+      try{yield*next();}finally{budget.releaseModelTokens(reservation.id);emit({type:'budget.model_request_released',agentId:request.sessionId?String(request.sessionId):undefined,role:profile.role,reservation_id:reservation.id,...budget.snapshot()});}
+    },{prepend:true});
     ctx.on('session/event',(session,event)=>{
       if(event.type!=='llm/retry'&&event.type!=='llm/retry-started')return;
       const data=event.data as {failure?:{code?:string};retry?:number;maxRetries?:number;delayMs?:number};
@@ -651,7 +666,10 @@ export async function createLiveRuntime(options: LiveOptions) {
               });
             }});
             let lastActiveTools:string|undefined;
-            agentCtx.systemPrompt.context({ name: 'cader:available', order: 120, required: true,
+            // Available is the current state, not an event log. Durable context
+            // snapshots would copy task/Native/image status on every budget
+            // update. Actual tool feedback stays in the DSH conversation.
+            agentCtx.systemPrompt.section({ name: 'cader:available', order: 120,
               interpolate: false, text: context => {
                 const registered=agentCtx.tools.schemas(agent);
                 const active=context.toolSet?agentCtx.tools.schemas(agent,context.toolSet):registered.filter(tool=>options.toolAvailable?.(tool.name)??true);
@@ -666,7 +684,7 @@ export async function createLiveRuntime(options: LiveOptions) {
                 remaining_tool_calls: scheduled?budget.snapshot().remaining_round_tools:Math.max(0, options.runtime.max_tool_calls - calls),
                 execution_budget: scheduled ? budget.snapshot() : null,
                 ...(request.schedulerPlanningContinuation?{scheduler_planning_slice:{steps:agentSteps,step_slice:request.schedulerStepSlice,renewals:planningRenewals,max_renewals:1,unwritten_only:true}}:{}),
-                continuation_results: continuationResults,
+                continuation_results: {count:continuationResults.length,details:'Actual queued-call observations are retained once in the conversation, not copied into current state'},
                 model_request_timeout_ms:profile.timeout_ms,agent_turn_timeout_ms:turnTimeout,
                 max_parallel_subagents: profile.can_delegate ? pool.limit : 0,
                 image_refs: imageRefs,
@@ -688,7 +706,7 @@ export async function createLiveRuntime(options: LiveOptions) {
                 execution: request.independentEvidence?'Read-only independent evidence worker; Harness controls CAD execution. Use the current supplied evidence scope.':options.executionTools ? 'Program-controlled tools available; request actions and obey approval results. New scratch drawings require no existing DWG or reference image.' : 'No dynamic execution session selected.',
                 document_identity_and_units: request.independentEvidence?'Use the current evidence identity and coordinate frame; no physical scale is inferred.':'not verified; do not assume target identity or units',
               });} });
-            let continued=false;
+            let continued=false,continuationObservationPending=false;
             agentCtx.on('agent/pre-step', async (payload, next) => {
               if(handoff)return {kind:'reject'};
               if(outputTruncated){errorCode='OUTPUT_TRUNCATED';return {kind:'reject'};}
@@ -742,7 +760,7 @@ export async function createLiveRuntime(options: LiveOptions) {
                       return {kind:'reject'};
                     }
                   }
-                }finally{toolSet.dispose();}
+                }finally{toolSet.dispose();continuationObservationPending=continuationResults.length>0;}
               }
               if(request.harnessTask&&profile.role==='main'&&budget.roundExhausted()){
                 handoff={kind:'budget',code:'EXECUTION_ROUND_EXHAUSTED',renewable:true};
@@ -774,7 +792,15 @@ export async function createLiveRuntime(options: LiveOptions) {
               if(repairingSchema){schemaRepairSteps++;emit({type:'agent.schema_repair',agentId:id,role:profile.role,tool:request.schemaRepair!.tool,step:schemaRepairSteps,max_steps:request.schemaRepair!.maxSteps,preserved_fields:request.schemaRepair!.preserveFields??[],scope:'Same reader and source pixels; report submission only; task budgets unchanged'});}
               if(request.cadReview&&profile.role==='vision')visualModelCalls++;
               emit({ type: 'model.step', agentId: id, role: profile.role, model: profile.model });
-              return next();
+              const decision=await next();
+              // The DSH assembly precedes pre-step. Queued dispatch can change
+              // state inside this hook, so retain its ACTUAL result once as a
+              // tool-origin observation rather than a stale Available section.
+              if(continuationObservationPending&&decision.kind==='enter'){
+                continuationObservationPending=false;
+                return{...decision,messages:[...decision.messages,createUserMessage({source:{kind:'cader-tool-continuation'},content:[{type:'text',text:'Program-observed queued-call results after this step was assembled. This is tool evidence, not a user reply, permission or task acceptance. Never replay committed or unknown writes.\n'+JSON.stringify({cader_continuation_observation:{results:continuationResults,execution_budget:budget.snapshot(),execution_state:request.independentEvidence?null:modelExecutionState(options.executionState?.()),task_state:request.independentEvidence?(request.taskState?.()??null):(request.taskState??options.taskState)?.()??null}})}]})]};
+              }
+              return decision;
             });
             agentCtx.on('agent/request-error', async (payload, next) => {
               errorCode = payload.failure.code;

@@ -96,6 +96,8 @@ const hints: Record<string, string> = {
   TASK_TOOL_BUDGET_EXCEEDED: '任务总工具预算已达上限，进度已保留；单轮续期不会重置总预算，尚未通过验收。',
   TASK_CAD_BUDGET_EXCEEDED: '任务总CAD操作预算已达上限，进度已保留；不会重放已确认操作。',
   TASK_TOKEN_BUDGET_EXCEEDED: '任务累计模型token用量达到配置上限，已停止新请求；进度待核验。这是用量限制，不是服务商余额判断。',
+  TASK_TOKEN_REQUEST_BUDGET_INSUFFICIENT: '任务剩余额度不足以预留下一次模型输入与输出，已在请求前暂停；需保留进度，复核上下文或取得明确预算授权。这不表示服务商余额不足。',
+  MODEL_REQUEST_ESTIMATE_INVALID: '无法安全估算下一次模型请求额度，已在请求前暂停；请保留进度并检查请求元数据。',
   EXECUTION_ROUND_LIMIT: '任务执行回合达到总上限，已安全暂停并保留检查点，尚未通过验收。',
   PATCH_EXCEEDS_ROUND_CAPACITY: '整批Patch超过单轮可容纳额度，尚未派发；调整批次大小或预算配置后再核验续跑，不能重放已确认操作。',
   CONTINUATION_OPERATION_FAILED: '未派发请求续跑时失败；已停止后续操作，查看原始执行记录。未知写入必须先对账。',
