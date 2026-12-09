@@ -1035,3 +1035,9 @@ BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm tes
 
 
 BUG271/272提交86437b2的精确双CI48262429628／48262420115均成功，各5项检查；私有continuation-ci-86437b2.json已归档。真实新版本消费仍未执行，原额度耗尽且未获追加授权。
+
+
+2026-12-09 / BUG273：window-context-typecheck通过；首次手工node --test误用tests/unit源码入口，因.js模块路径解析失败（非产品运行故障），日志保留。改为dist/tests/unit后58/58定向通过。新增20项上下文负例后全量1801/1801（0skip，63961.5781ms）、typecheck、smoke通过。随后新增实际DSH确定性模型两例：2次真实组件capture callback／3次确定性模型响应，复核复用相同image_ref，pass与仍uncertain分别按原条件接受或拒绝，实际预留归零；30/30定向通过。以上不是付费API或真实AutoCAD验收，最终全量另记。
+
+
+BUG273最终pnpm typecheck、pnpm test 1803/1803（0skip，66221.7243ms）、pnpm smoke通过，window-context-final-r2-*原日志保留。22项新增用例包含2项实际DSH确定性流；Python/MCP产品未变。真实新机制消费及精确CI另记。

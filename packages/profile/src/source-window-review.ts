@@ -14,7 +14,7 @@ import type {SourceUserFacts} from './source-user-facts.js';
 type Runtime=Awaited<ReturnType<typeof createLiveRuntime>>;
 type Review=Awaited<ReturnType<Runtime['reviewCadView']>>;
 type WindowScope=ReturnType<typeof sourceWindowReviewScope>;
-type PairPart={scope:WindowScope['binding'];review:Review;initial_review?:Review;source_groundings?:{defect_index:number;evidence:SourceGroundingEvidence}[];local_reviews?:{defect_index:number;scope:WindowScope['binding'];review:Review}[];pending_local_scopes?:{defect_index:number;scope:WindowScope['binding']}[]};
+type PairPart={scope:WindowScope['binding'];review:Review;initial_review?:Review;initial_context_review?:Review;context_reconciliation?:{version:1;neighbors:{part:number;scope_id:string;review_sha256:string}[]};source_groundings?:{defect_index:number;evidence:SourceGroundingEvidence}[];local_reviews?:{defect_index:number;scope:WindowScope['binding'];review:Review}[];pending_local_scopes?:{defect_index:number;scope:WindowScope['binding']}[]};
 function detailRequirements(targets:readonly RetainedSourceDetailTarget[],crop:{left:number;top:number;width:number;height:number}){
  return targets.flatMap(target=>{
   const left=Math.max(target.crop.left,crop.left),top=Math.max(target.crop.top,crop.top),right=Math.min(target.crop.left+target.crop.width,crop.left+crop.width),bottom=Math.min(target.crop.top+target.crop.height,crop.top+crop.height);
@@ -22,6 +22,9 @@ function detailRequirements(targets:readonly RetainedSourceDetailTarget[],crop:{
   const claims=target.claims.map(c=>({...c,defects:c.defects.map(raw=>{const d=raw as any;return{type:d?.type,evidence:d?.evidence,reference_target:d?.reference_target};})}));
   return[{id:sourceDetailCheckId(target),description:'独立复核指定高清细节。旧主张只是待证假设，不是标准答案；用本次真实A/B像素确认或否定。pass表示本片段实际差异不存在且可核验，不是已看过；不清楚应uncertain。只核验当前裁片可见交集，不为不可见部分作结论；其它片段另验。完整对象的原图像素框：'+JSON.stringify(target.crop)+'；本次Image A可见交集的0..1框：'+JSON.stringify([[(left-crop.left)/crop.width,(top-crop.top)/crop.height],[(right-crop.left)/crop.width,(bottom-crop.top)/crop.height]])+'。已移除旧猜测坐标与实体ID，勿把旧说法当作像素事实：'+JSON.stringify(claims)}];
  });
+}
+function windowRequirements(focus:readonly RetainedSourceDetailTarget[],crop:{left:number;top:number;width:number;height:number},facts:ReturnType<typeof scopedSourceUserFacts>){
+ return [{id:'indexed_region_fidelity',description:'核对当前原图A与CAD图B全部可见内容：符号含义、文字/数值/小数点、必要线宽、相对布局和窗口内连接一致，无遗漏或新增。允许未指定的字体、抗锯齿和源像素矢量近似差异，不能以近似为由豁免文字错误、缺线、错误连接或不可读内容。同窗边界的共同截断是预期取景，跨窗完整性及全图连接另验。每项缺陷提供本次Image A局部0..1的source_bounds。'},...detailRequirements(focus,crop),...sourceFrameVisualRequirements(facts)];
 }
 export interface SourceWindowPairBundle {
  contract:'cader-source-window-pairs/1';grounding_revision?:typeof SOURCE_GROUNDING_REVISION;parent_scope:WindowScope['binding'];
@@ -73,6 +76,21 @@ export function sourceWindowPairScopes(index:ReferenceIndex,tile:number,entities
  return {parent,parts};
 }
 
+function acceptedPairReview(review:Review,scope:WindowScope['binding'],index:ReferenceIndex,document:string,before:string,after:string,sourceUserFacts?:SourceUserFacts){
+ const evidence=review.evidence as any;
+ return sourceDigest(evidence?.review_scope)===sourceDigest(scope)&&scopedNativeWindowContainsTargets(evidence)&&/^[a-f0-9]{64}$/.test(evidence?.sha256??'')&&Math.max(evidence?.width??0,evidence?.height??0)>=2048&&evidence?.capture_receipt?.stage==='complete'&&evidence?.capture_receipt?.mutation_uncertain===false&&evidence?.capture_receipt?.restoration_verified===true&&evidence?.capture_receipt?.cleanup_verified===true&&sourceBatchReviewAccepted(review,index.source.sha256,document,before,after,'indexed_region_fidelity')&&sourceFrameVisualRequirements(scopedSourceUserFacts(sourceUserFacts,index.source.sha256,scope.view.sourceView.crop)).every(r=>review.structured?.checklist.some(c=>c.requirement_id===r.id&&c.status==='pass'));
+}
+/** Only original, already passing adjacent pairs may supply context. Never
+ * chain reconsiderations or use a stale/failed/foreign report as a vote. */
+function contextNeighbors(parts:PairPart[],i:number,index:ReferenceIndex,document:string,before:string,after:string,facts?:SourceUserFacts){
+ const crop=parts[i]!.scope.view.sourceView.crop;
+ return [i-1,i+1].filter(j=>{
+  const p=parts[j];if(!p||p.initial_review||p.initial_context_review||p.local_reviews?.length||p.pending_local_scopes?.length)return false;
+  const other=p.scope.view.sourceView.crop;
+  return Math.max(crop.left,other.left)<=Math.min(crop.left+crop.width,other.left+other.width)&&Math.max(crop.top,other.top)<=Math.min(crop.top+crop.height,other.top+other.height)&&acceptedPairReview(p.review,p.scope,index,document,before,after,facts);
+ }).map(j=>({part:j,scope_id:parts[j]!.scope.id,review_sha256:sourceDigest(parts[j]!.review)}));
+}
+
 export async function reviewSourceWindowPairs(options:{runtime:Pick<Runtime,'setVerificationScope'|'reviewCadView'>&Partial<Pick<Runtime,'reassessCadView'|'locateSourceDefect'|'invalidateSourceGrounding'>>;index:ReferenceIndex;tile:number;entities:Record<string,any>[];document:string;snapshot:string;sourcePath:string;task:string;signal?:AbortSignal;requiredDetails?:readonly RetainedSourceDetailTarget[];focusTarget?:RetainedSourceDetailTarget;focusTargets?:readonly RetainedSourceDetailTarget[];sourceUserFacts?:SourceUserFacts;onReview?:(review:Review,part:number,bundle:SourceWindowPairBundle,retainedKey?:string)=>Promise<void>|void}):Promise<SourceWindowPairBundle>{
  const focus=options.focusTargets??(options.focusTarget?[options.focusTarget]:[]),keys=focus.map(t=>t.key).sort();
  const {parent,parts}=sourceWindowPairScopes(options.index,options.tile,options.entities,options.document,options.snapshot,keys);
@@ -86,9 +104,7 @@ export async function reviewSourceWindowPairs(options:{runtime:Pick<Runtime,'set
   // The stable evidence binding preserves same-epoch limits across resumes.
   const part=parts[i]!,partFacts=scopedSourceUserFacts(options.sourceUserFacts,options.index.source.sha256,part.view.sourceView.crop);
   options.runtime.setVerificationScope('source-region-full:'+(partFacts?sourceDigest({scope:part.binding.id,source_user_facts_sha256:partFacts.sha256}):part.binding.id));
-  const requirements=[{id:'indexed_region_fidelity',description:'核对当前原图A与CAD图B全部可见内容：符号含义、文字/数值/小数点、必要线宽、相对布局和窗口内连接一致，无遗漏或新增。允许未指定的字体、抗锯齿和源像素矢量近似差异，不能以近似为由豁免文字错误、缺线、错误连接或不可读内容。同窗边界的共同截断是预期取景，跨窗完整性及全图连接另验。每项缺陷提供本次Image A局部0..1的source_bounds。'}];
-  requirements.push(...detailRequirements(focus,part.view.sourceView.crop));
-  requirements.push(...sourceFrameVisualRequirements(partFacts));
+  const requirements=windowRequirements(focus,part.view.sourceView.crop,partFacts);
   const question={review_scope:part.binding,source_user_facts:partFacts,requirements,original_request:options.task,entity_snapshot:[],native_snapshot_summary:part.binding.native_window_catalog,verification_scope:'independent-source-window-pair',note:'Only this single A/B pair is supplied. Inspect every visible source detail, including content without matching Native geometry. checked_entity_ids and defect entity_ids must be empty. No individual pixel/entity mapping is claimed; every other part must independently pass before the whole window can pass.'};
   const review=await options.runtime.reviewCadView(JSON.stringify(question),options.signal,options.sourcePath,undefined,part.view);
   const entry:PairPart={scope:part.binding,review};result.parts.push(entry);await options.onReview?.(review,i,result);
@@ -115,6 +131,20 @@ export async function reviewSourceWindowPairs(options:{runtime:Pick<Runtime,'set
    await options.onReview?.(entry.review,i,result);
   }
  }
+ // Uncertainty without a localized defect is not an edit target. Reuse an
+ // actually reviewed adjacent pair to clarify common crop boundaries, then
+ // independently reconsider the SAME original capture once. No new screenshot,
+ // synthesized pass or weaker original requirement is introduced.
+ if(options.runtime.reassessCadView)for(let i=0;i<result.parts.length;i++){
+  const entry=result.parts[i]!,first=entry.review;
+  if(!first.review_valid||first.structured?.verdict!=='uncertain'||first.structured.defects.length||entry.initial_review)continue;
+  const neighbors=contextNeighbors(result.parts,i,options.index,options.document,options.snapshot,options.snapshot,options.sourceUserFacts);if(!neighbors.length)continue;
+  entry.initial_context_review=first;entry.context_reconciliation={version:1,neighbors};await options.onReview?.(first,i,result);
+  const part=parts[i]!,partFacts=scopedSourceUserFacts(options.sourceUserFacts,options.index.source.sha256,part.view.sourceView.crop);
+  options.runtime.setVerificationScope('source-context-reconciliation:'+sourceDigest({scope:part.binding.id,source_user_facts_sha256:partFacts?.sha256}));
+  entry.review=await options.runtime.reassessCadView(JSON.stringify({review_scope:part.binding,source_user_facts:partFacts,original_request:options.task,requirements:windowRequirements(focus,part.view.sourceView.crop,partFacts),entity_snapshot:[],native_snapshot_summary:part.binding.native_window_catalog,verification_scope:'independent-source-window-context-reconciliation',previous_uncertainties:first.structured.uncertainties,adjacent_evidence:neighbors.map(n=>{const p=result.parts[n.part]!;return{...n,source_crop:p.scope.view.sourceView.crop,image_ref:p.review.image_ref,image_sha256:(p.review.evidence as any).sha256,report:p.review.structured,authority:'Independent current adjacent A/B report; context only, not approval of this original pair'};}),note:'Reinspect the SAME original A/B capture. Adjacent current paired reports can explain a boundary-cut remainder; they cannot replace visible evidence or approve this pair. Do not inherit their verdict or invent pixels. Keep any unresolved required content uncertain. Every original pair and retained detail must independently pass.'}),first.image_ref,options.signal,options.sourcePath,undefined,part.view);
+  await options.onReview?.(entry.review,i,result);
+ }
  // Current overview passes cannot erase unresolved, finer evidence. Reuse the
  // same real capture/grounding/reconciliation path for fresh focused pairs.
  if(result.required_details?.length&&result.parts.every(p=>p.review.review_valid&&p.review.structured?.verdict==='pass'&&(p.local_reviews??[]).every(l=>l.review.review_valid&&l.review.structured?.verdict==='pass'))){
@@ -134,7 +164,7 @@ export function sourceWindowPairsAccepted(bundle:SourceWindowPairBundle,index:Re
  try{const facts=scopedSourceUserFacts(sourceUserFacts,index.source.sha256,sourceWindowReviewScope(index,tile,entities,document,before).view.sourceView.crop);if(bundle.source_user_facts_sha256!==facts?.sha256)return false;}catch{return false;}
  let expected:ReturnType<typeof sourceWindowPairScopes>;try{expected=sourceWindowPairScopes(index,tile,entities,document,before,bundle.focus_target_keys??[]);}catch{return false;}
  if(sourceDigest(bundle.parent_scope)!==sourceDigest(expected.parent.binding)||bundle.parts.length!==expected.parts.length)return false;
- const accepted=(review:Review,scope:WindowScope['binding'])=>{const evidence=review.evidence as any;return sourceDigest(evidence?.review_scope)===sourceDigest(scope)&&scopedNativeWindowContainsTargets(evidence)&&/^[a-f0-9]{64}$/.test(evidence?.sha256??'')&&Math.max(evidence?.width??0,evidence?.height??0)>=2048&&evidence?.capture_receipt?.stage==='complete'&&evidence?.capture_receipt?.mutation_uncertain===false&&evidence?.capture_receipt?.restoration_verified===true&&evidence?.capture_receipt?.cleanup_verified===true&&sourceBatchReviewAccepted(review,index.source.sha256,document,before,after,'indexed_region_fidelity')&&sourceFrameVisualRequirements(scopedSourceUserFacts(sourceUserFacts,index.source.sha256,scope.view.sourceView.crop)).every(r=>review.structured?.checklist.some(c=>c.requirement_id===r.id&&c.status==='pass'));};
+ const accepted=(review:Review,scope:WindowScope['binding'])=>acceptedPairReview(review,scope,index,document,before,after,sourceUserFacts);
  if(requiredDetails.some(target=>!bundle.required_details?.some(d=>sourceDigest(d.target)===sourceDigest(target))))return false;
  if(bundle.required_details){
   if(new Set(bundle.required_details.map(d=>d.target?.key)).size!==bundle.required_details.length)return false;
@@ -143,6 +173,10 @@ export function sourceWindowPairsAccepted(bundle:SourceWindowPairBundle,index:Re
  if(bundle.detail_groups&&(new Set(bundle.detail_groups.map(g=>g.group.key)).size!==bundle.detail_groups.length||bundle.detail_groups.some(g=>!bundle.required_details?.some(d=>d.group_key===g.group.key))))return false;
  return bundle.parts.every((part,i)=>{
   if(sourceDigest(part.scope)!==sourceDigest(expected.parts[i]!.binding)||part.pending_local_scopes?.length||!accepted(part.review,part.scope))return false;
+  if(part.initial_context_review){
+   const initial=part.initial_context_review,neighbors=contextNeighbors(bundle.parts,i,index,document,before,after,sourceUserFacts);
+   if(part.initial_review||!initial.review_valid||initial.structured?.verdict!=='uncertain'||initial.structured.defects.length||initial.image_ref!==part.review.image_ref||(initial.evidence as any).sha256!==(part.review.evidence as any).sha256||sourceDigest((initial.evidence as any).review_scope)!==sourceDigest(part.scope)||!neighbors.length||sourceDigest(part.context_reconciliation)!==sourceDigest({version:1,neighbors}))return false;
+  }else if(part.context_reconciliation)return false;
   if(!part.initial_review)return !part.local_reviews?.length;
   const initial=part.initial_review,defects=initial.structured?.defects;
   if(!initial.review_valid||initial.structured?.verdict==='pass'||!defects?.length||part.local_reviews?.length!==defects.length||initial.image_ref!==part.review.image_ref||(initial.evidence as any).sha256!==(part.review.evidence as any).sha256||sourceDigest((initial.evidence as any).review_scope)!==sourceDigest(part.scope))return false;

@@ -21,6 +21,21 @@ function png(w:number,h:number){
  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',header),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);
 }
 
+for(const outcome of ['pass','uncertain']as const)test('actual DSH reconciles adjacent context with the same capture: '+outcome,async()=>{
+ const root=process.cwd(),dir=resolve('.cader/tests/source-window-context-runtime-'+outcome);await mkdir(dir,{recursive:true});
+ const image=join(dir,'source.png');await writeFile(image,png(2048,2048));const sha=createHash('sha256').update(await readFile(image)).digest('hex'),config=await loadConfig(root);
+ process.env.CADER_PAIR_CONTEXT_FIXTURE='offline-fixture';let captures=0,models=0,attachments=0;
+ const runtime=await createLiveRuntime({...config,root,runDirectory:dir,profiles:config.profiles.map(p=>({...p,api_key_env:'CADER_PAIR_CONTEXT_FIXTURE'})),onEvent:e=>{if(e.type==='image.attached')attachments++;},captureCadView:async(_s,view)=>{captures++;return{path:image,evidence:{document:'owned',...fixtureWindowEvidence({view}),sha256:sha}};}});
+ runtime.ctx.on('llm/stream',async function*(request):AsyncGenerator<StreamChunk>{
+  models++;const schema:any=request.tools!.find(t=>t.name==='cader_submit_visual_report')!.parameters,ids:string[]=schema.properties.checklist.items.properties.requirement_id.enum;
+  if(models===3){assert.match(JSON.stringify(request.messages),/independent-source-window-context-reconciliation/);assert.match(JSON.stringify(request.messages),/adjacent_evidence/);}
+  const verdict=models===1?'uncertain':models===3?outcome:'pass',id=('context-'+models)as any,args=JSON.stringify({scope_id:schema.properties.scope_id.const,checked_entity_ids:[],verdict,defects:[],checklist:ids.map(requirement_id=>({requirement_id,status:verdict,evidence:'Deterministic source-boundary fixture only'})),uncertainties:verdict==='uncertain'?['Boundary-cut observation is not resolved']:[]});
+  yield{type:'block-start',index:0,blockType:'tool-call'};yield{type:'tool-call-delta',index:0,id,name:'cader_submit_visual_report',argumentsDelta:args};yield{type:'block-end',index:0,block:{type:'tool-call',id,name:'cader_submit_visual_report',arguments:args}};yield{type:'finish',reason:{kind:'tool-calls'}};
+ });
+ const index:any={source:{sha256:sha,width:2048,height:2048},tiles:[{owner:[0,0,2048,2048],view:[0,0,2048,2048]}]},entities=[{object_id:1,bounding_box:{min:[0,0,0],max:[1000,1000,0]}}];
+ try{runtime.enableTaskBudget();const bundle=await reviewSourceWindowPairs({runtime,index,tile:0,entities,document:'owned',snapshot:'state',sourcePath:image,task:'Generic original drawing'});assert.equal(captures,2);assert.equal(models,3);assert.equal(attachments,6);assert.equal(bundle.parts[0]!.initial_context_review!.structured!.verdict,'uncertain');assert.equal(bundle.parts[0]!.initial_context_review!.image_ref,bundle.parts[0]!.review.image_ref);assert.equal(sourceWindowPairsAccepted(bundle,index,0,entities,'owned','state','state'),outcome==='pass');assert.equal(runtime.budgetState().model_token_reservations,0);}finally{await runtime.dispose();}
+});
+
 for(const shared of [false,true])for(const frames of (shared?[false,true]:[false]))test('actual DSH retains fine obligations beyond passing overview pairs: shared='+shared+' frames='+frames,async()=>{
  const root=process.cwd(),dir=resolve('.cader/tests/source-retained-detail-runtime-'+shared+'-'+frames);await mkdir(dir,{recursive:true});
  const image=join(dir,'source.png');await writeFile(image,png(2048,2048));const sha=createHash('sha256').update(await readFile(image)).digest('hex'),config=await loadConfig(root);

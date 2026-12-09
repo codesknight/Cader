@@ -1063,3 +1063,12 @@ confirmed：118真实Main后段总输入约47K增长至322K，qualityTaskContext
 confirmed：118最终实际256223548 tokens，比256M上限多223548；旧实现事后停止但未在请求前预留。全部实际用量保留，付费请求停止，不能因仅批准延时而继续花费。修复在现有llm/stream入口前估算当前文本/Schema/历史、图片像素及输出上限，同一ExecutionBudget共享在途预留；不足时TASK_TOKEN_REQUEST_BUDGET_INSUFFICIENT，估计不可得时MODEL_REQUEST_ESTIMATE_INVALID，均派发前停止。结束/失败释放预留，现有provider实际usage单次结算，带在途预留的检查点拒绝恢复。
 
 估算不是精确分词或供应商计费保证；不虚构失败调用usage、不钳制超额实际用量。并发Main/worker不得重复消费同一余额。9项新增用例涵盖真实DSH拒绝派发、共享并发、释放、结算和恢复负例；无真实付费新代码调用，因为原额度已用尽。修复不提高任务上限，不改变MCP/源图/Native/视觉验收。最终1781项、typecheck和组件smoke通过，精确CI另记。
+
+
+## BUG273：无坐标的窗口uncertain没有相邻证据复核入口
+
+confirmed调度缺口：真实119的首个新窗口part0有效uncertain/defects=[]，报告称边缘标注无法完整核对；重叠part1有效pass且涵盖该边缘上下文。旧reviewSourceWindowPairs仅对带source_bounds的defect做高清定位/复核；无defect的uncertain最终SOURCE_PATH_REFINEMENT_NO_LOCAL_TARGET，安全保存但不能消除疑问。边界原因来自真实报告，不将其当作已独立证明的图纸正确性，也不把part1 pass自动升级为part0 pass。
+
+新增可审计的上下文复核：仅原有效uncertain且无defect、存在当前有效通过的相邻实际pair时，保留initial_context_review及相邻scope/report摘要，再经原reassessCadView对同一原截图独立复核一次。原始完整requirement、细节、用户事实、文档/source/Native前后门不变，新的原pair必须真实pass。相邻fail/invalid/foreign、先经复核的相邻报告、非相邻图和循环证明不获使用；接受时重算scope、报告摘要及同截图身份，取消/仍uncertain/失败仍待验。稳定epoch预算键不包含可刷新的报告ID，防止重拍重开换键购买更多投票。没有新增截图、固定图纸坐标、字段推断或用户事实。
+
+20项纯组件边界测试加2项实际DSH确定性流测试，覆盖取消/旧图/错源/篡改/总Native变化/循环依赖及不增加截图。首次测试命令误指向源码而非编译产物，模块入口失败，已使用dist/tests/unit纠正并保留原日志。58项定向、1801项全量通过；增加实际DSH两例后30项定向通过，最终1803项及真实原图复验后续另记。119旧进程已安全保存，未热更新；新机制尚未真实付费消费。

@@ -1116,3 +1116,6 @@ MainAgent配置的generation.progressive_reasoning_effort对Harness渐进阶段�
 
 
 Available任务、预算和图片状态每步只装配当前快照，原工具结果保留在对话中；queued续执行结果以明确的程序工具观察反馈，不代表用户授权。绘图任务在每次模型请求前共享预留输入估计和输出额度；不足返回`TASK_TOKEN_REQUEST_BUDGET_INSUFFICIENT`，无法估计返回`MODEL_REQUEST_ESTIMATE_INVALID`，交回Scheduler保留进度。预估不是精确计费保证，实际provider用量始终累计，超额也不抹去；不会自动提高任务总上限。请求结束或失败释放在途预留，带非零`model_token_reservations`的检查点不能当作已结算状态恢复。旧进程需受控加载新版本，不能热改用量或绕过原验收。
+
+
+完整窗口的一个裁片若有效但待确认、没有具体缺陷，Harness可复用当前相邻裁片的有效通过证据，对同一原截图做一次独立上下文复核。原完整条件不变；新报告仍须明确通过，失败/取消/继续待确认均不能完成任务。旧报告、相邻证据绑定和复核结果保留，Native/source变更、无有效相邻证据或循环证明不会放行，也不追加截图或重置重试额度。细节和整图验收仍单独必需。
