@@ -1072,3 +1072,12 @@ confirmed调度缺口：真实119的首个新窗口part0有效uncertain/defects=
 新增可审计的上下文复核：仅原有效uncertain且无defect、存在当前有效通过的相邻实际pair时，保留initial_context_review及相邻scope/report摘要，再经原reassessCadView对同一原截图独立复核一次。原始完整requirement、细节、用户事实、文档/source/Native前后门不变，新的原pair必须真实pass。相邻fail/invalid/foreign、先经复核的相邻报告、非相邻图和循环证明不获使用；接受时重算scope、报告摘要及同截图身份，取消/仍uncertain/失败仍待验。稳定epoch预算键不包含可刷新的报告ID，防止重拍重开换键购买更多投票。没有新增截图、固定图纸坐标、字段推断或用户事实。
 
 20项纯组件边界测试加2项实际DSH确定性流测试，覆盖取消/旧图/错源/篡改/总Native变化/循环依赖及不增加截图。首次测试命令误指向源码而非编译产物，模块入口失败，已使用dist/tests/unit纠正并保留原日志。58项定向、1801项全量通过；增加实际DSH两例后30项定向通过，最终1803项及真实原图复验后续另记。119旧进程已安全保存，未热更新；新机制尚未真实付费消费。
+
+
+## BUG274：Python源几何检查仍对历史outside应用256点新提案限制
+
+confirmed代码与离线负例：BUG270已修复TS编译器历史outside容量，但Python geometry_support对items+outside统一检查points<=256。通用测试中的257/4096点精确历史路径仍SOURCE_GEOMETRY_SUPPORT_PATH_INVALID；一条长路径穿入内部也在错误的容量门提前失败。旧实现3负例失败、4边界通过，0模型/0CAD。真实120当前未命中此路径，不冒称已实机复现；这是已确认的跨层契约缺口。
+
+在独立codex/preserved-path-python工作树修复，当前任务使用的根辅助程序保持未变。按角色选择上限：新items256，历史outside沿ReferenceIndex既有4096；不近似、不拆点、不变宽/闭合，原总点数8192、outside48、端口128及内部穿越/源支持/灰度/拓扑门不变。新增Python/TS常量一致检查，以及开/闭256/257/4096点的真实本地几何+灰度检查、4097拒绝、新提案257拒绝、总容量和穿入内部拒绝，10项回归覆盖。
+
+31项定向、195项Python、1803项JS、类型检查、DSH组件smoke及真正离线MCP协议3检查通过。首次测试行过长已格式化；离线依赖缓存不全，随后安装锁定依赖成功；最初python -m cli没有执行console main，未当作有效smoke，改用cader-mcp smoke获得实际discovery/round-trip/error-propagation证据。上游lifespan forward-reference警告保留。候选未集成到正在运行的120，精确CI与新代码真实消费另记。

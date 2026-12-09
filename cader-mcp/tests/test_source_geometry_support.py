@@ -1,9 +1,12 @@
 import copy
 import hashlib
+import math
+import re
+from pathlib import Path
 
 import pytest
 
-from cader_mcp.source_geometry_support import geometry_support
+from cader_mcp.source_geometry_support import MAX_PRESERVED_PATH_POINTS, geometry_support
 
 np = pytest.importorskip("numpy")
 cv2 = pytest.importorskip("cv2")
@@ -107,6 +110,72 @@ def test_new_inside_candidate_still_rejects_excessive_width(tmp_path):
     _, path, request = fixture(tmp_path)
     request["items"][0]["stroke_width"] = 24.532
     with pytest.raises(ValueError, match="SOURCE_GEOMETRY_SUPPORT_TARGET_OUTSIDE"):
+        geometry_support(path, request)
+
+
+def preserved_path(points, *, closed=True):
+    return {
+        "id": "preserved",
+        "kind": "path",
+        "points": [
+            [
+                10 + 2 * math.cos(i * 2 * math.pi / points),
+                10 + 2 * math.sin(i * 2 * math.pi / points),
+            ]
+            for i in range(points)
+        ],
+        "closed": closed,
+        "stroke_width": 1,
+    }
+
+
+def test_preserved_path_contract_matches_the_existing_typescript_index():
+    root = Path(__file__).resolve().parents[2]
+    text = (root / "packages/dsh-adapter/src/reference-index.ts").read_text(encoding="utf-8")
+    match = re.search(r"export const MAX_REFERENCE_PATH_POINTS = (\d+);", text)
+    assert match and int(match[1]) == MAX_PRESERVED_PATH_POINTS
+
+
+@pytest.mark.parametrize("points", [256, 257, 4096])
+@pytest.mark.parametrize("closed", [False, True])
+def test_preserved_long_path_is_exact_context_not_a_new_proposal(tmp_path, points, closed):
+    from cader_mcp.source_geometry_fidelity import geometry_fidelity
+
+    _, path, request = fixture(tmp_path)
+    request["outside"] = [preserved_path(points, closed=closed)]
+    original = copy.deepcopy(request)
+    report = geometry_fidelity(path, request)
+    assert report["geometry_supported"]
+    assert report["quality_accepted"] is False
+    assert request == original
+
+
+def test_new_model_proposal_still_has_256_point_limit(tmp_path):
+    _, path, request = fixture(tmp_path)
+    request["items"][0]["points"] = (request["items"][0]["points"] * 65)[:257]
+    with pytest.raises(ValueError, match="SOURCE_GEOMETRY_SUPPORT_PATH_INVALID"):
+        geometry_support(path, request)
+
+
+def test_preserved_path_point_and_aggregate_caps_remain_bounded(tmp_path):
+    _, path, request = fixture(tmp_path)
+    request["outside"] = [preserved_path(4097)]
+    with pytest.raises(ValueError, match="SOURCE_GEOMETRY_SUPPORT_PATH_INVALID"):
+        geometry_support(path, request)
+    request["outside"] = [{**preserved_path(4096), "id": str(i)} for i in range(3)]
+    with pytest.raises(ValueError, match="SOURCE_GEOMETRY_SUPPORT_CAPACITY"):
+        geometry_support(path, request)
+
+
+def test_long_exterior_still_cannot_supply_missing_interior_geometry(tmp_path):
+    _, path, request = fixture(tmp_path)
+    request["outside"] = [
+        {
+            **preserved_path(300, closed=False),
+            "points": [[i * 140 / 299, 50] for i in range(300)],
+        }
+    ]
+    with pytest.raises(ValueError, match="SOURCE_GEOMETRY_EXTERIOR_CONTAINS_INTERIOR"):
         geometry_support(path, request)
 
 

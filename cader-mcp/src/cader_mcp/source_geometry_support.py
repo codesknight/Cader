@@ -4,6 +4,10 @@ import hashlib
 import math
 from pathlib import Path
 
+# Same preserved-path contract as ReferenceIndex.MAX_REFERENCE_PATH_POINTS.
+# These are exact old geometry, never newly admitted model proposals.
+MAX_PRESERVED_PATH_POINTS = 4096
+
 
 def geometry_support(image_path, request):
     import cv2
@@ -39,9 +43,10 @@ def geometry_support(image_path, request):
     paths = items + outside
     if sum(len(p.get("points", [])) for p in paths) > 8192:
         raise ValueError("SOURCE_GEOMETRY_SUPPORT_CAPACITY")
-    for p in paths:
+    for position, p in enumerate(paths):
+        point_limit = 256 if position < len(items) else MAX_PRESERVED_PATH_POINTS
         if (
-            not 2 <= len(p.get("points", [])) <= 256
+            not 2 <= len(p.get("points", [])) <= point_limit
             or type(p.get("closed")) is not bool
             or not math.isfinite(p.get("stroke_width", 0))
             or p["stroke_width"] <= 0

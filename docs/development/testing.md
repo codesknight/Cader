@@ -1044,3 +1044,8 @@ BUG273最终pnpm typecheck、pnpm test 1803/1803（0skip，66221.7243ms）、pnp
 
 
 BUG273提交3e5381b精确双CI48271225800／48271216696成功，每组5项跨平台检查。119严格保存核对3777实体全未变、Saved=true、0unknown，0额外Native变更，400797ms；真实新机制待120实际消费，不因CI或恢复启动宣称视觉/整图通过。
+
+
+2026-12-09 / BUG274 / 独立工作树：旧版通用跨层契约负例3失败/4通过；新增outside4096与新proposal256各自边界、开闭路径、aggregate8192、真实geometry_fidelity和TS常量一致检查。uv run --no-sync --project cader-mcp pytest -q cader-mcp/tests/test_source_geometry_support.py：31通过；完整pytest：195通过（13.41s，无skip）；ruff check／ruff format --check最终通过（41文件）。使用子进程PYTHONPATH指向工作树，UV_PROJECT_ENVIRONMENT借用既有环境且--no-sync不改editable安装；实际module.__file__已核对为工作树，运行根辅助程序无diff。
+
+pnpm install --offline因C盘store缺tarball失败，保留日志；按锁定依赖正常install --ignore-scripts成功（37.7s），pnpm typecheck与pnpm test1803/1803（0skip，103580.7595ms）通过，pnpm smoke组件通过。python -m cader_mcp.cli空输出不算有效smoke；uv run --no-sync --project cader-mcp cader-mcp smoke实际三项协议检查通过，上游Pydantic forward-reference警告保留。以上均为离线/确定性测试，不是付费模型或AutoCAD验收；运行中120未加载候选。完整原日志legacy-geometry-worktree-*在原始工作目录私有运行区。

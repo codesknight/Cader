@@ -1119,3 +1119,6 @@ Available assembles only the current task, budget and image snapshot for each st
 
 
 For a valid uncertain window pair without a concrete defect, the Harness may reuse an already passing current adjacent pair as context for one independent reconsideration of the same original capture. Original requirements remain identical and the reconsidered pair must explicitly pass; failure, cancellation or continued uncertainty stays pending. Original reports, adjacent bindings and reconsideration results remain auditable. Changed Native/source state, missing valid neighbors or circular evidence cannot release acceptance. This adds no capture or renewed retry allowance, and retained details and full-drawing acceptance remain mandatory.
+
+
+Precisely preserved exterior paths use the existing4096-point contract in both TypeScript and Python source checks; new model proposals remain limited to256 points. Entering another validation layer does not turn historical geometry into a new proposal or simplify/split it. Aggregate resource caps, exterior/interior separation, source coverage, grayscale, topology, Native and visual checks remain mandatory.
