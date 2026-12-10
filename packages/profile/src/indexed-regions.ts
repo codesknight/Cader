@@ -6,6 +6,7 @@ import{scopedGeometryClassifications}from'@cader/dsh-adapter';
 import{assertSourceFrameCandidate}from'./source-frame-target.js';
 import{pendingSourceGeometryQuestions,pendingConfirmedSourceGeometryOwner}from'./source-geometry-confirmation.js';
 import {sourceQueryBounds,sourceQueryFrame,sourceNormalizedPorts} from './source-query-frame.js';
+import {scheduleSourceQueryOwnerHandoff} from './source-query-owner.js';
 import {MAX_SOURCE_GEOMETRY_SHAPES,sourceGeometryScopeFeedback} from './source-geometry-primitives.js';
 import {matchingSourceLabelConfirmation,pendingSourceLabelQuestions,sourceLabelConfirmationMemberships,pendingConfirmedSourceLabelOwner} from './source-label-confirmation.js';
 import {knownSourceTexts,knownSourceTextObservation,assertSourceTextRefitScope} from './source-text-inspection.js';
@@ -679,11 +680,17 @@ export async function runIndexedRegions(c: Context) {
             const continuingPrefix=Boolean(work.pending_source_geometry?.repair_round===(c.textRepairCycle??0))||Boolean(work.pending_source_label?.repair_round===(c.textRepairCycle??0))||local.some(i=>{const pending=work.items[i.id]!.pending_path_revision;return pending&&pending.repair_round===(c.textRepairCycle??0);});
             const savedPass=region.source_path_group_state,repairReport=region.source_path_pending_review??region.window_review,repairEvidence=sourcePathRepairEvidenceKey(index,work,tile,repairReport,savedPass?.evidence_sha256);
             if(typeof runtime.locateSourceDefect==='function'&&!continuingPrefix&&(repairReport as any)?.contract==='cader-source-window-pairs/1'&&(repairReport as any)?.grounding_revision!==SOURCE_GROUNDING_REVISION){(region.source_path_review_history??=[]).push({reason:'SOURCE_LEGACY_LOCATION_UNVERIFIED',review:structuredClone(repairReport),group_state:structuredClone(savedPass??null),quality_accepted:false});region.source_path_repair_requested=false;delete region.source_path_pending_review;delete region.source_path_group_state;region.status='awaiting_region_review';c.emit({type:'task.source_review_handoff',reason:'SOURCE_FRESH_TARGET_LOCALIZATION_REQUIRED',region:region.id,quality_accepted:false});await c.persist();continue;}
-            if(savedPass?.groups?.length&&savedPass.round===(c.textRepairCycle??0)&&savedPass.evidence_sha256===repairEvidence&&savedPass.groups.some((_,i)=>!savedPass.attempted.includes(i)))c.pathRepairPassActive=true;
+            if(savedPass?.groups?.length&&!savedPass.query_owner_queued&&savedPass.round===(c.textRepairCycle??0)&&savedPass.evidence_sha256===repairEvidence&&savedPass.groups.some((_,i)=>!savedPass.attempted.includes(i)))c.pathRepairPassActive=true;
             const samePass=c.pathRepairPassActive&&region.source_path_group_state?.round===(c.textRepairCycle??0);
             if((!sourceBatch.canRefinePath&&!sourceBatch.canRefineText)||!continuingPrefix&&(!c.pathRepairPassActive&&(c.textRepairCycle??0)>=maxRounds||!samePass&&(region.source_path_repair_attempts??0)>=maxRounds)){region.status='blocked';region.failure='SOURCE_PATH_REFINEMENT_LIMIT_OR_UNAVAILABLE';await c.persist();continue;}
+            if(!continuingPrefix&&!owner.facts().frozen&&!owner.facts().session_counts?.unknown){
+                const prior=region.source_path_group_state,same=prior?.evidence_sha256===repairEvidence;
+                const candidateScope=sourcePathRepairContext(index,work,tile,repairReport,same?prior!.cursor:0,region.source_path_repair_item_ids,same?prior!.groups:undefined);
+                const handoff=scheduleSourceQueryOwnerHandoff(index,work,p.regions,region,tile,candidateScope,repairReport,c.textRepairCycle??0,maxRounds,{label:Boolean(sourceBatch.canRefineLabel),geometry:Boolean(sourceBatch.canRefineGeometry)});
+                if(handoff){c.emit({type:'task.source_review_handoff',reason:'SOURCE_QUERY_OWNER_HANDOFF',...handoff.proof,already_delegated:handoff.already_delegated,readonly_membership_only:true,native_writes_dispatched:0,quality_accepted:false});await c.persist();return runIndexedRegions(c);}
+            }
             if(!c.pathRepairPassActive){if(!continuingPrefix){c.textRepairCycle=(c.textRepairCycle??0)+1;c.onRepairRound?.(c.textRepairCycle);}c.pathRepairPassActive=true;}
-            const previousGroup=region.source_path_group_state,newPass=previousGroup?.round!==(c.textRepairCycle??0),sameEvidence=previousGroup?.evidence_sha256===repairEvidence;
+            const previousGroup=region.source_path_group_state,newPass=Boolean(previousGroup?.query_owner_queued)||previousGroup?.round!==(c.textRepairCycle??0),sameEvidence=previousGroup?.evidence_sha256===repairEvidence;
             if(previousGroup?.evidence_sha256===sourceDigest(repairReport??null)&&!sameEvidence)c.emit({type:'source.path_worklist_measurement_upgrade',region:region.id,previous_group:structuredClone(previousGroup),next_evidence_sha256:repairEvidence,contract:'numeric-source-path-review/4',native_replay:false,quality_accepted:false});
             if(continuingPrefix||newPass||!sameEvidence)region.source_path_group_state={evidence_sha256:repairEvidence,round:c.textRepairCycle??0,cursor:!continuingPrefix&&sameEvidence?previousGroup!.cursor:0,attempted:sameEvidence?[...previousGroup!.attempted]:[],pass_attempts:0,...sameEvidence?{groups:previousGroup?.groups,native_progress:previousGroup?.native_progress}:{} };
             const group=region.source_path_group_state!,mark=owner.facts().operations.length;

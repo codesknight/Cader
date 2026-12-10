@@ -1104,3 +1104,7 @@ BUG277最终：pnpm typecheck、pnpm test1832/1832（0skip，67149.2578ms）、p
 同一暖续跑再完成一项路径替换及自动批次后验pass；一项无source批次绑定的直接删除在派发前拒绝，0未知写入，未解除保护。02:40至13:44系统新型待机由Kernel-Power日志确认；唤醒后模型阶段取消／超时，Scheduler保存并独立重开验证待验DWG。pass-2最终274932880 tokens／7198步／113轮、0unknown／无冻结／无pending写入、3776源项、文件校验通过。后续Native改变使历史区域通过失效，当前无verified窗口，不冒称4个历史阶段事件为当前通过。一项实际用户方向答复已写限定sidecar，原manifest不变；完整Native对照与同owner后续续验另记。
 
 独立只读全量Native对照198312ms通过：3776实体与保存且独立重开副本一致、源ID完整、Saved=true／文件hash不变，0 Open／SaveAs／Close／Activate；3774旧基线实体字段全未变，新增18点路径及TEXT严格匹配完整修订，26点历史替代路径的已确认退休不隐去。加载新用户源事实的同owner暖续跑已请求，原274932880 tokens／7198步／113轮和全部上限不变，仍待原35窗口／细节／全局／最终DWG质量；未将保存／Native证明升级为视觉通过。私有原日志与当日日志保留。
+
+2026-12-10 / BUG278 / 隔离树：最终pnpm typecheck、pnpm test1853/1853（0skip，78506.3025ms）、pnpm smoke通过；query-owner-final-r2-*日志保留。21项新增包含纯门控正负例及Scheduler确定性模型集成：当前窗口不能完整查询时，首个Main回合获得合法相邻窗口及同一裁片；行政交接不重复计轮，实际目标尝试仍计数。实际DSH旧流、前缀／unknown、作用域／源／端口／Native／视觉负例随全量通过。Python及独立MCP未变，不重复其组件命令；smoke明确realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false。
+
+原始124封存case纯复放：旧当前窗口拒绝、合法相邻窗口15成员可查询；候选选择同一相邻归属，保留同一crop与claim，0CAD／0模型／quality=false。不是新版实机、成功绘图或全图验收。首次运行路径、历史类型、待调度轮标记错误均保留并修正；最终peer view完整包含条件及执行冻结保护后再次跑完整1853项。精确CI与原图实机后续另记。

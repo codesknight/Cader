@@ -58,7 +58,7 @@ export interface ProgressiveRegion {
   source_detail_targets?:import('./source-detail-obligations.js').RetainedSourceDetailTarget[];
   source_geometry_migrated?:boolean;
   source_path_repair_attempts?:number;
-  source_path_group_state?:{evidence_sha256:string;round:number;cursor:number;attempted:number[];pass_attempts?:number;groups?:import('./source-path-refinement.js').SourceRepairGroupScope[];native_progress?:number};
+  source_path_group_state?:{evidence_sha256:string;round:number;cursor:number;attempted:number[];pass_attempts?:number;groups?:import('./source-path-refinement.js').SourceRepairGroupScope[];native_progress?:number;query_owner_queued?:boolean};
   source_path_group_history?:{evidence_sha256:string;round:number;cursor:number;outcome:string}[];
   source_path_review_history?:unknown[];
   source_window_visit?:import('./source-window-visit.js').SourceWindowVisit;

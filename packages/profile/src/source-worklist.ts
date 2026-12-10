@@ -81,6 +81,8 @@ export interface SourceWorklist {
     local_gap_discoveries?: {key:string;box:[number,number,number,number];report_path:string;snapshot_sha256:string;added_ids:string[];quality_accepted:false}[];
     repair_owner_cursor?:string;
     repair_owner_routes?: {key:string;observed_region:string;owner_region:string;report_sha256:string;quality_accepted:false}[];
+    /** Readonly planning handoff history; never admission or visual acceptance. */
+    query_owner_handoffs?: import('./source-query-owner.js').SourceQueryOwnerHandoff[];
 }
 export const sourceDigest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 /** New source-only evidence may resolve an unexecuted label. Never silently
