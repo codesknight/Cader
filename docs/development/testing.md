@@ -1139,3 +1139,8 @@ BUG277最终：pnpm typecheck、pnpm test1832/1832（0skip，67149.2578ms）、p
 2026-12-10 / Issue20 / BUG281：隔离codex/grounded-window-handoff复用既有工作树/依赖，Node24 pnpm typecheck通过；定向66项、补充41项及实际Scheduler+DSH两例通过。最终pnpm test1937/1937、0skip、72935.9336ms；pnpm smoke通过（realModelEvaluated/cadEvaluated/fullAppProfileEvaluated均false）。比1916基线新增21项；实际DSH确定性流验证父图1/双源读2/真实绑定局部1共4步后返回，非真实模型视觉正确性或AutoCAD验收。Scheduler正例继续自主工具查询与原受控Patch，Native漂移负例在Main前拒绝且0写入。首轮隐式any失败保留，修正类型后通过；Python/MCP未改，不重复其套件。日志window-handoff-typecheck-r1..r4、targeted-r2/r3、scheduler-r4、full-test、smoke私存。
 
 真实127事件grounded-handoff-delay-audit.json确认首次可行动失败在第4步，实际共28步，之后24步才交回，尚无新的几何写入。旧版仅安全检查点暂停、保存并独立重开待验DWG；候选未热更新，原图新行为消费/完整验收和精确CI另记。
+
+
+2026-12-10 / #20 / BUG281：e516dfd候选与整合三组精确CI共15任务成功。replay-grounded-handoff127.mjs按原实际完整Native query的准确hash恢复原输入（不从bbox重建），使用原两份A/B/独立源双读精确证据，返回第4步handoff；parent scope与全部required targets不变，partial仍false，0provider/0CAD/0Core改写。此为真实已录证据纯重放，不是新的实时模型/CAD执行。
+
+127完整只读Saved证明407860ms：3776字段/独立重开/源ID一致、原文件hash不变、0unknown，Saved=true。ROOT本地known-Saved继续不新增用户批准或SaveAs；仅专用正常退出后签发并消费新grant。首次读取已释放lease的准备失败在任何grant/CAD调用前停止，改用已封存ledger路径/hash后通过。128冷构建pnpm typecheck exit0、verify-continuity128／verify-reviewed-visit128通过：629细节、763/2061正scope及全部源确认、282491888tokens/7465步/116轮/原起点/284M/8000/128/原截止保留；模型前独立检查门开放，35窗口仍pending。真实新handoff/局部写入/最终整图验收另记，不能以1937测试或恢复成功替代。
