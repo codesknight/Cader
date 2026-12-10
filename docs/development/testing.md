@@ -1129,3 +1129,8 @@ BUG277最终：pnpm typecheck、pnpm test1832/1832（0skip，67149.2578ms）、p
 2026-12-10 / Issue20 / BUG280隔离候选：Node24 pnpm typecheck通过；定向source-geometry-preserve／harness／revision共114/114；pnpm test1916/1916、0skip、81261.8425ms；pnpm smoke通过（组件fixture，realModelEvaluated/cadEvaluated/fullAppProfileEvaluated均false）。比1879基线新增37项，含实际DSH/Scheduler与确定性源/Native/模型的8个场景，非真实AutoCAD证据。首次fixture组成员与状态不一致失败保留，修正fixture后全部通过；检查保留项ID/历史、组合源证据、仅删除仍自动视觉并做原窗口、所有ACK前缀/篡改、预算容量、Native漂移、文字/源失败/unknown均未放行。Python/MCP未改，不重复其套件。日志为隔离树.cader/preserve-typecheck-r7.log、preserve-targeted-r7.log、preserve-full-test.log、preserve-smoke.log。
 
 实际126新源事实通过原用户处理器记录并由Core加载，0CAD/0模型调用；同一owner安全checkpoint为282079022tokens/7433步/116轮、3776实体、0unknown/无pending，保存DWG已独立重开验证。随后同连接暖续跑，未重放、未继承视觉pass、未改变284M/8000/128/截止。局部保留候选尚未加载实际126，真实质量与精确CI另记。
+
+
+2026-12-10 / #20 / BUG280：07c25c3精确CI48535431263、48537389646、48537397691共15任务成功。126实际安全暂停后，独立全量Native与只读重开DWG逐字段一致，3776实体、0unknown、448860ms；Saved=false故未直接关闭。实际用户单次save127授权后一次SaveAs及前后完整Native一致、Saved=true、旧manifest/ledger不变，0额外保存或强杀；退休专用进程、新MCP fork3776映射成功。root Node24 pnpm typecheck显式exit0；第一次复合命令末尾Get-Process已退休PID导致整体1，未冒充编译失败或忽略，单独检查状态后通过。
+
+127实机新回执及任务连续性：verify-continuity127.mjs、verify-reviewed-visit127.mjs全部断言通过，627细节、755/2052正scope计数、全部实际源事实（包括最新限定图形笔画）及282172047tokens/7437步/116轮/原起点/284M/8000/128/Dec10截止保持；35窗口全部pending且旧pass退休。回归host在首个付费模型请求前等待这些独立断言，检查通过才开放；不是固定绘图计划或新AgentLoop。真实模型续验开始，实际preserve_ids修复效果和原图完整验收仍未通过。私有报告、原失败、claim和旧账本全部保留；原图与其它实例未触碰。
