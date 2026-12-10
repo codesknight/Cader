@@ -1116,3 +1116,8 @@ BUG277最终：pnpm typecheck、pnpm test1832/1832（0skip，67149.2578ms）、p
 2026-12-10 / #20 / 125补充：实际QUOTA后官方只读账户状态证实不可用，Scheduler保存并独立重开待验DWG，封存pass0为278308044 tokens/7323步/115轮、0unknown、3776实体，无新增绘图。实际充值答复后只读接口恢复可用，核对全部终态、无pending、同owner/连接/Native、相同预算/截止及文件验证后暖续跑。随后vision TRANSPORT有界请求重试未恢复，pass1安全暂停，278880869 tokens/7346步/115轮、0unknown、无冻结/无pending，待验DWG仍已验证；只读接口200且可用后一次有界同owner续跑。未重置计数、未fork或重放。
 
 125源角色分歧独立像素审计：Node24 audit125-source-role-pixels.mjs复现真实两份view_sha256；生产路径与先crop物化再单独nearest放大路径逐通道比较，均0差异。实际两幅目标ROI均含横线而首份报告为blank=true，当前前置拒绝保持，0CAD/0模型调用；BUG279记录为单例源观察误判，未伪称已修复。原35窗口、619细节、全局及DWG质量仍未完成。无产品代码变更，不重复既有1853测试；原错误导入及实际失败证据保留。
+
+
+2026-12-10 / #20 / BUG279隔离候选最终：Node24 pnpm typecheck、pnpm test1879/1879（0skip，79635.3129ms）、pnpm smoke通过；source-role-recheck-r4-*日志私存。新增26项含真实DSH组件+确定性流两例，覆盖逐调用预算、初次证据保留、仍blank/文字/uncertain不通过、QUOTA/预算传播、源/范围/计数/次数伪造拒绝及旧证据兼容。中间1877全量、76定向、26新增均通过；首次回调类型和新树临时目录13项环境失败保留。Python与独立MCP未改，未重复其套件。smoke realModelEvaluated/cadEvaluated/fullAppProfileEvaluated均false。
+
+原始125实际两份裁片及SHA纯复放：新候选从相同源ROI检测强对比像素，按确定性初读错误/新读清晰脚本调用3次并保留初读；实际旧两份view_sha全部一致，0provider/0CAD，not quality accepted。此为真实源像素+确定性读者，不是实际模型自我纠正或新版AutoCAD回归。当前真实125在279602116 tokens/7363步/115轮、0unknown/无pending处因下一请求预留超过剩余额度而保存暂停；不能把剩余397884当可忽略的预算门。

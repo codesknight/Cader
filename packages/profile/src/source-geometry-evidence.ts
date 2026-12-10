@@ -33,6 +33,10 @@ export function assertSourceGeometryEvidence(index: ReferenceIndex, group: Sourc
         throw Error('SOURCE_GEOMETRY_INDEPENDENT_ROLES_REQUIRED');
     for (const [i, a] of roles.attempts.entries()) {
         const r = a.reading, pad = i === 0 ? 3 : 1, left = Math.max(0, b[0] - pad), top = Math.max(0, b[1] - pad), crop = { left, top, width: Math.min(index.source.width, b[2] + pad) - left, height: Math.min(index.source.height, b[3] + pad) - top };
+        if(a.blank_recheck){
+            const h=a.blank_recheck,w=h.witness,initial=h.initial_reading,box=w?.contrast_bounds,area=(b[2]-b[0])*(b[3]-b[1]);
+            if(h.max_rechecks!==1||!h.initial_id||h.initial_id===a.id||initial?.status!=='clear'||initial.source_region_observable!==true||initial.contains_literal_text!==false||initial.source_blank!==true||!Array.isArray(initial.uncertainties)||initial.uncertainties.length||!initial.evidence||w?.contract!=='source-role-ink-witness/1'||w.source_sha256!==index.source.sha256||sourceDigest(w.bounds)!==sourceDigest(b)||w.contrast_threshold!==64||w.quality_accepted!==false||w.region_pixels!==area||!Number.isSafeInteger(w.contrast_pixels)||w.contrast_pixels<1||w.contrast_pixels>area||!Array.isArray(box)||box.length!==4||!box.every(Number.isSafeInteger)||box[0]<b[0]||box[1]<b[1]||box[2]>b[2]||box[3]>b[3]||box[2]<=box[0]||box[3]<=box[1]||w.contrast_pixels>(box[2]-box[0])*(box[3]-box[1]))throw Error('SOURCE_GEOMETRY_ROLE_RECHECK_INVALID');
+        }
         if (!a.id || r.status !== 'clear' || r.source_region_observable !== true || r.contains_literal_text !== false || r.source_blank !== support.source_blank || !Array.isArray(r.uncertainties) || r.uncertainties.length || !r.evidence || !(/^[a-f0-9]{64}$/.test(a.view_sha256) && /^[a-f0-9]{64}$/.test(a.context_sha256)) || sourceDigest(a.view.crop) !== sourceDigest(crop) || a.view.display_scale !== Math.min(8, Math.max(1, Math.ceil(768 / Math.max(crop.width, crop.height)))))
             throw Error('SOURCE_GEOMETRY_INDEPENDENT_ROLES_REQUIRED');
     }
