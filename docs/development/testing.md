@@ -1134,3 +1134,8 @@ BUG277最终：pnpm typecheck、pnpm test1832/1832（0skip，67149.2578ms）、p
 2026-12-10 / #20 / BUG280：07c25c3精确CI48535431263、48537389646、48537397691共15任务成功。126实际安全暂停后，独立全量Native与只读重开DWG逐字段一致，3776实体、0unknown、448860ms；Saved=false故未直接关闭。实际用户单次save127授权后一次SaveAs及前后完整Native一致、Saved=true、旧manifest/ledger不变，0额外保存或强杀；退休专用进程、新MCP fork3776映射成功。root Node24 pnpm typecheck显式exit0；第一次复合命令末尾Get-Process已退休PID导致整体1，未冒充编译失败或忽略，单独检查状态后通过。
 
 127实机新回执及任务连续性：verify-continuity127.mjs、verify-reviewed-visit127.mjs全部断言通过，627细节、755/2052正scope计数、全部实际源事实（包括最新限定图形笔画）及282172047tokens/7437步/116轮/原起点/284M/8000/128/Dec10截止保持；35窗口全部pending且旧pass退休。回归host在首个付费模型请求前等待这些独立断言，检查通过才开放；不是固定绘图计划或新AgentLoop。真实模型续验开始，实际preserve_ids修复效果和原图完整验收仍未通过。私有报告、原失败、claim和旧账本全部保留；原图与其它实例未触碰。
+
+
+2026-12-10 / Issue20 / BUG281：隔离codex/grounded-window-handoff复用既有工作树/依赖，Node24 pnpm typecheck通过；定向66项、补充41项及实际Scheduler+DSH两例通过。最终pnpm test1937/1937、0skip、72935.9336ms；pnpm smoke通过（realModelEvaluated/cadEvaluated/fullAppProfileEvaluated均false）。比1916基线新增21项；实际DSH确定性流验证父图1/双源读2/真实绑定局部1共4步后返回，非真实模型视觉正确性或AutoCAD验收。Scheduler正例继续自主工具查询与原受控Patch，Native漂移负例在Main前拒绝且0写入。首轮隐式any失败保留，修正类型后通过；Python/MCP未改，不重复其套件。日志window-handoff-typecheck-r1..r4、targeted-r2/r3、scheduler-r4、full-test、smoke私存。
+
+真实127事件grounded-handoff-delay-audit.json确认首次可行动失败在第4步，实际共28步，之后24步才交回，尚无新的几何写入。旧版仅安全检查点暂停、保存并独立重开待验DWG；候选未热更新，原图新行为消费/完整验收和精确CI另记。

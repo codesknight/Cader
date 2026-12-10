@@ -1,6 +1,9 @@
 # Cader CLI User Guide
 
 
+During a complete-source sweep, a valid independently located failure in an actual bound local source/CAD pair can return control to Scheduler before the rest of that failed window is checked. Unseen parts and retained details remain pending; the partial bundle cannot pass acceptance. Scheduler still obtains the fresh Native post-query before routing a controlled repair. Guess-only locations, uncertainty or invalid capture bindings cannot use this route. Post-edit local verification and final complete-window/global/DWG checks remain required.
+
+
 During bounded compound-graphic repair, `cader_source_geometry_group` offers current `preservation_options`. Main may explicitly select eligible unchanged whole interior members through `geometry.preserve_ids` of the existing `cader_apply_source_batch` tool. The outer `ids` must still name the complete queried group. Retained Native IDs/history are unchanged; replacement plus retained paths undergo the same whole-ROI source, role, topology and Native gates. New inside shapes plus retained paths are limited to16, each retained path to256 points. Crossing paths, text and unknown members are ineligible. At least one member must change; all-retained no-op/add-only proposals are refused. A delete-only replacement still requires combined source support and actual local visual review. Original complete-window/global/DWG acceptance, permissions and cumulative limits remain mandatory. Omit `preserve_ids` for the prior complete replacement behavior.
 
 Visual retry allowances follow the source, document and current Native evidence. Edited geometry requires fresh verification; unchanged evidence retains its retry limit across resumes. Cumulative task costs and deadlines remain in force, and local passes do not replace whole-sheet or DWG acceptance.

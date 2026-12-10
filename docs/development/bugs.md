@@ -1132,3 +1132,12 @@ confirmed诊断缺口，非已证实的错误拒绝：123真实候选的遗漏/�
 
 
 BUG280复验更新：07c25c3的1916项、typecheck、smoke及三组精确五任务CI全部通过，已整合原开发分支。经实际单次保存/受控恢复授权，127加载该版本；完整3776映射及预算/源事实/627细节连续性验证通过。实际Agent选择保留项、真实Native局部变更与后续视觉效果尚待证明；原图未通过，不关闭总体Issue。
+
+
+## BUG281：已取得可行动局部失败后仍穷尽失败窗口的细查
+
+证据：实际127的grounded-handoff-delay-audit.json复核28个provider步骤（含源定位与局部视觉，不等于28次截图）。第4步已有review_valid=true、verdict=fail、localized_source_target=pass的实际局部报告，后续又24步才SOURCE_WINDOW_REFINEMENT_REQUIRED。源码reviewSourceWindowPairs依次处理全部缺陷/片段及父图重评，外层首次失败停止只在整个函数返回后生效。此调度延迟已证实；不是CAD写屏障或权限丢失。
+
+候选只在Scheduler完整窗口扫描开启yieldOnGroundedFailure：独立grounding一致且当前局部A/B绑定、源/文档/快照/图像hash/分辨率和截图恢复清理均有效，源目标核对pass而必要局部条件fail时，保留原报告并交回。所有未观察片段/必需细节原样保留；scheduler_handoff令验收无条件不通过，外层仍作完整新鲜Native后读及checkpoint后才路由Main。嵌套细节也可交回；默认及修正后局部验收仍执行原完整检查。没有新增执行协议、MCP、权限或验收豁免，不热更新127。
+
+新增正反用例覆盖源定位不明/分歧、错误目标、来源/文档/快照、截图恢复/尺寸、无缺陷/无失败条件、保留全部未验细节及伪造handoff不能pass；实际DSH四次确定性流（父图1+独立源读2+局部1）后交回，实际Scheduler+DSH Main可继续原受控几何修复、漂移时0Main/0写入。首轮TS隐式any错误已修正，失败日志保留。最终全量/CI及原图消费另记。

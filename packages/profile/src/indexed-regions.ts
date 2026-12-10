@@ -1082,7 +1082,7 @@ export async function runIndexedRegions(c: Context) {
             const detailState=sourceDetailState(index,tile,sourceDetailHistory(region),region.source_detail_resolutions??[],before.entities,p.document!,region.source_detail_targets??[],work);
             region.source_detail_targets=detailState.targets;const requiredDetails=detailState.pending;
             await c.enter('vision');
-            const bundle=await reviewSourceWindowPairs({runtime,index,tile,entities:before.entities,document:p.document!,snapshot:hash,sourcePath:c.sourcePath,task:c.task,signal:c.signal,requiredDetails,sourceUserFacts:work,onReview:async(review,part,pending,retainedKey)=>{c.onVisual(review,hash);assertReadOnly();region.last_review=review;region.window_review=structuredClone(pending);c.emit({type:retainedKey?'task.source_required_detail_reviewed':'task.window_pair_reviewed',region:region.id,part,retained_detail_key:retainedKey,verdict:review.structured?.verdict,task_complete:false});await c.persist();}});
+            const bundle=await reviewSourceWindowPairs({runtime,index,tile,entities:before.entities,document:p.document!,snapshot:hash,sourcePath:c.sourcePath,task:c.task,signal:c.signal,yieldOnGroundedFailure:true,requiredDetails,sourceUserFacts:work,onReview:async(review,part,pending,retainedKey)=>{c.onVisual(review,hash);assertReadOnly();region.last_review=review;region.window_review=structuredClone(pending);c.emit({type:retainedKey?'task.source_required_detail_reviewed':'task.window_pair_reviewed',region:region.id,part,retained_detail_key:retainedKey,verdict:review.structured?.verdict,task_complete:false});await c.persist();}});
             assertReadOnly(); observed.push({region, bundle});
             region.window_review=bundle;region.status = 'partial_verified';
             await c.persist();
@@ -1128,6 +1128,7 @@ export async function runIndexedRegions(c: Context) {
             }
             // Ownership checkpoints are independent of overlapping review windows.
             region.final_sha256 = sourceDigest(after.entities.filter(e => region.entity_ids.includes(e.object_id)));
+            if(bundle.scheduler_handoff)c.emit({type:'task.source_grounded_repair_handoff',region:region.id,handoff:bundle.scheduler_handoff,Native_bracket_unchanged:hash===sourceDigest(after.entities),quality_accepted:false});
             c.emit({ type: 'task.region', region: region.id, status: region.status, failure: region.failure });
         }
         await c.checkpoint('indexed_full_region_review_group', after);
