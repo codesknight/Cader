@@ -1108,3 +1108,6 @@ BUG277最终：pnpm typecheck、pnpm test1832/1832（0skip，67149.2578ms）、p
 2026-12-10 / BUG278 / 隔离树：最终pnpm typecheck、pnpm test1853/1853（0skip，78506.3025ms）、pnpm smoke通过；query-owner-final-r2-*日志保留。21项新增包含纯门控正负例及Scheduler确定性模型集成：当前窗口不能完整查询时，首个Main回合获得合法相邻窗口及同一裁片；行政交接不重复计轮，实际目标尝试仍计数。实际DSH旧流、前缀／unknown、作用域／源／端口／Native／视觉负例随全量通过。Python及独立MCP未变，不重复其组件命令；smoke明确realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false。
 
 原始124封存case纯复放：旧当前窗口拒绝、合法相邻窗口15成员可查询；候选选择同一相邻归属，保留同一crop与claim，0CAD／0模型／quality=false。不是新版实机、成功绘图或全图验收。首次运行路径、历史类型、待调度轮标记错误均保留并修正；最终peer view完整包含条件及执行冻结保护后再次跑完整1853项。精确CI与原图实机后续另记。
+
+
+2026-12-10 / #20 / 实际用户批准save125：人工脚本一次SaveAs，3776实体完整Native前后相同、Saved=true、原manifest和账本hash未变；不是原MCP回执或整图验收。专用writer/CAD正常退出、0追加Save，随后真实MCP一次性fork成功，完整3776映射和新身份回执通过。Node24 root pnpm typecheck再次通过；verify-continuity125.mjs及verify-reviewed-visit125.mjs全部断言通过：619动态细节、全部文字/图形/工程口径确认、736/2026个正scope和277749007tokens/7284步/114轮/原起点/280M/8000步/128轮/Dec10截止保留，35窗口全部pending且旧视觉pass不复用。产品82c4981已有1853项全量和组件smoke及三组精确CI，不将离线或恢复通过当原图真实质量通过。此前文档patch上下文失配未产生部分修改，纠正后更新。完整日志私存，原图真实模型续验进行中。
