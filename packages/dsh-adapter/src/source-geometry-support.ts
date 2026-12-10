@@ -50,6 +50,7 @@ export interface SourceGeometryProposal {
     bounds: PixelBox;
     shapes: SourceGeometryInputPrimitive[];
     coordinate_space?: 'source-pixels' | 'group-normalized';
+    preserve_ids?: string[];
 }
 export interface SourceGeometryPort {
     side: 'top' | 'bottom' | 'left' | 'right';

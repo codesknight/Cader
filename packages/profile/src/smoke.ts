@@ -114,7 +114,7 @@ export {sourceGeometryGroup} from './source-geometry-group.js';
 export {sourceGeometryLineHypotheses} from './source-geometry-line-hypotheses.js';
 export {sourceGeometryBoundaryContext,sourceGeometryQueryAlternatives,SOURCE_GEOMETRY_WIDTH_CAPABILITY} from './source-geometry-query-alternatives.js';
 
-export {sourceGeometryMigrationBudget,sourceGeometryCandidate,prepareSourceGeometryRevision,reconcileSourceGeometryRevision,sourceGeometryProjection,finalizeSourceGeometryRevision} from './source-geometry-revision.js';
+export {sourceGeometryMigrationBudget,sourceGeometryPreservationOptions,sourceGeometryCandidate,prepareSourceGeometryRevision,reconcileSourceGeometryRevision,sourceGeometryProjection,finalizeSourceGeometryRevision} from './source-geometry-revision.js';
 export {sourceGeometrySupportInput,assertSourceGeometryEvidence} from './source-geometry-evidence.js';
 export {inspectSourceRepair,sourceRepairPlanningViews} from './source-repair-inspection.js';
 export {reassessSourceRepair} from './source-repair-reassessment.js';

@@ -6,11 +6,12 @@ import type { ReferenceIndex, SourceItem, PixelBox, SourceGeometryInputPrimitive
 import { sourceDigest, assertSourceWorklist, sourceItemOperation, verifySourceCheckpoint, cadRequestDigest } from './source-worklist.js';
 import type { SourceWorklist, SourceState } from './source-worklist.js';
 import type { CadOperationRecord } from './execution.js';
-import { sourceGeometryTargets } from './source-geometry-primitives.js';
+import { sourceGeometryTargets, MAX_SOURCE_GEOMETRY_SHAPES } from './source-geometry-primitives.js';
 import { sourceGeometryResolvedPixelShapes } from './source-geometry-port-references.js';
 import type { SourceGeometryGroup } from './source-geometry-group.js';
 import { assertSourceGeometryEvidence } from './source-geometry-evidence.js';
 import type { SourceGeometryEvidence } from './source-geometry-evidence.js';
+import {effectiveSourcePath} from './source-path-refinement.js';
 type Leaf = {
     tool: string;
     arguments: Record<string, unknown>;
@@ -20,6 +21,7 @@ export interface SourceGeometryProposal {
     bounds: PixelBox;
     shapes: SourceGeometryInputPrimitive[];
     coordinate_space?: 'source-pixels' | 'group-normalized';
+    preserve_ids?: string[];
 }
 export interface SourceGeometryRevision {
     contract: 'cader-source-geometry-revision/1';
@@ -50,6 +52,23 @@ export interface SourceGeometryRevision {
     local_review?: unknown;
 }
 const overlaps = (a: PixelBox, b: PixelBox) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+/** Explicit retention is limited to current, wholly interior graphic members.
+ * Crossing paths keep the original exact exterior compiler; no clipping,
+ * simplification or permission exception is inferred from this option. */
+export function sourceGeometryPreservationOptions(group: SourceGeometryGroup) {
+    const b=group.bounds;
+    return {contract:'source-geometry-preservation/1',group_ref:group.group_ref,
+        eligible_source_ids:group.prior.filter(p=>p.effective.points.length<=256&&!group.outside.some(o=>o.parent_id===p.item.id)&&p.effective.points.every(([x,y])=>x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3])).map(p=>p.item.id),
+        max_combined_inside_paths:MAX_SOURCE_GEOMETRY_SHAPES,individual_path_points_limit:256,
+        explicit_selection_required:true,replacement_required:true,native_writes_dispatched:0,quality_accepted:false};
+}
+function preservedMembers(group:SourceGeometryGroup,ids:readonly string[]=[]){
+    if(!Array.isArray(ids)||ids.length>MAX_SOURCE_GEOMETRY_SHAPES||ids.some(id=>typeof id!=='string')||new Set(ids).size!==ids.length)throw Error('SOURCE_GEOMETRY_PRESERVE_INVALID');
+    const eligible=new Set(sourceGeometryPreservationOptions(group).eligible_source_ids);
+    if(ids.some(id=>!eligible.has(id)))throw Error('SOURCE_GEOMETRY_PRESERVE_INELIGIBLE');
+    return group.prior.filter(p=>ids.includes(p.item.id));
+}
+function replacedMembers(group:SourceGeometryGroup,proposal:SourceGeometryProposal){const kept=new Set(preservedMembers(group,proposal.preserve_ids).map(p=>p.item.id));return group.prior.filter(p=>!kept.has(p.item.id));}
 /** Query and compiler use exactly the same geometry-migration admission.
  * Historical single-path revisions are provenance, not this separate quota. */
 export function sourceGeometryMigrationBudget(work: SourceWorklist, group: SourceGeometryGroup) {
@@ -65,10 +84,15 @@ export function sourceGeometryCandidate(index: ReferenceIndex, work: SourceWorkl
         throw Error('SOURCE_GEOMETRY_GROUP_CHANGED');
     if (proposal.group_ref !== group.group_ref || sourceDigest(proposal.bounds) !== sourceDigest(group.bounds) || group.parent_index_sha256 !== work.index_sha256 || group.source_sha256 !== index.source.sha256)
         throw Error('SOURCE_GEOMETRY_GROUP_CHANGED');
-    const lineage = new Set(group.prior.flatMap(p => [p.item.id, ...p.state.geometry_lineage ?? []]));
+    if(group.prior.some(p=>{const item=index.items.find(i=>i.id===p.item.id),state=work.items[p.item.id];return!item||item.kind!=='path'||!state||sourceDigest(item)!==sourceDigest(p.item)||sourceDigest(state)!==sourceDigest(p.state)||sourceDigest(effectiveSourcePath(index,item,state))!==sourceDigest(p.effective);}))throw Error('SOURCE_GEOMETRY_GROUP_CHANGED');
+    const preserved=preservedMembers(group,proposal.preserve_ids),changed=replacedMembers(group,proposal);
+    if(!changed.length)throw Error(proposal.shapes?.length?'SOURCE_GEOMETRY_PRESERVE_REPLACEMENT_REQUIRED':'SOURCE_GEOMETRY_PRESERVE_NO_CHANGE');
+    const lineage = new Set(changed.flatMap(p => [p.item.id, ...p.state.geometry_lineage ?? []]));
     if (sourceGeometryMigrationBudget(work, group).remaining === 0)
         throw Error('SOURCE_GEOMETRY_MIGRATION_LIMIT');
-    const inside = sourceGeometryTargets(index.source, proposal.bounds, sourceGeometryResolvedPixelShapes(group, proposal.shapes, proposal.coordinate_space));
+    const proposed = sourceGeometryTargets(index.source, proposal.bounds, sourceGeometryResolvedPixelShapes(group, proposal.shapes, proposal.coordinate_space));
+    const inside=[...proposed,...preserved.map(p=>({...structuredClone(p.effective),id:p.item.id}))];
+    if(inside.length>MAX_SOURCE_GEOMETRY_SHAPES)throw Error('SOURCE_GEOMETRY_PRESERVE_CAPACITY');
     // Raster proximity cannot prove CAD connectivity. Every preserved exterior
     // endpoint must have an exact replacement vertex at the same boundary.
     const missing_protected_port_indices:number[]=[];
@@ -79,14 +103,14 @@ export function sourceGeometryCandidate(index: ReferenceIndex, work: SourceWorkl
             missing_protected_port_indices.push(portIndex);
     }
     if(missing_protected_port_indices.length)throw Error('SOURCE_GEOMETRY_EXTERIOR_CONNECTION_REQUIRED',{cause:{missing_protected_port_indices}});
-    for (const item of inside) {
+    for (const item of proposed) {
         const t = index.tiles[group.owner]!.owner;
         item.owner_point = [(t[0] + t[2]) / 2, (t[1] + t[3]) / 2];
     }
-    const targets = [...inside, ...group.outside.map(p => structuredClone(p.target))];
+    const targets = [...proposed, ...group.outside.map(p => structuredClone(p.target))];
     if (new Set(targets.map(t => t.id)).size !== targets.length || targets.some(t => work.items[t.id]))
         throw Error('SOURCE_GEOMETRY_TARGET_COLLISION');
-    return { inside, targets, lineage: [...lineage] };
+    return { inside, targets, lineage: [...lineage], preserved_source_ids:preserved.map(p=>p.item.id), replaced_source_ids:changed.map(p=>p.item.id) };
 }
 /** Exact acknowledged-prefix projection, never a quality verdict. */
 export function sourceGeometryProjection(index: ReferenceIndex, work: SourceWorklist) {
@@ -97,7 +121,7 @@ export function sourceGeometryProjection(index: ReferenceIndex, work: SourceWork
     assertSourceGeometryEvidence(index, r.group, candidate.inside, r.evidence,work.source_geometry_confirmations);
     if (sourceDigest(candidate.targets) !== sourceDigest(r.targets.map(t => t.item)) || r.group.prior.some(p => sourceDigest(index.items.find(i => i.id === p.item.id)) !== sourceDigest(p.item) || sourceDigest(work.items[p.item.id]) !== sourceDigest(p.state)))
         throw Error('SOURCE_GEOMETRY_PENDING_CHANGED');
-    const oldIds = r.group.prior.map(p => p.state.entity_ids[0]!);
+    const oldIds = replacedMembers(r.group,r.proposal).map(p => p.state.entity_ids[0]!);
     const created = r.targets.filter(t => t.entity_id !== undefined);
     if (new Set(r.deleted_entity_ids).size !== r.deleted_entity_ids.length || r.deleted_entity_ids.some(id => !oldIds.includes(id)) || new Set(created.map(t => t.entity_id)).size !== created.length || created.some(t => !Number.isSafeInteger(t.entity_id) || t.entity_id! <= 0 || Object.values(work.items).some(s => s.entity_ids.includes(t.entity_id!))))
         throw Error('SOURCE_GEOMETRY_PREFIX_INVALID');
@@ -127,10 +151,10 @@ export function prepareSourceGeometryRevision(index: ReferenceIndex, work: Sourc
         assertSourceGeometryEvidence(index, group, c.inside, evidence,work.source_geometry_confirmations);
         if (!verifySourceCheckpoint(index, work, entities).ok)
             throw Error('SOURCE_GEOMETRY_NATIVE_PRECONDITION');
-        const {history,duplicate_count} = sourceGeometryPathHistory(group.prior.map(p=>p.state));
+        const {history,duplicate_count} = sourceGeometryPathHistory(replacedMembers(group,proposal).map(p=>p.state));
         r = { contract: 'cader-source-geometry-revision/1', source_sha256: index.source.sha256, parent_index_path: work.index_path, parent_index_sha256: work.index_sha256, proposal: structuredClone(proposal), group: structuredClone(group), evidence: structuredClone(evidence), targets: c.targets.map(item => ({ item, state: { status: 'accepted', entity_ids: [], operation_ids: [], geometry_lineage: c.lineage, path_revision_history: structuredClone(history), ...(duplicate_count?{path_revision_history_duplicate_count:duplicate_count}:{}), source_evidence: { kind: 'bounded-source-geometry-migration', evidence_sha256: sourceDigest(evidence), quality_accepted: false } } })), deleted_entity_ids: [], operations: [], complete: false, quality_accepted: false };
     }
-    const leaves: Leaf[] = [...r.targets.filter(t => !t.entity_id).map(t => sourceItemOperation(index, t.item, t.state)), ...r.group.prior.filter(p => !r!.deleted_entity_ids.includes(p.state.entity_ids[0]!)).map(p => ({ tool: 'mcp__autocad__delete_entity', arguments: { object_id: p.state.entity_ids[0]! } }))];
+    const leaves: Leaf[] = [...r.targets.filter(t => !t.entity_id).map(t => sourceItemOperation(index, t.item, t.state)), ...replacedMembers(r.group,r.proposal).filter(p => !r!.deleted_entity_ids.includes(p.state.entity_ids[0]!)).map(p => ({ tool: 'mcp__autocad__delete_entity', arguments: { object_id: p.state.entity_ids[0]! } }))];
     if (!leaves.length || leaves.length > capacity)
         throw Error('SOURCE_GEOMETRY_PATCH_CAPACITY');
     work.pending_source_geometry = r;
@@ -179,14 +203,14 @@ export function reconcileSourceGeometryRevision(work: SourceWorklist, operations
         }
         else {
             const id = leaf.arguments.object_id as number;
-            if (op.created_entity_ids?.length || r.targets.some(t => !t.entity_id) || !r.group.prior.some(p => p.state.entity_ids[0] === id) || r.deleted_entity_ids.includes(id) || sourceDigest(a!.deleted.map(Number)) !== sourceDigest([id]) || a!.created.length || a!.modified.length)
+            if (op.created_entity_ids?.length || r.targets.some(t => !t.entity_id) || !replacedMembers(r.group,r.proposal).some(p => p.state.entity_ids[0] === id) || r.deleted_entity_ids.includes(id) || sourceDigest(a!.deleted.map(Number)) !== sourceDigest([id]) || a!.created.length || a!.modified.length)
                 fail('SOURCE_GEOMETRY_DELETE_RECEIPT');
             r.deleted_entity_ids.push(id);
         }
         r.operations.push({ operation_id: op.operation_id, tool: leaf.tool, request_arguments_sha256: op.request_arguments_sha256! });
         r.unknown = false;
     }
-    r.complete = confirmed && r.targets.every(t => Boolean(t.entity_id)) && r.deleted_entity_ids.length === r.group.prior.length;
+    r.complete = confirmed && r.targets.every(t => Boolean(t.entity_id)) && r.deleted_entity_ids.length === replacedMembers(r.group,r.proposal).length;
 }
 export async function finalizeSourceGeometryRevision(index: ReferenceIndex, work: SourceWorklist, entities: Record<string, any>[], directory: string) {
     const r = work.pending_source_geometry;
@@ -195,7 +219,7 @@ export async function finalizeSourceGeometryRevision(index: ReferenceIndex, work
     const p = sourceGeometryProjection(index, work);
     if (!verifySourceCheckpoint(p.index, p.work, entities).ok)
         throw Error('SOURCE_GEOMETRY_FINAL_NATIVE_MISMATCH');
-    const retired = new Set(r.group.prior.map(p => p.item.id));
+    const retired = new Set(replacedMembers(r.group,r.proposal).map(p => p.item.id));
     const next = parseReferenceIndex({ ...p.index, engine: { ...index.engine, source_geometry_parent: { path: work.index_path, sha256: work.index_sha256 }, source_geometry_revision_sha256: sourceDigest(r) } }, index.source), sha = sourceDigest(next), folder = join(directory, 'source-geometry-index-migrations'), path = join(folder, sha + '.json');
     await mkdir(folder, { recursive: true });
     try {
