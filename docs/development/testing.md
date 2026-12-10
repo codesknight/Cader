@@ -1111,3 +1111,8 @@ BUG277最终：pnpm typecheck、pnpm test1832/1832（0skip，67149.2578ms）、p
 
 
 2026-12-10 / #20 / 实际用户批准save125：人工脚本一次SaveAs，3776实体完整Native前后相同、Saved=true、原manifest和账本hash未变；不是原MCP回执或整图验收。专用writer/CAD正常退出、0追加Save，随后真实MCP一次性fork成功，完整3776映射和新身份回执通过。Node24 root pnpm typecheck再次通过；verify-continuity125.mjs及verify-reviewed-visit125.mjs全部断言通过：619动态细节、全部文字/图形/工程口径确认、736/2026个正scope和277749007tokens/7284步/114轮/原起点/280M/8000步/128轮/Dec10截止保留，35窗口全部pending且旧视觉pass不复用。产品82c4981已有1853项全量和组件smoke及三组精确CI，不将离线或恢复通过当原图真实质量通过。此前文档patch上下文失配未产生部分修改，纠正后更新。完整日志私存，原图真实模型续验进行中。
+
+
+2026-12-10 / #20 / 125补充：实际QUOTA后官方只读账户状态证实不可用，Scheduler保存并独立重开待验DWG，封存pass0为278308044 tokens/7323步/115轮、0unknown、3776实体，无新增绘图。实际充值答复后只读接口恢复可用，核对全部终态、无pending、同owner/连接/Native、相同预算/截止及文件验证后暖续跑。随后vision TRANSPORT有界请求重试未恢复，pass1安全暂停，278880869 tokens/7346步/115轮、0unknown、无冻结/无pending，待验DWG仍已验证；只读接口200且可用后一次有界同owner续跑。未重置计数、未fork或重放。
+
+125源角色分歧独立像素审计：Node24 audit125-source-role-pixels.mjs复现真实两份view_sha256；生产路径与先crop物化再单独nearest放大路径逐通道比较，均0差异。实际两幅目标ROI均含横线而首份报告为blank=true，当前前置拒绝保持，0CAD/0模型调用；BUG279记录为单例源观察误判，未伪称已修复。原35窗口、619细节、全局及DWG质量仍未完成。无产品代码变更，不重复既有1853测试；原错误导入及实际失败证据保留。
