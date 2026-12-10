@@ -1121,3 +1121,6 @@ BUG277最终：pnpm typecheck、pnpm test1832/1832（0skip，67149.2578ms）、p
 2026-12-10 / #20 / BUG279隔离候选最终：Node24 pnpm typecheck、pnpm test1879/1879（0skip，79635.3129ms）、pnpm smoke通过；source-role-recheck-r4-*日志私存。新增26项含真实DSH组件+确定性流两例，覆盖逐调用预算、初次证据保留、仍blank/文字/uncertain不通过、QUOTA/预算传播、源/范围/计数/次数伪造拒绝及旧证据兼容。中间1877全量、76定向、26新增均通过；首次回调类型和新树临时目录13项环境失败保留。Python与独立MCP未改，未重复其套件。smoke realModelEvaluated/cadEvaluated/fullAppProfileEvaluated均false。
 
 原始125实际两份裁片及SHA纯复放：新候选从相同源ROI检测强对比像素，按确定性初读错误/新读清晰脚本调用3次并保留初读；实际旧两份view_sha全部一致，0provider/0CAD，not quality accepted。此为真实源像素+确定性读者，不是实际模型自我纠正或新版AutoCAD回归。当前真实125在279602116 tokens/7363步/115轮、0unknown/无pending处因下一请求预留超过剩余额度而保存暂停；不能把剩余397884当可忽略的预算门。
+
+
+2026-12-10 / #20 / 126实机受控加载：实际284M及一次性保存恢复授权已记录，原用量/起点/其余上限/截止不变。125只读全量Native及独立重开一致（3776实体、0unknown、417156ms）；当前Saved=false证明不授权关闭。一次SaveAs后完整Native前后相同且Saved=true，原manifest/账本hash未变；正常退出专用进程后真实MCP新副本fork成功。root pnpm typecheck通过；5fda45f候选及开发分支精确CI48520183451／48520824740／48520810370各5项全绿。独立连续性/迁移断言通过：3776映射、624细节、747/2040正scope、全部源事实与279602116tokens/7363步/115轮保留，284M有效，35窗口仍全部pending。Source-role修复已加载126但效果与整图质量仍需真实证明；不把恢复通过当绘图通过。
