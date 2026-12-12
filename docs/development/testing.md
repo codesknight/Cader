@@ -1152,3 +1152,9 @@ BUG277最终：pnpm typecheck、pnpm test1832/1832（0skip，67149.2578ms）、p
 2026-12-12 / #20 / BUG283：隔离分支 `pnpm typecheck` 通过。Skill、阶段装配与几何交接定向 35/35，全量 `pnpm test` 1953/1953、0 跳过，`pnpm smoke` 组件夹具通过。对照使用第129轮真实记录的同组原始提案和源支持拒绝回执进行离线 DSH 重放，旧记录 4 次拒绝，新版 2 次交回，0 新模型服务调用、0 CAD 派发，未产生验收通过。真实第129轮使用此前固定运行时继续，候选在真实模型和 CAD 下的新增交接行为待下一次受控载入验证。
 
 容量反馈复验：`pnpm typecheck`、保留路径与规划续跑定向 43/43、全量 1953/1953 及组件 smoke 均通过。断言 16 个拟新增路径与 1 个保留路径超过合计 16 的限制，并验证只有回执明确未派发时才可规划续跑。
+
+2026-12-12 / #20 / 接手复核：本地从30abc80快进到远端4fdb0b0。pnpm typecheck通过；pnpm test 1953/1953通过（70304.827ms，0skip）；pnpm smoke通过（DSH组件，无真实模型/CAD/full app profile）。真实CAD只读观察器对当前与已有独立只读复开副本重新逐字段核对3779实体通过（186000ms，未知0，无Open/SaveAs/Close/Activate），源图/DWG/manifest/账本/保存脚本/进程身份校验通过。Git原代理失败，单命令直连核实远端成功；裸gh无认证失败，既有凭据辅助程序查询Issue20与远端10项CI全部success。一次读取JSON未指定UTF-8失败，明确UTF-8后成功。证据位于原私有运行目录takeover-20261212-*及attempt-129/native-readonly-takeover20261212-pass1/；新版真实模型/CAD联合验收仍待。
+
+2026-12-12 / #20 / 实际用户批准后save130：审核脚本成功执行一次SaveAs，Saved=true，前后完整Native digest相同（3779实体），0replay，旧文件/manifest/账本哈希保持；旧writer与CAD正常退出已核实。证据operator-reviewed-save130/report.json；新受控副本正在真实MCP恢复，未将保存或组件测试标作整图验收。
+
+2026-12-12 / #20 / 192候选支持：pnpm typecheck通过；pnpm test 1953通过/0失败/0跳过（54864.7464ms）；pnpm smoke通过，仅DSH组件。扩展配置与实际运行时边界、执行审批拒绝/同意审计测试，默认3和现有128额度不变。真实第130轮保存后独立只读复开3693实体严格一致（181953ms），91删除与5新增对应、3688基线实体未变，未知0，Saved=true；完整35窗口/细节/全局未通过。现有0°/90°源读冲突保留，实际裁片已检查，未新增人工确认。Python产品代码未改，不重复Python回归。CI与192额度实际批准待取得。
