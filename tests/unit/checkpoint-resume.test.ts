@@ -1,8 +1,84 @@
 import test from'node:test';import assert from'node:assert/strict';import{createHash}from'node:crypto';import{createSourceWorklist,prepareCheckpointResume,sourceDigest,sourceWindowVisitKey}from'@cader/profile';
+import {resolve} from 'node:path';
 function fixture(){const index:any={version:1,source:{sha256:'a'.repeat(64),width:100,height:100},items:[{id:'path',kind:'path',status:'proposal',bounds:[10,20,20,20],points:[[10,20],[20,20]],stroke_width:1,closed:false}],engine:{},tiles:[]},work=createSourceWorklist(index,'frozen');work.items.path = {status:'verified',entity_ids:[1],operation_ids:['old-draw'],visual_evidence:{old:'pass'}};
  const original:any={task_id:'old-task',original_request:'复现图纸',request_sha256:createHash('sha256').update('复现图纸').digest('hex'),phase:'pending_verification',quality_accepted:false,execution:{frozen:false,operations:[{tool:'draw_polyline',outcome:'committed'}]},progressive:{source_worklist:work,regions:[{id:'source_tile_0',status:'partial_verified',batches:[{old:'pass'}],last_review:{old:'pass'}}]},budget:{reported_tokens:123},visual_calls:[{old:'pass'}]};
  const fork:any={instance_id:'new-instance',document_id:'new-doc',source:{sha256:'b'.repeat(64)},snapshot_sha256:'c'.repeat(64),grant_sha256:'d'.repeat(64),mapping:[{handle:'A',old_object_id:'11',new_object_id:'22',type:'AcDb2dPolyline'}]};
  const input:any={task_id:'new-task',approval:{approved:true,source_dwg_sha256:fork.source.sha256,new_snapshot_sha256:fork.snapshot_sha256},bridge:{projection_bijective:true,unique_projection_candidates:[{legacy_object_id:'1',observed_object_id:'11',observed_handle:'A',type:'AcDb2dPolyline'}]},fork,execution:{local_connection_id:'new',scratch:'copy.dwg',native_target:{instance_id:fork.instance_id,document_id:fork.document_id},operations:[{operation_id:'fork-op',tool:'fork_checkpoint',outcome:'committed',execution_receipt:{result_document_id:fork.document_id}}]},entities:[{object_id:22,type:'AcDb2dPolyline',coordinates:[100,800,0,200,800,0],coordinate_dimension:3,constant_width:10,normal:[0,0,1],elevation:0,closed:false,bulges:[0,0]}],index,original_manifest_sha256:'e'.repeat(64)};return{original,input};}
+
+function savedObservationFixture(){
+ const {original,input}=fixture();
+ const outputDirectory=resolve('test-artifacts');
+ const request={instance_id:'old-instance',document_id:'old-doc',request_id:'save',
+  operation:'save_document_artifact',arguments:{output_directory:outputDirectory,file_name:'sheet.dwg'}};
+ const path=resolve(outputDirectory,'artifact-test','sheet.dwg');
+ Object.assign(input.fork.source,{path,byte_size:100});
+ const receipt={
+  contract:'autocad-execution/1',backend:'com',instance_id:request.instance_id,
+  request_instance_id:request.instance_id,request_id:request.request_id,operation:request.operation,
+  request_document_id:request.document_id,result_document_id:request.document_id,
+  status:'succeeded',stage:'completed',revision:null,revision_mode:'unsupported',
+  native_actions:[{name:'SaveAs',acknowledged:true}],native_invoked:true,native_acknowledged:true,
+  observation:'succeeded',error:null,affected_entities:{created:[],modified:[],deleted:[],complete:true},
+  service_request_fingerprint:'f'.repeat(64),fingerprint_algorithm:'sha256-canonical-com-request-v1',
+  retention:{scope:'python_backend_lifetime',terminal_ttl_seconds:600,capacity:2048},
+  file_result:{contract:'autocad-file-artifact/1',artifact_id:'test',instance_id:request.instance_id,
+   source_document_id:request.document_id,revision:null,revision_mode:'unsupported',output_directory:outputDirectory,
+   path,sha256:input.fork.source.sha256,byte_size:100,state:'saved',saved_at:'2026-12-10T13:42:00Z',
+   save_semantics:'save_as_renames_source',verification:'not_performed'},
+  file_progress:{operation:request.operation,state:'saved'},
+ };
+ const saved={operation_id:request.request_id,tool:'save_drawing',stage:'file_observation_failed',
+  outcome:'committed_observation_failed',dispatched:true,error:{code:'CAD_OBSERVATION_TIMEOUT'},execution_receipt:receipt};
+ Object.assign(original.execution,{frozen:true,native_target:{instance_id:request.instance_id,document_id:request.document_id},
+  freeze:{operation_id:saved.operation_id,outcome:saved.outcome}});
+ original.execution.operations.push(saved);
+ const review={
+  contract:'cader-saved-observation-baseline/1',original_manifest_sha256:input.original_manifest_sha256,
+  snapshot_sha256:input.fork.snapshot_sha256,independent_review_sha256:'a'.repeat(64),
+  original_request:request,saved_readonly_reopen_strict_native_equal:true,
+ };
+ input.approval.saved_observation_review=review;
+ return {original,input,saved,receipt,review};
+}
+
+test('a saved observation timeout can migrate only to a new baseline with the original history sealed',()=>{
+ const {original,input}=savedObservationFixture();
+ const digest=sourceDigest(original);
+ const resumed=prepareCheckpointResume(original,input);
+ assert.equal(sourceDigest(original),digest);
+ assert.equal(resumed.recovery_origin.saved_observation_baseline.original_observation_failure_and_barrier_retained,true);
+ assert.equal(resumed.recovery_origin.old_visual_evidence_reused,false);
+ assert.equal(resumed.quality_accepted,false);
+ assert.equal(resumed.progressive.regions[0].status,'pending');
+ assert.deepEqual(resumed.progressive.source_worklist.items.path.entity_ids,[22]);
+ assert.equal(resumed.recovery_origin.original_budget.reported_tokens,123);
+});
+
+const savedObservationFaults:Record<string,(f:ReturnType<typeof savedObservationFixture>)=>void>={
+ 'no independent review':({input})=>delete input.approval.saved_observation_review,
+ 'no equal reopened snapshot':({review})=>{review.saved_readonly_reopen_strict_native_equal=false;},
+ 'different reviewed snapshot':({review})=>{review.snapshot_sha256='0'.repeat(64);},
+ 'different manifest':({review})=>{review.original_manifest_sha256='0'.repeat(64);},
+ 'different barrier operation':({original})=>{original.execution.freeze.operation_id='foreign';},
+ 'different CAD document':({receipt})=>{receipt.result_document_id='foreign';},
+ 'different restored file':({input})=>{input.fork.source.path=resolve('foreign.dwg');},
+ 'different file bytes':({input})=>{input.fork.source.byte_size=101;},
+ 'different file hash':({receipt})=>{receipt.file_result.sha256='0'.repeat(64);},
+ 'no native save acknowledgement':({receipt})=>{receipt.native_actions[0]!.acknowledged=false;},
+ 'save status unknown':({saved})=>{saved.outcome='unknown';},
+ 'unrelated unknown file operation':({original})=>{original.execution.file_operations=[{outcome:'unknown'}];},
+ 'unfinished patch':({original})=>{original.progressive.source_worklist.active_batch={ids:['path']};},
+};
+for(const [fault,inject] of Object.entries(savedObservationFaults)){
+ test('saved observation recovery rejects '+fault,()=>{
+  const f=savedObservationFixture();
+  inject(f);
+  const digest=sourceDigest(f.original);
+  assert.throws(()=>prepareCheckpointResume(f.original,f.input),/CHECKPOINT_RESUME_/);
+  assert.equal(sourceDigest(f.original),digest);
+ });
+}
+
 test('recovered source IDs bind only verified new Native IDs and old visual passes are historical',()=>{const {original,input}=fixture();original.progressive.source_worklist.items.path.visual_deferred={accepted:false,stale:'old-owner'};const before=sourceDigest(original),q=prepareCheckpointResume(original,input);assert.equal(sourceDigest(original),before);assert.equal(q.task_id,'new-task');assert.equal(q.quality_accepted,false);assert.equal(q.progressive.source_worklist.items.path.status,'committed');assert.deepEqual(q.progressive.source_worklist.items.path.entity_ids,[22]);assert.deepEqual(q.progressive.source_worklist.items.path.operation_ids,['fork-op']);assert.equal(q.progressive.source_worklist.items.path.visual_evidence,undefined);assert.equal(q.progressive.source_worklist.items.path.visual_deferred,undefined);assert.deepEqual(q.visual_calls,[]);assert.deepEqual(q.progressive.regions[0].batches,[]);assert.equal(q.progressive.regions[0].status,'pending');assert.equal(q.recovery_origin.original_budget.reported_tokens,123);assert.equal(q.budget,undefined);assert.equal(q.recovery_origin.old_visual_evidence_reused,false);});
 test('owner fork clears same-owner scheduling hints without changing the sealed original',()=>{
  const {original,input}=fixture();original.progressive.regions[0].source_window_visit={binding_sha256:'a'.repeat(64),review_sha256:'b'.repeat(64),observed_at:'2026-12-02T00:00:00Z',purpose:'scheduling-only'};

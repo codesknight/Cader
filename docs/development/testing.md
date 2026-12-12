@@ -1144,3 +1144,7 @@ BUG277最终：pnpm typecheck、pnpm test1832/1832（0skip，67149.2578ms）、p
 2026-12-10 / #20 / BUG281：e516dfd候选与整合三组精确CI共15任务成功。replay-grounded-handoff127.mjs按原实际完整Native query的准确hash恢复原输入（不从bbox重建），使用原两份A/B/独立源双读精确证据，返回第4步handoff；parent scope与全部required targets不变，partial仍false，0provider/0CAD/0Core改写。此为真实已录证据纯重放，不是新的实时模型/CAD执行。
 
 127完整只读Saved证明407860ms：3776字段/独立重开/源ID一致、原文件hash不变、0unknown，Saved=true。ROOT本地known-Saved继续不新增用户批准或SaveAs；仅专用正常退出后签发并消费新grant。首次读取已释放lease的准备失败在任何grant/CAD调用前停止，改用已封存ledger路径/hash后通过。128冷构建pnpm typecheck exit0、verify-continuity128／verify-reviewed-visit128通过：629细节、763/2061正scope及全部源确认、282491888tokens/7465步/116轮/原起点/284M/8000/128/原截止保留；模型前独立检查门开放，35窗口仍pending。真实新handoff/局部写入/最终整图验收另记，不能以1937测试或恢复成功替代。
+
+2026-12-12 / #20 / BUG282。Node 24 下 `pnpm typecheck` 通过，检查点定向 52/52，`pnpm test` 1951/1951、0 跳过，`pnpm smoke` 组件检查通过。补 14 项含成功分支及文件、回执、权限、未结操作和快照反例。离线读取实际旧执行证据通过新审查校验，篡改文件散列被拒绝，未发放恢复授权。
+
+真实 AutoCAD 只读核验约 235 秒。当前文档与独立复开的同字节只读副本 3,776 个实体全部逐字段一致，其中 3,774 个与旧基线逐字段一致，两处替换与账本和源目标一致。文件 SHA-256 前后不变，0 unknown、0 新 CAD 写入。私有报告保存在第128轮的 `native-readonly-dwg-recovery-proof/report.json`。未运行新工作副本或付费模型，整图验收仍待执行。
