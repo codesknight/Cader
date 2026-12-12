@@ -12,11 +12,11 @@ test('task authorization discloses and audits the configured correction limit be
  try{
   assert.ok(await owner.authorizeTask('configured',plan,async prompt=>{prompts++;assert.match(prompt,/最多128轮修正/);return true;},undefined,128));
   const log=(await readFile(join(dir,'execution.jsonl'),'utf8')).trim().split('\n').map(line=>JSON.parse(line));assert.equal(log.at(-1).repair_round_limit,128);
-  assert.equal(await owner.authorizeTask('configured',plan,async prompt=>{prompts++;assert.match(prompt,/最多192轮修正/);return false;},undefined,192),false);
+  assert.equal(await owner.authorizeTask('configured',plan,async prompt=>{prompts++;assert.match(prompt,/最多256轮修正/);return false;},undefined,256),false);
   assert.equal((await readFile(join(dir,'execution.jsonl'),'utf8')).trim().split('\n').map(line=>JSON.parse(line)).filter(e=>e.phase==='task_authorized').length,1,'Declining a higher ceiling cannot create a new authorization record');
-  assert.ok(await owner.authorizeTask('configured',plan,async prompt=>{prompts++;assert.match(prompt,/最多192轮修正/);return true;},undefined,192));
-  assert.equal((await readFile(join(dir,'execution.jsonl'),'utf8')).trim().split('\n').map(line=>JSON.parse(line)).at(-1).repair_round_limit,192);
-  await assert.rejects(owner.authorizeTask('invalid',plan,async()=>{prompts++;return true;},undefined,193),/TASK_REPAIR_LIMIT_INVALID/);assert.equal(prompts,3);
+  assert.ok(await owner.authorizeTask('configured',plan,async prompt=>{prompts++;assert.match(prompt,/最多256轮修正/);return true;},undefined,256));
+  assert.equal((await readFile(join(dir,'execution.jsonl'),'utf8')).trim().split('\n').map(line=>JSON.parse(line)).at(-1).repair_round_limit,256);
+  await assert.rejects(owner.authorizeTask('invalid',plan,async()=>{prompts++;return true;},undefined,257),/TASK_REPAIR_LIMIT_INVALID/);assert.equal(prompts,3);
  }finally{await owner.dispose();}
 });
 

@@ -11,8 +11,8 @@ test('a higher configured correction ceiling preserves defaults and every other 
  assert.equal(defaults.max_correction_rounds,3);
  const configure=(value:number)=>text.replace(/^max_correction_rounds:.*$/m,'max_correction_rounds: '+value);
  assert.notEqual(configure(128),text,'The actual runtime fixture must contain this setting');
- for(const value of [1,3,64,128,129,192]){const actual=parseRuntime(configure(value));assert.equal(actual.max_correction_rounds,value);assert.deepEqual({...actual,max_correction_rounds:defaults.max_correction_rounds},defaults,'Only the explicit correction ceiling may change');}
- for(const value of [0,193,192.5])assert.throws(()=>parseRuntime(configure(value)));
+ for(const value of [1,3,64,128,129,192,193,256]){const actual=parseRuntime(configure(value));assert.equal(actual.max_correction_rounds,value);assert.deepEqual({...actual,max_correction_rounds:defaults.max_correction_rounds},defaults,'Only the explicit correction ceiling may change');}
+ for(const value of [0,257,256.5])assert.throws(()=>parseRuntime(configure(value)));
 });
 
 test('shipped YAML loads models without serializing environment secrets', async () => {

@@ -9,11 +9,11 @@ import type {StreamChunk,PublicEvent} from '@cader/dsh-adapter';
 
 test('host correction limit defaults to3 and can be configured without changing cumulative budgets',async()=>{
  const config=await loadConfig(process.cwd());assert.equal(config.runtime.max_correction_rounds,3);process.env.CADER_REPAIR_LIMIT_FIXTURE='offline-fixture';
- for(const limit of [3,6,12,24,64,65,128,129,192]){
+ for(const limit of [3,6,12,24,64,65,128,129,192,193,256]){
   const runtime=await createLiveRuntime({...config,root:process.cwd(),runDirectory:resolve('.cader/tests/correction-limit-'+limit),runtime:{...config.runtime,max_correction_rounds:limit},profiles:config.profiles.map(p=>({...p,api_key_env:'CADER_REPAIR_LIMIT_FIXTURE'}))});
   try{runtime.enableTaskBudget();const saved={...runtime.budgetState(),reported_tokens:12345,model_steps:2,started_at:new Date(Date.now()-1000).toISOString()};runtime.restoreTaskBudget(saved);assert.equal(runtime.repairRoundLimit(),limit);assert.equal(runtime.budgetState().reported_tokens,12345);assert.equal(runtime.budgetState().started_at,saved.started_at);}finally{await runtime.dispose();}
  }
- for(const limit of [0,193,1.5,NaN])await assert.rejects(createLiveRuntime({...config,root:process.cwd(),runDirectory:resolve('.cader/tests/correction-limit-invalid'),runtime:{...config.runtime,max_correction_rounds:limit},profiles:config.profiles.map(p=>({...p,api_key_env:'CADER_REPAIR_LIMIT_FIXTURE'}))}),/REPAIR_ROUND_LIMIT_INVALID/);
+ for(const limit of [0,257,1.5,NaN])await assert.rejects(createLiveRuntime({...config,root:process.cwd(),runDirectory:resolve('.cader/tests/correction-limit-invalid'),runtime:{...config.runtime,max_correction_rounds:limit},profiles:config.profiles.map(p=>({...p,api_key_env:'CADER_REPAIR_LIMIT_FIXTURE'}))}),/REPAIR_ROUND_LIMIT_INVALID/);
 });
 
 test('source-ID alias uses original Patch admission and queues IDs for fresh compilation instead of replaying compiled leaves',async()=>{
