@@ -1158,3 +1158,5 @@ BUG277最终：pnpm typecheck、pnpm test1832/1832（0skip，67149.2578ms）、p
 2026-12-12 / #20 / 实际用户批准后save130：审核脚本成功执行一次SaveAs，Saved=true，前后完整Native digest相同（3779实体），0replay，旧文件/manifest/账本哈希保持；旧writer与CAD正常退出已核实。证据operator-reviewed-save130/report.json；新受控副本正在真实MCP恢复，未将保存或组件测试标作整图验收。
 
 2026-12-12 / #20 / 192候选支持：pnpm typecheck通过；pnpm test 1953通过/0失败/0跳过（54864.7464ms）；pnpm smoke通过，仅DSH组件。扩展配置与实际运行时边界、执行审批拒绝/同意审计测试，默认3和现有128额度不变。真实第130轮保存后独立只读复开3693实体严格一致（181953ms），91删除与5新增对应、3688基线实体未变，未知0，Saved=true；完整35窗口/细节/全局未通过。现有0°/90°源读冲突保留，实际裁片已检查，未新增人工确认。Python产品代码未改，不重复Python回归。CI与192额度实际批准待取得。
+
+2026-12-12 / #20：e736adb远端10项CI全部success，原始receipt在continuation-ci-e736adb.json。用户拒绝192续跑并要求保持暂停；manifest/执行账本/保存DWG哈希再次核对不变，专用进程身份仍匹配，无新关闭/保存/恢复/模型调用；原128额度不变。整图验收未通过。
