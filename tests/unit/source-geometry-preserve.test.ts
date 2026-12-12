@@ -19,7 +19,13 @@ for(const fault of ['foreign','duplicate','too-many','type','crossing','long','a
  if(fault==='long'){f.index.items.find((p:any)=>p.id==='keep').points=Array.from({length:257},(_,i)=>[55+30*i/256,80]);f.work.index_sha256=sourceDigest(f.index);f.group=sourceGeometryGroup(f.index,f.work,[50,50,90,90],{tile:0,crop:{left:50,top:50,width:40,height:40},source_ids:['old']});f.proposal.group_ref=f.group.group_ref;}
  if(fault==='all-noop'||fault==='all-addition'){f.proposal.preserve_ids=['old','keep'];if(fault==='all-noop')f.proposal.shapes=[];}
  if(fault==='combined-capacity')f.proposal.shapes=Array.from({length:16},()=>({kind:'line',start:[60,60],end:[80,60]}));
- assert.throws(()=>sourceGeometryCandidate(f.index,f.work,f.group,f.proposal),/SOURCE_GEOMETRY_PRESERVE/);assert(!f.work.active_batch&&!f.work.pending_source_geometry);
+ if(fault==='combined-capacity'){
+  assert.throws(()=>sourceGeometryCandidate(f.index,f.work,f.group,f.proposal),{
+   message:'SOURCE_GEOMETRY_PRESERVE_CAPACITY',
+   cause:{proposed_paths:16,preserved_paths:1,maximum_combined_paths:16},
+  });
+ }else assert.throws(()=>sourceGeometryCandidate(f.index,f.work,f.group,f.proposal),/SOURCE_GEOMETRY_PRESERVE/);
+ assert(!f.work.active_batch&&!f.work.pending_source_geometry);
 });
 test('omitting preservation retains legacy complete-group replacement',()=>{const f=preservationFixture();delete f.proposal.preserve_ids;f.refresh();const result=f.prepare(f.entities,3);assert.equal(result.operations.length,3);assert(result.operations.some((o:any)=>o.arguments.object_id===3));});
 for(const fault of ['evidence-omits-kept','native-kept','source-fail','literal','unknown-kept','capacity']as const)test('retention cannot bypass '+fault,()=>{

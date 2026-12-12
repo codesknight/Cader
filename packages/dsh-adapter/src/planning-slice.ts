@@ -12,7 +12,7 @@ export function sameUnwrittenPlanningOwner(before:ReturnType<typeof planningOwne
   const now=planningOwner(value);
   return Boolean(before&&now&&before.connection===now.connection&&before.document===now.document&&JSON.stringify(before.target)===JSON.stringify(now.target)&&now.operations.length>=before.operations.length&&before.operations.every((o,i)=>JSON.stringify(o)===JSON.stringify(now.operations[i]))&&now.operations.slice(before.operations.length).every(o=>o.outcome==='failed_before_dispatch'&&o.dispatched===false));
 }
-const recoverable=new Set(['TOOL_ARGUMENTS_INVALID','SOURCE_FRAME_INTENT_INCOMPLETE','SOURCE_GEOMETRY_TARGET_OUTSIDE_SCOPE','SOURCE_GEOMETRY_SOURCE_SUPPORT_REQUIRED','SOURCE_GEOMETRY_EXTERIOR_CONNECTION_REQUIRED','SOURCE_GEOMETRY_COMPLETE_GROUP_REQUIRED','SOURCE_GEOMETRY_GROUP_SCOPE','SOURCE_LABEL_REGION_NOT_ISOLATED','SOURCE_LABEL_COMPLETE_GROUP_REQUIRED','SOURCE_LABEL_GROUP_SCOPE']);
+const recoverable=new Set(['TOOL_ARGUMENTS_INVALID','SOURCE_FRAME_INTENT_INCOMPLETE','SOURCE_GEOMETRY_TARGET_OUTSIDE_SCOPE','SOURCE_GEOMETRY_SOURCE_SUPPORT_REQUIRED','SOURCE_GEOMETRY_EXTERIOR_CONNECTION_REQUIRED','SOURCE_GEOMETRY_COMPLETE_GROUP_REQUIRED','SOURCE_GEOMETRY_GROUP_SCOPE','SOURCE_GEOMETRY_PRESERVE_CAPACITY','SOURCE_LABEL_REGION_NOT_ISOLATED','SOURCE_LABEL_COMPLETE_GROUP_REQUIRED','SOURCE_LABEL_GROUP_SCOPE']);
 export function planningRejectionKey(tool:string,args:unknown,error:unknown){
   if(!['cader_apply_source_batch','cader_source_geometry_group','cader_source_label_group'].includes(tool))return null;
   try{

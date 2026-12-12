@@ -15,6 +15,9 @@ test('planning continuity proves no program writes and preserves the exact owner
 test('only explicit non-dispatched source preflight refusals qualify, with canonical argument identity',()=>{
  const error={message:JSON.stringify({code:'SOURCE_GEOMETRY_TARGET_OUTSIDE_SCOPE',dispatched:false})};
  assert.equal(planningRejectionKey('cader_apply_source_batch',{b:2,a:1},error),planningRejectionKey('cader_apply_source_batch',{a:1,b:2},error));
+ const limit=(dispatched:boolean)=>({message:JSON.stringify({code:'SOURCE_GEOMETRY_PRESERVE_CAPACITY',dispatched})});
+ assert.notEqual(planningRejectionKey('cader_apply_source_batch',{},limit(false)),null);
+ assert.equal(planningRejectionKey('cader_apply_source_batch',{},limit(true)),null);
  for(const code of ['QUOTA','OUTCOME_UNKNOWN_FROZEN','SOURCE_LABEL_OBSERVATION_REJECTED','MALFORMED_RESPONSE'])assert.equal(planningRejectionKey('cader_apply_source_batch',{}, {message:JSON.stringify({code,dispatched:false})}),null);
  assert.equal(planningRejectionKey('cader_shell',{},error),null);assert.equal(planningRejectionKey('cader_apply_source_batch',{}, {message:JSON.stringify({code:'TOOL_ARGUMENTS_INVALID'})}),null);
 });

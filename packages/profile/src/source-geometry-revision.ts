@@ -92,7 +92,10 @@ export function sourceGeometryCandidate(index: ReferenceIndex, work: SourceWorkl
         throw Error('SOURCE_GEOMETRY_MIGRATION_LIMIT');
     const proposed = sourceGeometryTargets(index.source, proposal.bounds, sourceGeometryResolvedPixelShapes(group, proposal.shapes, proposal.coordinate_space));
     const inside=[...proposed,...preserved.map(p=>({...structuredClone(p.effective),id:p.item.id}))];
-    if(inside.length>MAX_SOURCE_GEOMETRY_SHAPES)throw Error('SOURCE_GEOMETRY_PRESERVE_CAPACITY');
+    if(inside.length>MAX_SOURCE_GEOMETRY_SHAPES)
+        throw Error('SOURCE_GEOMETRY_PRESERVE_CAPACITY',{cause:{
+            proposed_paths:proposed.length,preserved_paths:preserved.length,maximum_combined_paths:MAX_SOURCE_GEOMETRY_SHAPES,
+        }});
     // Raster proximity cannot prove CAD connectivity. Every preserved exterior
     // endpoint must have an exact replacement vertex at the same boundary.
     const missing_protected_port_indices:number[]=[];
