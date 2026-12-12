@@ -1,4 +1,42 @@
+2026-12-03 / #20 / 渐进Main low配置：Node24 pnpm typecheck、pnpm test1501/1501（0skip）、pnpm smoke通过，日志reasoning-low-typecheck/tests/smoke。模型/服务和8192输出未改，原off路由的显式fixture仍通过。当前实机off在72轮安全边界前累计184323165tokens/5046步、无新几何写入，仅新恢复；已请求同owner安全保存，下一warm resume重新加载low。须核对实际model.route及有效源/Native/视觉改善，不把数据配置或离线通过当成效果；未改Python/MCP。
+
+2026-12-03 / #20 / BUG234：Node24 pnpm typecheck；node --test dist/tests/unit/source-label-spacing.test.js dist/tests/unit/source-label-confirmation.test.js dist/tests/unit/source-label-revision.test.js dist/tests/unit/source-label-harness.test.js，168/168；pnpm test1501/1501（0skip）；pnpm smoke通过。当前纯源空格等价/raw保留、真分歧/旧版/绑定/墨迹门、真实DSH+Scheduler缓存正反例覆盖（模型/源/Native为确定性fixture）。新增较新真拒绝必须0读取0写入。早期错误的门层预期、tuple类型及未按生产canonical哈希的fixture失败保留，后者由反例暴露，修正后通过。实际旧45拒绝只读复放仍全部保留，新谓词0待问，0CAD/0模型；不是新版writer已加载。Python/MCP产品未改，CI与原图新版实机另记。见[记录](2026-12-03-source-label-spacing.md)。
+
+2026-12-03 / #20 / BUG233：Node24 pnpm typecheck通过；node --test dist/tests/unit/source-label-query-feedback.test.js dist/tests/unit/source-label-harness.test.js，68/68；pnpm test1485/1485（0skip）；pnpm smoke通过。真实DSH+Scheduler空组拒绝的结构化事实进入下一模型请求，安全重查后原完整迁移/验收仍执行；70路径/4097顶点拒绝、非法cause隔离、缺能力不宣称入口及状态不变覆盖。初版误用scope外fixture导致1失败保留，另加合法空隙scenario后通过。模型/源/Native为确定性fixture，不能当新版实机或整图通过；旧91继续。Python/MCP产品未改。详见[记录](2026-12-03-label-query-feedback.md)。
+
+2026-12-03 / #20 / progressive-drawing复合标注分解：`pnpm typecheck`、`pnpm test`（1480/1480，0skip）、`pnpm smoke`及`git diff --check`通过；smoke为DSH组件fixture，非付费模型/真实CAD。仅修改既有Skill资源及记录，无新测试镜像Markdown内容。实际Main加载哈希和选择效果待核，原始35窗口/全局/DWG尚未验收。Python/MCP产品未改，不重复其测试。私有日志`compound-skill-typecheck.log`、`compound-skill-tests.log`、`compound-skill-smoke.log`。
+
+2026-11-25 REQ-045：最新typecheck、201/201测试、DSH组件smoke通过。覆盖MALFORMED_RESPONSE响应恢复的已确认/未知/耗尽边界、CAD视觉4请求×2轮无假通过，规划确认保持同轮。第33轮65确认/0unknown因格式损坏停止并保存18841字节待验DWG，第34轮明确源分歧0写入停止；同图第35轮执行中，尚未宣称完整交付。
+
+2026-11-24源网仲裁前置：最新197/197、typecheck、DSH组件smoke通过。新增明确分歧实际DSH恢复原分组/三方冲突拒绝、漏项去重、Scheduler源分区反驳固定契约时不做无效几何修正。第32轮源期望不匹配97确认/0unknown且待验DWG20378字节保留，第33轮同原图实测继续。
+
+2026-11-24规划分段/格式修复：最新194/194、typecheck、DSH组件smoke通过。新增源布局保持端子分组且记录规范化、真实DSH读取每轮3请求/两轮6失败仍uncertain、确认覆盖后仅标记人工解决并保留原failed。第31轮实机9标签+1连接分段确认及紧凑规划通过，源读取31次/30错误消耗132万Token导致待验；第32轮原图完整回归执行中。
+
+2026-11-24复核预算/异常保存：最新192/192、typecheck、DSH组件smoke通过，源工作器不挤占Agent/最终视觉额度、受控视觉异常保存pending均覆盖。完整套件CLI帮助项曾耗时8336652ms，原因未证实；单项复验5956ms通过，不将墙钟异常冒充模型/AutoCAD故障。第30轮完整原图仍执行。
+
+2026-11-24标注关联/确认增量：最新191/191、typecheck、DSH组件smoke通过；偏移框一对一关联、SI冲突保持uncertain、clear读取与真实用户值绑定、持久化失败回滚均覆盖。第29轮使用修复前代码继续留证，尚未当完整通过。
+
+2026-11-24器件覆盖增量：最新typecheck、190/190测试、DSH组件smoke通过。新增器件位置/端子匹配、索引保留、非法假器件及实际DSH漏项补录；同一原图第29轮实机执行中，第28轮规划失败无CAD写入。
+
+2026-11-24追加独立检查：第27轮自动11/11及原生同hash DWG重开77实体通过，8组网表及5类9处文字匹配，但独立源外观/闭合轮廓不符，完整质量仍失败；不能将自动quality=true与文件可读当作严格源图验收。BUG-062契约修复后188项/typecheck/smoke通过，第28轮执行中。
+
 # 测试记录
+
+2026-12-02 / #20 / BUG232：Node24.9.0/pnpm11.28.5，`pnpm typecheck`、64项几何端口定向、`pnpm test`1480/1480（0skip）及`pnpm smoke`通过。新增实际DSH+Scheduler夹具核对命名端点通过原完整迁移与视觉流程，模型/源/Native为确定性fixture。实际大图的组/报告哈希离线诊断0模型/0CAD；新版本未加载，真实端口引用、原35窗/全局/DWG仍待验。Python未改未重测。详见[BUG232](2026-12-02-geometry-port-references.md)，私有日志`bug232-typecheck-final.log`、`bug232-targeted.log`、`bug232-node-full.log`、`bug232-smoke.log`。
+
+2026-11-24 REQ-045：`pnpm typecheck`、`pnpm test` **188/188**、`pnpm smoke`通过；smoke为真实DSH组件/确定性模型，不冒充真实模型或CAD。原始电路手稿多次真实模型+AutoCAD记录已保留：一轮完成21单元、95 committed/0 unknown，DWG23071字节/83实体经原生同hash副本只读打开及几何/文字核对，但质量待验（不是完整通过）。最新质量回归仍执行，见[逐次实际结果](../validation/2026-11-24-reference-circuit-fix.md)。此轮未修改独立AutoCAD-MCP或Cader Python产品代码；不把以前Python结果冒充本轮新验收。
+
+2026-11-24 REQ-044只读审计：核对手稿重绘quality/events/verification、模型8192输出上限、目标DWG不存在、1个绘制模型步骤/0派发/0unknown及正常会话锁；源码验证多端/串联Schema缺口和首4标注覆盖。查看授权原图，未调用MCP/模型/原生CAD，未执行恢复或运行时变更；本轮不新增回归通过声明，原始失败保留。[记录](../validation/2026-11-24-reference-circuit-audit.md)。
+
+## 2026-11-24 REQ-043：截图恢复与视觉状态
+
+实现提交043fc93 / 736d40b远端CI：[Cader push 45334340149](https://github.com/codesknight/Cader/actions/runs/45334340149)、[PR 45334346010](https://github.com/codesknight/Cader/actions/runs/45334346010)及[MCP push 45334329245](https://github.com/codesknight/AutoCAD-MCP/actions/runs/45334329245)、[PR 45334339162](https://github.com/codesknight/AutoCAD-MCP/actions/runs/45334339162)全部success。CI不调用付费模型/真实CAD，另与下列显式实机结果分记。
+
+最终本地 `pnpm typecheck`、`pnpm test` **139/139**、`pnpm smoke` 通过，`cader -v` 为0.4.0-dev.11；手册131本地链接/22锚点与diff检查通过。新增真实DSH业务结果×/!/✓、截图失败不计模型请求、真实stdio关联/错文档/错nonce/状态不一致/legacy冻结与未识别文档的无变更预检证明；fixture不冒充真实CAD。MCP独立全量pytest **246 passed/33 skipped**，5个改动Python文件isolated ruff I/F通过，发现基线仅export_current_view更新；Cader自身Python未改。
+
+4轮均用显式`pnpm live-smoke --mcp configs/mcp/AutoCAD.local.yaml --quality --task "新建画布，画一个房子，红屋顶蓝墙，旁边有棵大树，儿童绘本风格。"`，无固定绘图计划。两轮完整成功5/5、8/8，36/35确认/unknown0；一轮先遇Layers.Add，保留unknown后修复方法解析；另一轮截图全部恢复正常，视觉仍风格uncertain，3轮修正后pending，未标为通过。两张复杂图共10次独立原生导出全部恢复/清理核对通过，不当成10次完整模型验收。仅关闭自建无unknown图，Drawing17及失败Drawing18和旧屏障/审计保留。[运行ID、hash、代码与限制](../validation/2026-11-24-capture-restoration-fix.md)。CI/提交后续补记；完整DSH app profile、任意任务和旧图解冻均未宣称通过。
+
+2026-11-24 REQ-042只读排障：读取用户附件、quality/events/execution/锁及相关源码，核对6模型步骤、48确认CAD操作、51读回实体、402ms导出失败、视觉启动/图片请求/报告均0、预算未耗尽、无目标PNG。未运行模型/原生CAD、未重放或恢复；运行时代码未变，本轮未新增回归/真实绘图验收，旧123通过不覆盖本次导出异常。屏障SHA256为BD0DCFD61D19571427BB16C9528170EACA3E7FAE9A5C6071339417B27DC36045，未改写。[审计](../validation/2026-11-24-house-capture-audit.md)。
 
 ## 2026-11-18：DSH 切换
 
@@ -288,3 +326,856 @@ REQ-033手稿日志审计：读取用户原始附件及实际verification/events
 实际`pnpm typecheck`、`pnpm test`93/93、`pnpm smoke`通过；定向21项涵盖完整文字/数量/SI、定位断点、清单ID修复、原图裁图数据通路、清晰文字绑定与不确定稿仍绘制保存但不完成。这些fixture不是实际OCR或真实CAD证明；后者分层见[记录](../validation/2026-11-21-complete-quality-retest.md)。最终灯泡/手册/CI状态随后追加，不据此关闭全部v0.4验收。
 
 2026-11-22最终收尾：typecheck、94/94测试、smoke通过；定向22项。实际最终手稿17/17及灯泡11/11通过，DWG分别17435/16991bytes，独立只读重开/源期望核对通过；灯泡文件从执行审计取得，未冒充手工保存。中间一次捕获Add.Delete导致unknown，原锁保留；独立MCP80a07bd修复后5次新图截图/恢复通过，227 passed/33 skipped及CI44914265701通过。无关全局视觉uncertain现在要求有界重报而非直接pass，组件任务也不得自设总线段上限。详细失败和证据层级见同一实测记录。
+
+## 2026-11-23 REQ-037 / #20：能力与视觉路由
+
+`pnpm typecheck`、`pnpm test`100/100、`pnpm smoke`通过；手册links-only及diff检查通过。新增实际DSH请求级目录/准入一致性与任务状态刷新、主动/兜底同份证据、写后失效/并发合并、裁切不通过、模型不能去掉必要视觉条件、偏好/历史不启动模型/CAD、继续不重放及视觉进度不解除修正阶段禁新图回归。最初96/98测试的失败及修复记录保留于[本轮实测](../validation/2026-11-23-capability-routing.md)，不覆盖旧失败。
+
+两次显式 `pnpm live-smoke --mcp configs/mcp/AutoCAD.local.yaml --quality --task "新建一张空白图纸，绘制一个房子，旁边有棵树。"` 均真实模型/AutoCAD完成6/6，均Agent主动评审1次、Harness复用、1张真实图，unknown0；最终dev.8为20确认、8步骤、0修正。图片独立查看，未保存DWG，不冒充文件验收。非固定绘图计划，原始轨迹只在.cader/runs；CI另按实际结果追加。
+
+远端交付（2026-11-23）：实现提交 `ab6c6b9` 已普通推送至 `codex/capability-vision-routing`，审阅入口 [PR #22](https://github.com/codesknight/Cader/pull/22)（草稿，未合并）。实现提交的 [CI 45127926273](https://github.com/codesknight/Cader/actions/runs/45127926273) 四项均成功：Windows/Ubuntu DSH与Python MCP。该记录后的文档提交不改执行代码，最新PR检查在交付时另核对；#20/Milestone 3保持打开。
+
+2026-11-23 REQ-038审计：只读解析用户运行JSONL/quality，核对MCP连接/新建及pywin32源码；用conda环境Python执行GetActiveObject/只读Documents与ModelSpace.Count，15:17:52见1张空Drawing5。无Add/Save/Close/Dispatch启动、无模型调用、无重放或解锁。运行代码未变，本次没有重新执行单测或付费绘图；此前100/100不覆盖新故障。见[证据与待验证假设](../validation/2026-11-23-new-drawing-add-audit.md)。
+
+## 2026-11-23 REQ-039修复验收
+
+最终pnpm typecheck、pnpm test 112/112、pnpm smoke通过；实际stdio链路6项负测、原生故障注入8项、同图格式修复、视觉交接/父子时限与规划有限重试均分层验证。独立MCP pytest235 passed/33 skipped，已有uv环境isolated ruff I/F通过（conda无ruff）。手册links-only及diff检查通过，cader -v为dev.9。
+
+真实原生连续3次新建且只新增1图/绑定正确，测试图全部关闭，用户Drawing5保留。原始红屋顶/蓝墙/大树绘本需求最终整体ok=true，8/8、47确认/0unknown、12步骤、1轮修正、2次主动视觉且Harness复用。只关闭本轮自建图；未保存DWG。各早期超时/截断/质量与汇总矛盾原结果保留，不改成通过。运行ID、截图hash与证据范围见[完整记录](../validation/2026-11-23-native-document-create-fix.md)。远端以相关PR对应提交CI与Issue交付记录为准。
+
+2026-11-23 REQ-040只读审计：解析本次quality/events/execution，重建100次预算及最后Patch 6确认/1拒绝/25未派发，查看真实蓝色PNG，核对当前源代码与编译产物。独立GetActiveObject仅读取文档/布局/空间数量，未切换或改图；无模型调用、无恢复或重放。运行代码未变，本次未执行回归/真实绘图；此前112通过不覆盖此异常路径。[完整记录](../validation/2026-11-23-tool-budget-audit.md)。
+
+## 2026-11-24 REQ-041 / #20
+
+最终 `pnpm typecheck`、`pnpm test` 123/123、`pnpm smoke` 通过；CLI `cader -v` 为0.4.0-dev.10。手册links-only检查127个本地链接/22锚点通过，`git diff --check`通过。新增预算fixture、实际DSH续派/总限额/精确耗尽，以及原连接Scheduler异常交接测试；均不冒充真实模型/CAD。
+
+显式真实测试使用 `pnpm live-smoke --mcp configs/mcp/AutoCAD.local.yaml --quality --round-cad-budget 4 --task <自然语言需求>`。第三例完整成功：自动续轮3次，同一Drawing16，12确认写入/unknown0，一次授权，10圆/视觉4项条件全过，独立原生核对10个不同ID绿色圆且互不重叠。第一例Plot恢复COM拒绝仍unknown，第二例实际10圆/DWG保存但文件/精确验收证据不完整仍pending，均保留失败。Python仅执行私有独立原生观察/文件核对/清理脚本，仓库Python代码未改、未重新声称Python回归或完整DSH app profile通过。[运行ID、图像hash、DWG证据与限制](../validation/2026-11-24-budget-continuation.md)。
+
+远端实施提交8dfe3ae：[push CI 45324012147](https://github.com/codesknight/Cader/actions/runs/45324012147)、[PR CI 45324019005](https://github.com/codesknight/Cader/actions/runs/45324019005)均success，各4项Windows/Ubuntu DSH及Cader Python MCP检查全过。CI为无付费API/真实CAD的回归，与上述显式真实测试分开记。
+
+2026-11-25 BUG071：`pnpm typecheck`、`pnpm test`（201/201）、`pnpm smoke`通过；本轮测试约28秒。证据`.cader/circuit-20261125-*-unit-recovery.txt`。真实第35轮失败保留，第36轮待执行。
+
+2026-11-25 BUG072：`pnpm typecheck`、`pnpm test`（201/201）、`pnpm smoke`通过，证据`.cader/circuit-20261125-*-readback*.txt`。第36轮总额暂停，待验稿不作验收通过；第37轮待执行。
+
+2026-11-25 BUG073：初始TS18048失败保留，明确guard后`pnpm typecheck`、201测试、`pnpm smoke`通过，fixed记录不覆盖失败。第37轮规划模型格式失败、CAD0写入，第38轮待执行。
+
+2026-11-25 BUG074：`pnpm typecheck`、`pnpm test`（203/203）、`pnpm smoke`通过，证据`.cader/circuit-20261125-*-verdict.txt`。第38轮全部清单pass但整体uncertain反复修正后总预算暂停；DWG20826字节保留，未算完整通过。第39轮待执行。
+
+2026-11-25 最终真实原稿回归：第39轮12/12、23语义单元、76committed/0unknown，964050tokens；两次真实MALFORMED响应安全续跑、一次轮预算续期，真实视觉pass。原生同SHA只读重开DWG20474字节、71实体匹配；独立8网/9标注/倒三角/10原生检查均通过，人工截图对照通过，5旧证据及原图hash未变。代码203测试/typecheck/DSH组件smoke及c9a17dd两套CI成功。原始证据私有保留，全部历史失败不回改。详见[完整记录](../validation/2026-11-24-reference-circuit-fix.md)。
+
+2026-11-25 REQ-046文档/源码审计：`pnpm typecheck`、`pnpm test`（203/203）通过；`git diff --check`通过；双语命令/文档链接与锚点检查通过，最终计数及CI见Issue20收据。新文档准确区分已实现、静态确认缺口、待实施设计；未改运行时代码，未单独重跑smoke、未调用新付费模型/真实CAD，不把旧原稿实测算作本轮新增功能验收。原5项证据hash再核对不变。原始检查输出及审计收据保存在`.cader/runs/review-20261125-engineering/`。[复盘](2026-11-25-complex-redraw-engineering-review.md)及[MCP #44建议](../contracts/2026-11-25-cader-mcp-execution-evidence-proposal.md)已归档。
+
+
+2026-11-25 REQ-047：`pnpm typecheck`、`pnpm test` **241/241**（26.54秒）、`pnpm smoke`通过。新增`execution-evidence.test` **38/38**，实际stdio＋DSH＋ExecutionSession；原生和服务数据为确定性夹具，不是模型/CAD结果。回执身份/阶段/副作用反例、ACK后独立读回失败、只读忙新ID重试、未覆盖旧操作、重连原锁不变、截图安全/未知/缺证明均覆盖。
+
+显式`pnpm live-smoke --mcp configs/mcp/AutoCAD.local.yaml --execution-evidence`使用真实独立MCP47工具；5项通过（发现、缺参原生前拒绝、journal一致、错实例拒绝、查无不推导重放）；AutoCAD仅开始页，无活动文档，2项绑定为null，整体exit1，不记完整通过。真实run execution-evidence-f7dcddc3-bd59-4235-a354-f22d235a3908；前两轮绑定失败不覆盖。该入口无有效绘图、无付费模型；真实有效写入/视觉/DWG/HTTP本批未执行。
+
+早期typed fixture缺字段、离线工具目录、标准JSONRPC额外方法及标量structuredContent夹具失败均保留，最终修复后通过。原始输出归档`.cader/runs/receipt-adaptation-20261125/checks/`；旧真实unknown不重放/不清除，真实历史锁另只读记录，不伪称前后hash验收。见[实施报告](../validation/2026-11-25-cader-execution-evidence.md)，当前提交CI在Issue20补记。
+
+
+2026-11-25 REQ-048：基线14ada93，显式`pnpm live-smoke --mcp configs/mcp/AutoCAD.local.yaml --quality --task <原任务>`，真实模型/AutoCAD三次任务。冷态绘本blocked（Add ACK后Name观测失败）；热态绘本7/7、34确认/0未知、35实体/21116字节DWG同SHA只读重开；原始手稿93确认/0未知、2 MALFORMED/2 OUTPUT_TRUNCATED/1轮额度续接，修正后10项非视觉/8网/9标注/79实体DWG22697字节独立通过，视觉uncertain、整体pending。严格联合验收未通过。源图/16旧屏障/旧通过收据/旧DWG均不变，绘本原生几何在手稿后未变。
+
+显式`--execution-evidence`在活动图纸下7/7、exit0；原无文档失败保留不回改。`pnpm typecheck`、`pnpm test` **241/241**（27.95秒）通过，原始输出在`.cader/runs/joint-regression-20261125/`。本批无运行时代码变更，不重复组件smoke/本地Python工程回归；额外Python仅独立原生读取/自建同SHA文件副本只读打开。当前报告提交的CI另在Issue20补记。[分层结果/BUG077–078](../validation/2026-11-25-original-joint-regression.md)。
+
+
+2026-11-25 REQ-048人工验收补充：用户检查两最终DWG后明确无问题；只读重算SHA分别匹配8e44cb…e0c8/21116字节、fa7346…e0d/22697字节。新增独立human-acceptance.json，不回写原自动quality/summary，不重跑真实模型/CAD；两成品人工通过，冷态故障与通用自主链路未因此通过。文档校验、typecheck/test与当前提交CI在Issue20补记。
+
+
+## 2026-11-25 REQ-049 / 前四 P0
+
+`pnpm typecheck`、`pnpm test` 258/258、`pnpm smoke`（DSH组件）通过；源OCR别名保守certainty、源本体入口、人工状态查询均通过，最终原手稿12/12（82确认/0未知）、最终房子7/7（49确认/0未知，2轮自动修正）均真实模型/AutoCAD通过。MCP独立279通过/33跳过、33专项及改动文件Ruff I,F通过。实际命令、早期失败、真实模型/真实CAD/人工入口边界与产物摘要见[联合记录](../validation/2026-11-25-p0-quality-fixes.md)。原始房子冷态5/5，34确认/0未知，DWG同hash只读重开32实体一致；旧用户明确通过的两张同hash成品，正式人工入口2/2通过，原自动manifest不改写。不是full DSH app profile验收。
+
+最终DWG分别20506字节/77实体、21428字节/48实体，独立同hash只读重开与8网/9标注/接地轮廓及红蓝绿原生填充核对通过。真实手稿经历一次OUTPUT_TRUNCATED、一次MALFORMED_RESPONSE和一次预算交接，均安全续跑。258测试及组件smoke对应运行代码b062b51；原始失败及17旧屏障保留，未将新成品借旧人工确认通过。最终提交CI在Issue20补记。
+
+
+## 2026-11-26 REQ-050 / 普通COM文件交付P1
+
+初次typecheck、271/271及DSH组件smoke通过；追加原路径UNC/父跳转与验收副本篡改反例后专项16/16通过，最终全量与真实两案例结果后补。专项是实际stdio/DSH执行边界配合确定性数据，不是原生DWG；独立MCP报告298/34skip为上游本机报告，不冒充本轮执行。早期编译/夹具失败和独立verifier调用GetBoundingBox的两次出参错误保留；改为明确InvokeTypes出参后原生只读验证成功，不改生产MCP、不放宽文件/图纸约束。参见[联合验证记录](../validation/2026-11-26-com-artifact-p1-integration.md)。
+
+
+REQ-050封存检查：`pnpm typecheck`、`pnpm test` **280/280**、`pnpm smoke`通过；新增文件/状态/权限专项20例、源内容视图及人工验收边界两例。Cader Python兼容Ruff检查/格式、10/10 pytest和offline protocol smoke通过。原始房子6/6、57确认/0未知、37只读实体；原始手稿13/13、88确认/0未知、83只读实体及独立8网/9标注/三角地符号通过。房子Open1/Query2，电路Open1/Query1，独立Native verifier没有另行Open/SaveAs。前四轮源识别零写入阻断、两次Native verifier出参错误保留。详见本轮报告与机器摘要，CI随最终HEAD在Issue20记录。
+
+
+2026-11-27 REQ-051：执行pnpm typecheck和pnpm test，阶段全量296/296通过；继续增补坐标、双份独立待验稿、断点与失败原子性测试，最终变更后重跑。显式pnpm live-smoke --quality --task使用原始4967×3509大图及真实独立AutoCAD实例，早期规划/源观察失败保留，不以圆形或固定计划替代。完整DSH夹具、真实模型、真实CAD、DWG交付状态见[最终验证记录](../validation/2026-11-27-progressive-drawing.md)。未完成项目不能标通过。
+
+REQ-051最终代码离线检查：`pnpm typecheck`、`pnpm test` **316/316**、`pnpm smoke`全部通过。另验证真实回执新文档阶段结束、部分成功Patch交接、裁片坐标/候选独立复核、累计预算/scope恢复、失效缓存更新、同任务防重放、区域图层大小写保护和跨区原生导线连接。真实原图恢复回归25确认/0未知、1次新建，预算/任务/原连接/文档不变量通过；完整图纸仍待验，保存后独立Open被保留空图保护在原生前拒绝。公开结论与私有轨迹位置见验证报告，不能将本轮文件保存等同于整图通过。
+
+最终补修离线typecheck/316项test/DSH smoke通过。真实原始大图最后一轮33确认/0未知、同连接检查点恢复不变量全部通过，17690字节16实体DWG的P1只读重开及额外原生支持字段核对通过；但4M累计token暂停且区域修正未完，整图未验收。通用渐进房子83确认/0未知、75实体DWG文件验证通过，区域三轮修正仍失败，不标完成。保留27份原始文件及新增unknown屏障摘要，邻仓不修改。详细命令/版本/不同回归预算/原始失败与局限以[最终回归报告](../validation/2026-11-27-progressive-drawing.md)为准；Issue20/PR22保持未关闭。
+
+## REQ-052 / 局部证据合同与高清检查
+
+用户要求四项修复并允许改进Skill，关联Issue20/Milestone3。补齐BASE裁片、冻结位置OCR、独立源/视觉上下文、按已核实trace编译待验稿清单、scope/目标实体约束、真实WCS局部PNG及小字/小图元近景。进一步实测修复未采集样式倒灌及背景触边误判；后者仅在目标原生bbox/窗口/configuration均已证明时成立，视觉/几何/全图要求保留。协同独立MCP7291468（Draft PR48），未改动其原有web/脚本修改。
+
+实际`pnpm typecheck`、`pnpm test`331/331、`pnpm smoke`通过；Skill quick_validate通过。独立MCP python -m pytest -q为304通过/34跳过，实际stdio更新export_current_view schema。真实原始大图先有4M观察回归47确认/0未知、36实体P1文件通过但整图pending；最终2M默认回归7确认/0未知、1个整批通过、2份视觉pass和2份实际原生小图元近景，同连接中断恢复不变量通过。之后模型服务QUOTA（893326 tokens，未达本地2M），保存16826字节/3实体待验DWG，独立只读重开及额外原生支持字段核对通过，整图false。背景触边补修后只对留存真实证据重算、没有新模型/CAD全程复验；5个文字bbox动态差异反例另保留，不抹除或放宽verifier。旧30份文件摘要不变。
+
+实施文件、精确命令、Skill摘要、分层实测和未解决项见[实施记录](2026-11-27-local-visual-scope.md)及[验证记录](../validation/2026-11-27-local-visual-scope.md)。原始轨迹保存在.cader/runs/progressive-scope-20261127/；模型额度/源清点稳定性与整图质量仍待后续回归，不关闭Issue20/PR22。
+
+2026-11-27充值后REQ-052：dev.15离线typecheck、344/344、DSH组件smoke通过；请求重试专项4/4与source/vision故障传播反例通过（确定性模型/工具，非真实CAD）。同一留存真实PNG的新模型逐目标复核pass，0新CAD调用；独立源区新运行时50.191秒有效，仍保留一次流终止故障。原始全图attempt01三次同连接执行累计4.99M/61确认0未知、整图未通过；当前修复后的完整原图另跑，详见[回归](../validation/2026-11-27-whole-sheet-retest.md)。
+
+REQ-052/dev.16继续：补修BUG101密集源细分、BUG102具名源视图与局部高清裁图，协同MCP修复BUG103只读重开后Count观测。attempt02保留31确认/0未知和文件ACK后失败屏障，未重放Open；新隔离实例210940用于后续原图真实回归。精确测试及最终状态见2026-11-27-whole-sheet-retest.md，不将部分图或源观察当作整图验收。
+
+dev.16实际离线命令pnpm typecheck、pnpm test（353/353）、pnpm smoke均通过，Skill quick_validate通过。新增实际DSH视图/裁图/非法ref反例为确定性模型＋合成宽图夹具，0CAD；与真实源诊断及真实整图结果严格区分。
+
+REQ-052补BUG104/105：文字失败附原生bbox与可信源范围；区域疑问/边界net复核补受控高清入口、BASE转换和阶段资源。typecheck、356/356 tests、DSH component smoke通过。当前attempt03仍使用启动时bab3e49内存基线，不能将本次补修离线通过冒充已做新的完整CAD复验；独立原生/模型实证另记。
+
+BUG101追加真实密度反例：attempt03有273×526像素区包含33项文字，512²阈值仍会阻止合法细分。仅SOURCE_LABEL_INVENTORY_LIMIT分支允许继续到深度6，且两边必须大于64像素、面积大于128²；总区数64、未执行区限制和32项观察合同不变。普通语义不确定仍用原深度/面积限制。全量356测试/typecheck/组件smoke通过；合成永久溢出负例终止于64区/126次检查/62次细分、0CAD/未验收，验证不会无限拆分或冒充完整。当前真实attempt03仍是bab3e49基线，不把新代码离线结果冒充其运行效果。
+
+充值后原始整图attempt03终止于显式20M任务总预算（非QUOTA）：146确认/0未知，37区仅22部分通过，quality=false。保存24361字节/141实体待验DWG，真实P1与额外独立native只读支持字段比较均通过，Count未复现；123检查点/146ID单调唯一、同连接同图，旧63项摘要不变。最新补修356测试及CI通过，未将其离线结果冒充启动基线bab3的整图实测，详见whole-sheet-retest。原图整体验收仍未完成，不关闭Issue20/PR22。
+
+2026-11-28 REQ-053阶段验证：pnpm typecheck、pnpm test（361/361，含源ID账本及实际DSH预算交接）、pnpm smoke（组件，不是真实CAD/full app）通过；uv run --project cader-mcp ruff check cader-mcp、ruff format --check cader-mcp、pytest -q cader-mcp/tests（14通过）通过。MCP全量315通过/34跳过，真实native原始源图4实体组件检查0差异；完整原始图回归和最终CI待追加，见source-worklist-research。
+
+2026-11-28连续轮廓补修：pnpm typecheck、pnpm test（365/365）、pnpm smoke通过；uv Ruff check/format及pytest（16）通过，MCP全量316通过/34未启用CAD跳过。真实source-only1817中心线全部支持，提案残差无显著分量，均不代表CAD验收。真实151实体native读回对照17.430/3.496/1.689秒且全部字段一致。attempt04原始源/视觉/154确认操作/停止与151实体保存证据保留；后续整图另记。
+
+BUG107分层验收：实际pnpm typecheck、pnpm test（368/368，后续Scheduler专例另记）、pnpm smoke通过；uv Ruff check/format及pytest（20通过）。新增源标记/短边、标注完整组高清、错窗拒绝、primitive不能冒充full-region、部分确认前缀不重放；Scheduler夹具11项源清单测试中验证全源primitive完成后仍逐窗调用完整评审，uncertain区域保持blocked，不冒充真实模型/CAD。原图v7只读2169中心线全部源支持，但独立提案预检仍有116缺像素、其中57处于标注，严格保留失败；已增加基于实际源残差的局部细化候选，v8整图回归待记。原81份证据hash不变，扩展85份基线。
+
+最终分层Scheduler基线：pnpm typecheck、pnpm test（369/369）、pnpm smoke均通过；Python20项通过、Ruff check/format通过。此前tsx不存在及新增测试snapshot字段不完整的开发命令失败均保留，已改用仓库build后node --test及补齐fixture字段；不能把那些失败命令报告通过。
+
+CI db30d89真实失败已确认：基础Python环境未安装可选vision依赖，新refinement测试直接import numpy导致1失败/15通过/4跳过。补importorskip并新增独立source-vision-components CI作业，显式装vision extra运行合成源像素测试，无付费API/真实CAD/OCR权重下载。原失败不删除。追加源坐标精度一致的最多3轮只读细化；固定OCR提案预检0缺像素、0显著多余分量只是源预检，尚不代表CAD验收。
+
+BUG108/109专项17项及typecheck通过（确定性worker/Scheduler，非真实CAD）。首次全量在本机并行Node测试进程中出现Zone Allocation failed/系统内存不足，保留tests-reobservation.txt，未将其当成产品用例失败或通过。测试入口限制4个并发文件，不关闭任何用户AutoCAD/其他进程、不提高内存限额；全量复验结果随后记录。attempt06操作账本只有75 draw_polyline、4 create_layer、1 new_drawing；未观察到移动，相关文档与聊天推断已纠正。
+
+复验：pnpm typecheck通过；pnpm test在4个文件并发下375/375通过；pnpm smoke通过。最后仅将每实体视觉证据缩为本实体检查，避免全批覆盖矩阵在每个实体重复存储；typecheck及17项源读取/覆盖/Scheduler专项再次通过。真实回归仍需新运行，不能以夹具或前一基线局部通过代表整体。
+
+BUG110-112：同一留存真实source两标注新VisionProfile只读探针clear，4次读取、0CAD；两份冲突旧报告继续保留。停止attempt07为175确认/0未知、171实体、62907字节，保护89旧项后建立93项基线。实际R10源提案3502路径/118文字，最大字形组197，源支持3502/3502，预渲染0缺像素/0显著多余分量，均不是CAD验收。新增大组64分批、未知/确认不重放、动态上下文不复制坐标、快照精确身份复用负例。最终离线和真实整图结果随后追加。
+
+本基线最终实际命令：pnpm typecheck通过；pnpm test 379/379通过（4文件并发）；pnpm smoke通过；uv Ruff check/format及pytest 21通过。实际Cader/MCP完整原图仍待attempt08，不把源提案、源码投影节省或独立源读取当作CAD整图通过。
+
+BUG113：真实Vision在同一留存真实AutoCAD截图上，原source-comparison报告fail，分离的CAD-render-only报告64/64 pass、0新CAD操作、quality_accepted=false；这是范围诊断，不是新CAD或当前任务验收。新增负例拒绝错误index、错误Native几何hash、缺少source/native证明，以及用无原图primitive报告替代完整区域。pnpm typecheck、pnpm test（380/380）、pnpm smoke通过。
+
+
+2026-11-28 BUG114 / #20：pnpm typecheck、pnpm test（381/381）、pnpm smoke（真实DSH组件，非API/CAD）通过。新增索引直接图层写回执440KB进入provider消息的反例，确认精简后仍先执行独立回调、保留操作关联，显式查询不受影响。同一748实体真实留存postflight的DSH组件对照473987→47316消息字符，减少90.02%，无新CAD/API调用、quality=false。attempt09原始图新鲜真实执行到885确认/0未知后为应用新修复而安全保全874实体待验稿；不修改原quality或算完整验收。原97份保护hash相同，新基线103份。新版完整模型＋AutoCAD整图回归结果随后补记。
+
+
+2026-11-28 BUG115 / #20：pnpm typecheck、pnpm test（393/393）、pnpm smoke（DSH组件、非API/CAD）通过。新增有界只读观察集成夹具：17源窗口全部评审、6次新鲜Native全读、3检查点；每组post-read之前零区域晋级。末次Native变化/失败、视觉取消、写入/断连/换图/换原生目标/frozen全为负例；无after hash的观察恒不能complete；无源对象的图层后钩子不重复Executor已有全读。7目标的3次补拍在2次全读之间完成，末次变化时所有源项保持committed。真实attempt10仅保全待验稿：557确认/0未知、547实体139527字节；旧103项hash相同，扩展109，quality未改写。
+
+
+2026-11-28 BUG116 / #20：pnpm typecheck、pnpm test（398/398）、pnpm smoke（DSH组件）通过。新增ExecutionSession确定性MCP夹具验证局部快照只get_entity、不全扫、不覆盖全图计数，空/重复/过量/负ID与返回ID不符拒绝；同一局部对象不能复用成全图快照。补全检查点的历史源项变化/缺失/额外实体反例、局部观察成功但全图checkpoint失败不能释放、受控全图缓存5秒过期/未来时间反例、原生图层fresh查询复用与显式改色必须执行，以及primitive结束复用不省略完整源窗口新读。真实attempt11为应用新修复而安全保全：397确认/0未知、390实体104692字节，旧109份不变，115份新保护清单；quality原记录不修改。
+
+
+2026-11-28 BUG117联合补修：Cader373e2bb（398 TS/typecheck/DSH component smoke、两组CI通过）＋MCP619696d（317 Python/34 CAD未启用跳过；Ruff isolated E4/E7/E9/F及触及文件format通过）。独立真实COM新文档2层后10次fresh读取全准确，0模型、0几何实体，组件DWG新路径；旧路该次未复现间歇错误。原始attempt12首次依赖预检缺层保留，未冒称新代码曾跑在旧Python进程；安全保全221确认/0未知/1派发前失败，218实体71609字节，旧115项不变，新基线123。新Cader＋MCP完整原图结果另记。
+
+BUG118 / #20：typecheck、400/400 TS测试、DSH组件smoke通过；原始Native极小笔画同实体宽窗真实Vision通过仅作诊断，不是整图结果。959实体待验稿和132份保护基线留存。详见 [取景与实际验证](2026-11-28-tiny-source-framing.md)。
+
+REQ053 / BUG119：pnpm typecheck、pnpm test 404/404、pnpm smoke通过；第一次config fixture把可选时长键当作显式默认导致失败，改测timeout回退；首次观察fixture返回类型失败后修正，原日志保留。新增尾项优先、编译层新建守卫、次数持久化/耗尽、64建议及显式6h/24h配置边界，默认仍30min/2Mtoken/400CAD。实际attempt14因研发辅助清理错误退出，Native2647项独立源检查通过并外部保全，非整图通过。见 [详细测试与限制](2026-11-28-source-observation-tails.md)。
+
+BUG120 / #20：pnpm typecheck、pnpm test 411/411、pnpm smoke通过；uv Ruff check/format及pytest21通过。受限stderr、明确资源状态与未知终止区分、无凭证子环境、Scheduler即时停止、实际DSH一次失败后零后续模型/Native步骤夹具通过。原始32项本地helper组件复验一致，原始整图仍待真实完整验证；999 Native项保全并独立源码几何匹配不是整图通过。详情见 [实际证据和限制](2026-11-28-source-helper-resource-failure.md)。
+
+BUG121 / #20：原始attempt16在298个已验证实体后检查点替换失败（301确认/0未知），旧catch丢失errno；保留原quality、完整临时候选和待验稿。新增Windows有限rename重试及stage/errno诊断、编译失败立即DSH交接。实际本机共享句柄复现EPERM，短占用释放后成功、持续占用失败且旧内容/候选保留；不把该复现断言为旧错误唯一原因。typecheck、417 tests及DSH组件smoke通过，完整原图仍待通过。详见[检查点修复](2026-11-28-checkpoint-replacement.md)。
+
+BUG122 / #20：真实整图attempt17在2982已验＋32已确认待验时模型QUOTA。只读checkpoint错误继承provider停写门禁，保存后仍报QUOTA并覆盖错误阶段；旧检查点2985确认操作滞后于实际3018。新鲜Native3014项独立源检查全通过。补provider暂停只读checkpoint、原连接精确已确认后缀对账（参数/源ID/NativeID及完整几何），不改视觉结论、不接管新连接、不放行unknown。typecheck、431 tests、DSH smoke通过；旧已加载进程需要有归档和回执的一次受控迁移，不能冒称原生执行新分支。整图仍待验。详见[暂停对账](2026-11-28-provider-pause-reconciliation.md)。
+
+BUG123 / #20：实际attempt17未成功续跑，旧CLI 16MB上限拒绝58.5MB质量记录，未捕获异常导致原驱动退出/连接释放。新增统一256MiB分块有界证据读取、已加载resume对象复用、尺寸/格式错误非致命reply，owner不dispose。434 tests/typecheck/smoke通过；同一实际失败记录新入口完整加载约330ms且字节hash不变。旧3014实体DWG和P1验证保留，整图未过；下一轮必须新工作图，不能虚称原连接仍在。见[大记录证据](2026-11-28-large-quality-manifest.md)。
+
+BUG124 / #20：真实原图未执行源文字项出现宽图邻行串读、76×27微小TARGET一清晰一不确定。补所有生产/观察分歧必须两次目标证据、有界队列尾项保持uncertain、nearest整数显示放大和逆坐标、仅未执行源项可刷新。446 tests/typecheck/smoke通过；原始目标真实模型两次一致、0CAD，实际发送图与独立逐像素复制证明一致，原源图不改写。活跃attempt18仍a084，证据尚未导入质量文件，不能称Native/整图通过。见[目标证据](2026-11-28-literal-target-proof.md)。
+
+REQ053 / BUG125 / #20：继续任务时发现旧writer及本机AutoCAD均不在，最后审计只读query准备，退出原因未证实。没有再从头重画、删锁或接管旧图。202/202保护hash相同，最大已保存3014实体待验DWG及只读副本文件头/字节/hash一致，整图仍未过。补CLI原连接丢失预检：原连接/文档/Native身份不一致在runner前返回ORIGINAL_TASK_CONNECTION_LOST；两种继续入口零模型/零CAD夹具通过。typecheck、455 tests、DSH组件smoke通过。新增MCP受控检查点副本/实体映射协同建议（未实现、未实测）。见[实际证据](2026-11-28-lost-owner-preflight.md)。
+
+REQ053 / BUG126 / #20：接入MCP1866b07恢复候选。实际旧Native与readonly-02完整快照3014唯一投影对应、无二义，仍不证明历史缺字段；用户明确批准新恢复基线，审批另记。补受控fork回执/全映射校验、Harness-only一次恢复入口、新owner/新任务源ID重绑及全量待视觉复验、恢复观察批次额度。482 TS/typecheck/smoke、Python30/Ruff通过；MCP真实留存fork回执3014项生产parser通过仅组件。新实机恢复/模型续绘/整图验收待完成，草稿不合并。见[接入记录](2026-11-28-checkpoint-fork-adaptation.md)。
+
+2026-11-28 / REQ-053 / BUG127 / #20：pnpm typecheck、pnpm test（484/484）、pnpm smoke通过；新增真实stdio延迟fixture两项通过，分别验证生命周期独立超时、普通工具短超时及同连接继续查询。此为协议传输组件，不是真实CAD成功恢复。真实attempt19超时未知，独立只读3014严格字段匹配仅为副作用核查；用户批准封存，新授权恢复另记。69390bf两项远程CI成功。
+
+2026-11-28 / #20 / BUG128：Node24.9.0下typecheck、494/494 tests、DSH组件smoke通过，10项新参考图/异常来源持久化/真实任务装配测试通过。真实attempt21：fork恢复3014实体、总346846ms、新身份/映射/Native读回及文件通过，0 unknown；已启动真实模型续验，尚非整图通过。旧原图、claim、屏障及224项保全不改写。
+
+2026-11-29 / #20 / BUG129：Node24.9.0下pnpm typecheck、pnpm test（496/496）、pnpm smoke通过。两项直接Harness反例验证恢复区域无checks时零主模型先新鲜读回/受控视觉，Native不符零视觉且committed待验。当前真实attempt21继续原owner，不冒称热加载新分支；最终原图尚待验。
+
+2026-11-29 / #20 / BUG130：Node24.9.0 typecheck、500/500 tests、DSH组件smoke通过，源读取/刷新20项focused通过。测试文字为合成通用说明，不复制私有图纸内容。独立真实模型对原图单项复核3次，16287 tokens、双TARGET clear，0 CAD操作，未作为整图通过；主任务的未执行源事实迁移和完整验收待追加。
+
+2026-11-29 / #20 / BUG131：Node24.9.0 pnpm typecheck、503/503 tests、pnpm smoke通过。真实MainAgent对3619项原执行facts的投影状态请求成功，6869 reported tokens、0工具/0CAD。只读保存检查点采集中；不标原图完成。[记录](2026-11-29-execution-context.md)。
+
+2026-11-29 / #20 / BUG132：Node24.9.0 pnpm typecheck、509/509 tests、pnpm smoke通过；新增6项恢复完整窗口Harness组件反例。真实attempt22 fork3619项/158377ms通过，新修复路径未标实机通过。[记录](2026-11-29-restored-window-routing.md)。
+
+2026-11-29 / #20 / BUG133：协同MCP checkpoint30 tests、全347 passed/34 skipped及两项远程CI通过；最低查询权限读取真实已退出writer38636 exit0，仍拒绝当前运行PID。attempt22独立65531ms完整3619项Native比对批准基线一致，Saved=false窗口保留；这不等于新视觉验收。当前attempt23真实回归未完成。
+
+2026-11-29 BUG134/135 / #20：Node24.9.0 `pnpm typecheck`、`pnpm test` 521/521、`pnpm smoke`通过（真实DSH、模型/Native为确定性fixture，未测完整真实app）。`uv run --project cader-mcp ruff check cader-mcp`、`ruff format --check cader-mcp`、`pytest -q cader-mcp/tests`通过（36 passed）；原图helper CLI118/118隔离墨迹clear为源图本地检查，不是CAD验收。协同MCP `python -m pytest -q` 357 passed/34 skipped，含内存MCP协议回执关联。整图真实文字修复与新完整窗口未运行；旧attempt23有真实失败，保存3620实体，0unknown，20M cap触发。见[测试边界与证据](2026-11-29-source-typography.md)。
+
+2026-11-29 BUG136：协同MCP `python -m pytest -q tests/test_checkpoint.py` 38 passed；全量365 passed/34 skipped。真实本机有限权限查询确认原Node45716 PID复用为Chrome；这是进程身份验证，不是CAD验收。attempt24恢复在Native派发前拒绝，0模型tokens/0Native/无claim。新同授权恢复25正在运行；此前Cader02e1233的完整typecheck/521 tests/DSH组件smoke及两组CI通过。
+
+2026-11-29 BUG137 / #20：Node24.9.0 `pnpm typecheck`、`pnpm test`532/532、`pnpm smoke`通过。包含真实DSH装配的6张配对图片（确定性模型/Native capture fixture），分区覆盖及缺图、坐标、旋转、文档、恢复、分辨率反例。原始attempt25真实模型+CAD：118次refit全部确认/批次视觉通过，完整窗口7通过28待验；P1保存/重开及独立严格Native3620、Saved=true通过，整图未通过。生产source_residual读取实际P1 Native：0missing/extra/annotation_missing/unsupported，非实际渲染验收。MCP源码无新增变更，365/34skipped及两组CI此前通过；高清真实模型/CAD回归待执行。
+
+2026-11-29 BUG138 / #20：Node24.9.0 `pnpm typecheck`、`pnpm test`540/540及`pnpm smoke`通过。含实际DSH两次独立模型调用，每次精确2张图片（合成PNG/确定性模型和Native回调，不代表真实CAD）。Schema/覆盖/Native/source/document/uncertain/分辨率拒绝反例通过。真实attempt26使用启动时d74ff0a版本，完整35窗口高清评审13通过22未通过；新代码未热注入旧owner。909ee74独立留存真实图像模型复核已执行（reassess-single-pair26.mjs），两个分区仍未通过，36236新增tokens纳入预算；未修改原始失败。probe-glyph-path-rendering.py真实AutoCAD组件实验完成，19路径与60同边trails渲染差56像素，非Agent完整任务通过。[结论](2026-11-29-final-window-evidence.md)。
+
+2026-11-29 BUG139 / #20：Node24.9.0 pnpm typecheck、pnpm test（557/557）及pnpm smoke通过。新增结构化缺陷框和源框到WCS一次变换、原失败保留、所有局部与完整图合取、错框/错文档/丢证据/变更截图拒绝；实际DSH两图装配及local→复用原图再评（合成图片/确定性模型和capture），不是实际CAD。新实机回归待执行。详见[实现](2026-11-29-local-defect-reconciliation.md)。
+
+2026-11-29 BUG140/141 / #20：Node24.9.0 pnpm typecheck、pnpm test（573/573）、pnpm smoke通过；含20代history有界、追加索引不改前缀、未知/活跃批次/错Native拒绝、frozen索引续跑、gap组构造/建议、Scheduler串行新项与旧恢复前缀分离、失败局部不能进入全窗、实际DSH两图gap施工范围（确定性模型/图片/Native）测试。uv run --project cader-mcp ruff check cader-mcp、ruff format --check cader-mcp及pytest -q cader-mcp/tests（39 passed）通过。原图实际Native读回helper提467待绘项；实际fork27恢复通过/0unknown后元数据失败、0模型调用，额外98297ms完整Native保全通过；新绘制/整图尚未通过。预期DTO残差0是明确标记fixture，不是实际CAD结果。
+
+2026-11-29 BUG142/143 / #20：Node24.9.0 `pnpm typecheck`、`pnpm test`（579/579）和 `pnpm smoke` 通过。跨 owner 同512格分组、纯未执行元数据迁移及已确认前缀保护、Scheduler自动修复反例通过；实际DSH装配以确定性模型/工具证明内部错误和批次观察后只执行一个模型step即交回Scheduler。真实attempt28补绘21项、3641实体保存及P1重开通过；独立严格Native快照93297ms、Saved=true、文件hash不变、0unknown。离线生产迁移函数对真实Native投影重分组446未执行项，保留3641已确认item/state逐哈希一致，0新增CAD/模型调用。新修复尚未进行真实模型续绘回归；累计24017657 tokens达到24M上限，整图未通过，保持暂停。见[证据与限制](2026-11-29-gap-owner-and-handoff.md)。
+
+2026-11-29 BUG144 / #20：注册Skill的单gap组选择与局部图案/逐实体范围说明修订后，Node24.9.0 `pnpm typecheck`、`pnpm test`579/579、`pnpm smoke`通过；未新增镜像Prompt字符串测试。真实attempt29恢复3641通过，同连接克服一次TRANSPORT后新增23项，前4项批次Native/视觉通过，19项批次视觉待验；3664实体已保存/P1验证、0unknown。新Skill将通过现有Loader在下一次评审读入，旧失败不覆盖，不宣称修订后已实机通过。[范围及实际证据](2026-11-29-gap-scope-skill.md)。
+
+2026-11-29 BUG145 / #20：Node24.9.0 pnpm typecheck、pnpm test（596/596）、pnpm smoke通过。新增恢复/普通施工两套Harness fixture：局部uncertain不升级通过、完整窗口pass独立释放且保留原报告；完整窗口uncertain、Native变化、错source/document、截图恢复失败、具体缺陷及无效报告均不得释放；新fork清除旧owner待验标志。首轮4个普通路径回归已修正范围后全绿。真实旧进程保存3715实体/P1通过、0unknown、累计24521344tokens；新调度未加载至旧进程，严格快照与新回归待完成。见[门禁及证据](2026-11-29-gap-deferred-window.md)。
+
+2026-11-29 BUG144/145后续 / #20：uncertainty与可见缺陷、中心线框及不支持的像素映射说明修订后，Node24.9.0 pnpm typecheck、pnpm test596/596、pnpm smoke通过。attempt30真实3715恢复通过，20:48实际新增106、0unknown；真实14项uncertain保留accepted:false并继续后批，证明待验交接，未代表完整区域/全图通过。原失败、实际配对图、Skill加载hash及首次交接证据保留。
+
+2026-11-29 / #20：主Skill明确复用当前Available清单、合法单组及Scheduler续轮职责后，pnpm typecheck、pnpm test596/596、pnpm smoke通过（Node24.9.0）。不写镜像Prompt字符串测试。真实运行仍继续，混组拒绝发生在Native派发前，旧调用用量完整保留；不以知识修订或局部通过代替整图验收。
+
+2026-11-29 BUG146/147 / #20：Node24.9.0 pnpm typecheck、pnpm test610/610、pnpm smoke通过。14项新增确定性测试验证子请求分类迁移不改变Native/账本/预算/观察hash，不允许全局取消、过早/总时限结束、unknown、冻结或错误证据；预检和预算恢复自身失败均不得把旧用量变0。真实attempt30视觉子请求120s取消后已保存/P1验证3919实体，0unknown，26150303已报告tokens另有未返回usage调用；旧进程输入迁移后的严格对账及后续实机验收待确认。[完整边界](2026-11-29-child-timeout-resume.md)。
+
+2026-11-29 / #20：单seed知识说明后pnpm typecheck、610/610 tests、pnpm smoke通过。既有编译器单seed扩展及单组门禁复用，不新增镜像字符串测试。真实同连接对账3919全部Source/Native匹配、7suffix、0异常，原26150303tokens/起点恢复后继续32项；22:01实际4018实体/0unknown/69待绘。源窗口及最终验收未通过前不交付为完成。
+
+2026-11-29 22:28 / #20 / BUG148: `pnpm typecheck` passed; `pnpm test` 610/610 passed,0 skipped; `pnpm smoke` passed (DSH component fixture, not real-model/CAD acceptance). Change only disambiguates current MainAgent scheduler state/instructions; program evidence gates are unchanged. Live attempt30 retains its previously loaded assembly and is still incomplete.
+
+2026-11-29 22:49–23:00 / #20: REAL attempt30 saved4082 entities with0unknown; P1 distinct readonly reopen/query verified; separate strict Native read320671ms matched4082 source IDs and original3715 fields by Handle except ObjectID.853256-byte DWG SHA256cc3589bdf918d7002de526fc859628b2d0b79f691f03dbae27012110a29ff77e. Native read did not Open/SaveAs/Activate/Close.224 protected files and2 parent files unchanged. Full acceptance NOT passed,5 items and all35 new complete windows/global gates outstanding. Budget audit24521344+3502536=28023880,0 later model steps. Additional private per-pass cap guard17 pure assertions passed,15 invalid cases rejected; real amendment not exercised. Approved attempt31 fork started, pending Native result. Public code6d54068 CI46273052159/46273047414 passed.
+
+2026-11-30 / #20 / BUG149–150: `pnpm typecheck` passed; full `pnpm test`612/612 passed,0 skipped; `pnpm smoke` DSH component fixture passed. `uv run --project cader-mcp ruff check cader-mcp`, `ruff format --check cader-mcp` and pytest58/58 passed. First full Node suite611/612 exposed the old uncertainty-continuation expectation; implementation narrowed to fail/invalid early handoff, original test retained; final suite612/612. Real source formula component45 paths×3 panels, new diagnostic PID10872, no model calls; initial overlapping-panel test INVALID and preserved, corrected spacing renders remained imperfect.23 weak bridge proposals produced false gray221 glyph connections; conservative contrast64 regression added and candidates not wired to writes. Actual attempt31 stopped32008370 tokens, saved/P1 verified4087 entities,0unknown. Strict independent Native read292421ms confirmed4087 IDs and original4082 fields, Saved/hash stable. Whole acceptance NOT passed; raw evidence private.
+
+2026-11-30 / #20 / BUG151：`pnpm typecheck`通过；完整`pnpm test`637/637通过、0skip；`pnpm smoke`通过（DSH组件fixture）。新增单元及真实DSH确定性模型集成覆盖整批容量/source失败在付费前拒绝、直删绕过、完整窗口失败自动路由、已确认半批只续删除、unknown/参数/Native前缀变化拒绝、幂等回执、原图坐标裁片与segment交集、16项上下文限额。初次known-prefix测试重复使用call ID导致重复leaf拒绝，修正fixture为新的逻辑调用ID；初次直删测试暴露no-progress后仍扫窗口，程序补明确交回并保留失败。原图分数笔画真实AutoCAD组件，生产编译/回执核对/Native读回/截图/保存成功，旧索引不变，0付费调用；独立源批准为显式fixture，不是完整真实Agent回归。第一组件层操作不支持execution/1，not_dispatched原回执和空文档保留，新文档改走现有legacy层入口并单列日志；未重试unknown。私有证据`path-refinement-native-component-v2`，原4087待验图和全部历史证据未动。Python代码无新增修改；此前58项Python检查结果保留。
+
+2026-11-30 / #20 / BUG151跟进：`pnpm typecheck`和完整639/639测试通过（0skip）。同轮两条受控路径均检查且只消耗最后一轮，第三轮已确认前缀只续删除不消耗新轮，均由真实DSH确定性fixture验证。较早637/637记录保留为此前版本结果；真实付费整图仍未复验。
+
+2026-11-30 / #20 / BUG151路由补充：`pnpm typecheck`通过；完整641/641 Node测试通过、0skip。真实旧失败17窗口离线装配初版6区无首缺陷可修路径，修复为继续查找实际报告后续缺陷，17/17都有有界候选，最大11371bytes、0API/CAD。无目标fixture证明0Main调用且保持blocked。新代码的真实模型整图验收仍未执行，不能把可装配候选视作质量通过。
+
+2026-11-30 / #20 / BUG152：`pnpm typecheck`通过，`pnpm test`653/653、0skip。真实DSH确定性fixture证明源拒绝的具体反馈进入下一模型请求并可重提案；观察已绑定失败报告后可继续修正、0重复截图；stale报告阻断，未变化提案0付费源复核。8种Native/源图/文档/恢复/清理/unknown-capture/ID绑定变体覆盖。观察fixture初版错误断言无图请求也注册图片工具，修正fixture断言范围，实际受控视觉入口完整执行；未冒充实际图片上传。真实Main/AutoCAD BUG152复验尚未执行，旧失败和实际已用32534569均保留。
+
+2026-11-30 / #20 / BUG153：`pnpm typecheck`及完整657/657 Node通过（0skip）。4个无效round记录验证0授权/0模型调用，原budget12345保留；两种预算恢复/绑定预检失败验证累计round3未变。真实aefe169进程的round重置为已确认历史失败，不热更新，不宣称新计数逻辑已由该旧进程实测通过。
+
+2026-11-30 BUG154 / #20：新增真实DSH确定性模型跨Native证据epoch/预算恢复反例，定向5/5通过；首次完整658/658通过。补齐视觉/源额度失败码后最终完整测试与smoke运行中，最终结果随后追加。attempt33实际Main路径修订已通过生产MCP、Native及批次检查，4087待验稿保存/P1验证、0unknown、33047966累计tokens；严格Native采集中，不标整图通过。见2026-11-30-evidence-budget.md。
+
+2026-11-30 BUG154最终：Node24.9.0 pnpm typecheck通过，完整pnpm test 660/660通过、0skip，pnpm smoke通过（DSH组件fixture，非真实模型/CAD通过）。新增视觉/源额度失败码真实诊断，不再在CLI显示UNKNOWN。未修改Python，原Python58项结果保留。实际attempt33仍停在已保存待验边界，严格快照审查中。
+
+2026-11-30 BUG154实机跟进：d553f26两组CI通过；129531ms严格快照核对4086原Handle字段未变及1条已确认替代，4087源ID全部对应，0unknown，224受保护文件未变。正常结束旧专用writer/已保存CAD、0Save后，attempt34生产MCP fork恢复4087通过；保留round2、33047966token起点及128M总上限。实际新窗口scope已派发且458个旧视觉scope计数全保留，0unknown；完整绘图质量仍未通过。另做只读配对画幅诊断（非质量代理放行），见2026-11-30-evidence-budget.md。
+
+2026-11-30 BUG155–156 / #20：pnpm typecheck通过；最后一次已完成完整Node为666/666（0skip），candidate_ref及已确认prefix引用追加后最新完整回归执行中，最终结果随后追加。uv run --project cader-mcp ruff check、ruff format --check通过，pytest67/67，离线Python协议smoke3/3通过（既有Pydantic lifespan前向引用警告保留）。actual-source生产helper+合法SourcePathCandidate校验82→202点、400中心线像素0无支撑，0Native/模型调用；source-model/实际CAD新候选尚待验。旧原型368点超限和首helper失败反例未删。新helper失败fixture证明显式handoff后0CAD后续写入；配置4从累计3继续4，授权6显示并审计，非法13在审批前拒绝。真实attempt34保存4087/P1通过，双文档独立严格197797ms全字段相等、0unknown、33567813tokens、round3，质量仍未通过。
+
+2026-11-30 BUG155–156最终发布复验：pnpm typecheck通过，pnpm test668/668（0skip）、pnpm smoke通过；Python Ruff check/format-check、pytest67/67、离线协议smoke3/3通过。新增actual DSH候选ref选择依然触发独立SourceModel、未知ref/外区ID拒绝、已确认前缀ref只续一次删除；配置4保留累计3并进入4，授权6明确显示并落审计。真实原图生产helper候选支持与合法范围通过，0Native/模型；新模型/CAD候选回归仍待冷加载，未以668单测代替整图验收。
+
+2026-11-30 BUG157 / #20：pnpm typecheck、pnpm test671/671（0skip）、pnpm smoke通过。实际DSH fixture证明首组无候选转第二组同一最终轮、4组无候选后下一轮续第五组而不重复、Main选择host预备ref仍触发独立SourceModel。五组fixture首版有可选state类型及首ID拼写问题，已修正并保留失败记录；未归因产品。实际当前报告只读scan得到4个候选，0模型/CAD；首独立scan错误导入未导出helper发生在任何调用前，修正后使用封存状态。新实机调度未运行；旧attempt35 round4、34166726tokens、0几何修改/unknown，源图质量仍未通过。Python产品未新增变更，上一67/67与Ruff/协议smoke结果保留。
+
+2026-11-30 BUG158 / #20：pnpm typecheck通过；定向21/21；pnpm test 672/672、0skip；pnpm smoke通过（actual DSH component，非真实模型/CAD）。私有bug158-tests.txt、bug158-smoke.txt、bug158-original-small-inputs35.json。最初2项测试对被fixture绕过的provider读取事件作错误假设，已改为实际DSH附件断言并复验；真实attempt36仍为旧6c307c7，未宣称新版实机通过。
+
+2026-11-30 BUG158 f2e8064：两组CI46305549755/46305544898成功。BUG159新定向32/32及typecheck通过；其中数值预览3个fixture保留clear/reject及原图不变，非付费模型或CAD质量实测。
+
+2026-11-30 BUG159：pnpm test 675/675、0skip，pnpm typecheck及pnpm smoke通过；私有bug159-tests.txt/bug159-smoke.txt。实际原图attempt36已有1个经独立源批准的受控路径替换、3个已确认操作（含恢复）、0unknown，整图仍未验收；当前owner未加载数值预览，不能据此宣称新诊断实机通过。
+
+2026-11-30 真实原图：attempt36双文档严格Native/P1保存核对通过185422ms，4086未改字段相同、1替换对应ACK及源提案；未称视觉通过。attempt37恢复4087及真实Main自主补2项ACK通过，当前4089/0unknown；新显示与数值预览的实机效果及整图验收仍待。675组件测试及两组CI成功不替代这些待验条件。
+
+2026-11-30 BUG160 / #20：pnpm typecheck、pnpm test 678/678（0skip）、pnpm smoke通过；定向22个Harness场景通过，包括精确重复/舍入等价抖动只源读1次/0写，改动提案合法通过，以及跨fork保留拒绝。初次retry fixture未改动二次几何导致失败，已更正并完整复验；私有bug160-final-tests.txt/bug160-smoke.txt。当前37未热加载该缓存，实机仍待。文档提交54ca228两组CI46308219144/46308215409通过。
+
+2026-11-30 BUG161/162 / #20：pnpm typecheck、pnpm test 681/681（0skip）、pnpm smoke通过；定向37/37。新增路径tight几何、context完整规范/哈希/跨界路径/快照变更/非法上下文与reject保留；初次无效tuple fixture触发TypeScript错误，显式tuple修正后完整复验。私有bug161-162-tests.txt/smoke.txt。BUG160提交0f97db4两组CI46309480054/46309474547成功。当前37未加载新装配，整图仍未通过。
+
+2026-11-30 受控修正设置：pnpm typecheck、pnpm test 683/683、pnpm smoke通过；定向53/53覆盖3/6/12/24、拒绝25、已用12即使预检失败也不归零、原用量/起点保留。私有correction24-tests.txt及smoke.txt。现有真实37仍上限12，未声称24实机通过。0c2182e两组CI46310561985/46310557455成功。
+
+2026-11-30 BUG163：uv run --project cader-mcp ruff check cader-mcp、ruff format --check cader-mcp通过；pytest -q cader-mcp/tests 70/70；pnpm typecheck/test683/smoke通过；uv run --project cader-mcp cader-mcp smoke 3/3（既有Pydantic lifespan警告保留）。最初新增fixture格式检查失败，按Ruff格式化后全量通过。python -m cader_mcp.smoke仅导入模块不执行smoke，未计为测试；实际使用CLI入口验证。精确原2-point输入worker重跑返回unavailable，0paid/CADcalls；原连接新执行回合待验。
+
+2026-11-30 BUG164：pnpm typecheck、pnpm test 689/689（0skip）、pnpm smoke通过，定向task-failures12/12。测试具体源worker终止与先前阶段步骤错误、QUOTA保留、其它模型错误保留；初次nullable quality.failure类型未兼容已修正，原检查失败不抹除。私有bug164-tests.txt及smoke.txt。BUG163 CI46312441102/46312436956成功；原2point精确worker输入离线通过，原连接新pass未重新选择该ID，不宣称相同ID实机触发已验证。
+
+2026-11-30 BUG165/166 / Issue #20：pnpm typecheck通过；pnpm test 706/706、0skip；pnpm smoke通过（实际DSH组件、确定性provider与Native fixture，非真实模型/CAD整图）。68项定向检查通过后增加5项精确子集与优先级检查，完整706覆盖全部新用例。Python未变，沿用f4fd900的70/70及Ruff/Python smoke，不重复冒称新执行。真实attempt37已保存4091、0unknown、209062ms独立严格Native核对通过，视觉失败保留，新交接实机待冷加载。
+
+2026-11-30 BUG167：pnpm typecheck、pnpm test（708/708、0skip）、pnpm smoke全部通过。定向70/70包含fork+路径修订+显式待验gap，以及跨owner队列保留；无新增Python产品变更。真实38生产fork和保存/P1通过4091，0unknown，41478997tokens不变，随后严格双文档核对进行中；0真实视觉调用，不能称局部修正或整图验收通过。
+
+2026-11-30 BUG168：pnpm typecheck通过，pnpm test 709/709、0skip，pnpm smoke通过；实际DSH预算交接定向20/20，新例验证候选值持久于预算队列而不重解失效引用，原1234 fixture token不归零。产品Python未变。真实39旧Node1d236a4保留，same-owner普通续跑待准未派发目标；新BUG168 Node尚未实机加载，不能用fixture标为整图通过。
+
+2026-11-30 BUG167对账跟进：pnpm typecheck、pnpm test（710/710、0skip）、pnpm smoke通过；SourcePath定向35/35。新用例在真实对账函数中确认另一个合法源ID的待办不被替换提交覆盖。旧39真实Native续跑已完成第三次创建/删除，0unknown，不代表加载新代码。
+
+2026-11-30 BUG169最终离线复验：pnpm typecheck、pnpm test（757/757，0skip）、pnpm smoke全部通过。包含实际DSH组件+确定性源/Native的10项成组Harness分支、7项source-only独立读取分支、28项事务/账本用例及2项pending-group fork拒绝。原始源码和真实执行轨迹仍在私有attempt39；新组功能尚未实机加载，不标真实AutoCAD或full-app-profile通过。Python未改，不重复宣称新执行。详见2026-11-30-source-label-revision.md。
+
+BUG170最终离线验证：`pnpm typecheck`、`pnpm test`（762/762，0失败、0跳过）、`pnpm smoke`通过。覆盖冻结缺陷清单、原游标迁移、到达轮次上限后只续本轮剩余组、两组文字逐批检查及首批失败停止后组。证据保存在私有 `whole-sheet-20261127/bug170-*`；这些是组件/确定性模型/DSH Harness 测试，不代表真实原图验收。运行中的attempt39仍加载旧版，待安全保存与严格Native核对后冷加载；128M累计预算、原截止时间及已用轮次保持。
+
+受控回归计数复验：首次全量761/762，旧授权边界fixture仍以25为非法值，按新64上限修正为65，并实际检查64轮审批文字/审计。随后`pnpm typecheck`、`pnpm test`762/762、`pnpm smoke`通过；默认3、累计轮次/成本/原起点不变。真实39未热更，新调度尚待真实冷加载，不能以此宣称原图通过。
+
+原图真实跟进：attempt39保存4091、27 committed/0 unknown，额外213219ms双文档严格核对通过（4082不变、9当前替换及3已删除中间替换均按回执对应），整图仍未通过。224保护文件未变，正常结束本轮已保存owner后新grant恢复attempt40，实际加载7a645b3，保留52462811 tokens/1834模型步/24轮及原截止。真实Main已完成两组路径替换与本批检查，当前第25轮继续40个实际缺陷分组；成组文字尚无实机迁移，不冒称通过。详见[受控续验](2026-11-30-controlled-whole-sheet-continuation.md)。
+
+BUG171 / #20：真实Main已发现并调用成组文字工具，失败原因是派生TEXT未保留旧组件显式owner_point，中心点将标签分到邻窗。修复为仅在自然归属不同时继承既有单一归属锚点，文字实际bbox仍须在父感知窗口内；禁止遗漏框内其它归属的碎片。保持同归属旧target完全不变，避免破坏已准前缀。真实被拒绝提案的新只读预检通过（0源模型/0CAD/0付费，不是质量验收）；48定向、770/770全量、typecheck/smoke通过。新增测试首次错误导入未公开helper，已改独立边界断言且未扩大公开API。当前40仍加载7a645b3，不热替换执行器；真实文字Native迁移待安全交接后复验。
+
+BUG172 / #20：真实文字读者的evidence为1296字符（上限600），Schema拒绝后正好耗尽4步；原判断是uncertain/exclusively_label=false，不能借格式修复变为通过。复用DSH现有工具结果与请求钩子，仅在同一读者最后一步报告Schema错误时，补最多1步、仅可重交该报告，锁定status/text/rotation/exclusively_label；其它工具、语义变更、权限绕过、全局预算越界均拒绝。两名独立读者仍隔离，失败/不确定仍拒绝Native。16定向、779/779全量、typecheck/smoke通过；初版通用测试漏生产校验和resultText，修正fixture后完整通过，旧日志保留。真实40仍旧Node7a645b3，新逻辑待冷加载。
+
+环境限制：09:06（Asia/Shanghai）真实40模型返回QUOTA，报告用量61844140，31/40组已处理，当前23项committed、0unknown，程序自动保存待验稿。09:08官方余额查询is_available=true、total_balance=0.02 CNY；不能把QUOTA混同本地128M耗尽，公开错误事件没有HTTP状态，尚未伪称402。已向用户请求补充对应Key账户余额；原图/连接/计数保留，未重试付费请求。[官方错误分类](https://api-docs.deepseek.com/quick_start/error_codes/)区分余额不足与限流。原始诊断及旧失败放私有whole-sheet-20261127/provider-quota40.json、attempt-40/bug172-real-format-failure.json。
+
+09:15严格保存复验完成：attempt40的4091实体与只读DWG重开完全一致，4081基线字段未变，10个当前替换和1个已确认删除的中间替换均与账本/源修订相符；190031ms、0新的Open/SaveAs/Close/Activate、0unknown。累计61844140 tokens、2047模型步、修正25轮、31/40个报告分组已处理；完整图纸仍未验收。待验DWG及全部快照/账本保留，writer28288与CAD72208原连接继续保持，未消费下一轮grant。224保护文件未变。等待对应API账户补充余额；128M与原截止不变。BUG171的CI46330804621/46330799333、BUG172的CI46333316506/46333309271均成功，实机新代码仍待冷加载。
+
+10:50用户确认充值继续，官方只读余额接口已确认恢复可用；密钥、账户标识及新余额不提交仓库。原128M、6000模型步/64修正轮、原起点及23:00:48截止保持。新鲜278625ms双文档严格Native复验4091通过，哈希与等待前一致、0unknown；旧owner正常退出、0额外Save，224保护文件未变，另外三个CAD窗口保留。新grant41已消费并生产恢复4091，实际加载ebda3ee（含BUG171/172），11:04真实Main从25轮31/40续至32/40，原61844140 tokens/2047步均保留。未重放已确认操作，旧视觉通过不复用，整图仍待验。
+
+本轮私有回归驱动另复用既有Scheduler executionStop接口，加入宿主单次检查点请求：绑定writer/task/connection/source，整批或已准前缀未结束时延后，unknown/frozen不解除；仅允许安全边界停存，不打断Native。5个确定性控制fixture通过（0模型/0CAD），当前未触发，不是新增CLI命令或产品权限。原始证据位于私有whole-sheet-20261127/attempt-41、provider-restored41.json和host-checkpoint41-review.json。
+
+BUG173 / #20（2026-11-30）：真实 attempt41 的完整标注框因超出紧缺陷裁片而被 SOURCE_LABEL_OUTSIDE_REPAIR_SCOPE 拒绝；其中一次仅底边超出2像素。确认这是程序范围过窄，不能归因于模型服务或提示词。另有单条完整字形被最少2路径条件误拒。修复为有证据锚定的完整标注范围：同一父感知窗口内、最长512像素、与报告缺陷相交、必须包含本组已报告路径、全部同归属且完整选择；允许1–63条路径。两次独立源读取新增源图周边上下文，仅帮助区分字符与图形，BASE仍是字面值依据，不提供主Agent猜测或前次读者结论。新观察方法有版本，旧拒绝记录保留。独立读取、权限、预算、先TEXT后删除、未知写入冻结及批次/全窗/整图/DWG验收不变。
+
+验证：pnpm typecheck、编译后69项定向测试、pnpm test（784/784、0跳过）及pnpm smoke通过。初次直接对TS运行测试因fixture的.js导入无法解析而失败，改用仓库标准编译输出后通过；第一次typecheck的数组索引未收窄已修正，旧日志保留。真实被拒绝的两提案仅做数值范围重检通过（0付费模型/0CAD写入），不是源字面值或视觉通过。attempt41实际加载ebda3ee，不能用这些新测试冒称已实机修复。私有证据：whole-sheet-20261127/bug173-*、attempt-41/bug173-real-scope-preflight.json。
+
+attempt41经宿主绑定身份的单次安全检查点停存：累计63,766,836 tokens、2097模型步、第25轮37/40组；4091实体，2 committed（恢复与保存）、0unknown、0几何修改。完整图纸尚未通过，原128M及11月30日23:00:48截止保持；保留旧图/账本/视觉失败及另三个CAD窗口。独立严格Native保存核对与冷恢复结果另追加，不沿用旧视觉通过。
+11:34受控冷恢复：attempt41安全停存后，401187ms额外双文档严格Native核对通过，4091实体全部基线字段一致，Saved=true，DWG只读重开相同；0unknown、0新几何写入。正常结束writer66304及专用CAD64432，0额外Save，224保护文件未变，保留5992/10872/60240。BUG173提交3d52394及Skill同步f356b1d已推送，后者CI46346899147/46346894204全部成功。新的一次性grant42经本地操作员审查后消费，真实恢复4091成功；writer59372、专用CAD72532，实际加载f356b1d。累计63,766,836 tokens、2097模型步、第25轮37/40组及原起点均保留，128M/原23:00:48截止不变。真实Main已自主调用质量诊断及局部原图工具，尚无新文字Native迁移；整图仍未通过，旧视觉不沿用。证据：私有whole-sheet-20261127/continuation-plan42.json、attempt-41/saved-checkpoint-proof-before42、attempt-42、bug173-ci-f356b1d.json、preservation-before42.json。
+BUG174 / #20：真实大图完整窗口仍显示漏笔，实际A/B确认；全局gap_discoveries已用3次，而局部refine只允许替换旧路径，缺少受控追加路径。补齐失败报告绑定ROI、真实PNG哈希检查、新鲜完整Native前后对账、原坐标局部残差候选及既有add-only索引迁移；Main仍通过原source-batch自主选择，不自动执行固定计划。每个ROI无进展持久化防重复消耗，未知写入/文档变化/预算停止仍阻塞，新增后完整窗口/全局/DWG重验。14项定向调度与8项Python定向通过，真实原报告只读预检53ROI（0paid/0CAD）。真实42已安全保存4091、0unknown，65142605tokens/2139步/26轮3/43组保持；新代码尚未实机加载，整图未通过。详见[补绘入口](2026-11-30-reported-local-gap-recovery.md)，全量与真实结果另追加。
+BUG174最终离线复验：pnpm typecheck通过；pnpm test 798/798、0失败/0跳过；pnpm smoke通过；uv run --project cader-mcp ruff check cader-mcp、ruff format --check cader-mcp、pytest -q cader-mcp/tests（78/78）及cader-mcp smoke（offline-protocol 3/3）通过。新增14项调度/8项Python范围检查，并重新覆盖完整既有回归。它们不代表真实原图通过；原owner安全停存，独立Native核对及实机冷恢复另记录。中间796项通过记录和所有早期失败原样保留。精确输出：私有whole-sheet-20261127/bug174-*-final.txt及bug174-python-smoke.txt。
+12:18真实联合续验进展：attempt42的4091实体经过385047ms额外双文档严格Native核对通过，保存/只读重开一致，0unknown、0新增几何；累计65142605tokens/2139步/26轮3/43组保持。正常结束writer59372和专用CAD72532，0额外Save，224保护文件未变，保留其它三个CAD窗口。BUG174提交ef8b85b已推送，CI46350935332/46350929453成功。实际保存快照的只读预检得到53个报告ROI、23条新笔画候选（0模型/0CAD调用）。新grant43消费后真实恢复4091，writer73460/CAD62904实际加载ef8b85b；新鲜完整Native前后对账后，实际触发task.source_local_gap_candidates：53ROI、23pending、quality_accepted=false。旧4091状态未重放或改写，旧报告/分组进入历史，第26轮保留。独立源图模型正在核对新候选，尚未发生候选的Native执行，整图未通过。原128M及23:00:48截止不变，未修改独立AutoCAD-MCP产品代码。私有证据：continuation-plan43.json、attempt-42/saved-checkpoint-proof-before43、attempt-42/bug174-offline-residual-preflight、attempt-43、bug174-ci-ef8b85b.json、preservation-before43.json。
+12:30真实进展/失败保留：实际Main已自主调用原cader_apply_source_batch，23个新增路径均取得succeeded/native_acknowledged回执；本轮24 committed含恢复1、绘图23，0unknown。新ID中12已批次verified，另11仍committed；后一批真实视觉报告valid=true但verdict=fail，实际A/B核对确认同一区域仍有粗线、断段和交叉笔画差异。Scheduler转correcting，未标任务完成、未重放23笔画或整图重建；4114仅为当前账本关联实体总数，最终保存/独立DWG和全部源窗尚待验。最新文档提交84d1f64的CI46352460375/46352453851成功；运行中的Native执行器仍ef8b85b。证据：attempt-43/regression-events.jsonl、execution-d18d3c93-f4d7-4701-900c-98586541e973/execution.jsonl、真实批次capture回执与root-gap-batch-source.png。此处记录真实局部失败，不能把BUG174入口修复等同于整图质量通过。
+BUG175 / #20：真实Main正确识别局部粗线/断框，但圆弧专用fit_paths不能给出非圆框线/分支候选。保留圆弧路径，补齐原范围内的有限源墨迹连通拟合和源线宽估计，保留顶点顺序/重复/端点/闭合性；适配器检查锚点，不跨白缝或自动重建符号。原工具/独立源检查/权限/预算/串行Patch及全图验收不变。typecheck、803/803 test、DSH smoke、Ruff/format、83/83 pytest和Python offline smoke通过。实际6条失败路径的只读预检得到4个有效候选、2不可用（0paid/0CAD），尚非实机验收。真实Main已自主直接参数替换1条路径，Native26 committed/0unknown；不冒称使用了新版candidate_ref。原证据及预算保留，详见[源笔画拟合](2026-11-30-connected-source-stroke-fit.md)。
+BUG176 / #20：真实失败窗口覆盖多个执行owner，原代码只给观察窗口自身找修正目标，邻区边缘路径无法直接排队。复用原crop/段相交上下文，按真实Source ID归属分发同一实际失败报告，保留原窗口未验收状态；不改owner、实体、权限或通过条件。9新定向、33项DSH/路由及typecheck/812全量/smoke通过。初次809/812的3个老fixture缺少失败定位，补为显式source_bounds后通过，旧失败保留；真实报告只读预检4owner，0paid/0CAD，尚未实机加载此路由。[路由及宿主问题](2026-11-30-overlap-owner-repair-routing.md)记录私有暂停V1旧输入跟踪故障、未来V2的10项控制fixture及Windows符号引用EPERM完整回滚；当前不篡改输入/账本或强停。原128M、原起点/截止、历史证据均保持，整图仍待验。
+13:24私有宿主交接补记：符号引用EPERM已回滚；首次转发尝试因phase已进入drawing被严格前置条件拒绝，0文件修改。13:19在vision、0unknown、无active/pending Native批次、相同task/connection/document/source和未重置预算条件下，先将原恢复输入逐字节封存（SHA ade6f4…b054），再把程序真实当前quality输出逐字节复制到私有工作清单路径，收据记录两端SHA；没有修改当前生成清单、任何Native结果/快照/账本或预算字段，0模型/0CAD调用。不是伪造工具失败或绕过写屏障。13:24同一真实OPERATOR_CHECKPOINT_REQUESTED在当前验证单元结束后被程序消费，开始正常保存待验稿；累计66963795 tokens/2232模型步/第27轮，32 committed/0unknown，全部旧输入/证据和新用量保留。保存/P1及独立严格Native结果另追加，尚未宣称整图通过。证据：attempt-43/resume-quality.original-before-working-state-forward.json、cooperative-working-state-forward.json、controls/processed-source-geodesic-safe-cold-update.json；未来新进程使用已通过10项控制fixture的V2直接跟踪当前输出，不需要这次兼容转发。
+BUG176恢复入口补齐：检查实际停存清单发现只保留观察区域的source_path_repair_requested；现在恢复时把同一份绑定源图的保留报告作为SOURCE ROI线索，按真实owner重新排队，记录report SHA+owner去重。当前活跃批次、已准文字/路径前缀不被重排；无本区目标的旧观察标记移交邻区，原fail报告和未验收条件保留。相同报告跨Scheduler重入不重复排队，不重放Native操作、不重置轮次/预算。新增retained-input集成与幂等断言，10项归属定向/34项DSH与路由定向、typecheck、pnpm test813/813（0skip）、pnpm smoke通过。Python未改，不将旧83项冒称新执行。此前812项及初版失败记录保留。完整版本需冷续验，当前4120项待验稿的严格Native核对仍进行中，未宣称整图通过。
+BUG177 / #20（2026-11-30）：实际标注完整组查询漏掉邻区5条碎笔画（本区8条），执行完整性检查因此反复派发前拒绝。统一查询/执行校验，允许文字框在每个原owner感知窗口内的完整跨区组；保留原片段/实体/owner及ACK，不扩大跨文档权限，两次独立源读、先建后删、unknown冻结和各级验收仍必须通过。typecheck、62定向、823全量（0skip）及DSH smoke通过；实际失败框数值预检13条通过（0paid/0CAD，非质量通过）。新版本尚待受控冷续验，原128M/截止及已用预算保留。详见[跨区标注修复](2026-11-30-cross-owner-label-repair.md)，原始证据在私有bug177-*和attempt44；未修改AutoCAD-MCP产品。
+
+BUG178 / #20（2026-11-30）：恢复调度入口完整Native校验后丢弃快照，首个恢复区再次全读。复用当前调用已有快照及前沿守卫，变化即重新读；不扩缓存TTL、不跨Runtime、不替代正式完整窗新鲜前/后两读或DWG验收。typecheck、24定向、825全量（0skip）及DSH smoke通过，Python未改。真实attempt45仍使用已加载dc4f43a、整图待验；暂不为该优化打断当前修正，不宣称已实机提速。详见[恢复读取复用](2026-11-30-restored-observation-reuse.md)，私有bug178-*保留测试证据；原预算/时间/原图/屏障不变。
+
+BUG179 / #20（2026-11-30）：实际标签独立读者对数值片段纯文字性存在分歧，标签读取缺少直观路径组图。复用数值路径预览模块补齐与真实BASE严格对齐的组图；明确非源像素/非CAD/非批准，不提供Main猜测或其它读者结论。源/路径/裁片/PNG/规格均绑定摘要，读中改动拒绝；method/缓存版本3保留旧拒绝。原独立双读、Native/权限/预算/unknown和各级质量门不变。typecheck、初次38定向、补篡改测试后834全量（0skip）及DSH smoke通过；Python未改。实际两失败组各7路径仅数值对照通过（0paid/0CAD），尚待新版冷加载；不声称已解决实机分歧。详见[标签可视证据](2026-11-30-label-path-visual-evidence.md)，私有bug179-*及attempt45预检产物保留。
+
+BUG180 / #20（2026-11-30）：真实Main因自身看图额度耗尽且不确定路径纯文字性，放弃包含实际替换的入口。增加动态只读cader_review_source_label，复用同一候选/独立双读；同提案后续写入复用源证据，但Native/权限/预算/ACK和最终验收全保留。缓存绑定源及有效几何，0Main看图额度可咨询，拒绝显示错误，服务失败立即交Scheduler；不增加上限。新提案规范字段顺序，旧ACK前缀原顺序/摘要保持。初次67/69两失败修复后69/69；补旧前缀用例后70/70，首次全量842/842及smoke通过，验证预留分类补齐后的最终复验另补，Python未改。新入口尚未实机加载，不声称整图通过。[只读标签复核](2026-11-30-readonly-label-review.md)记录原始原因、实现和私有证据。BUG179实际新预览已被双读者使用，但数学排版提案均拒绝，0对应写入；旧失败保持。
+
+BUG180最终复验：加入既有验证预留分类后，pnpm typecheck通过；pnpm test 842/842、0失败/0跳过；pnpm smoke通过。最终日志bug180-typecheck-final4.txt、bug180-full-test-final.txt、bug180-smoke-final.txt保留；未冒称新Python测试或真实新入口通过。当前实机继续旧已加载版本，0unknown，完整验收尚未通过。
+
+BUG180精确提案绑定补齐：有效证据缓存还绑定完整提案SHA，微小bounds变化不能误用四舍五入后相同的缓存键。新增0.0004源像素框变化必须重读的Harness用例；typecheck、标签定向71/71、pnpm test 843/843（0失败/跳过）及pnpm smoke通过。此前842项及早期失败保留。日志bug180-typecheck-exact-proposal.txt、bug180-targeted-exact-proposal.txt、bug180-full-test-exact-proposal.txt、bug180-smoke-exact-proposal.txt为实际输出。新入口未在旧实机进程热注入，仍待安全冷加载。
+
+
+2026-11-30 / BUG181 / #20：pnpm typecheck通过（bug181-typecheck-final2.txt）；node --test dist/tests/unit/source-label-observation.test.js dist/tests/unit/source-label-harness.test.js 44/44、0skip通过（bug181-targeted-final.txt）。首轮typecheck误替换legacy fixture、首轮定向浮点ceil多1px失败均保留并修复。定位测试及DSH/模型/Native确定性fixture，不是真实模型或CAD验收；Python未变。全量及smoke结果后补。
+
+
+BUG181最终复验 / #20：pnpm typecheck通过；58项标签/DSH/Schema定向通过；pnpm test 856/856、0失败/0跳过；pnpm smoke通过（真实DSH组件，确定性provider/Native，非付费模型/真实CAD/完整app profile）。初次全量850/851暴露可选保留字段导致格式修复无法触发，已修复为保留可选字段有无及值，新增5项禁止添加/删除/改写候选的用例。早期失败、修正及最终日志bug181-typecheck-final4.txt、bug181-targeted-final3.txt、bug181-full-test-final.txt、bug181-smoke-final.txt均保留。Python未改；真实新定位反馈及整图仍待验。
+
+
+2026-11-30 / BUG182 / #20：pnpm typecheck通过（bug182-typecheck-final4.txt）；node --test dist/tests/unit/source-path-preview.test.js dist/tests/unit/source-path-refinement-harness.test.js dist/tests/unit/source-path-refinement.test.js 86/86、0skip通过（bug182-targeted-final2.txt）。首批pnpm test 869/869及pnpm smoke通过（bug182-full-test.txt/bug182-smoke.txt）；补重复拒绝用例后最终全量另记。首次typecheck测试导出错误保留。叠图/DSH模型与Native为确定性fixture，实际原始失败组额外预检0paid/0CAD；新实机及整图尚待验证。Python未改。
+
+
+BUG182最终复验 / #20：pnpm typecheck通过；86项源预览/SourceWorklist/DSH定向全部通过；Skills同步后的pnpm test 870/870、0失败/0跳过，pnpm smoke通过（真实DSH组件＋确定性provider/Native，非付费模型、真实CAD或完整app profile）。日志bug182-typecheck-final4.txt、bug182-targeted-final2.txt、bug182-full-test-final-skills.txt、bug182-smoke-final-skills.txt。旧869及首次缺少测试导出的失败保留；Python未改。实际原始失败组的只读叠图与客户端请求SHA核对均0模型/0CAD，不升级为真实源批准或整图通过；真实运行再次命中同一旧拒绝，新代码需受控冷加载。
+
+
+BUG182队列升级补齐 / #20：实际停存队列已完成旧版复核游标，单有新工具/证据格式不会再次选择该未解决提案。Scheduler现在仅在本区存在同源、未获4版对账的3版拒绝且路径仍有修正额度时，生成新的测量证据身份，安排新复核；旧组完整记录发出审计事件，Native实体/ACK/预算/累计轮次保持，仍须现有总轮次额度。4版拒绝后保持升级身份，避免来回切回旧键重复抽样。pending Native前缀、unknown、耗尽路径及无3版拒绝的队列不升级。增加旧已完成组真正进入新DSH复核的用例及5项身份/纯函数/拒绝后稳定/前缀/额度测试，typecheck和92定向通过；完整回归另记。
+
+
+BUG182调度最终复验 / #20：新测量队列升级已通过pnpm typecheck、92项定向、pnpm test 876/876（0失败/0跳过）、pnpm smoke。真实DSH组件＋确定性provider/Native，非付费/真实CAD或完整app profile。日志bug182-typecheck-worklist-final.txt、bug182-targeted-worklist-final.txt、bug182-full-test-worklist-final.txt、bug182-smoke-worklist-final.txt。旧870/869及失败记录保留；Python未改。实际旧进程已因同一未解Source拒绝自然停存，6 committed含fork/save、0unknown；当前额外严格Native核对进行中，新代码尚未实机加载，整图尚未通过。
+
+
+2026-11-30 / BUG183 / #20：pnpm typecheck通过（bug183-typecheck-final-prefix.txt）；100项源局部gap/修正/DSH定向通过（bug183-targeted-fair.txt）。覆盖新增pending不恢复、忙owner不覆盖、unknown/frozen/前缀不交接、源图错误/通过报告/坏或缺PNG不批准、最新先行与跨owner观察框、DSH进入原Patch及Native前缀优先。实际数据预检active_batch=true/pending_path=1，返回0恢复、0模型/0CAD，未通过清空标记制造正例。完整/实机结果另补；Python未改。
+
+
+BUG183验证补记 / #20：最终typecheck通过；100定向通过；显式 node --test --test-concurrency=2 --test-reporter=tap dist/tests/unit/*.test.js 890/890、0失败/跳过通过，pnpm smoke通过（bug183-full-test-concurrency2-tap.txt、bug183-smoke-concurrency2.txt）。默认pnpm test首次889/890因无历史fixture省略operations而报错，已改无待办时不读facts、缺执行事实不恢复；随后两次各889/890，分别为单个worker整体退出无堆栈、CLI启动子进程exit1无stderr，两项单独复验通过，原因尚未查明，不断言内存或余额。CLI启动断言补充args/signal/error/stdout诊断，默认4并发交CI另验；不冒称本机默认命令全绿。已封存attempt48真实数据只读预检恢复source_tile_9历史22，Native/预算记录不变、0模型/0CAD（bug183-sealed48-worklist-preflight.json）；新调度尚未实机加载，整图未通过。
+
+
+BUG183启动诊断补记：提交核对发现此前替换未命中同一行的测试断言，已用精确计数替换实际补齐CLI子进程args/status/signal/error/stdout/stderr；产品逻辑不变。pnpm typecheck及受影响CLI定向1/1通过（bug183-typecheck-cli-diagnostic.txt、bug183-cli-diagnostic-targeted.txt）；默认并发完整命令由新CI再验。旧默认并发失败和890低并发通过记录保持。
+
+2026-11-30 / #20 / BUG184：pnpm typecheck通过；65项DSH/参考重绘定向、10项图像引用/BASE坐标契约定向通过；最终pnpm test 893/893、0失败/跳过，pnpm smoke通过。smoke仅真实DSH组件＋确定性provider/Native，非真实付费模型/AutoCAD/完整app profile。首次全量892/893的局部坐标回归已修，旧失败保留；最后用途字段补齐后再次全量和smoke通过。私有证据bug184-typecheck-final3.txt、bug184-full-test-final3.txt、bug184-smoke-final3.txt；实际新目录入口尚未冷加载，原图真实整图未通过。
+
+
+2026-12-01 / BUG185：pnpm test911/911、typecheck/smoke、Python89/89、ruff check/format/Python smoke通过；MCP383通过34skip。原4121实体副本真实Native WMF→严格回执→2055×955 GDI PNG成功，0图元写入；旧未知诊断保留。最终代码复验与完整真实模型回归另补，不以辅助图测试代替整图验收。
+
+2026-12-01 / BUG185最终执行层：912/912、typecheck/smoke及两组CI通过（7671f6f）。真实原始大图attempt53中一个原生选择辅助图＋真实DSH/DeepSeek局部affected-batch复核有效pass，0未知；全部35窗口/全局/DWG继续待验，不等同整图通过。attempt52安全暂停/严格双读未增加付费调用或重画实体。
+
+
+2026-12-01 / BUG186/187：窗口及DSH早期17定向通过、补纸幅/比例/单位/窗口/后验断言后全量934通过；MCP385/34skip；真实原图只读副本两种窗口比例的纸幅前后观测/恢复及5Native顶点实际PNG落墨验证通过。最终全量及CI另补；整图35窗/全局/DWG未通过。
+
+BUG186/187最终opt-in及隔离复验：pnpm test935/935、typecheck/smoke通过；MCP386/34skip；原图两种比例opt-in探针05/06、Native恢复及5顶点实际PNG对照通过。旧目录全量933/934失败保留，实际修复未观测引用泄漏并补Source-only CAD快照隔离。完整模型/35窗/DWG仍待验。
+
+
+2026-12-01 / BUG188：pnpm test 942/942、typecheck、smoke通过。早期920/940、941/942失败保留并修复资格过宽、技术失败分类和缺operations fixture问题；未削弱旧验收断言。真实35窗/全局/DWG待冷加载，不以fixture替代。
+
+
+2026-12-01 / BUG189：pnpm typecheck、test945/945（0skip）、DSH smoke通过；三个新增真实DSH调度＋确定性模型/Native用例验证有界组后的当前整窗、uncertain和后验变化，未使用真实CAD替代fixture声明。真实attempt55的源图/CAD批次通过3次、6处有ACK局部替换，0unknown；新调度真实冷加载及35窗/全局/DWG仍待验。私有bug189-*保留命令输出。
+
+
+2026-12-01 / BUG190：pnpm typecheck、test954/954（0skip）、DSH smoke通过；新增9项完成修订恢复、历史ID保留、缺fork回执/外来/损坏/未完成/未映射拒绝和Native变化及有界组交接测试。Python未改。真实attempt56另完成1处有ACK局部替换与source-gap-batch通过，4121实体、0unknown；新分类实际冷加载/35窗/全局/DWG仍待验。
+
+2026-12-01 / BUG191：93项定向、最终pnpm typecheck、test984/984（0skip）、DSH smoke通过；真实DSH v4源区域证据预检/复用/串行写入及独立验收fixture通过。983/984旧Schema fixture失败和首次fixture语法错误保留，已修正输入，未削弱uncertain/额度断言。真实新版本冷加载及整图待验，Python未改。
+
+
+2026-12-01 / BUG192：typecheck、pnpm test992/992（0skip）、DSH smoke通过，新增源输入隔离、定位矛盾保留不确定/无效提示过滤、预览不可见证明及真实DSH v5预检到写入验收fixture。初次126/128标注定向失败为测试审计选到了前一padding PNG，已按当前尺寸选择，旧日志保留。Python未改。真实新版本冷续验及整图待验。
+
+
+2026-12-01 / BUG193：41定向、typecheck、test1005/1005（0skip）、smoke通过；12组合逐像素与反变换中心、错误测量旧拒绝保留/新测量复验。独立旧红测45应有/0实际，原始源图修复后3角暗像素均18624，0CAD/0付费；真实冷加载/整图待验，Python未改。
+
+2026-12-01 / BUG194 / #20：pnpm typecheck、pnpm test1006/1006、pnpm smoke通过；真实stdio负零拒绝/正零可用fixture通过，无CAD/API。MCP PYTHONPATH=工作树src，pytest395 passed/34 skipped，定向28 passed。实际attempt60截图返回未知，原连接日志随后确认succeeded/completed；未重放、未整图验收通过。环境导入/tsx首次命令失败及证据边界见2026-12-01-capture-json-numbers.md。
+
+2026-12-01 / BUG195 / #20：pnpm typecheck、pnpm test1012/1012（0skip）、pnpm smoke通过；源观察/格式/图像目录定向58、DSH标签Harness30通过。包含两个读者各第四步Schema拒绝/第五步仅格式重交、语义漂移和伪造版本/候选拒绝、旧拒绝缓存保留。均为确定性provider/DSH fixture；Python未变，真实整图未通过。实际attempt61截图13次成功，源读者两次错误及原始证据保持。
+
+2026-12-01 / BUG196/197 / #20：pnpm typecheck、pnpm test1030/1030、pnpm smoke通过；定位/文字迁移定向111项通过；uv run --project cader-mcp ruff check cader-mcp、ruff format --check cader-mcp、pytest -q cader-mcp/tests（103通过）、cader-mcp smoke（ok=true，已有pydantic前向引用警告）通过。原始图生产adapter+固定worker+parser取得13未批准候选；原混合框实际旧墨迹worker返回uncertain，Native已确认副作用和失败副本保留、不选择该副本为恢复基线。原始全图仍未通过，真实新入口绘图回归待续。
+
+BUG197补充：检查点迁移必须拒绝现代源标注缺初始墨迹证明，不能用Native ACK将已知缺证据迁移为新源基线。增加不可变输入拒绝测试后，最终全量1031/1031、typecheck通过（前一轮1030同样通过）；原失败副本不改写。
+
+
+2026-12-01 / BUG198 / #20：pnpm typecheck、pnpm test1038/1038（0skip）、pnpm smoke通过。增加唯一报告框错误名称、相反方向映射、新证据版本/方法与视图数量拒绝测试；有效方向证据仍不能越过墨迹证明。第一次扩展fixture未提供现代墨迹证明被正确拒绝，已将该断言明确为后续硬门，而非放松程序。原图生产adapter真实双读均clear且角度与独立源像素期望一致，新增10652tokens/2步另记；0CAD调用，不代表全图验收。Python未改。
+
+
+2026-12-01 / BUG199/200 / #20：pnpm typecheck、pnpm test1049/1049（0skip）、pnpm smoke通过；Python ruff check/format --check、pytest112 passed、cader-mcp smoke通过（已有pydantic前向引用警告保留）。原图生产Node adapter/固定Python worker/严格parser返回source-ink-chord/1未批准候选，0CAD/0模型；DSH fixture验证两点候选自主选择、源复核、串行先建后删；完整窗口Harness证明未变失败不饿死未查窗口、不重采样、不提升旧失败。首轮TS测试fixture可空索引错误保留并修复。真实attempt64两处TEXT迁移（一次竖排），2批视觉pass；保存4074实体、严格Native/重开DWG一致、0unknown，完整图仍失败。修复版冷续验待执行。
+
+2026-12-01 / BUG201 / #20：`pnpm typecheck`、`pnpm test`1123/1123（0skip）、`pnpm smoke`通过；`uv run --project cader-mcp ruff check cader-mcp`、`ruff format --check cader-mcp`、`pytest -q cader-mcp/tests`127 passed及`cader-mcp smoke`通过（已有pydantic警告保留）。新增实际DSH/确定性模型与Native fixture：局部几何迁移自主查询/提交、源拒绝/文字/QUOTA/Native变化/容量不足0写入、unknown不重放、视觉失败红色工具结果且不完成；组件测试含精确外部连接、端口接法、不可变索引、已确认部分续跑、Core恢复限定及计数保留。实际Node生产适配器→Python CV worker→严格Node parser合成源图通过，0模型/0CAD。首轮Schema条件漏array type、测试单tile/缺kind与格式错误均修正，原失败日志留私有运行目录。CI的vision组件作业显式覆盖新增CV测试。原始65仍Saved暂停、117664863tokens/3421steps/round43/0unknown，新增代码的真实模型/CAD/完整大图验收尚未执行，不能将离线结果算整图通过。详见[记录](2026-12-01-bounded-geometry-reconstruction.md)。
+
+2026-12-01 / BUG202 / #20：`pnpm typecheck`、`pnpm test`1126/1126（0skip）、`pnpm smoke`通过；Python ruff check/format --check、pytest129 passed、cader-mcp协议smoke通过。原始索引实际只读核对3,954路径从3错误变为0错误，0模型/CAD。DSH证明组查询实现错误只耗1个fixture模型步后交回Scheduler；新增旧粗线跨框/不相关位置及新内部限制保留反例。真实66已自主选新工具，但尚无几何替换成功，119544668累计tokens/3445steps/round43保留；整图未验收。详见[记录](2026-12-01-existing-path-width-compatibility.md)。
+
+2026-12-01 / BUG203 / #20：`pnpm typecheck`、`pnpm test`1139/1139（0skip）、`pnpm smoke`通过；Python/MCP未改，沿用已通过129项记录。新增10个缓存/补拍/Native/像素/invalid/QUOTA/范围组件反例、1个真实DSH确定性模型“新失败观察后同轮修正”场景、2个安全原因交接反例。首次fixture隐式any及错误类型属性编译失败已修正，原失败保留。真实67完成一处新TEXT替换及自动批次视觉pass、0unknown；第二处按完整已派发批次执行后安全保存。新的真实补拍和原35窗口/全局/DWG尚未通过。见[记录](2026-12-01-repair-inspection-fresh-capture.md)。
+
+
+## 2026-12-01 BUG204 / #20
+`pnpm typecheck`、`pnpm test`1142/1142、`pnpm smoke`通过。新增当前CAD修正观察、局部清晰跳过无谓编辑、精确端点拒绝可调整、已确认标注待验优先的DSH确定性fixture。首次测试失败（fixture未暴露CAD工具及缺少历史证据空值处理）保留，已修正并完整复跑。Python/MCP未改未重测。真实原始35窗口/全局/DWG仍未通过，不以离线结果替代。
+
+
+## 2026-12-01 BUG205 / #20
+pnpm typecheck、pnpm test1151/1151、pnpm smoke通过。配对范围、各自像素坐标、较大可复用源框、缺文件/框/尺寸/WCS、错WCS/越界/源不足/invalid拒绝及DSH装配fixture通过；69保留的3份实际观察与原PNG哈希只读兼容验证通过，0新API/CAD。真实新Main配对观察和原图全部验收待续。
+
+
+## 2026-12-01 BUG206–207 / #20
+pnpm typecheck、pnpm test1170/1170、pnpm smoke通过。实际DSH确定性fixture覆盖Native TEXT诊断/受控refit/禁止绕过，以及用户事实解决字面值冲突而原读数不改、反向提案拒绝、源/成员/路径/假回执拒绝。CLI明确源事实零模型/CAD、不改原manifest，问题汇总/幂等/显式替代/跨检查点单次局部重开通过。原始实机70完整Native/保存重开4061一致、0unknown；修复版真实Main仍待71验证。Python/MCP未改未重测。
+
+
+## 2026-12-01 BUG208 / #20
+pnpm typecheck、pnpm test1177/1177、pnpm smoke通过。同完整源路径组的小幅裁片变化可复用已确认事实；错ID、漏成员、旧索引、过远或无绑定拒绝。实际DSH确定性用户确认裁片变化迁移、已答复优先但Native前缀不越过通过。原始71实际路径替换ACK/Native/批次视觉pass，保存4061，0unknown；独立完整严格Native/重开核对进行中。修复版用户确认复用及35/全局/DWG实机未通过。
+
+
+## 2026-12-01 BUG209 / #20
+pnpm typecheck、pnpm test **1182/1182**、pnpm smoke通过。实际DSH/确定性模型与Native fixture覆盖完整源字形与邻近TEXT并列、确认迁移且邻近实体不变、明确文字图形路由零派发拒绝；局部交叠读上下文但禁止邻字refit、零路径诊断、路由升级单次局部重开且预算不变通过。初次新增fixture缺少合法源TEXT字段及合法确认raw_input而失败，修正fixture后全量通过；没有放宽生产门。72真实Main/AutoCAD保存4061、0unknown，独立完整Native/保存重开仍在核对；新版本原始整图验收未通过。Python/MCP未改未重测。
+
+
+## 2026-12-01 BUG210 / #20
+pnpm typecheck、pnpm test **1191/1191**、pnpm smoke最终通过。真实stdio/DSH确定性fixture覆盖截图迟到终态、处理中后原连接恢复、缺失/未恢复/错请求/错路径/非空实体变更拒绝、普通断连不额外查，所有路径只一次截图，原unknown审计保留且旧图不验收。新增fixture最初类型访问不完整联合类型导致typecheck失败，改为类型守卫后全量通过；未放宽生产校验。独立MCP worktree `python -m pytest -q tests` **396通过/34跳过**，成功capture详情深拷贝与不重放通过。Cader Python未修改未重测。旧73实机4057实体/4056未修改基线严格字段一致、新文字和布局正确、Saved=false；原capture unknown保留。修复版真实模型/35窗口/全局/DWG尚未重跑，不能标通过。
+
+
+## 2026-12-01 BUG211 / #20
+pnpm typecheck、pnpm test **1210/1210**、pnpm smoke通过；最终实际日志为私有bug211-final-{typecheck,tests,smoke}.txt。恢复边界32项（19个新增分支）含原unknown/manifest字节保留、明确审核后新映射、错审核/哈希/身份/终态/恢复ACK/实体变更/额外未知/图元未知、活动批次/未完标注/路径及新Native不符均拒绝。首次fixture漏retention导致严格回执拒绝，补齐fixture后通过；一次旧测试日志仍被占用，新重定向未执行，不把残留退出码当通过，改独立final日志完整重跑。待审操作员脚本无审批/执行参数时退出，AST检查通过，0CAD调用；该检查不是实际保存或恢复。原始73当前4057/Saved=false/原unknown1保留，修复后真实模型、全部35窗/全局/DWG待审核后执行。
+
+## 2026-12-01 / BUG212 / #20 — 路径字形独立复核回退
+
+`pnpm typecheck`、`pnpm test` **1222/1222**（0skip）及`pnpm smoke`通过；定向DSH/Scheduler源标注测试 **50/50**。新增12个确定性fixture覆盖有效曲线不触发回退、孤立假设、切边/不确定/方向冲突、跨范围拒绝、双读分歧、Main选择后源证据复用、重复查询缓存与资源/服务错误立即交接。首次服务错误仍多调用一次Main的测试失败保留；补齐额外工具错误的Runtime交接后复验通过。Python/MCP未改未重测。
+
+提交989c190的CI 46650100023 / 46650089744均完成且success。真实原始大图保存检查点独立严格Native核对：4057实体，保存文件与哈希相同只读重开图完整字段相等；前一恢复基线4057实体字段未变，0新实体写入，0unknown。只读超时不解释为写入失败或允许重放。受控新恢复已派发一次，原始35窗口/全局/最终DWG视觉仍未通过；不可用fixture或单次重开检查替代。详见[记录](2026-12-01-path-label-role-fallback.md)。
+
+## 2026-12-01 / BUG213 / #20 — 程序预算目录
+
+`pnpm typecheck`、`pnpm test` **1228/1228**（0skip）、`pnpm smoke`通过；几何单元/Harness定向 **45/45**。新增6个配额反例覆盖旧路径历史独立、0/1/2/3真实组迁移、无关区域与共有lineage；查询/编译器实际复用计数，Harness模型输入获得真实预算及与schema一致的16-shape上限。没有增加原限额。Python/MCP未改未重测。原始大图真实Main误判次数和容量已记录，实际局部尚未修复、完整验收未通过；受控检查点保存中，0unknown。远程CI待本次提交后核对。
+
+## 2026-12-01 / BUG212入口跟进 / #20
+
+最终`pnpm typecheck`、`pnpm test` **1233/1233**（0skip）、`pnpm smoke`通过；源标注55项与几何Harness一起复验。新增5个直接查询入口场景，证明无fitter时仍有独立预审，重复结果复用，错误OCR必须由实际fixture字面值拒绝；分歧/服务/资源失败不写CAD。实际激活工具名、阶段注册列表及模式布尔值增加只读轨迹；Harness断言其与真实schema一致。清理过时Native返回类型说明和跨模式禁令，不提高权限/验收或查看额度。Python/MCP未改未重测。
+
+真实76原始大图已由真实模型选择新增笔画，Native确认后局部source-gap-batch视觉pass，整图未通过。活动批次尚未结束时，Host检查点守卫正确拒绝切换（未派发控制文件），保留当前连接及全部已确认/未知证据。新版代码等待已知边界后加载，不热更新。用户明确仅延长总时限至12月2日23:00:48；256M及起点/已用量不变，实际运行限额待安全交接应用。
+
+## 2026-12-01 / BUG214 / #20 — 显式修正坐标框
+
+`pnpm typecheck`、`pnpm test` **1253/1253**（0skip）、`pnpm smoke`通过。新增20项：source/repair/group框架明确区分、不同源展示与缺陷框、像素边界浮点回环、所有形状/半径/线宽单位、默认兼容与未知框架拒绝、端口不变、错误参数后真实DSH同轮纠正且只执行有效fixture写入。两次fixture次序断言失败保留，生产检查未放宽。Python/MCP未改未重测。真实模型工具集可见与参数越界日志已证实；底层图像传输矩阵错误仍无证据。修复版真实原图回归待安全边界加载，不能报告完成。见[记录](2026-12-01-explicit-repair-coordinate-frames.md)。
+
+2026-12-01 / #20 BUG214完整组反馈后续：Node24 `pnpm typecheck`、最终 `pnpm test` **1254/1254，0skip**、`pnpm smoke`通过。新增真实DSH/确定性源及Native fixture成员错误→派发前expected_ids→同回合正确组才写入；非真实CAD验收。最初定向tsx命令因依赖不存在失败；更正为已构建JS，修正fixture遗漏第三步后完整复验通过。失败记录保留于私有运行目录；Python/MCP未改未重测。真实77保存4058、0unknown，独立完整Native复核进行中；全35/全局/最终DWG仍未验收。
+
+2026-12-02 / #20 BUG215：`pnpm typecheck`、`pnpm test`1266/1266（0skip）、`pnpm smoke`通过；`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`137/137、`uv run --project cader-mcp cader-mcp smoke`通过。定向Node27、Python8通过，覆盖原图坐标/反色/64上限/空白/坏输入/无批准、非法schema、真实DSH观测装配和资源失败0写入交接。实际原图只读诊断12条轴向墨迹跨度，源SHA匹配，未授予几何或任务通过。初次导入格式检查失败已修正；边界字段脚本断言退出未改动，未把未实现字段记通过；直接执行smoke模块无调用，正确CLI重跑协议通过。原支持worker未变、78未使用新观测，修复版真实模型/CAD冷加载待执行。
+
+2026-12-02 / #20 BUG216：`pnpm typecheck`、`pnpm test`1298/1298（0skip）、`pnpm smoke`通过；定向89项及新增程序网格/实际DSH读者/错误目标路由/已知前缀用例通过。32项新增验证定位不能授予CAD写入、未知ID/跨source/crop/claim/伪造框拒绝、未决不进行局部CAD图请求且无整窗候选、原父框保留、正确定位后仍需独立局部和全窗通过。初次TS根包sharp依赖错误改为独立PNG fixture；AJV分支缺array类型被拒；fixture忽略双窗、旧测试使用旧报告被新保护隔离，均保留失败并修正/显式区分旧格式fixture。Python/MCP未改未重测。真实79数值观测已采用，首个复合修改正在执行，不能以fixture代替新定位实机验收。
+
+2026-12-02 BUG217：Node24 pnpm typecheck、pnpm test 1310/1310（0skip）、pnpm smoke通过；uv run --project cader-mcp ruff check cader-mcp、ruff format --check cader-mcp、pytest -q cader-mcp/tests 146/146，以及cader-mcp smoke离线协议3/3通过。既有Pydantic lifespan警告保留。首轮fixture误把端点额外2像素断言为0，修正为旧容限内并全套通过；Ruff初次格式失败已修正。新增12项Node、9项Python，DSH fixture验证修复局部范围及原始全窗仍需检查。原始源图/候选离线重算比1.448拒绝，没有模型/CAD派发。真实79Saved4050实体，独立Native复核与新代码真实模型/CAD仍待完成；不作为整图验收证据。
+
+2026-12-02 BUG218：Node24 pnpm typecheck、pnpm test1324/1324（0skip）、pnpm smoke通过；Python ruff/check format、pytest155/155及cader-mcp smoke离线3/3通过。新增13项Node严格schema+1项实际DSH切边反馈fixture、9项Python；真实原图通过新隔离Node/Python桥产生只读范围建议，原提案仍uncertain，0模型/CAD。实机80仍加载0e007f6，另一组Native文字迁移进行中；BUG218待安全冷加载，不把源码/fixture或离线源图观察当CAD验收。
+
+2026-12-02 03:45 / BUG218真实联合部分复验：实际Main使用新component-box建议修正被拒框，重新查询7路径组；初始文字经独立源读者拒绝后依据源反馈更正并取得新证据。1原生TEXT+7旧路径删除8Native ACK、完整Native读回、真实affected-batch视觉pass、0unknown。不是fixture或整图通过。另有Saved4044严格Native/current+只读重开验证：4043旧字段未变、1新TEXT与源修订匹配、7旧实体删除。辅助脚本首轮路径错误失败保留，未计通过；修正后从头双份读取通过。81累计起点、256M/96h、142,781,506既用tokens和第53轮均保留；新修复进展继续累计。代码检查1324Node/155Python属于5e015a4；MCP未改、未重跑。35窗、全局、最终保存DWG未通过。
+
+2026-12-02 BUG219最终交付：pnpm typecheck、pnpm test1344/1344（0skip）、pnpm smoke；uv run --project cader-mcp ruff check cader-mcp、ruff format --check cader-mcp、pytest167/167、cader-mcp smoke离线3/3全部通过。新增18Node schema+2DSH局部查询/越界拒绝+12Python组件数值检查。实际源图新Node/Python桥返回128组件/57行框、显式截断true，0模型/CAD。中间框内写入原型的1363项结果与失败保留为未交付试验，撤下源码及孤立编译产物后重新全套检查；当前交付不含该写入机制。MCP独立服务未修改、未重跑。新分析待冷加载，原35窗/全局/DWG尚未验收。
+2026-12-02 / #20 / BUG220：Node24 pnpm typecheck、pnpm test1363/1363（0skip）、pnpm smoke通过；新增17项primitive参数/实际DSH派发前校验和2项空OCR后的实际DSH/Harness只读probe一致/分歧fixture，定向82/82。首个新DSH fixture遗漏启用CAD工具的注册前置，只执行1步导致断言失败；补齐禁止Native执行的注册fixture后通过，旧失败日志保留。Python/MCP未改未重测。真实82仍加载a2583eb、新代码待冷加载，原35窗/全局/最终DWG未通过。详见2026-12-02-tool-proposal-admission.md；1363为本提交实际完整套件，和此前撤下写入原型的同数量试验无关。
+BUG220后续历史保护：将新路由状态限定为“本次locator fallback未读取”，不覆盖过往源读取/拒绝；增加相同被拒probe重试的实际DSH负例，仍只有1组独立读者、0 Native。typecheck、63项定向、完整1363/1363（0skip）与smoke重新通过；日志bug220-history-typecheck.log、bug220-history-targeted.log、bug220-history-node-final.log、bug220-history-smoke-final.log。实际82仍为旧装配，未把fixture结论当成实机修复通过。
+
+## 2026-12-02 / BUG221 / #20
+
+Node24 `pnpm typecheck`、`pnpm test`1388/1388（0skip）、`pnpm smoke`通过；定向90项覆盖strict presence/真实stdio与DSH装配、旧服务回退、损坏/异文档/仍在/读取错误、缓存不刷新及同连接恢复不重放。MCP隔离工作树定向68项；正确MCP工作目录执行完整pytest420通过/34跳过。初次错误工作目录collection失败及新fixture缓存字段typecheck失败均保留，修正后全量通过。Cader Python未改未重测。新优化尚未实际CAD部署或测时；已有83真实61路径迁移超时后0unknown，同所有者续跑，不代表整图通过。详见[记录](2026-12-02-delete-presence-readback.md)。
+
+后续实机：83终态Saved3941，双份严格Native/current/既有只读重开一致，297250ms；3940未改实体字段不变，1新文字与源修订匹配，0unknown。新helper实际COM只读枚举3941 IDs为17688ms，准确present/absent，Saved/hash不变；不是完整MCP/自动工具时延，也不是视觉验收。be06c18 CI46759956757/46759943584、MCP831554a CI46759953923/46760273875全部success。未更新任何Python/CAD代码后重复离线测试。84原始模型/CAD回归进行中，全35窗/global/最终DWG未通过。证据与边界见同上记录。
+
+## 2026-12-02 / BUG222 / #20
+
+Node24 `pnpm typecheck`、`pnpm test`1399/1399（0skip）、`pnpm smoke`通过；73项定向。新增9项纯只读分区/保护/范围/能力编译边界及2项真实DSH/Scheduler确定性模型/源/Native fixture：从实际工具拒绝结果选建议、重查、源证据批准后宽2→1且TEXT字段不变；混入TEXT成员0源读/0Native拒绝。第一次新fixture尝试读取虚构source路径，补明确隔离的墨迹fixture后又被严格SourceIndex Text缺quad/score/alternatives拒绝，修正合法fixture与Native旋转后通过，未放宽产品校验。日志bug222-typecheck*/targeted*/full.log/smoke.log保留。Python/MCP本轮无代码变更未重测；真实新入口及原35窗/全局/DWG仍待验。见[记录](2026-12-02-text-free-geometry-queries.md)。
+
+CI905e98a两组46768179807/46768169916成功。真实84Saved3941全字段current/只读重开一致、260250ms、0unknown，非整图pass。85真实MCP导入的6模块与163b444路径/哈希及当前instance匹配（不是Native/质量证据）；私有日志单wx文件冲突导致的pre-Native启动失败保留，0operations/未发restore/claim不存在、实际专用CAD0文档后另发一次性授权恢复；原未消费授权字节封存撤回。详见BUG222记录。新产品功能真实Main/Native调用及整图仍待验。
+
+## 2026-12-02 / BUG223 / #20
+
+Node24 typecheck、133/133定向、`pnpm test`1412/1412（0skip）、`pnpm smoke`通过。新增13项覆盖一次只读format/length恢复、失败限额、reject/分歧、已有tool/report、quota/取消/图变/预算、现代纯源及实际DSH失败run/全部usage保留与禁止失败碎片priming。最初错误码字段需类型收窄；新fixture误禁既有只读view/skill并把无停止值误写null，修正后通过，未改权限或接受规则。旧bug223-*失败日志保留。Python/MCP无产品代码变化未重测；真实新自动重试待冷加载，现85已同ownerwarm继续实际源/Native操作，不能以此代替新功能实测。BUG221真实删除+读回前两次15.462s/17.605s，scope与ACK/缺失/同文档匹配，不是整体质量通过。
+
+08:33实际续跑记录：85严格current/磁盘只读重开3917实体、3916未改字段一致、1新TEXT与源修订一致、Saved/0unknown，299234ms；86实际加载b864b6e/ee93257后Main遭QUOTA，官方只读余额诊断HTTP200/is_available=false。3917待验稿保存与哈希相同只读重开摘要成功，原owner保留。真实BUG223自动重试未触发、完整35窗/全局/DWG未通过；不新增或虚报离线测试结果。独立严格Native复核进行中。
+
+本次文档补记实际重新执行Node24 `pnpm typecheck`与`pnpm test`1412/1412（0skip），均成功；日志attempt86-doc-typecheck.log、attempt86-doc-tests.log。未修改Harness或Python产品代码，未重复smoke或Python检查。严格观察器首次误用了不存在的tools路径，0CAD调用即退出；定位到原有runs脚本后预检成功、再启动只读核对，旧命令失败保留，不计作Native验证通过。
+
+08:39严格独立复核完成：86当前/既有只读重开3917实体全字段一致、全部3917基线字段未改、源账本ID准确、Saved=true/0unknown；294953ms，0新Open/SaveAs/Close/Activate，原owner保留。实际报告与双快照位于attempt-86/saved-checkpoint-proof-before87；不等于视觉或完整35窗/全局验收，未启动新恢复。
+
+## 2026-12-02 / #20 / BUG224
+
+Node24 `pnpm typecheck`、33/33定向、`pnpm test`1430/1430（0skip）、`pnpm smoke`通过；新增15项像素/Schema及3项实际DSH确定性模型测试，含非零偏移、四正交方向、显示放大、真实已知像素、跨Agent/图像、源字节变化前拒绝、旧原始像素及独立源BASE保留。最初错误使用未安装tsx，3个文件0用例即启动失败；使用本仓库编译JS入口后通过，日志bug224-targeted-initial.log与后续复验保留。无Python/MCP产品修改，未重复其测试；smoke明确realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false。
+
+原始大图实际PNG只读统计证明两次真实裁剪为空白，按已显示框映射的对照有墨迹；0付费模型/0CAD，不是新工具实机调用。11:21官方接口已确认账户恢复，原owner86安全warm续跑，当前旧b864b6e实际Main完成1条路径新建/删除Native确认及局部视觉pass、继续后续源门；0unknown。新显示工具尚未加载，不代替全部35窗/全局/最终DWG验收。见[记录](2026-12-02-displayed-image-coordinates.md)。
+
+后续实机：785ae50两组CI46805602921/46805597516成功。86新保存3917双份严格Native/current/磁盘只读重开一致，3916旧字段未变、1替换路径与源修订一致，556828ms；原8:39证明未覆盖。2902份保护文件无变化，2个已明确审核临时DWL例外。87真实完整3917恢复成功，当前MCP6模块实导入哈希匹配ee93257；Main自主使用新display-normalized的原图查看，实际返回crop/rotation/源SHA与同Agent登记的视图转换一致，未冒称真实CAD区域归一化查看或整图通过。私有bug224-real-main-tool-proof87.json与实际PNG离线数值对照保留。
+
+87实际SourceLabel格式重试started/exhausted触发，两个无报告run输出281/305tokens且MALFORMED_RESPONSE、0工具/Native；没有自动恢复成功。仅在未结束第64轮内按原owner一次技术续跑，随后真实执行回合工具预算自动续、取得新完整框源证据、1TEXT+8删除9 Native确认和局部实际视觉pass，0unknown/3910实体。13:27保存及只读重开摘要成功，完整Native证明仍另需执行；13:30继续当前64轮未执行组，不追加额度、不重放。
+
+显式修正上界支持：Node24 typecheck、18项定向、`pnpm test`1431/1431（0skip）、`pnpm smoke`成功，日志correction128-typecheck/targeted/node-full/smoke；默认3与其它全部资源限额未变，128授权拒绝/同意与129前检覆盖。实际87仍加载785ae50/64，未启用128。无Python/MCP产品修改未重测；smoke仍为组件验证，realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false。全部35窗/全局/最终DWG未通过。
+
+
+2026-12-02 / #20 / BUG225：Node24 pnpm typecheck通过；node --test dist/tests/unit/source-geometry-boundary-context.test.js dist/tests/unit/source-geometry-query-alternatives.test.js dist/tests/unit/source-geometry-harness.test.js，38/38通过；pnpm test最终1441/1441、0skip通过；pnpm smoke、git diff --check通过。初次导出类型失败与新增fixture JSON引号匹配失败均保留并修正。原图SHA不变的只读边缘诊断0模型/0CAD，padding0/1/2/4接触数2/1/0/1，不是图纸验收。87尚未加载修复；另有保存前query_entities只读超时与Saved=false，原窗口保留并独立核验，整图未通过。Python/MCP产品未改，未重复其套件。
+
+
+2026-12-02 / #20 / BUG226：Node24 pnpm typecheck、node --test dist/tests/unit/checkpoint-timeout.test.js（真实stdio延迟fixture，4/4）、pnpm test（1444/1444，0skip）、pnpm smoke、git diff --check通过。验证显式只读等待与原写入/保存/截图/检查点等待隔离，配置默认/边界及超时原证据/错误提示。不是付费模型/CAD验收；87旧运行尚未加载。Python/MCP产品无修改。
+
+BUG225边缘明细补充：typecheck、1444/1444全量0skip、smoke与diff检查再次通过。真实索引候选均因相邻源文字保护拒绝；新增拒绝原因和实际raster边界坐标，不将空建议当成修复成功。私有亚像素诊断对全部4个真实旧提案仍拒绝，未部署替代判据。BUG226提交78f2adc的CI46841320328/46841308689均success；真实87继续旧版原owner验收。
+
+
+2026-12-02 / #20 / BUG227：Node24 pnpm typecheck；node --test dist/tests/unit/source-native-text-context.test.js dist/tests/unit/source-window-pairs.test.js dist/tests/unit/source-window-pairs-runtime.test.js dist/tests/unit/source-window-hd.test.js，22项通过；pnpm test，1448/1448、0skip通过；pnpm smoke与git diff --check通过。实际DSH的配对/局部核对输入包括当前Native字面值，local-fail仍拒绝；纯源读者未添加Native内容。不是视觉正确性实测，旧87仍未冷加载。Python/MCP产品未改。
+
+2026-12-02 / #20 / BUG228–230：Node24 pnpm typecheck通过；node --test dist/tests/unit/restored-window-routing.test.js dist/tests/unit/checkpoint-resume.test.js dist/tests/unit/progressive-runtime.test.js dist/tests/unit/task-failures.test.js，103/103通过。私有副本仅恢复旧排序的负对照2项按预期失败（控制组，不计产品测试失败或质量通过）。实际DSH构造65/128、非法边界、额度保留及初始化失败诊断已覆盖；无付费模型/Native调用。真实88旧版ecc2d7f初始化失败及尚未通过的整图仍保留；完整套件/smoke/CI和冷加载实测另记。
+
+最终同一代码：pnpm typecheck、pnpm test1459/1459（0skip）、pnpm smoke及负对照再次符合预期，日志bug228-230-typecheck-final/node-full-final/smoke-final与bug228-negative-control。为避免排序反复深拷贝大账本复用当前已验证terminalFacts；Native前后括号及所有验收检查不改。smoke为组件验证，realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false；无Python/MCP产品变更，未重测其套件，真实原图与CI另记。
+
+19:03：0842485的CI46864595244/46864584866均success。88真实保存3910独立双份严格Native/只读重开一致、Saved/0unknown，401719ms，0额外Open/SaveAs/Close/Activate。89一次性实际恢复3910及新Native完成，真实构造入口64/128，165216389tokens/4616步及所有既有预算/起点保留，进入完整区域检查。该时点无新付费模型结果，不能标为新模型纠错或原35窗/全局/DWG验收通过。证据私有attempt-88/saved-checkpoint-proof-before89、attempt-89/restore-result/restore-ready与原始轨迹；旧失败保留。
+2026-12-02 / #20 / BUG231：pnpm typecheck；node --test dist/tests/unit/source-grounding.test.js dist/tests/unit/source-grounding-routing.test.js dist/tests/unit/source-window-pairs-runtime.test.js，44/44；pnpm test1467/1467、0skip；pnpm smoke通过。实际DSH输入排除真实传入的父type/location坐标标记，非法目标在源预算/模型前拒绝，合法坐标印字及旧证据拒绝有覆盖。私有旧载荷负对照1项预期失败且布尔探针确认真实输入泄漏；初版只看外层错误文本的诊断失败保留。Python/MCP产品未改。89真实旧版因TRANSPORT暂停，3910实体严格双Native/只读重开一致、Saved/0unknown/430047ms；新版模型/CAD、CI与35窗/全局/DWG仍待验。
+
+2026-12-03 / #20 / BUG235：pnpm typecheck；node --test dist/tests/unit/source-geometry-scope-feedback.test.js dist/tests/unit/source-geometry-primitives.test.js dist/tests/unit/source-geometry-harness.test.js dist/tests/unit/source-geometry-port-references.test.js，51/51；pnpm test1507/1507、0skip；pnpm smoke通过。日志geometry-scope-typecheck/targeted/tests/smoke。真实DSH+Scheduler的确定性模型/源/Native夹具覆盖具体拒绝事实进入下一模型请求、0派发后合法修正仍执行原门；三条实际原图拒绝的只读算术复放0模型/0CAD，不能当实机通过。没有Python/MCP产品变更，未重复其本地套件；新版CI、实机和整图另记。
+
+2026-12-03 / #20 / BUG235跟进：141c6db的push46951092972/PR46951114316，Windows/Linux DSH与Python、source-vision五项均success。真实92安全保存及独立双严格Native/只读重开核对3852实体通过（183593ms、Saved、0unknown），新增对象符合源账本，非图纸质量通过；93修复版实际恢复3852及身份/模块来源核对通过、原计数保留，当前真实Main/Skill已加载。4990保护路径0变化/0错误。scope_diagnostic实际模型行为和整图尚待验；正常Quit退出延迟导致的一次发grant预检拒绝已保留，没有绕过dead-owner门或重放请求。
+
+2026-12-03 / #20 / BUG236候选Skill改进：pnpm typecheck、pnpm test1507/1507（0skip）、pnpm smoke通过，私有crossing-scope-typecheck/tests/smoke日志。沿用原pass与uncertainty矛盾拒绝及无效/取消/不确定不得完成的负例，没有镜像Markdown测试或修改Schema。只读查看原源裁片和已捕获实际CAD截图，0额外模型/Native调用；当前真实文字事务继续串行，不热改Node。真实新资源加载、分类效果与整图尚待验。
+
+2026-12-03 / #20 / BUG237–238：pnpm typecheck（response-scope-typecheck-final2）；node --test dist/tests/unit/verification-scope-budget.test.js dist/tests/unit/progressive-response.test.js dist/tests/unit/progressive-runtime.test.js dist/tests/unit/source-window-pairs-runtime.test.js dist/tests/unit/task-failures.test.js dist/tests/unit/truncation-recovery.test.js，69/69通过。真实DSH与生产阶段包装器、确定性模型，原每范围重试负例保留；5000次切换不分配历史，旧0项过滤不改正计数、总用量和原输入。负对照恢复旧任意查询完成标记，1项按预期失败，日志单独保留，不混为CI通过。初版type/fixture凭据/重复hint失败保留。最终全量与smoke另记，Python/MCP产品未改。
+
+04:46 / BUG237–238最终：pnpm typecheck（response-scope-typecheck-final3）；node --test dist/tests/unit/progressive-response.test.js dist/tests/unit/progressive.test.js dist/tests/unit/source-path-refinement-harness.test.js dist/tests/unit/verification-scope-budget.test.js，81/81。pnpm test1524/1524、0skip；pnpm smoke通过，日志response-scope-tests/smoke-final4。全量前一次过宽EMPTY分类使已确认路径批次未继续整窗复验，修正真实受控批次交接与查询空决策区分，旧fixture断言保持；新增DSH已确认前缀正常stop与max-tokens正反例，未知/冻结不交接。旧失败、负对照预期失败独立保留；真实新版与整图仍待验。
+
+05:06 / BUG238实机恢复：b1e7d11的CI46967326091/46967315573五项success。93保存3831实体双严格Native/只读重开一致、0unknown，162344ms；94实际恢复3831全映射并重新绑定身份。scope-migration-observed94逐键确认425源/1523视觉正计数全部保留、1623零占位过滤，累计851及原预算/起点不变。5247保护路径无变化/读取错误。新模型响应恢复、35窗/全局/最终DWG尚未通过；此记录为实机恢复证据，无新产品代码或重复离线测试，Python/MCP产品未修改。
+
+05:15 / 94模型服务限制：真实Vision 27次tool-calls结束、1次error/QUOTA，新Skill资源921已加载；无真实Main或截断恢复分支。安全保存后独立严格双Native3831实体全部基线字段相同、源ID一致、Saved/0unknown、157765ms，观察者0额外文档写操作。累计193389068tokens/5257步/76轮保留，原35窗/全局/DWG未通过；同一owner保留待用户处理provider额度，不重放/新建恢复。官方只读余额返回可用和小额正余额，未据QUOTA宣称余额为0；旧失败及证据保留。文档62684ee的完整五项CI46970875788成功。
+
+2026-12-04 18:24 / #20原图同owner续跑：官方只读接口确认账户恢复可用；用户只批准延期至12月5日23:00:48。执行observe-known-saved-checkpoint-v2.py 94 --pause-pass=0 --proof-name=saved-checkpoint-proof-recharge-20261204，严格当前/只读重开3831实体一致、3831基线字段未变、源ID一致、Saved/0unknown、459969ms、0额外文档写操作。复用reviewPassBudget及原暂停命令，逐项核对任务/Native身份、全部预算与pending后，实际host接收同一任务新时限；不改原起点/193389068tokens/5257步/76轮，不新建fork或grant。没有产品代码/Python/MCP变更，未将旧1524项离线结果记成本日重测；真实模型和全部窗口质量另记。
+
+18:27补记：pnpm typecheck、pnpm test本日实际执行通过，1524/1524、0skip、79330ms（resume-20261204-typecheck/tests）；属于组件/确定性模型测试，非原图通过。新质量清单确认同一任务/连接/Native、新时限及所有既有计数/上限正确，见same-owner-budget-observed-20261204。无Harness/Python代码变更，未重复本地smoke或Python套件。
+
+19:22 / BUG239：pnpm typecheck；node --test dist/tests/unit/source-geometry-confirmation.test.js dist/tests/unit/source-geometry-observation.test.js dist/tests/unit/source-geometry-revision.test.js dist/tests/unit/source-geometry-harness.test.js，77/77；pnpm test1539/1539、0skip、73895ms；pnpm smoke通过（组件、realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false）。实际DSH+生产Scheduler的确定性模型证明用户事实入Main/源读取、拒绝即发澄清事件，事实不豁免literal/source-fail/Native/unknown/视觉门；用户CLI、持久性、篡改/任务/文字冲突/前缀/范围及幂等有覆盖。初版伪文字回执fixture先被原完整性门拒绝，改为真实登记冲突后通过，旧失败保留。中间1538全量不作为最终数。日志geometry-confirmation-*-final；无Python/MCP产品变化；原图新能力实机及CI另记。
+
+19:38坐标跟进：ef8ecaf五项CI47324688929通过。修正分类框到每次BASE裁片的程序交集映射后，pnpm typecheck、相同77定向、pnpm test1539/1539（0skip、63081ms）、pnpm smoke通过。观察请求捕获验证两种padding与部分相交的精确归一化坐标，原始事实边界和所有负例保持。日志geometry-confirmation-frame-typecheck/targeted/full/smoke。真实新入口及该后续提交CI另记，不把组件图像代替原图实测。
+
+19:59优先级跟进：6862604五项CI47327078499通过；补齐已回答、未尝试图形组的调度优先级及一次性退出验证后，typecheck、77定向、pnpm test1539/1539（0skip、75991ms）、smoke通过，日志geometry-confirmation-priority-*。94保存后observe-known-saved-checkpoint-v2.py 94 --pause-pass=1 --proof-name=saved-checkpoint-proof-before95实机通过：3831当前/只读重开严格一致，3828基线字段未变/3退休原Handle/3最终新路径，另3个确认中间版本已退休，0unknown/476484ms/观察者0Open/SaveAs/Close/Activate。这是6次路径替换的保存依据，不是6条独立路径或全图通过；新代码实际消费用户分类仍待测。
+
+
+20:32 BUG239 实机接入失败保留：attempt95 的真实恢复回执确认3831实体，实际 `/quality clarify` 已登记用户的图形分类，但首次续跑在 reference 阶段因 SOURCE_REPAIR_GROUP_CHECKPOINT_INVALID 拒绝，未调用新模型或派发绘图。已安全保存，0 unknown；不是 CAD COM 故障，也不是符号已修复或整图通过。根因确认：新装配使用了非标准组键，且允许超过现有16个规划种子的组；已有 fixture 未把装配输出交给生产组校验器。
+
+修复复用原校验器：规范摘要键、同成员组去重替换、按最多16个规划种子分组并保留全部路径；每个实际几何查询仍独立解析完整成员，不把规划种子冒充完整组。旧版已标记 applied 的失败组通过版本化派生迁移修复，原回执、完整旧组和尝试历史保留；其他组尝试按组身份映射，不重置预算、轮次或Native状态。加载时立即运行生产组校验器，避免再次延迟到模型阶段才失败。
+
+同时补齐图形→文字的反向执行保护：有效分类事实内的完整路径不能作为文字替换成员，查询和实际派发共用 candidate 门；只是包围框相交的邻近文字不受此阻断，篡改回执拒绝。新增实际登记→加载→生产调度校验、旧 applied 组迁移幂等、33条规划路径完整覆盖与邻近文字负例。原始真实检查点只读预检9个已有组状态全部有效，预算/Native成员未变，0模型/0CAD；不是绘图通过。实际检查命令日志 geometry-canonical-*，全量结果及CI随后追加。
+
+20:33 最终本地：pnpm typecheck；40项定向（source-geometry-confirmation/source-geometry-harness）；pnpm test 1542/1542、0skip、71905ms；pnpm smoke均通过。smoke的realModelEvaluated/cadEvaluated/fullAppProfileEvaluated仍为false；原始检查点预检不是实际模型/绘图回归。Python/MCP产品未修改。本次真实运行失败及其保存证据保留，CI与修复版实机续跑仍待核实。
+
+
+20:45 实际证据：修复提交 d13029f 的完整五项CI47335375089通过。attempt95独立当前/只读重开严格Native核对3831/3831一致，490390ms，Saved=true、0unknown，所有原基线字段未变，观察者0Open/SaveAs/Close/Activate。5612份受保护文件0变化/0错误，既有两份授权正常退出产生的临时DWL例外保持原记录。依据用户既有保存/受控恢复授权进行ROOT本地审核，封存95，正常结束本轮writer及全部已保存专用CAD文档，0额外Save；没有向用户虚构新授权。新的单次恢复请求已在修复版独立实例派发一次，尚待回执/实际模型消费分类。197829232 tokens、5351 steps、77轮及原起点/256M/128轮/12月5日23:00:48均保留，原失败和待验状态不升级。
+
+
+20:59 修复版attempt96真实恢复成功3831实体；实际用户命令保留原图形分类回执ID，不伪造新答复。真实质量清单已经通过版本化组迁移，450个源/1552个视觉正用量范围全部保留，原起点/额度未重置。局部source-window新评审一份pass仅代表该局部；另一范围fail两项，未升级整图完成。真实Main已加载verification-and-repair资源（SHA0bc62305741549b78c36d89d7c194a0a062ab6382a036913f8df1e4f9e682cfd），Flash/low自主选择view_image、source_label_group、review_source_label及refine-source-label批次，尚待Native回执与批次视觉。没有把CLI确认或离线夹具记作新的几何角色实机通过，35窗口/全局/保存重开DWG仍待验。实际scope-retention-observed、regression-events和原生账本留在私有运行目录。
+
+
+21:05 实际局部修正已确认：真实Main按独立源字复核，将6条旧描边路径替换为1个原生TEXT；本轮计8个confirmed（恢复1+修正7），0unknown，当前活动索引3826实体，未重放任何旧操作。Main返回SOURCE_LABEL_BATCH_OBSERVED交回Scheduler，旧窗口失败不改成通过；后续区域视觉/整图检查继续。原始3831基线和完整退休/新建回执保留。此结果只证明一次真实模型受控修正，不是原图已验收或新图已最终保存。
+
+
+## BUG240 — 截断恢复重复读取同一完整 Native 快照
+
+来源Issue20、原始大图attempt96实机账本。模型一次局部建议在源证据门被拒（0写入），随后readonly几何组查询后的响应OUTPUT_TRUNCATED。生产恢复分支先checkpoint读取完整快照成功，紧接着又observe同一图纸；第二次读取超时。此后保存前身份检查超时，保存明确failed_before_dispatch（0unknown），没有保存成功回执；不能把working副本冒充已保存稿或重放旧写入。系统同期物理可用内存约1.2GB、工具执行出现长时间延迟；低内存是环境观察，尚未证明它是COM超时唯一原因。已主动请求用户释放非CAD程序内存，保留原CAD/writer与证据。
+
+复用已有canReuseValidatedObservation：截断恢复只先做一次新的完整读回，把同一快照交给checkpoint进行对象token、连接、文档、Native目标及操作前沿校验和源检查，再组装有界恢复摘要。不是缓存旧快照、放宽Native检查或提高token。新增task.output_retry证据事件，失败读回仍暂停，0后续修正/重放。实际Scheduler集成fixture验证一次fresh read即可恢复并完成独立区域验收；readback-fail负例仍0绘图/0retry事件。初次新增测试有unknown类型编译错误，已修正测试类型，日志保留。typecheck及40定向已通过；全量/smoke/CI与修复版实机待记。运行中的旧进程未热更新。
+
+
+22:54环境复核补充：Windows System/Kernel-Power506/507记录21:30:47进入新型待机（Lid），22:21:22恢复；22:21:55再次进入（Lid），22:46:26恢复。区间与Native读回、保存前校验的长墙钟延迟相吻合；此前“内存偏紧”的观察不能独自解释该时间缺口，保留旧诊断并追加这项已证实事实。没有修改系统电源策略，已提示回归期间接电开盖避免待机。恢复后的定向只读生命周期核对：原专用CAD PID/活动工作路径匹配，3826实体、Saved=false、ReadOnly=false、quiescent=true，1个文档；0写入。该轻量检查不是完整Native快照、Cader绑定清除或验收通过。原writer和未保存工作图保留，未启动新恢复或重放操作。
+
+
+23:00 BUG240本地验证完成：pnpm typecheck、40项定向、pnpm build后显式--test-concurrency=1的1544/1544全量（246494ms、0skip）、pnpm test --test-concurrency=1（脚本内仍含默认并发参数，按实际命令记录；1544/1544、68972ms、0skip）及pnpm smoke通过。smoke仍声明realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false。未修改Python/MCP产品。实际旧进程单次续跑在get_backend_status失败，未产生新的绘图或保存回执；当前3826实体Saved=false。完整独立未保存Native审计已开始，原writer/图纸保持，不把轻量生命周期核对当严格基线。修复版实机及CI仍待核实。
+
+
+23:12 BUG240后续：b2abf2a精确提交完整五项CI47360281743通过。旧进程同所有者续跑在get_backend_status失败，0新增Native写入；保持原writer/未保存窗口。独立未保存严格审计r2通过：3826实体源账本ID完整对应，3825未替换实体字段未变，6条旧Handle按已确认回执退休，1个新TEXT的字面值/旋转/边界与源修正一致，206641ms，0写入/0Open-SaveAs-Close-Activate。Saved=false；这不是原MCP保存回执或新基线批准。首次私有辅助脚本因切片端点组装错误漏入验证段，读取后NameError，未形成严格证明；failure.json和旧脚本保留，修正r2先保存实际读取再校验，未拿旧失败冒充通过。
+
+一次性operatorSave97脚本及具体方案已完成、编译并验证未授权时拒绝，尚未SaveAs。此前actual user operator-save74回执明确scope=operator-reviewed-save74-once-and-controlled-fork，不能作为本次新的人工SaveAs批准；已请求新的明确受控保存/恢复决定。方案绑定当前严格Native证明、原清单/账本摘要、当前代码及CI，独占新目录、不覆盖旧图、不重放、保存后严格前后一致才能关闭本轮专用writer/CAD并另建工作副本。199131476tokens、5399steps、78轮、原起点/256M/128轮/12月5日23:00:48均保留。实际审批未收到，不创建approved回执、不消费新grant、不关闭原CAD。原始35窗口/全局/最终DWG仍未验收，Issue20保持打开。
+
+2026-12-05 / Issue20：实际用户批准save97方案后，原始3826实体重新严格Native核对→一次SaveAs→第二次完整Native逐字段相等、Saved=true，原文件/账本/清单/布局未变。5807受保护文件0差异；本轮专用writer与已保存CAD正常退出，0额外Save。新fork只派发一次，尚待完整映射和修复版真实模型续绘；35窗口/全局/最终DWG未通过。不新增产品/Python变更，已通过的b2abf2a测试与CI未重复标作本次实机。
+
+
+## BUG241 — 可选几何查询失败中止有效主查询
+
+来源Issue20、attempt97真实模型/AutoCAD原始大图回归。主范围几何组校验证书实际通过；程序另外尝试padding1/2/4/8的只读建议时，8px候选出现SOURCE_GEOMETRY_EXTERIOR_CHANGED（外部重裁端点约2e-13像素差异，严格摘要拒绝）。未列入可选候选拒绝类型的错误冒泡，令有效的主查询也失败，并误触整个修正片段的evidence/model-failed交接。该次0绘图写入、0unknown，随后正常保存了未改变的3826实体待验稿。不是MCP执行故障，也不是模型已经修好。
+
+离线重现使用实际冻结索引；主框、padding1/2/4均通过，padding8被拒，旧advisory整体报错。诊断中的topology-presence开关明确是合成测试输入，不是实际源观测、CAD结果或验收。首个只测主框的诊断未重现该异常，已保留，沿调用链定位到可选建议循环后才确认根因。
+
+修复只隔离可选扩框/子框的该类拒绝，保留rejected_queries证据，绝不推荐失败范围；不改裁片数学、epsilon、外部摘要或任何主框/源/端口/Native/权限/视觉门。直接查询不通过的框仍失败。新增完全合成近重复顶点fixture：有效主框不受失败8px建议污染，原图/报告/账本不变；真实DSH/Scheduler集成完成主框受控事务并保留原负例。另澄清工具与Skill能力：优先参数化primitive，线宽是已实现覆盖参数，不等于支持HATCH/SOLID或任意填充；任何点状覆盖仍须独立源、拓扑及实际渲染校验。没有针对该图案硬编码几何。
+
+类型检查、37定向、1546全量0skip（71670ms）和smoke已通过；随后补齐能力表述与提示语，最终复验和CI另记。原始待验稿正在独立严格Saved/只读重开复核；修复版实机尚待加载，不以离线诊断或单元通过冒充真实绘图完成。
+
+BUG241最终复验：pnpm typecheck通过；pnpm test 1546/1546、0skip、75899ms；pnpm smoke通过（仅组件，非真实模型/CAD）。证据 advisory-exterior-*-final.log。
+
+BUG241精确提交CI：b70f76990909a3aba20696b2e80a36664a1a86ba，47499409627，5/5 success。真实保存检查点核对：attempt97/saved-checkpoint-proof-before98/report.json，3826实体严格Native与只读重开一致，0unknown，516656ms；该证明是保存/恢复基础，不是几何/语义验收通过。修复版attempt98新受控副本恢复已启动，真实修正与原始35窗口/全局/DWG尚待执行。
+
+attempt98真实BUG240分支：OUTPUT_TRUNCATED后task.output_retry attempt1，原owner仅一次完整Native读回再进入真实Main，未重复恢复/派发写入。自动单回合预算续接同连接通过；随后真实模型自主draw_polyline及delete_entity确认，受影响批次视觉有效且pass（16:55:51，0defects）。不等于原始窗口或整图通过；完整35窗口、全局及最终DWG仍待验。
+
+新增Skill能力说明来自source-geometry-primitives.ts现有实现：≤0.15源像素弦误差、整圆≥24点，不是新原生圆能力。待执行本轮类型/全量/smoke检查及真实加载哈希核对；图纸仍未整图通过。
+
+圆弧能力说明最终复验：curve-capability-typecheck.log、curve-capability-full.log（1546/1546，0skip，71061ms）、curve-capability-smoke.log均通过。仅Skill/说明补齐，实际新资源读取及几何选择另行记录，不以离线通过替代真实验收。
+
+MainAgent渐进推理试验：原始大图同一局部3次max-tokens/OUTPUT_TRUNCATED，公开usage outputTokens8192，无推理细分。使用现有渐进专用off设置，等待类型/全量/smoke、CI及同owner实测。没有改变输出token上限，普通对话仍low；旧失败保留。
+
+渐进推理off试验本地复验：pnpm typecheck、1546/1546全量（0skip，70442ms）与smoke通过。profile/resource/文档变更，真实同owner试验尚待保存复验和精确提交CI。当前累计201120194tokens/5435步、78修正轮及全部起点/上限保留，不能以离线结果宣称截断修复或图纸通过。
+
+BUG242：构建通过，编译后的restored-window-routing/source-geometry-harness/source-path-refinement-harness共101项通过、0skip，16306ms；隔离83a2e87旧函数的negative-control-r2在“Keep the exact still-valid complete-window evidence”断言处预期失败，固定版通过。初次直接.ts命令和首版probe导入错误日志仍保留，不计为有效产品负向证据。类型/1551全量/smoke及CI结果后续记录；此处均为合成组件/Harness，真实修复版尚未加载。
+
+BUG242最终typecheck、125定向与1551全量0skip（68478ms）及smoke通过。首轮full1550/1551的bootstrap时点假设失败保留；改用两个pending区域验证真实下一frontier保护，原3/2查询断言未降低。Saved观察器遇Saved=false失败保留，不计为恢复通过；新严格只读对照单列。
+
+BUG243：typecheck与104项定向（5397ms，0skip）通过，覆盖新7项合成成员负例及真实DSH包装器的review-beyond-hint-prefix：先查询、两次源读证明、Main自主选择、Native事务与局部/完整窗口检查，保留16条无关已确认提示实体。源/模型/Native在该集成中均为明确的确定性fixture，不是原图实机通过。原图静态索引反例0付费模型/0Native/0写入；全量、旧函数负对照与真实恢复另记。
+
+BUG243最终本地复验：pnpm typecheck、1561/1561全量（0skip，63152ms）和pnpm smoke通过；108项定向已覆盖纯Native文字诊断回归。隔离4b519ba旧runIndexedRegions的同一DSH新用例按预期失败于缺少create:text，当前实现通过，0真实模型/CAD调用。首轮1558/1559失败已保留：空路径提示被新scope错误拒绝，现保留空scope的原生文字诊断，并加无锚点不得批准路径及未定位fallback不得扩展的负例。原图冻结索引复查：同一完整子对象4成员可查询，当前缺陷内46个本owner已确认成员与16条提示分离，原key/index/work均不变；这仍不代表源纯文字或视觉通过。原始日志query-membership-*、旧函数负对照及label-child-membership-fixed-static-audit均在私有runs。待精确提交CI和真实受控恢复，整图仍未通过。
+
+真实attempt99已成功committed恢复（337828ms）：3826完整映射，472源/1587视觉正额度范围、203667941tokens/5490步/78轮及所有累计计数原样保留，只合法使用新Dec6时限。原35窗口全部pending；新局部视觉valid=true/fail4，Main/Vision实际加载286476c5…新资源，Main为off并自主调用定位、拟合和受控修正。定位失败是请求超出owner观察范围，不是OCR服务失效。首个拟合候选由独立实际源读者拒绝为阶梯线，0Native派发；旧拒绝保持。
+
+据现有工具Schema和本次真实选择补充Skill：独立读者拒绝拟合候选后，Main仍可通过已存在的单path直接proposal提出源图可见的简单笔画，不必把整段混合公式塞进graphic-group；candidate_ref与path互斥，全部源/Native/权限/视觉/修正次数门保持。只是已实现能力说明，不新增执行入口或承诺修复通过；后续实际资源加载和选择单列。BUG243精确提交958d9d2五项CI已通过，Issue20#issuecomment-7440367326已更新，原任务仍未整图通过。
+
+单路径能力说明最终复验：pnpm typecheck、1561/1561全量（0skip，88678ms）及pnpm smoke通过。只补齐已有direct path/candidate_ref互斥能力的说明，未改工具Schema、Native执行或验收实现；真实采用及最终图纸质量仍待证据。
+
+BUG244：pnpm typecheck与118项定向（6310ms，0skip）通过。新DSH定位越界用例验证0本地OCR/0源读者/0CAD写入，具体query错误及合法默认范围重试提示；端口用例验证真实编译器全部漏接索引和精确绑定反馈，非法索引不得生成反馈，数值边缘仍拒绝、不吸附。全量/旧函数负对照/CI另记，真实旧958d9d2进程尚未消费新TS。
+
+BUG244最终复验：typecheck、118定向、1570/1570全量（0skip，60554ms）、smoke通过；隔离13ecb98旧编译器/旧Harness的两项新增断言均预期失败，固定版通过，0真实模型/Native调用。旧错误/日志均保留。真实进程仍为958d9d2，不能宣称已热加载新TS。
+
+2026-12-06 / Issue20 / BUG245：pnpm typecheck、121项定向（0skip）、1586/1586全量（0skip，最终100432.8381ms）和pnpm smoke通过。新增真实DSH协议/Schema/双图片装配夹具与Scheduler持久化/取消/修复后完整窗口回归；图像、模型、Native均为确定性夹具，不能当真实CAD或视觉正确性通过。隔离72aec68旧sourceWindowPairsAccepted的新测试预期失败于“删除高清义务仍被接受”，新验证器拒绝；原日志和负对照保留在私有runs。初次targeted2项Native摘要假设失败、首轮full1583/1586失败均保留：空间目录不是完整Native摘要、条件ID超过共享Schema64限制及旧视觉计数/调度语义已分别修正并复验。最终增加归档pending路径覆盖后再次全量/typecheck/smoke通过。Python产品未修改，未另跑本地Python套件。
+
+原始大图当前仍为旧958d9d2代码实机，专用writer71400/CAD15852，已确认28次、0unknown，安全边界请求已消费并执行既有保存机制。真实模型已完成两组文字迁移和一处单路径修正，其affected-batch视觉pass不等于整图。新用户事实独立sidecar已记录，等待安全resume加载；BUG245实际加载、完整35窗口/全局/DWG仍待验，CI结果后续单列。
+
+2026-12-06 / BUG245冷恢复补充：pnpm typecheck、57项定向、1589/1589全量（0skip，101989.5033ms）与pnpm smoke通过。隔离a4463a1旧prepareCheckpointResume，失败/取消/已有义务三个新增断言均预期失败；当前函数均通过，旧清单SHA不变，新ID映射不变，0真实模型/Native调用。实际负对照为retained-detail-fork-negative-controls.json及对应旧日志。a4463a1远程两组CI均成功；精确五job校验证据continuation-ci-a4463a1.json保留。新冷恢复补充尚待提交CI与真实加载。
+
+2026-12-06 / BUG246：typecheck、78定向、1593/1593全量（0skip，84367.9827ms）、smoke通过。真实冻结状态（非真实模型/Native新调用）曾在172个跨容器历史报告上拒绝；按真实源窗口重分配后459义务、8owner、关键旧高清失败均保留。隔离407旧迁移的邻窗归档用例预期失败，当前通过；私有日志detail-owner-*与实际状态审计保留，初始导入/文件重名失败不删除。当前已保存3805实体的两份完整严格Native、原源ID/ACK替换和文件哈希核对通过，外部只读观察688218ms，0写入/0模型调用；不是整图视觉通过。新代码CI/实机加载另记。
+
+2026-12-06 / BUG247：typecheck、100项定向、1608/1608全量（0skip，63125.3562ms）及smoke通过。真实DSH组件夹具验证两个条件共享一次受控图像仍逐项验收，模型/Native为fixture；旧dbcfafc函数同例4次capture回调，修复版3次（含原两概览），旧函数隔离负对照预期失败。未知成员/缺条件/uncertain/小图/假padding/原生frame漂移/递归/取消均拒绝。局部子裁片仅复核可见交集，所有原框仍须共同覆盖。冻结实际清单零API/Native静态规划175组、459/459义务，无真实视觉通过结论。
+
+真实attempt99已正常处置：已保存3805实体严格前后/重开Native一致、源账本及ACK替换匹配、0unknown；writer71400正常dispose，CAD15852仅在全部文档Saved且路径完全对应时正常Quit，0额外Save，未触及其它实例。全部原证据封存。新grant100尚未签发或消费；原209602428tokens/5621步/82轮及全部上限/截止保留。代码CI与新实机另记。
+
+### 2026-12-06 / Issue20 / BUG248–250
+
+Windows Node24.9.0、pnpm11.28.5：pnpm typecheck通过；定向node --test含source-user-facts、source-label-confirmation、source-readonly-reviews、source-repair-inspection、source-window-pairs-runtime等89/89通过。pnpm test 1616/1616（0skip、62622.0869ms）；pnpm smoke通过（明确realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false）。最后仅测试断言反馈文字调整，typecheck再次通过。
+
+私有runs/whole-sheet-20261127/source-facts-final-r2-{full,smoke}.log及source-facts-final-r3-typecheck.log保留。confirmed-context-negative-controls-r3.json记录隔离0e2旧三个函数均在新断言预期失败，0付费模型/Native调用；前两次负对照装配失败日志保留，不能当产品失败或有效负对照。真实冻结seed修复前后审计、实际100双图片装配证据保留。
+
+真实模型+CAD的attempt100仍运行0e2，已在受控检查点暂停；只读两次严格Native3805实体一致、Saved=true、0unknown，未完成整图验收。新TS未热加载，需精确CI后正常Known-Saved恢复。没有运行Python产品测试的新声明；Python产品未改。
+
+2026-12-06 / 5b6484c真实消费补充：精确五job CI成功（47559074130）。已运行真实DSH/模型/COM AutoCAD恢复与原大图局部修正：严格3805映射、原用量/463条件全保留；实际局部36×42 A/B问题含真实确认事实，有效fail后Main自主选工具，单轮预算自动交接、7个真实Native修改确认；初次批次V uncertain后自动近景V pass，前后Native一致，批次pass且待验ID清除。是原始大图的一处局部回归，不是简单图替代，也不是整图验收。BUG250尚无真实共享解决记录消费证明。
+
+私有连续性首版检查早于初始manifest而失败、后写死459而得到463，两次均保留；第二版用封存原清单精确key集合及原459子集通过。实际连续性、确认事实/截图摘要、工具轨迹在attempt-101。新owner当前活跃，保存/整图完成尚未报告。所有旧unknown/屏障保留，0重放。
+
+### 2026-12-06 / Issue20 / BUG251
+
+Node24.9.0、pnpm11.28.5，最终pnpm typecheck通过；pnpm test 1633/1633、0skip、56521.2557ms；pnpm smoke通过（真实模型/CAD/app-profile均false）。12个最初helper案例加2个范围对抗案例；三项真实DSH+确定性模型/Native的Scheduler场景覆盖显式复核、漏调用补做、独立fail不清除；旧路径首次观察兼容性一并复验。早期90定向与修复兼容后83定向通过。初次全量1631/1629通过/2失败，不能忽略；修复首次索取当前观察的语义后最终全量通过。私有日志reassessment251-*保留，Python产品未改。
+
+Main low候选配置曾通过1616/1616（0skip、56414.8736ms）、typecheck/smoke，真实请求/工具/Native回执有一失败及后续局部成功，不能只报成功。候选初版CRLF重复被字节保护在变更前拒绝；第二版正确。审计证据首选首个low agent而缺工具，也被断言拒绝，改为关联实际成功agent并同时记录先前max-tokens失败。仓库默认已恢复off，新最终默认配置复验与精确CI另记。没有把候选或新TS静态通过冒充整图实测通过。
+
+BUG251最终默认配置复验：恢复仓库Main渐进off后，pnpm typecheck、1633/1633全量（0skip、58435.1212ms）及smoke再次通过。隔离4769040旧runIndexedRegions运行新增三项真实DSH确定性场景，三项均在额外复核次数0而预期1的断言失败；当前实现通过，0真实模型/Native调用。旧全量/测试装配失败保留。当前Saved=true的3792实体严格Native与已保存重开副本一致，3789旧实体字段完全未变，其余变化全部对应本轮已ACK的局部替换，源ID完整、0unknown；只读观察492031ms、0新Open/SaveAs/Close/Activate。仍不是整图验收，新TS实机消费待验。
+
+### 2026-12-06 / Issue20 / BUG251真实消费
+
+c66fb5e在原始大图attempt102实际运行，Main自主调用受控视觉入口，独立重审已完成；实际图片证据及原要求相同、Native前后摘要一致，结果有效fail并保留4项缺陷，0unknown、quality_accepted=false。私有证明actual-readonly-reassessment-proof.json包含报告/原报告/manifest摘要及预算快照，不把该负向真实消费写成整图通过。此次仅更新脱敏文档，未改产品代码；文档提交的本地检查与CI另记。
+
+文档提交本地复验：pnpm typecheck、pnpm test 1633/1633（0skip、59045.3184ms）及pnpm smoke通过。smoke明确realModelEvaluated/cadEvaluated/fullAppProfileEvaluated均为false；真实消费只引用上述独立attempt102证据。精确提交CI后续核对。
+
+### 2026-12-06 / Issue20 / BUG252
+
+先保留旧实现红测：Python4项因缺少coverage_diagnostics失败；适配器16项中14个非法反馈断言预期失败、2项兼容性通过。新增坐标/顺序/边界/截断/计数测试及独立源像素fixture区分2px单路径支持与1px整体覆盖。实现后pnpm typecheck、16项适配器及21项Python几何支持定向通过。全量/格式/协议smoke/精确CI及新worker实际消费另记，未宣称整图通过。
+
+最终本地检查：pnpm typecheck、pnpm test 1649/1649（0skip，59613.3909ms）、pnpm smoke通过；uv run --project cader-mcp ruff check cader-mcp、ruff format --check cader-mcp、pytest -q cader-mcp/tests（171通过）及cader-mcp smoke（offline-protocol三项）通过。离线重放实际冻结输入，新旧全部原报告字段完全相同，仍为拒绝；新增6个位置与独立数值诊断完全对应，原允许值不变。上述重放0新模型/0新CAD调用，精确提交CI和真实新worker消费另记。
+
+7de59e2的精确五job CI成功。真实原图/模型/COM回归：Main收到新反馈后修改同组提案，源支持通过、两角色clear；17个Native操作确认、局部实际视觉pass且读回摘要相等。全字段独立观察3799实体与保存/重开副本完全一致（Saved=true、0unknown，501031ms），所有源ID对应。该实机是旧Node c66加新独立worker/动态Skill7de的兼容路径，新适配器严格校验另有16项组件与冻结实际报告解析证明，不能写成完整新Node app-profile已实测。初版私有证据审计误把SourceWindowPairBundle当原始Review，被断言拒绝；按实际parts/accepted校验后才记录通过，旧审计错误保留。整图仍未验收。
+
+真实消费文档提交复验：pnpm typecheck、pnpm test 1649/1649（0skip、58779.3652ms）和pnpm smoke通过。此次只更新脱敏文档，Python产品与Skill未再变动，沿用7de59e2的171项Python/格式/协议证明；精确文档提交CI另核。
+
+
+### 2026-12-06 / Issue20 / BUG253
+
+新增裸代码/精确历史截图错误映射及任意后缀、服务商消息负例，验证公开提示区分unknown冻结与已证实恢复的待验状态。测试不模拟真实CAD通过，也不修改现有任务；真实截图unknown仍保留。定向、全量、smoke与精确提交CI待记录。无Python产品变更。
+
+
+BUG253本地复验：pnpm typecheck通过；定向task-failures 16/16；pnpm test 1655/1655（0skip，107338.2749ms）；pnpm smoke通过（真实模型/CAD/full app profile均未由该smoke评估）。实际冻结清单离线重放证明旧映射UNKNOWN、新映射CAD_CAPTURE_FAILED_FROZEN，原清单哈希不变，0新模型/0新CAD调用。未改Python产品，不重复Python检查；精确提交CI后续核对，真实冻结owner未热加载，整图仍未通过。
+
+
+实际恢复补充：attempt103单次MCP fork及新Native读回通过，3799实体完整双射，原文件不改写，新连接0unknown；原截图unknown仍在封存清单。verify-continuity103.mjs通过：原请求/源哈希/全部源ID与累计起点保留，221540678 tokens／5944步／89轮起跑，6000步／256M／128轮等不变，仅按用户批准延长时限。560条source与1711条visual正用量范围记录全部保留，499项旧细节待验义务完整继承；这些计数不代表视觉通过或已证实499个缺陷。所有旧pass退役，真实CLI重新加载/1A等源事实，实际继续进入correcting，尚未原35窗口/全局/DWG验收。
+
+本轮文档与操作记录复验：pnpm typecheck、pnpm test1655/1655（0skip，60192.149ms）、pnpm smoke通过；smoke自身realModelEvaluated/cadEvaluated/fullAppProfileEvaluated均false，真实Native恢复由上述独立attempt103证据支撑。未修改Python产品或相邻MCP。另为本轮活动执行临时保持系统运行，20分钟或owner暂停/退出即释放；不改变持久电源计划，不能保证人工待机后的请求恢复。私有完整轨迹、原文件和失败记录均保留，提交只含脱敏结论。
+
+
+2026-12-07 BUG254–256最终本地检查：pnpm typecheck、96项及79项分阶段定向、pnpm test1672/1672（0skip，62520.2605ms）、pnpm smoke通过。首轮全量1670/1671保留：上下文观察历史需分别记录真实crop及原target_crop，否则会漏掉待验义务；已修复并保持原5次DSH评审要求，显式核对全部旧高清条件。真实1672检查不含新付费模型或实机修复版消费；旧Owner6000步暂停，不热更新。原图3799只读Native核对独立通过，Saved=false；后续保存/模型验收另记。
+
+2026-12-07 进度保存实测补充：私有受控维护脚本只执行一次SaveAs和一次只读Open；3799实体保存前后Native相同，重开副本严格Native相同，Saved=true、0新增unknown、0新模型调用。writer正常退出，专用CAD保留；原失败MCP保存及所有旧证据不改写。report.json、三份Native快照和逐步actions.jsonl位于attempt-103/operator-progress-save104/。该维护保存不等于Cader BUG254新入口实测或整图验收通过。待审批104驱动node --check通过，授权文件未创建、grant未签发、新模型未启动。精确48158df跨平台五项CI全部成功；步骤6000上限已到，8000申请未获答复，时间授权独立生效。
+
+保存记录文档跟进本地检查：pnpm typecheck通过，pnpm test1672/1672（0skip，59880.7059ms）通过；git diff --check通过。仅变更脱敏开发文档，未改Harness/Python/MCP，未重复smoke或发起付费调用。日志为save104-doc-followup-{typecheck,test}.log；本次文档提交精确CI另行留存，不将此前48158df的CI冒认为新提交CI。
+
+2026-12-07 attempt104真实联合续跑：实际6000→8000步骤授权已单独记录，其他额度与总起点不变；重新固定ae9b09a及精确五项CI（47677358757）。新鲜3799完整Native与保存快照一致，两个文档Saved=true，仅正常Quit专用旧实例、0额外Save、0unknown，原文件哈希未变。PID复用及ROT host消失的两次预检拒绝保留；通过已有MCP映像身份机制和只读定位原CAD完成核查，不修改相邻MCP。一次新grant成功恢复3799完整双射，503项细节待验义务、全部源ID、历史正用量范围及原始请求保留，连续性检查通过。首个连续性检查早于新quality.json落盘，失败不当作产品根因；恢复清单和实际事实CLI回执随后一致。
+
+真实Vision已消费新上下文/原目标双范围绑定，Native前后相同、图片SHA核对一致，有效fail保留5项差异。真实Main随后多轮工具调用，首个候选被源图独立证明在CAD派发前拒绝；调整后的draw_polyline和delete_entity均ACK，自动批次视觉有效pass后继续绘制。局部轨迹及图像/回执在私有attempt-104/actual-main-local-replacement-visual-proof.json，不是完整35窗口／全局／DWG验收通过。没有重放旧unknown，没有沿用旧视觉通过；BUG254新Cader保存入口尚待本轮最终保存实测。
+
+本次脱敏文档本地复验：pnpm typecheck通过，pnpm test1672/1672（0skip，66838.8086ms）通过。仅文档变更，未修改产品Harness/Python/MCP、未重复smoke；原1672代码与smoke检查见前述记录。实际续跑使用ae9b09a，不声称文档提交后热加载。精确文档提交CI单独留存。
+# 2026-12-07 BUG257 补框目标检查（Issue20）
+
+`pnpm typecheck`、`pnpm test`1684/1684（0skip，78618.4262ms）、`pnpm smoke`通过；Python ruff check、ruff format --check、pytest185/185（12.41s）和`uv run --project cader-mcp cader-mcp smoke`通过。新增原图不变、窄确认/宽上下文、伪造回执/范围/线宽/见证拒绝、当前ACK目标数量、DSH视觉漏项拒绝、全图同一期望目标及无关导线仍失败等检查。旧实现隔离负对照按原扫描拒绝完整框，新实现仅在用户明确意图和源锚点成立时允许。都是组件/DSH夹具及离线协议，未代替真实模型/CAD/整图验收；详见[当日日志](2026-12-07.md)。旧fixture及格式失败、无入口的Python模块空运行保留，不记通过。原图实机续跑与精确CI另记。
+
+
+2026-12-07 / BUG258：定向46/46（含实际DSH模型夹具），pnpm typecheck、pnpm test1686/1686（0skip，75278.6677ms）、pnpm smoke通过。预检检查完整意图的缺框/开口路径、局部进展合法、普通任务不受影响、0源候选调用/0派发。实际模型106此前只给1闭框且错误连接其它断续线，旧入口正确拒绝但耗费读回；新增前置数量反馈的实机消费尚未发生。BUG257精确35b709c五项CI成功；新目标在真实106数值支持里eligible=true，图纸仍未接受。Python未修改，不重复计算前轮185项为新增结果。
+
+2026-12-07 / BUG259：定向75/75，pnpm typecheck、pnpm test1688/1688（0skip，83274.5766ms）、pnpm smoke通过。新增真实DSH夹具的“视觉pass但程序目标pending仍进入Main”、同事实旧缓存缺条件失效、当前ACK与必要视觉条件双约束、无关区域不阻断。首轮TS7006失败保留，已修正类型。真实107是旧实现负例：Main0调用、原通用观察pass导致错误跳过，未有绘图变化、未整图通过；完整证据私有保留。修复后真实消费和精确CI另记。
+
+2026-12-07 / BUG259旧状态路由：63项定向、pnpm typecheck、pnpm test1690/1690（0skip，74993.6768ms）、pnpm smoke通过。真实108确认事实已应用但规划flag已被旧版clear，新增一次性Frame路由迁移；测试确认不重置用量/原始事实/历史尝试，不重开无关nonliteral，不重放活动前缀。新迁移尚待精确CI及真实消费。
+
+2026-12-07 / BUG260–261：初步72项定向通过；新增完整旧/1回归后全量首次1693/1694（旧隐藏契约断言），失败保留。最终pnpm typecheck、pnpm test1694/1694（0skip，69363.8686ms）、pnpm smoke通过。加载器→Scheduler→实际DSH夹具验证准确局部目标与Canonical evidence同一；图片额度0/1及原2额度测试都保持上限，不附加超额图片、不开放CAD权限。真实109是旧实现负证据：整窗fallback、unknown tool、0绘图变更/0unknown；新代码实机及精确CI待验。
+
+2026-12-07 / attempt110技能方法指导复验：pnpm typecheck、pnpm test1694/1694（0skip，95190.6793ms）、pnpm smoke通过。未改产品TS/Python或权限，不新增镜像实现测试；这些离线检查不代表真实图纸通过。运行时Skill Registry在每次read重新读取已注册资源，后续以skill.loaded的精确SHA证明实际消费；旧JS进程未热更新。
+
+2026-12-07 / BUG262：pnpm typecheck、pnpm test1703/1703（0skip，84156.0764ms）、pnpm smoke通过。9项新增验证覆盖多代多目标证据大小不乘增、所有不同记录保留、原输入不变、保守次数不减少、非法计数拒绝、实际几何编译器原组审计保留、去重后单路径派发前仍受原上限约束。原读取超限/格式保护测试保持通过。首轮错误TS直跑和第二轮88/89的测试预期错误均保留，不记为产品修复成功证据。Python代码未变；原图严格Native/恢复消费及精确CI后续另记。
+
+2026-12-07 / BUG263–264：158项定向通过（含实际DSH 1161px图形路径+空OCR可选兜底、严格恢复后ordering-only状态、真实Scheduler优先未见窗口与未经审核跨身份负例）；pnpm typecheck、pnpm test1723/1723（0skip，60753.1888ms）、pnpm smoke通过。源变化/provider/资源负例仍立即交接，候选拒绝没有读取/写入批准，旧验收在新owner全部退役。Python产品未变。真实112、精确CI及整图验收后续另记；没有把夹具当真实CAD。
+
+2026-12-08 / Issue20 同一所有者续跑记录：本日重跑 `pnpm typecheck`、`pnpm test`1723/1723（0skip，75652.9049ms）、`pnpm smoke`，全部通过。产品代码仍为a32563e；Python未变，未重跑Python。真实112只读超时后新鲜Native成功、原连接安全保存校验并续跑，unknown=0；一处新局部source/CAD复核有效pass，全部窗口/细节/全局/最终DWG仍待验。详见[当日日志](2026-12-08.md)，原始证据私有保留，不以离线测试替代整图验收。
+
+2026-12-08 / BUG265：旧实现真实DSH多步夹具第二步正文标记重复（2而非1），有效负例保留；首轮空回复的夹具错误单独保留。修复后最终 `pnpm typecheck`、`pnpm test`1724/1724（0skip，62511.7566ms）、`pnpm smoke`通过。三步请求89938／107195／124452字符，技能正文1／1／1份，每步新任务状态/预算仍可见，下一run独立切换资源；角色/权限/图像等现有全量回归保持通过。夹具无付费provider/无CAD，Python未改；当前旧writer在安全保存，不宣称真实加载或整图通过。
+
+2026-12-08 / 原图113及现有测量方法资源：完整只读3803 Native当前/保存副本匹配；一次新目录进度SaveAs及只读重开全字段一致、Saved=true，旧creator正常退役。113恢复完整双射与全部531细节条件、额度/实际用户事实连续性通过，全部35窗口和最终DWG仍待验。实机Main已在99f3680执行多轮，但候选因坐标/线宽偏离源测量在派发前拒绝；原测量的独立只读假设数值/灰度通过，无CAD、无付费模型、未纳入验收。仅补Skill方法说明后再跑 `pnpm typecheck`、`pnpm test`1724/1724（0skip，60981.367ms）、`pnpm smoke`通过；Python产品未变。详见当日日志，真实新资源加载与最终图纸结果后续记录。
+
+2026-12-08 / BUG266：两个旧实现真实DSH/Scheduler负例保留（额外Native读取、源检查期间Native漂移仍先调用源角色）；修复后73项定向、`pnpm typecheck`、`pnpm test`1725/1725（0skip，60362.3876ms）、`pnpm smoke`通过。数值拒绝无新增完整Native观察；支持候选必须有新的Native前检，漂移/unknown/角色拒绝/视觉失败继续禁止写入或完成。Python未改，实际113尚未加载排序修复，不以夹具当真实CAD速度或验收。新Skill说明的实际Main/Vision加载摘要另已验证，7961e62精确双CI成功。
+
+2026-12-08 / Issue20 / measured_line_hypotheses：最终pnpm typecheck通过；pnpm test1737/1737、0skip、61180.7659ms；pnpm smoke通过（DSH组件，非真实模型/CAD/full app profile）。新增实际DSH模型夹具从只读查询中选择并提交候选，以及literal、数值拒绝不写入；纯函数验证原分数值/独立端口变体/缺失宽度/歧义/非法轴/16上限/不完整声明。私有measured-lines-final-*保留；此前准备脚本错误与旧版负例未抹除。Python未改，未记旧检查为新执行。精确CI及实机消费另记。
+
+2026-12-08 / Issue20 / 114实机续跑：c633622两组精确CI48025518961／48025512150成功（完整五项检查另行私有归档）。严格113当前/保存重开3795实体和确认增删核对通过，445531ms、Saved=true、0unknown；新114真实fork完整映射与全部额度/541待验细节/35窗口保留核对通过，新连接首个批次视觉pass。不是整图/全部窗口/最终DWG验收通过；新候选对象的实际Main消费待验。无产品或Python新增改动，不将前述1737项或旧Python结果冒记为此次再运行。
+
+2026-12-08 / Issue20 / 闭框规划资源前置：pnpm typecheck、pnpm test1737/1737（0skip，60205.6639ms）、pnpm smoke通过，资源57924bytes<65536。未新增与实现镜像的测试、产品TS/Python未改；组件smoke不是CAD/真实模型通过。另将真实Main三次数值拒绝与完整123行Native账本（14大行）交叉核查，无候选区间额外Native派发；这证明BUG266实际消费，非延迟因果基准或绘图成功。新方法资源实机消费另记。
+
+2026-12-08 / Issue20 / compact verification resource：最终pnpm typecheck通过、pnpm test1737/1737（0skip，60939.5283ms）、pnpm smoke通过；Python未改。首次1736/1737的旧正文标记失败保留，改为稳定资源标题，仍验证实际DSH三步各1份、最新task/budget、下一阶段隔离。相同夹具请求字符92163/109420/126677→53402/70659/87916（组件，不调用模型/CAD）。资源57924→16465bytes，旧版/新版/摘要均私有保留。实际Vision新摘要已加载，不能算真实Main规划、绘图或全图验收通过。
+
+2026-12-08 / BUG267：最终pnpm typecheck、pnpm test1752/1752（0skip，62711.3204ms）、pnpm smoke通过；Python未改。15项新增检查覆盖实际DSH同agent第9步继续/保留旧反馈/原累计step与0CAD，最大一次续片，重复/Native写入/unknown/换目标/pending/资源/总限/review期间换目标/非法角色与调用，及真实Source Scheduler第9步才准予几何写入并走原全部门。初次类型和过严范围校验失败保留。新代码实机待加载，当前114的真实标注写入不是新续片机制的成功证据。
+2026-12-08 / 115真实恢复与同owner源事实续接：f11371f两组精确CI48045379400／48045367233成功，最终1752/1752、typecheck及smoke记录不变。3791实体严格当前/保存只读重开与源ID双射通过，旧实体未修改字段保持，0unknown。恢复加载新JS后，在安全保存边界使用既有Core记录实际用户源确认；同一任务/连接/Native暖续跑的持久状态确认receipt已加载、对应疑问解除、原预算与起点保留。无新增产品代码或Python变更，不把该源事实/恢复检查或此前局部pass当整图验收；全部35窗口/全局/最终DWG未通过。BUG267真正续片实机消费待观察，详见当日日志。
+
+2026-12-08 / BUG268：旧实现实际DSH三步能力描述4／8／12份负例保留；修复后2／2／2，请求字符46831／50164／53497，Skill单份且每步状态刷新。新增同一DSH内工具启用→撤销，核对实际Schema与唯一当前catalog的available/schema_ref同步。最终pnpm typecheck、pnpm test1753/1753（0skip，63487.8619ms）、pnpm smoke通过；Python产品未改。115安全保存后的3786实体当前/保存重开严格Native一致、3785基线字段未改、1新TEXT与源修订匹配、6项确认删除退役、源ID完整、Saved=true、0unknown；原图/屏障保留，未计为整图通过。
+
+2026-12-08 / 116：dd9226f精确CI48088459527／48088444896成功。严格恢复回执和不可变连续性复核确认3786完整源ID双射、556细节条件、646正source／1847正visual历史及实际用户事实保留；初始250935045 tokens／6534步／98轮和所有数量上限不变，仅按实际用户答复延至12月9日23:00:48。全部35窗口/旧通过重新待验，7个标记仅调度。实际新Vision局部clear不是整图通过；Main多步效果与最终验收继续执行。
+
+2026-12-09 / BUG269：真实116暖续跑零新模型请求而循环保存；私有审计确认committed的pending路径缺失native_checks。有效旧代码负例6项失败；首次fixture遗漏生产路由标记和TS18048错误分别保留。新刷新初版范围过宽，全量1761/1767，收紧到明确待验的只读续验分支后全量通过。最终帮助同步后的pnpm typecheck、pnpm test1767/1767（0skip，64373.8816ms）、pnpm smoke通过。14项新增检查覆盖缓存缺失/空/旧失败、变化/超时/source/owner/frozen/unknown/prefix、65目标全量边界，以及Native缓存在视觉失败前持久化；普通Agent入口及原完整Native/视觉约束保持。Python产品未改，真实加载和原图完整验收待续。
+
+2026-12-09 / BUG270：有效旧版长路径负例在SOURCE_GEOMETRY_EXTERIOR_CAPACITY失败；fixture类型与停止前缀退役遗漏另行保留。4项新测试及pnpm typecheck通过；pnpm test1771/1771（0skip，68937.5094ms）、pnpm smoke通过（DSH组件，无付费模型/真实CAD/full app profile）。原图三个拒绝查询的纯函数对照范围外证书完整相等，无Native调用，不能替代真实Main/CAD修正。另117实机已完成原遗留批次定向原生、实际截图、真实视觉pass及后置全量读回，未重放；35窗口/细节/全局/最终DWG仍待验。Python/MCP产品未变，精确CI与BUG270实机加载后续另记。
+
+
+2026-12-09 / Issue20 / BUG271–272：实际DSH组件测试（非付费模型、非真实CAD）分别证明Available最新快照唯一、旧状态撤销且真实工具反馈保留；请求前预算不足0provider/0工具派发、真实usage计一次、并发共享预留、失败释放及在途检查点拒绝。首次预算fixture预期undefined而实际0，修正断言；首次全量1780/1781暴露queued continuation同轮反馈回归，修复工具来源observation且保留原安全断言。32项定向通过。最终pnpm typecheck、pnpm test 1781/1781（0skip，62718.9327ms）、pnpm smoke均通过，日志current-state-budget-final-r2-*保存在私有原始运行目录。Python/MCP未修改，未另跑Python测试；smoke明确realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false。
+
+真实118旧版安全停止后，严格检查当前及保存重开DWG：3777实体全Native一致、源ID完整，3776旧项未变，10旧片段退役和1新文字匹配受控修订，Saved=true、0unknown，耗时537000ms。观察0 Open/SaveAs/Close/Activate，旧backend保留；不是全图视觉通过。证据attempt-118/saved-checkpoint-proof-before119/report.json。最终用量256223548/6632步/102修正轮全部保留；未经新token授权不派发付费模型。新修复尚无真实API/CAD消费，精确CI和后续回归单独记录。
+
+
+BUG271/272提交86437b2的精确双CI48262429628／48262420115均成功，各5项检查；私有continuation-ci-86437b2.json已归档。真实新版本消费仍未执行，原额度耗尽且未获追加授权。
+
+
+2026-12-09 / BUG273：window-context-typecheck通过；首次手工node --test误用tests/unit源码入口，因.js模块路径解析失败（非产品运行故障），日志保留。改为dist/tests/unit后58/58定向通过。新增20项上下文负例后全量1801/1801（0skip，63961.5781ms）、typecheck、smoke通过。随后新增实际DSH确定性模型两例：2次真实组件capture callback／3次确定性模型响应，复核复用相同image_ref，pass与仍uncertain分别按原条件接受或拒绝，实际预留归零；30/30定向通过。以上不是付费API或真实AutoCAD验收，最终全量另记。
+
+
+BUG273最终pnpm typecheck、pnpm test 1803/1803（0skip，66221.7243ms）、pnpm smoke通过，window-context-final-r2-*原日志保留。22项新增用例包含2项实际DSH确定性流；Python/MCP产品未变。真实新机制消费及精确CI另记。
+
+
+BUG273提交3e5381b精确双CI48271225800／48271216696成功，每组5项跨平台检查。119严格保存核对3777实体全未变、Saved=true、0unknown，0额外Native变更，400797ms；真实新机制待120实际消费，不因CI或恢复启动宣称视觉/整图通过。
+
+
+2026-12-09 / BUG274 / 独立工作树：旧版通用跨层契约负例3失败/4通过；新增outside4096与新proposal256各自边界、开闭路径、aggregate8192、真实geometry_fidelity和TS常量一致检查。uv run --no-sync --project cader-mcp pytest -q cader-mcp/tests/test_source_geometry_support.py：31通过；完整pytest：195通过（13.41s，无skip）；ruff check／ruff format --check最终通过（41文件）。使用子进程PYTHONPATH指向工作树，UV_PROJECT_ENVIRONMENT借用既有环境且--no-sync不改editable安装；实际module.__file__已核对为工作树，运行根辅助程序无diff。
+
+pnpm install --offline因C盘store缺tarball失败，保留日志；按锁定依赖正常install --ignore-scripts成功（37.7s），pnpm typecheck与pnpm test1803/1803（0skip，103580.7595ms）通过，pnpm smoke组件通过。python -m cader_mcp.cli空输出不算有效smoke；uv run --no-sync --project cader-mcp cader-mcp smoke实际三项协议检查通过，上游Pydantic forward-reference警告保留。以上均为离线/确定性测试，不是付费模型或AutoCAD验收；运行中120未加载候选。完整原日志legacy-geometry-worktree-*在原始工作目录私有运行区。
+
+
+2026-12-09 / BUG275–276 / 隔离工作树：pnpm typecheck通过；pnpm test 1822/1822（0skip，94392.3968ms）；pnpm smoke通过（DSH组件，realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false）。73项定向通过，新增19项，其中实际DSH确定性流复用2次截图、3次响应，缺新口径checklist先拒绝、有限格式修复后才接受，未伪装真实模型。早期typecheck发现误引用progressive变量，已删除无关通用分支；原日志保留。Python无新增修改，BUG274的195项及离线MCP三检查仍见前条；精确新提交CI及真实加载另记。
+
+120旧owner已安全暂停，独立当前及保存重开检查：3777实体完整Native及源ID一致、全部旧基线字段保持、Saved=true、0unknown，449765ms，观察0 Open/SaveAs/Close/Activate。实际258345384 tokens／6696步／102轮保持；这是保存/Native证据，不是35窗口、细节、全局或DWG视觉验收。
+
+帮助和中英文手册同步后的最终检查：pnpm typecheck、pnpm test1822/1822（0skip，74533.1838ms）、pnpm smoke全部通过；criteria-feedback-final-*完整日志保留。未调用付费模型或CAD。
+
+
+## 精确CI、用户口径实录与系统重启续接
+
+BUG274候选41cd818精确CI48276804381成功；BUG275/276提交a1f4c5c已正常快进合入并推送主开发分支。1822/1822、typecheck、DSH组件smoke通过；精确CI48284962304及主开发分支双workflow48285903158／48285893273均成功，每组5项检查完整归档。未修改独立AutoCAD-MCP。
+
+更正前条事件投影：120最终Core的修正轮数为103，并非102；258345384 tokens／6696模型步不变。close预检首先拒绝投影与Core不一致，之后按最终Core核实并保留103轮，没有重置额度。严格保存证明仍为3777实体完整Native一致、源ID完整、Saved=true、0unknown。按既有授权仅正常退出120专用writer/CAD，0额外Save、0强杀。
+
+121恢复成功，原3777实体映射连续、568细节条件与所有正scope计数保留，14个迁移标记仅调度，35窗口全部重新pending。实际用户工程验收答复通过用户CLI写入criterion回执，实际Core已应用该receipt_id；不是OCR/视觉通过。之后仅两次完整只读查询返回，无新模型请求或续画。系统LastBootUpTime为12月9日19:14:23，恢复原进程均不再存在；未将中断解释为CAD错误或未知绘图。
+
+独立持久化审计确认：121唯一写操作fork_checkpoint已committed、之后只读请求均有结果，0unknown、0模型请求、无pending事务；121保存工作副本与120严格已验证保存基线字节hash完全相同。保留121文件、消费授权、账本和失败状态，不接管旧副本、不重放未知请求。122在既有受控恢复授权下，以新一次性grant从未变的120严格保存基线另建工作副本，继续同一逻辑任务/验收口径。所有原用量、103修正轮、272M／8000步／128轮及Dec9 23:00:48截止保持；当前尚在恢复读取，未宣称整图通过。
+
+私有证据：attempt-121/interruption-audit-before122.json、continuity121.json、reviewed-visit-migration121.json、user-fidelity-confirmation-cli.json及continuation-plan122.json。首次恢复host在空CAD进程列表的PowerShell管道未写文件而派发前失败，显式写入空JSON数组后正常启动；未消费第二次grant或隐瞒失败。原始35窗口、保留细节、全局与最终DWG仍须真实模型/AutoCAD验收，Issue20与Milestone保持打开。
+
+
+## 磁盘空间恢复与123受控续接
+
+122已获得成功fork回执和完整restored-quality.json，但resume-quality.json只写81264640bytes、driver-failure.json为0bytes；当时D盘实际free=0。未获得丢失异常正文，明确区分磁盘/截断事实与无法重建的具体错误栈，未把空报告当成功。writer/CAD保持原owner等待；没有后续模型请求/续画。只读统计测试缓存约133MB、运行证据约54.9GB，未删除任何原图/账本/运行证据。磁盘证据先独立保存C盘。
+
+用户随后要求继续，D盘实际恢复约19GB空间。原Dec9 23:00:48时限已过，未据“继续”擅自追加付费执行。用户实际答复仅延至Dec10 23:00:48，272M tokens／8000模型步／128修正轮和全部258345384 tokens／6696步／103轮保持；actual user receipt独立封存，task_duration_ms=1036799223，原起点不变。
+
+恢复文件只从完整封存state加回原driver唯一origin_receipt字段生成，逐字节证明截断的81264640bytes全部是重建JSON的精确前缀。原截断文件与封存件不改写，新独立文件和hash证明保留，不制造操作/验收结果。
+
+独立只读Native检查122当前3777实体完整严格字段/Handle与基线一致、源ID双射、Saved=true、0unknown。122文件hash与已在120独立重开严格验证的不可变DWG完全相同；保存证明明确采用“当前严格Native＋字节相同的既有独立重开证明链”，没有谎称本次重新Open或拍图，0 Open/SaveAs/Close/Activate。随后按既有授权仅正常退休122专用writer/CAD，0额外Save、0强杀，原图和所有失败/消费grant保留。
+
+123以新一次性授权从该3777实体保存文件创建工作副本，保留原请求、35窗口、细节、全部计数/起点、用户源事实及工程验收口径，不复用旧视觉通过。启动前再次检查D盘free>10GB，当前恢复读取中，不宣称完整回执或新模型验收。运行产品为7422b6c（产品代码a1f4c5c＋记录文档），精确双CI48305571794／48305561976成功，五项检查归档；产品无新修改，无无意义重复全量测试。Issue20/Milestone仍未完成。私有证据partial-state-reconstruction-proof.json、saved-checkpoint-proof-before123/report.json、user-time-extension-to-20261210.json、continuation-plan123.json及全部旧文件。后续真实35窗口/细节/全局/DWG验收继续。
+
+2026-12-10 / BUG277：Python增加缺失边界但覆盖仍合格、额外右边界半开像素、歧义匹配、20总数/16样本及合法候选空诊断5项，pytest200通过（9.30s），实际离线MCP三检查通过；首次ruff E501保留并已拆行。TS增加透传不授权/旧报告兼容与9种篡改，43项定向通过。新增TS校验前的typecheck/1822/组件smoke均通过，最终新增后的全量另记。不把该隔离候选标为真实AutoCAD消费；原123真实两项ACK及后验与新诊断分开。
+
+BUG277最终：pnpm typecheck、pnpm test1832/1832（0skip，67149.2578ms）、pnpm smoke通过；Python200/200（9.30s）、ruff check及format --check（41文件）通过，离线MCP discovery/round-trip/error-propagation三检查通过，上游lifespan forward-reference警告保留。5项Python与10项TS新增；最终日志topology-feedback-final-*私有保存。候选未加载123，精确CI及真实消费后续另记。
+
+123实际自主局部修正：source_tile3的真实draw_polyline/delete_entity各1项确认，后续自动截图/真实视觉、Native后检及task.batch_verified=pass；随后继续其它区域。此为真实Main选择与受控执行，非ROOT固定计划；批次通过不升级整图，原35窗口/568细节/全局/最终DWG仍待验。
+
+## 2026-12-10：BUG277真实消费与预算暂停核对
+
+产品df2d458：typecheck、1832项TS测试、DSH组件smoke、200项Python测试、Ruff及离线MCP三检查通过，详细命令与原失败见当日日志。精确CI48346262637／48348920065／48348902949均成功，每组5项；CI不代表真实图纸验收。
+
+124实际Main收到两份新拓扑诊断拒绝反馈，另一次26点路径局部替换真实ACK并经自动视觉／Native批次后验通过；仍有全图待验条件。两项实际用户源事实经同一用户确认处理器代录，暖续跑载入后未重复提问，0新增绘图写入，原预算与连接保持。最终Core271630009 tokens／7031步／106轮，下一请求在provider调用前因剩余369991小于390416预留而暂停；非provider QUOTA。
+
+只读当前Native与已保存独立重开副本核对：3777实体完整严格字段／源ID一致，文件哈希不变、0unknown、177953ms。当前Saved=false，不据此关闭或fork，不伪称本窗口保存成功。观察0 Open／SaveAs／Close／Activate；原要求Saved=true的失败记录保留。当前Core无verified窗口，历史通过不越过后续Native失效。保持原35窗口、细节、全局及最终DWG未通过状态。
+
+实际失败候选的离线数值重跑证明新增诊断不改变旧拒绝；8个短路径补入候选及邻近外侧路径候选均仍失败，未将假设当修复或真实CAD。上述私有工具、完整日志与提案见2026-12-10.md；本轮仅更新记录，产品代码未再修改。
+
+后续实际用户批准仅280M：原owner加载既有预算审核回执，原始起点／所有已用量及Dec10截止不变，0关闭／fork／重放。真实Main的源文字替换3个写操作全部ACK，自动真实视觉／Native批次后验pass；稳定Core读回3776源项、2区域verified、272100646 tokens／7062步／108轮、0unknown／无冻结／无pending写入。其余区域、保留细节及全局／最终保存DWG仍待验，当前artifact_file_verified=false，不复用修改前保存证明。产品无新代码变更，未重复离线套件；详见当日日志及私有真实工具轨迹。
+
+同一暖续跑再完成一项路径替换及自动批次后验pass；一项无source批次绑定的直接删除在派发前拒绝，0未知写入，未解除保护。02:40至13:44系统新型待机由Kernel-Power日志确认；唤醒后模型阶段取消／超时，Scheduler保存并独立重开验证待验DWG。pass-2最终274932880 tokens／7198步／113轮、0unknown／无冻结／无pending写入、3776源项、文件校验通过。后续Native改变使历史区域通过失效，当前无verified窗口，不冒称4个历史阶段事件为当前通过。一项实际用户方向答复已写限定sidecar，原manifest不变；完整Native对照与同owner后续续验另记。
+
+独立只读全量Native对照198312ms通过：3776实体与保存且独立重开副本一致、源ID完整、Saved=true／文件hash不变，0 Open／SaveAs／Close／Activate；3774旧基线实体字段全未变，新增18点路径及TEXT严格匹配完整修订，26点历史替代路径的已确认退休不隐去。加载新用户源事实的同owner暖续跑已请求，原274932880 tokens／7198步／113轮和全部上限不变，仍待原35窗口／细节／全局／最终DWG质量；未将保存／Native证明升级为视觉通过。私有原日志与当日日志保留。
+
+2026-12-10 / BUG278 / 隔离树：最终pnpm typecheck、pnpm test1853/1853（0skip，78506.3025ms）、pnpm smoke通过；query-owner-final-r2-*日志保留。21项新增包含纯门控正负例及Scheduler确定性模型集成：当前窗口不能完整查询时，首个Main回合获得合法相邻窗口及同一裁片；行政交接不重复计轮，实际目标尝试仍计数。实际DSH旧流、前缀／unknown、作用域／源／端口／Native／视觉负例随全量通过。Python及独立MCP未变，不重复其组件命令；smoke明确realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false。
+
+原始124封存case纯复放：旧当前窗口拒绝、合法相邻窗口15成员可查询；候选选择同一相邻归属，保留同一crop与claim，0CAD／0模型／quality=false。不是新版实机、成功绘图或全图验收。首次运行路径、历史类型、待调度轮标记错误均保留并修正；最终peer view完整包含条件及执行冻结保护后再次跑完整1853项。精确CI与原图实机后续另记。
+
+
+2026-12-10 / #20 / 实际用户批准save125：人工脚本一次SaveAs，3776实体完整Native前后相同、Saved=true、原manifest和账本hash未变；不是原MCP回执或整图验收。专用writer/CAD正常退出、0追加Save，随后真实MCP一次性fork成功，完整3776映射和新身份回执通过。Node24 root pnpm typecheck再次通过；verify-continuity125.mjs及verify-reviewed-visit125.mjs全部断言通过：619动态细节、全部文字/图形/工程口径确认、736/2026个正scope和277749007tokens/7284步/114轮/原起点/280M/8000步/128轮/Dec10截止保留，35窗口全部pending且旧视觉pass不复用。产品82c4981已有1853项全量和组件smoke及三组精确CI，不将离线或恢复通过当原图真实质量通过。此前文档patch上下文失配未产生部分修改，纠正后更新。完整日志私存，原图真实模型续验进行中。
+
+
+2026-12-10 / #20 / 125补充：实际QUOTA后官方只读账户状态证实不可用，Scheduler保存并独立重开待验DWG，封存pass0为278308044 tokens/7323步/115轮、0unknown、3776实体，无新增绘图。实际充值答复后只读接口恢复可用，核对全部终态、无pending、同owner/连接/Native、相同预算/截止及文件验证后暖续跑。随后vision TRANSPORT有界请求重试未恢复，pass1安全暂停，278880869 tokens/7346步/115轮、0unknown、无冻结/无pending，待验DWG仍已验证；只读接口200且可用后一次有界同owner续跑。未重置计数、未fork或重放。
+
+125源角色分歧独立像素审计：Node24 audit125-source-role-pixels.mjs复现真实两份view_sha256；生产路径与先crop物化再单独nearest放大路径逐通道比较，均0差异。实际两幅目标ROI均含横线而首份报告为blank=true，当前前置拒绝保持，0CAD/0模型调用；BUG279记录为单例源观察误判，未伪称已修复。原35窗口、619细节、全局及DWG质量仍未完成。无产品代码变更，不重复既有1853测试；原错误导入及实际失败证据保留。
+
+
+2026-12-10 / #20 / BUG279隔离候选最终：Node24 pnpm typecheck、pnpm test1879/1879（0skip，79635.3129ms）、pnpm smoke通过；source-role-recheck-r4-*日志私存。新增26项含真实DSH组件+确定性流两例，覆盖逐调用预算、初次证据保留、仍blank/文字/uncertain不通过、QUOTA/预算传播、源/范围/计数/次数伪造拒绝及旧证据兼容。中间1877全量、76定向、26新增均通过；首次回调类型和新树临时目录13项环境失败保留。Python与独立MCP未改，未重复其套件。smoke realModelEvaluated/cadEvaluated/fullAppProfileEvaluated均false。
+
+原始125实际两份裁片及SHA纯复放：新候选从相同源ROI检测强对比像素，按确定性初读错误/新读清晰脚本调用3次并保留初读；实际旧两份view_sha全部一致，0provider/0CAD，not quality accepted。此为真实源像素+确定性读者，不是实际模型自我纠正或新版AutoCAD回归。当前真实125在279602116 tokens/7363步/115轮、0unknown/无pending处因下一请求预留超过剩余额度而保存暂停；不能把剩余397884当可忽略的预算门。
+
+
+2026-12-10 / #20 / 126实机受控加载：实际284M及一次性保存恢复授权已记录，原用量/起点/其余上限/截止不变。125只读全量Native及独立重开一致（3776实体、0unknown、417156ms）；当前Saved=false证明不授权关闭。一次SaveAs后完整Native前后相同且Saved=true，原manifest/账本hash未变；正常退出专用进程后真实MCP新副本fork成功。root pnpm typecheck通过；5fda45f候选及开发分支精确CI48520183451／48520824740／48520810370各5项全绿。独立连续性/迁移断言通过：3776映射、624细节、747/2040正scope、全部源事实与279602116tokens/7363步/115轮保留，284M有效，35窗口仍全部pending。Source-role修复已加载126但效果与整图质量仍需真实证明；不把恢复通过当绘图通过。
+
+
+2026-12-10 / Issue20 / BUG280隔离候选：Node24 pnpm typecheck通过；定向source-geometry-preserve／harness／revision共114/114；pnpm test1916/1916、0skip、81261.8425ms；pnpm smoke通过（组件fixture，realModelEvaluated/cadEvaluated/fullAppProfileEvaluated均false）。比1879基线新增37项，含实际DSH/Scheduler与确定性源/Native/模型的8个场景，非真实AutoCAD证据。首次fixture组成员与状态不一致失败保留，修正fixture后全部通过；检查保留项ID/历史、组合源证据、仅删除仍自动视觉并做原窗口、所有ACK前缀/篡改、预算容量、Native漂移、文字/源失败/unknown均未放行。Python/MCP未改，不重复其套件。日志为隔离树.cader/preserve-typecheck-r7.log、preserve-targeted-r7.log、preserve-full-test.log、preserve-smoke.log。
+
+实际126新源事实通过原用户处理器记录并由Core加载，0CAD/0模型调用；同一owner安全checkpoint为282079022tokens/7433步/116轮、3776实体、0unknown/无pending，保存DWG已独立重开验证。随后同连接暖续跑，未重放、未继承视觉pass、未改变284M/8000/128/截止。局部保留候选尚未加载实际126，真实质量与精确CI另记。
+
+
+2026-12-10 / #20 / BUG280：07c25c3精确CI48535431263、48537389646、48537397691共15任务成功。126实际安全暂停后，独立全量Native与只读重开DWG逐字段一致，3776实体、0unknown、448860ms；Saved=false故未直接关闭。实际用户单次save127授权后一次SaveAs及前后完整Native一致、Saved=true、旧manifest/ledger不变，0额外保存或强杀；退休专用进程、新MCP fork3776映射成功。root Node24 pnpm typecheck显式exit0；第一次复合命令末尾Get-Process已退休PID导致整体1，未冒充编译失败或忽略，单独检查状态后通过。
+
+127实机新回执及任务连续性：verify-continuity127.mjs、verify-reviewed-visit127.mjs全部断言通过，627细节、755/2052正scope计数、全部实际源事实（包括最新限定图形笔画）及282172047tokens/7437步/116轮/原起点/284M/8000/128/Dec10截止保持；35窗口全部pending且旧pass退休。回归host在首个付费模型请求前等待这些独立断言，检查通过才开放；不是固定绘图计划或新AgentLoop。真实模型续验开始，实际preserve_ids修复效果和原图完整验收仍未通过。私有报告、原失败、claim和旧账本全部保留；原图与其它实例未触碰。
+
+
+2026-12-10 / Issue20 / BUG281：隔离codex/grounded-window-handoff复用既有工作树/依赖，Node24 pnpm typecheck通过；定向66项、补充41项及实际Scheduler+DSH两例通过。最终pnpm test1937/1937、0skip、72935.9336ms；pnpm smoke通过（realModelEvaluated/cadEvaluated/fullAppProfileEvaluated均false）。比1916基线新增21项；实际DSH确定性流验证父图1/双源读2/真实绑定局部1共4步后返回，非真实模型视觉正确性或AutoCAD验收。Scheduler正例继续自主工具查询与原受控Patch，Native漂移负例在Main前拒绝且0写入。首轮隐式any失败保留，修正类型后通过；Python/MCP未改，不重复其套件。日志window-handoff-typecheck-r1..r4、targeted-r2/r3、scheduler-r4、full-test、smoke私存。
+
+真实127事件grounded-handoff-delay-audit.json确认首次可行动失败在第4步，实际共28步，之后24步才交回，尚无新的几何写入。旧版仅安全检查点暂停、保存并独立重开待验DWG；候选未热更新，原图新行为消费/完整验收和精确CI另记。
+
+
+2026-12-10 / #20 / BUG281：e516dfd候选与整合三组精确CI共15任务成功。replay-grounded-handoff127.mjs按原实际完整Native query的准确hash恢复原输入（不从bbox重建），使用原两份A/B/独立源双读精确证据，返回第4步handoff；parent scope与全部required targets不变，partial仍false，0provider/0CAD/0Core改写。此为真实已录证据纯重放，不是新的实时模型/CAD执行。
+
+127完整只读Saved证明407860ms：3776字段/独立重开/源ID一致、原文件hash不变、0unknown，Saved=true。ROOT本地known-Saved继续不新增用户批准或SaveAs；仅专用正常退出后签发并消费新grant。首次读取已释放lease的准备失败在任何grant/CAD调用前停止，改用已封存ledger路径/hash后通过。128冷构建pnpm typecheck exit0、verify-continuity128／verify-reviewed-visit128通过：629细节、763/2061正scope及全部源确认、282491888tokens/7465步/116轮/原起点/284M/8000/128/原截止保留；模型前独立检查门开放，35窗口仍pending。真实新handoff/局部写入/最终整图验收另记，不能以1937测试或恢复成功替代。
+
+2026-12-12 / #20 / BUG282。Node 24 下 `pnpm typecheck` 通过，检查点定向 52/52，`pnpm test` 1951/1951、0 跳过，`pnpm smoke` 组件检查通过。补 14 项含成功分支及文件、回执、权限、未结操作和快照反例。离线读取实际旧执行证据通过新审查校验，篡改文件散列被拒绝，未发放恢复授权。
+
+真实 AutoCAD 只读核验约 235 秒。当前文档与独立复开的同字节只读副本 3,776 个实体全部逐字段一致，其中 3,774 个与旧基线逐字段一致，两处替换与账本和源目标一致。文件 SHA-256 前后不变，0 unknown、0 新 CAD 写入。私有报告保存在第128轮的 `native-readonly-dwg-recovery-proof/report.json`。未运行新工作副本或付费模型，整图验收仍待执行。
+
+2026-12-12 / #20 / BUG283：隔离分支 `pnpm typecheck` 通过。Skill、阶段装配与几何交接定向 35/35，全量 `pnpm test` 1953/1953、0 跳过，`pnpm smoke` 组件夹具通过。对照使用第129轮真实记录的同组原始提案和源支持拒绝回执进行离线 DSH 重放，旧记录 4 次拒绝，新版 2 次交回，0 新模型服务调用、0 CAD 派发，未产生验收通过。真实第129轮使用此前固定运行时继续，候选在真实模型和 CAD 下的新增交接行为待下一次受控载入验证。
+
+容量反馈复验：`pnpm typecheck`、保留路径与规划续跑定向 43/43、全量 1953/1953 及组件 smoke 均通过。断言 16 个拟新增路径与 1 个保留路径超过合计 16 的限制，并验证只有回执明确未派发时才可规划续跑。
+
+2026-12-12 / #20 / 接手复核：本地从30abc80快进到远端4fdb0b0。pnpm typecheck通过；pnpm test 1953/1953通过（70304.827ms，0skip）；pnpm smoke通过（DSH组件，无真实模型/CAD/full app profile）。真实CAD只读观察器对当前与已有独立只读复开副本重新逐字段核对3779实体通过（186000ms，未知0，无Open/SaveAs/Close/Activate），源图/DWG/manifest/账本/保存脚本/进程身份校验通过。Git原代理失败，单命令直连核实远端成功；裸gh无认证失败，既有凭据辅助程序查询Issue20与远端10项CI全部success。一次读取JSON未指定UTF-8失败，明确UTF-8后成功。证据位于原私有运行目录takeover-20261212-*及attempt-129/native-readonly-takeover20261212-pass1/；新版真实模型/CAD联合验收仍待。
+
+2026-12-12 / #20 / 实际用户批准后save130：审核脚本成功执行一次SaveAs，Saved=true，前后完整Native digest相同（3779实体），0replay，旧文件/manifest/账本哈希保持；旧writer与CAD正常退出已核实。证据operator-reviewed-save130/report.json；新受控副本正在真实MCP恢复，未将保存或组件测试标作整图验收。
+
+2026-12-12 / #20 / 192候选支持：pnpm typecheck通过；pnpm test 1953通过/0失败/0跳过（54864.7464ms）；pnpm smoke通过，仅DSH组件。扩展配置与实际运行时边界、执行审批拒绝/同意审计测试，默认3和现有128额度不变。真实第130轮保存后独立只读复开3693实体严格一致（181953ms），91删除与5新增对应、3688基线实体未变，未知0，Saved=true；完整35窗口/细节/全局未通过。现有0°/90°源读冲突保留，实际裁片已检查，未新增人工确认。Python产品代码未改，不重复Python回归。CI与192额度实际批准待取得。
+
+2026-12-12 / #20：e736adb远端10项CI全部success，原始receipt在continuation-ci-e736adb.json。用户拒绝192续跑并要求保持暂停；manifest/执行账本/保存DWG哈希再次核对不变，专用进程身份仍匹配，无新关闭/保存/恢复/模型调用；原128额度不变。整图验收未通过。
+
+2026-12-13 / #20 / 实际256轮+616M授权：pnpm typecheck通过；pnpm test1953通过/0失败/0skip（58411.7877ms）；pnpm smoke通过（DSH组件，无新真实模型/CAD/full app profile结论）。配置/实际DSH构造/执行审批同界测试覆盖新256与拒绝257，默认3不变。原始细节清单复核648项，原保留计划键无缺失。私有日志correction256-{typecheck,test,smoke}.log；真实CAD只读重新核对进行中。
+
+2026-12-13 / #20：96ddc20 CI10项全success。真实CAD只读再核对3693实体与独立复开一致（232906ms，Saved=true，未知0），关闭前完整Native再次通过，旧专用进程正常退出且0SaveAs。首次require_dead状态查询WinError5失败；原托管会话结束后原检查器与require_dead通过，未绕过MCP守卫，随后签发一次性grant131。原失败保留，根因不作断言；新恢复映射与模型验证待完成。
+
+2026-12-13 / #20 / 第131实机轨迹调查：同组3个实际几何参数在group_ref精确匹配的当前状态下纯编译器重放，均为SOURCE_GEOMETRY_TARGET_OUTSIDE_SCOPE，非源支持拒绝；2个旧状态因perception不符未重建成功，原失败保留。0新模型/0CAD调用/0验收声明，证据attempt-131/preflight-replay-investigation.json。当前源支持两次拒绝分支仍待实机触发。
+
+2026-12-13 / 第131暂停0：真实Native独立只读复开3693逐字段一致（228328ms，Saved=true，未知0），3688基线未变、5退役/5新目标及1已知临时实体对账通过；模型TRANSPORT旧失败保留。预算预留/源事务均清，已有616M/256授权内同连接续跑，保留295137730 tokens/7839步/132轮，0新fork/SaveAs/重放。
+
+2026-12-13 / BUG283 / #20：全量真实轨迹核对两组源支持拒绝交接通过：各第2次明确源支持拒绝(dispatched=false)后主Agent无后续模型步或工具派发，均0Native派发。全部提案数4/3，源支持拒绝2/2，其它拒绝2/1；首次混计断言失败及修正保留，0新API/CAD复演。证明attempt-131/actual-two-source-rejection-handoff-proof.json。此前只查看近期事件遗漏旧记录的结论由此证据替代；整图验收仍未通过。
+
+
+2026-12-13 / #20 / BUG284提示退役：原实现定向18项17pass/1fail复现；修复后24项定向正反边界纳入全量。pnpm typecheck通过；pnpm test1977/1977、0skip（65348.4544ms）；pnpm smoke通过，仅DSH组件，无新真实模型/CAD或完整app profile。负例覆盖未知/未完成/缺Native快照、异源/成员/路径/边界、过期/不完整读数、方向/文字冲突、摘要/目标错误及畸形边界。原第130轨迹离线提示重放证据私有保留；不将提示消失标为整图通过。当前第131仍固定96ddc20运行时，已在8000模型步上限暂停；Saved=false，完整只读当前与保存DWG复开3693实体一致、0未知，新一次保存尚未授权或执行。
+
+
+2026-12-13 / #20 / d35a5b2远端10项CI全success，BUG284提示退役尚待新实机轨迹验证。实际批准后的唯一SaveAs已核对Saved=true及完整3693实体前后一致，原DWG/manifest/账本不变；不将此保存当作新DWG独立复开或完整验收。冷恢复模型步总限10000，其余616M/256与原始起点保持，301888831 tokens/8000步/135修正继续累计。原始回执及单次保存证据全部留在原私有运行目录。
+
+
+2026-12-13 / #20 / 第132真实AutoCAD/MCP复开与连续性门通过：3693实体全部映射，663细节条件、全部源事实、原请求/起点/累计用量保留；35窗口全新待验。新writer44952/CAD58220实际d35a5b2，模型在门通过后放行。8000已有步继续计入10000上限，616M/256及其余限额和截止不变。真实恢复输入的新版问题渲染0条旧澄清且工作单逐字节不变，0新模型/CAD调用；不是35窗口视觉通过或完整app profile验证。

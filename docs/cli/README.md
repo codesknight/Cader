@@ -1,12 +1,202 @@
 # Cader CLI User Guide
 
+
+During a complete-source sweep, a valid independently located failure in an actual bound local source/CAD pair can return control to Scheduler before the rest of that failed window is checked. Unseen parts and retained details remain pending; the partial bundle cannot pass acceptance. Scheduler still obtains the fresh Native post-query before routing a controlled repair. Guess-only locations, uncertainty or invalid capture bindings cannot use this route. Post-edit local verification and final complete-window/global/DWG checks remain required.
+
+
+During bounded compound-graphic repair, `cader_source_geometry_group` offers current `preservation_options`. Main may explicitly select eligible unchanged whole interior members through `geometry.preserve_ids` of the existing `cader_apply_source_batch` tool. The outer `ids` must still name the complete queried group. Retained Native IDs/history are unchanged; replacement plus retained paths undergo the same whole-ROI source, role, topology and Native gates. New inside shapes plus retained paths are limited to16, each retained path to256 points. Crossing paths, text and unknown members are ineligible. At least one member must change; all-retained no-op/add-only proposals are refused. A delete-only replacement still requires combined source support and actual local visual review. Original complete-window/global/DWG acceptance, permissions and cumulative limits remain mandatory. Omit `preserve_ids` for the prior complete replacement behavior.
+
+Visual retry allowances follow the source, document and current Native evidence. Edited geometry requires fresh verification; unchanged evidence retains its retry limit across resumes. Cumulative task costs and deadlines remain in force, and local passes do not replace whole-sheet or DWG acceptance.
+
+`max_correction_rounds` in `configs/runtime.yaml` defaults to `3` and accepts an explicit `1..256`. This supported range does not automatically extend an existing task budget. In `ask` mode, task approval discloses the actual round limit; declining an extension creates no new authorization record. Approval, task state and CLI output show the actual limit. Increasing it preserves consumed rounds, costs and the original clock, without releasing barriers or weakening acceptance. MainAgent cannot change this setting. During complex path repair, the dynamically offered `cader_fit_source_path` can supply local source-pixel curve candidates for the existing controlled refinement entry; this readonly tool grants neither write authority nor quality acceptance.
+
+If one reported defect group has no safe progress, Scheduler can offer another within the same correction pass. Up to4 groups share a pass; later passes retain attempted groups and the next cursor. The host can also prepare readonly numeric candidates for up to8 already scoped paths. Main still chooses operations and all source, Native and visual gates remain mandatory.
+
+
 **English** · [简体中文](README.zh-CN.md) · [Project home](../../README.md) · [Documentation](../README.md)
 
-**Applies to Cader 0.4.0-dev.7 · Updated 2026-11-22**
+**Applies to Cader 0.4.0-dev.17 · Updated 2026-11-28**
+
+## dev.17: source worklists for large line drawings
+
+Large (at least 8 million pixels) monochrome reference redraws can use a local OCR/path proposal index when the optional vision environment and updated AutoCAD-MCP `draw_polyline.width` / `draw_text.fit_box` support are available. Install explicitly from the repository: `uv sync --project cader-mcp --extra vision`; startup never installs packages. Missing dependencies or unsupported color imagery use the existing progressive observation flow. Simple drawings load no index. Tasks explicitly requesting engineering analysis, a netlist or BOM retain semantic verification.
+
+The Agent chooses region order and stable source IDs. Harness compiles coordinates, uses the existing whole-Patch admission/permissions/serial writer, and verifies native geometry and actual rendered batches. Only unfinished IDs continue on the original live binding; committed/unknown requests are never replayed. Isolated OCR glyphs and unsupported stacked text remain editable native paths, with semantic interpretation unverified. Source proposals and residual scores cannot accept the task: full coverage, native readback, controlled visual review and requested DWG checks remain required. Local optional dependencies are separate from the AutoCAD-MCP conda environment. See [research, implementation and actual evidence](../development/2026-11-27-source-worklist-research.md).
+
+Indexed construction returns compact acknowledgements for direct CAD writes as well as source batches. Full native postflight remains in the execution audit and independent verifier; creating a layer does not copy the entire drawing into model history. Explicit entity queries retain their native results. This changes context projection, not verification or permission checks.
+
+Read-only closeups share a fresh native snapshot before and after the bounded observation group. Full-source windows are reviewed in groups of at most eight, with every window still required. Observations cannot accept an item or region before the fresh post-query; changed geometry, local writes, connection/target changes, frozen state or failed readback prevent acceptance. Native COM revision remains unsupported; this is guarded snapshot comparison, not an authoritative revision counter.
+
+Batch native observations query the exact submitted IDs; they cannot replace the full-document count/cache. Full checkpoints still query and verify all known committed/verified source entities, including earlier batches, and reject unexpected entities. Region primitive completion and immediate round handoff may reuse the exact guarded full snapshot for at most five seconds, preserving its original timestamp; expiry or changed identity/operation count requires a new full read. Full-source windows and final acceptance retain fresh full reads. A name-only layer request reuses a fresh `list_layers` match without native creation (`native_creation_dispatched: false`); explicit color changes still dispatch and verify.
+
+Indexed primitive closeups retain at least ten original source pixels of context on each side, and at least twice the native stroke width. This prevents a one-pixel residual stroke from filling the entire viewport. Entity IDs, exact native geometry checks and final paired full-source windows remain mandatory; framing changes do not modify geometry or constitute acceptance.
+
+Confirmed indexed entities awaiting primitive evidence take priority over another drawing batch in the same region. Harness performs at most two additional read-only observation passes at that native write frontier; this does not consume CAD repair rounds or replay creations. Unresolved evidence blocks the region. Source recommendations can fill 64 spatially bounded IDs across the 32-item display pages; the Agent can still choose a different subset/order, with the same admission checks.
+
+If the local source helper fails, the task pauses with its actual helper error and a private diagnostic containing bounded stderr and exit status. Explicit resource failures are reported separately. Harness stops further model/region retries and automatic SaveAs; it preserves the task rather than declaring the reference unreadable. After repairing resources/dependencies, `/quality resume` requires the original live connection and binding. This does not authorize inheriting an old drawing after a process exit. Fixed local CV workers use one numerical-library thread and receive no model credentials.
+
+## dev.16: named source views
+
+Scoped source workers submit positions in BASE, DETAIL_n or a returned LOOKUP_n image, using that image own normalized 0..1 coordinates. Harness owns the transforms; original dimensions and crop origins are withheld from these workers. Their crop tool also uses BASE normalized coordinates; global image viewing keeps its original-pixel interface. Crop slots cannot be rebound or expand the source scope. Dense unexecuted regions can refine within bounded depth, area and region-count limits; verified batches and whole-drawing acceptance remain distinct.
+
+
+Region uncertainty and boundary-net reviews expose the same bounded high-resolution crop entry (at most two views per stage). Anchor locations are converted to BASE by Harness. A draft-text geometry failure reports actual native bounding boxes and the admitted source bounds; visual readability alone cannot override misplaced text.
+
+A confirmed label-count overflow may refine a smaller unexecuted source region within depth 6, minimum pixel-size and the existing 64-region cap. It does not raise the observation label limit or waive coverage.
+
+## dev.15: Request recovery and target checks
+
+DSH retries a failed open model request at most twice for TRANSPORT/TIMEOUT/SERVER/RATE_LIMIT/EMPTY_RESPONSE. It preserves confirmed tool history, discards failed-stream tool calls and accumulates task time/tokens. QUOTA/auth failures are not retried. Exhaustion pauses the task with preserved progress instead of treating a provider failure as an unreadable region. geometry_only reports require per-target checks. Independent source/vision workers can read role-authorized registered skills; permissions are unchanged.
+
+## dev.14: scoped source and native visual checks
+
+Scoped analysis uses the BASE crop frame. Indexed label OCR reads a fixed location without resubmitting bounds. A partial-draft checklist is compiled from independently agreed traces; whole-source coverage stays pending.
+
+Batch reports bind the actual document, snapshot, scope ID and entity IDs. Native WCS-window PNGs and small-text closeups require the updated AutoCAD-MCP; unsupported services leave verification pending, never claiming an enlarged extents image is native high resolution. Window, actual pixel dimensions, hashes and restored plot state are checked. Unobservable pixels without proven geometry defects retain REGION_VISUAL_EVIDENCE_UNCERTAIN rather than triggering blind repair loops. `/quality` and same-connection `/quality resume` retain evidence; unknown outcomes and cross-process ownership rules remain enforced.
+
+A partial draft checks independently admitted primitives and text. Unobserved stroke weight, fill, color, font style and complete topology remain pending for later acceptance. Small text and tiny primitives receive up to three native close-ups from actual bounding boxes. Independent source/vision workers do not inherit another region’s stale capture state.
+
+A background line may cross a local image edge. It does not block the batch only when verified native window settings match the scope and all declared target bounding boxes lie inside. Visual and geometry checks must still pass.
+
+A geometry_only local report must provide per-entity geometry_checks for visibility, text readability or expected absence, consistent with its scoped verdict. Harness keeps full-source style, coverage and topology pending separately. Actual unobservable targets remain pending.
+
+## Progressive complex drawing (dev.13)
+
+A successful readonly lookup is not a stage submission and cannot hide truncation or an empty response. Drawing/correction retains bounded checkpoint/readback/replanning recovery, without raising output limits or replaying confirmed operations. Recovery context carries complete evidence hashes/counts and the latest 32 operation IDs; omitted history remains durable.
+
+Switching verification scopes consumes no retry slot; actual review reservations do. Legacy zero placeholders may be omitted by the new runtime while all positive counts, per-scope retry limits and cumulative task budgets remain. `VERIFICATION_SCOPE_LIMIT`/`VERIFICATION_SCOPE_INVALID` identify scope ledger/binding failures, not provider balance, a frozen CAD write or accepted quality. Clearing history is not a recovery method.
+
+A paired source-window explicitly permitting crossing crops evaluates actual content inside that window. Matching boundary fragments neither verify an invisible complete literal nor alone require an outside-window uncertainty. Unobservable required in-window content, misalignment or CAD-only truncation remains unresolved. Original full-window unions, global checks and DWG gates are unchanged; a report with unresolved necessary evidence cannot pass.
+
+An out-of-scope geometry proposal may return bounded `scope_diagnostic` facts: zero-based primitive/point indices, resolved original-source pixel coordinates, and separate allowed centreline and pen-envelope bounds. This explains a rejection, not drawing approval; the request is not dispatched. Agent must inspect the source and correct its proposal or query a new complete group within the existing authorized area. No snapping, widened bounds or skipped verification is implied.
+
+Batch review receives only committed batch requirements/entities; regional and final review retain the full original request. An unbuilt canopy is not a defect in a trunk-only batch. Batch handoff does not request full-region acceptance. Two unchanged read-only preparation slices (up to 12 DSH model steps each) are allowed; the third consecutive slice with no entity or confirmed-operation progress stops safely. Confirmed layer setup counts as progress.
+
+Optional `generation.progressive_reasoning_effort` in `configs/models/MainAgent.yaml` applies to bounded progressive decomposition, local planning and drawing/correction (`off` for progressive stages in the shipped configuration; ordinary MainAgent requests use `low`). The 8192 output limit is unchanged. Omit it to inherit the ordinary setting. `model.route` records the request; this setting neither replaces verification nor guarantees against truncation. Existing task budgets and output-truncation recovery still apply.
+
+
+`progressive-drawing` is a registered, read-only workflow skill for MainAgent and VisionAgent. A reference of at least eight million pixels, an explicitly complex request, or staged/region-based drawing selects it automatically. Simple drawings keep the short workflow. Catalog descriptions remain available; skill text and decomposition, verification or recovery references load by stage, with resource hashes in `skill.loaded`. Skills grant no write authority.
+
+The selected skill body is loaded on demand and remains stable within one Agent run. It belongs to the stable prompt projection, so each budget update does not append another copy to history. Task phase, permissions, allowances and image evidence still refresh each step; subsequent stages select their own resources. This does not compact the operation ledger, reset usage, expand permissions or constitute acceptance.
+
+The verification/repair resource separates Main planning from evidence roles and puts complete groups, primitive counts/extents, ports and explicit repair goals first. Historical faults remain in development records. Registration and stage-based loading are unchanged. A loaded or shorter prompt does not substitute for actual writes and independent acceptance.
+
+At the eight-step indexed repair planning boundary, a new explicit non-dispatched, recoverable preflight refusal can qualify for one reviewed continuation in the same DSH conversation. Source/connection/document binding must hold, with no CAD writes, unknown outcome, active batch or pending revision. An unchanged repeated refusal does not qualify. Up to eight additional planning steps retain feedback, actual usage and image allowances; invocation and total-task caps still apply. Writes and unresolved transactions return to the existing scheduling/verification path; planning continuation grants no write approval.
+
+Local geometry candidates receive source-only numeric preflight first. Unsupported proposals return the existing refusal without an additional full-CAD observation for that candidate. Supported proposals still require fresh Native preconditions, independent source roles and a post-review Native bracket before the existing approval, serial writes and visual acceptance. Known partial prefixes retain their original transaction recovery.
+
+The readonly geometry-group query can also present existing axis measurements as `measured_line_hypotheses`: up to16 unclassified line candidates retaining exact fractional coordinates and effective ink widths, with separate optional port-reference variants. Main selects from the actual source and submits the same complete group IDs, group_ref and source-pixels coordinates. This incomplete list is neither an automatic drawing plan nor approval; curves and short strokes may be absent. Source coverage, independent roles, Native, permissions, budgets and visual acceptance still apply. Simple tasks do not load progressive drawing context for this capability.
+
+If an initially short reference workflow fails its semantic source Gate before any native writes, Harness may select the progressive skill once on the same task/runtime without resetting budgets. It never adopts earlier CAD progress or retries provider/budget failures through this route.
+
+Harness obtains a full-scope region plan (explicit rectangles or program-derived cells from model-selected cuts), authorizes a new owned document under the existing policy, then observes and draws each region. Every effective batch receives native readback, structural checks and actual vision review. Failure returns control to Scheduler; local corrections allow at most three attempts. Unrecognized regions may split. Geometry agreed by two independent source readings can form a **partial pending draft**, never complete coverage. Acceptance still requires all regions, shared boundaries, cross-region conditions and requested DWG delivery proof.
+
+On the same live connection, `/quality resume` verifies the original request, source/plan hashes, document, confirmed ledger and fresh native state before continuing unfinished progressive regions. Verified regions are skipped; budgets, visual evidence and correction counts persist. Restart, reconnect, external document changes, unknown writes, readback failure or checkpoint failure cannot automatically resume writing. Checkpoints use a temporary file, fsync and rename; failures retain the old checkpoint and temporary evidence.
+
+```text
+Create a new drawing and reproduce this complex reference in regions: D:\CAD\source.png. Save the completed drawing to D:\CAD\result.dwg.
+/quality
+/quality resume
+```
+
+The cumulative scheduled-task limit `max_task_model_steps: 400` is separate from ordinary `max_model_steps: 100`. Default total duration remains 30 minutes; token/tool/CAD/round limits still apply. An explicit `max_task_duration_ms` may allow up to 24 hours (for example, `21600000` for six hours); resumption preserves the original start and totals. The higher configurable ceiling grants no automatic time or token allowance. Source/visual allowances are bounded per region and also share task-wide usage limits. Large references may remain pending because of unresolved source facts or total budgets. Skill registration does not prove arbitrary large-drawing reconstruction. See [actual regression and limitations](../validation/2026-11-27-progressive-drawing.md).
+
+
+The original two-task P1 client regression passed: house 6/6 and complex sketch 13/13, with 37/83 entities in the actual read-only verification documents and independent native checks; the circuit also passed eight-net/nine-label validation.
+
+2026-11-26 ordinary COM file-artifact P1: a capable MCP saves DWGs in an exclusive `artifact-*` subdirectory of the requested parent. Use the returned actual path; the original intent is retained as `requested_path`. Files are not overwritten or moved back. Later saves on this working document keep the original requested parent. COM SaveAs changes its label/FullName without transferring lifecycle identity.
+
+The main Agent can call `cader_verify_dwg_artifact`; the Harness also verifies delivery before completion. Only the current authorized task's registered artifact is eligible, with no arbitrary path/document arguments. Verification documents remain separate, read-only and unmanaged. Repeated verification queries the registered document rather than reopening it again. `/quality` exposes the actual path, SHA, delivery state and `legacy_summary_partial` scope; file-verification counters are separate from CAD writes. Unknown file dispatch and ACK-after-observation failure retain a barrier that geometry recovery cannot clear. A proven pre-dispatch refusal can be retried against the same artifact. Older services retain legacy saves with no independent-reopen claim. [Integration and joint validation](../validation/2026-11-26-com-artifact-p1-integration.md).
+
+
+Final live regression (b062b51): the original red-roof/blue-wall/tree case passed 7/7 and the original complex sketch 12/12, including automatic quality checks and independent read-only DWG reopening. Original drawings and old barriers remain intact. [Results and limits](../validation/2026-11-25-p0-quality-fixes.md).
+
+The current P0 patch adds these behaviors; full live-regression results are tracked separately:
+
+- A complete custom reference-schematic plan must share one global axis scale/translation with the source observation. Components, pins and label guides use the same transform. Drift is rejected before CAD dispatch; `source_layout:true` remains available. Arbitrary per-component rearrangement or rotation is not supported by this entry.
+- When required deterministic checks pass but vision remains uncertain, Harness permits one additional evidence review using the same verified capture. Original reports remain intact; the program does not force a pass. Remaining uncertainty stays pending.
+- `/quality accept [review comment]` is a user-only final-DWG review entry. Explicit natural-language manual-review declarations use the same confirmation flow. The terminal proactively asks for review when a verified DWG has only visual conditions unresolved. CAD-tool approval does not count as human acceptance.
+- Human acceptance binds the task, original automatic manifest, source/image evidence and DWG hashes. Changed files or evidence invalidate it. `/quality` shows automatic and human results separately. Acceptance covers only the delivered DWG; it grants no continuation authority, does not clear unknown barriers and cannot override structural failures. File review after restarting does not adopt an old CAD document.
+
+2026-11-25 human acceptance: the user inspected both final DWGs and confirmed no issues. Their hashes still match the regression artifacts; both deliverables are now human-accepted. Historical automatic visual uncertainty is retained separately, without claiming a model pass or treating it as proof of a final drawing defect. Those historical cold-start and coordinate-frame defects are addressed by the current P0 patch; see [the current validation report](../validation/2026-11-25-p0-quality-fixes.md) for actual live results. [Human acceptance and automatic history](../validation/2026-11-25-original-joint-regression.md).
+
+Recorded automatic regression (14ada93): the warm house/red-roof/blue-wall/tree case passed 7/7 and independent DWG reopening. Cold new-document creation failed during MCP name observation. The original circuit passed eight-net/nine-label/native-DWG checks, but visual layout acceptance remains pending. That historical version did not consistently remap source-projected label guides. The current patch adds shared-frame validation; the historical defect is not a description of current code. The read-only receipt contract passed 7/7 with an active document, which is separate from drawing acceptance. [Current results and open defects](../validation/2026-11-25-original-joint-regression.md). Earlier original-circuit success refers to another historical run.
+
+2026-11-25 execution evidence: when a COM server advertises `autocad-backend-evidence/1`, the execution owner selects its new receipt entrypoint per operation. Models retain the controlled CAD tools. Requests are persisted before dispatch; instance/document/request identity, native ACKs, observation stages and affected entity sets are checked. Uncovered operations such as polylines and layers retain their legacy entrypoints with working-document identity checks, without equivalent receipt guarantees. Old servers remain compatible. Broken advertised contracts fail connection; a failed dispatch never falls back to another mutator.
+
+Document names are labels. Different IDs with the same name block writes; SaveAs on the same ID does not transfer ownership. Status distinguishes cached labels from the last explicit identity observation. COM revision remains unsupported. New drawing creation does not require an active document; only a verified working document created by this connection gains write authority.
+
+| Valid receipt evidence | Execution behavior |
+| --- | --- |
+| `not_dispatched`, no native invocation or claimed effects | Pre-dispatch failure without freezing; corrections use a fresh request ID |
+| All native actions ACKed, then `observation_failed` | Committed with failed observation; read-only reconciliation requires the original connection/document |
+| Missing ACK, contradictory/foreign/missing receipt or dispatch timeout | Unknown and frozen; no replay or automatic unlocking |
+
+With this contract, the main Agent can call `cader_cad_execution_status` to read its original current-connection request; it cannot supply an arbitrary request ID. The terminal states that this is read-only and leaves the barrier unchanged. Missing, expired, restarted or foreign records never prove non-execution. This entry does not automatically promote unknown outcomes. Capture still requires the independent plot-state restoration receipt; an execution ACK does not replace it.
+
+Opt-in contract check: `pnpm live-smoke --mcp configs/mcp/AutoCAD.local.yaml --execution-evidence`. It uses no paid model, valid drawing operation or existing-document adoption. It performs real discovery, explicit read-only binding observation, deliberately invalid pre-native admission and journal negative checks. Without an active document, binding checks remain unevaluated and the command exits nonzero while retaining the other results. This is not drawing or quality acceptance. [Implementation, actual results and limits](../validation/2026-11-25-cader-execution-evidence.md).
+
+2026-11-25 validation: the original complex reference circuit passed 12/12 checks with real models and AutoCAD, including safe response/budget continuation. Independent native DWG-copy reopening, eight nets, nine human-confirmed labels and source-symbol outline checks passed. This is one assisted reference case, not general OCR/physical-scale certification. Default CLI saving checks headers/hash/post-save CAD; native reopening was an additional regression check. [Evidence and limits](../validation/2026-11-24-reference-circuit-fix.md).
+
+dev.12: reference circuits use model-planned components, named pins and external netlists, including branches and three-terminal devices. Harness schedules component, net and label units with readback checkpoints; all units still require independent geometry, topology, source-image and DWG acceptance. A unit check-in is progress, never task acceptance. The terminal reports unit progress and truncation retries.
+
+Source-label units receive transformed placement boxes and font-size guides; check actual CAD text bounds and keep labels clear of symbols. Punctuation-only polarity/arrows are component details and are not redrawn as duplicate label units or imposed as unrequested literal-text counts. Active units receive their own data without repeating the full source report; the complete evidence remains on disk.
+
+For reference schematics, explicit label confirmations are scheduled in batches of at most four, followed by connection confirmation and acceptance planning. The internal planning tool can select `source_layout:true` with its requirements instead of copying the complete source graph. This reuses model-observed objects/net groups, records any projection of approximate image ports onto component boundaries and applies the same plan checks before approval. It is a semantic layout reference, not a CAD operation sequence or physical scale; full custom plans remain supported.
+
+Each component also receives its original `source_appearance` and sealed `appearance_requirements`; an abstract component kind must not replace the observed outline, fill, polarity or arrow with a merely similar convention. Visual models can still miss such differences; a passed model report alone does not prove exact symbol fidelity.
+
+Every drawing unit receives the sealed measurable requirements and required layer names. Setup creates those layers; symbol/label work follows the plan's explicit layer constraints. Example names such as TEXT or SYMBOL do not override the accepted plan.
+
+The per-response output limit remains 8192 tokens. Drawing/correction truncation, malformed model responses or model-response timeout permit at most two recovery attempts per verified drawing unit (two task-wide when no units exist): persist the ledger, verify the original connection/document and read back entities, then generate only missing short batches (at most eight operations per quality-task Patch). Native CAD timeouts are not replayed. Unknown writes, failed readback, changed bindings or exhausted total budgets stop continuation. Units share round allowances instead of resetting them. Internal source inspection has separate reservations bounded by its existing stages (at most 48: two partial-draft observations, two initial reads, one component inventory, two net reads, one label inventory, eight first-pass batches and 32 single-label retries). These are not Agent delegation slots. Final visual review retains its own capture/format limits, while all phases share the same task token/time/cost budget. Controlled visual exceptions save only a pending draft when the original binding, known writes, fresh guarded readback and file protection permit; unknown writes still stop saving.
+
+Planning confirmation units share execution-round allowances instead of resetting them. CAD visual reports have at most two formatting attempts with up to four model requests each, reusing the same capture; a still-invalid report remains pending.
+
+Default task limits are 400 cumulative model steps, 30 minutes and 16 explicit Agent delegations; cumulative tool/CAD/token limits and individual API timeouts still apply. Continuation is in-process only; `/quality resume` can continue unfinished progressive regions on the original live binding; other tasks retain verification-only behavior.
+
+Before tracing schematic nets, an independent full-image component inventory checks position/port coverage, including unlabelled symbols. Existing pin indices are preserved; missing components are added with unresolved connectivity until traced. Unmatched prior components block drawing with `SOURCE_COMPONENT_INVENTORY_FAILED`. This check is separate from label inventory and cannot guarantee every visual interpretation.
+
+Batch label rereading returns index/text/certainty without redefining image boxes. Single-item review may refine original-image bounds. Each reading permits up to three model requests; exhausted format repair preserves uncertainty. A later explicit user confirmation can resolve the task evidence while the failed reading/status remains recorded as human-resolved, never OCR success. Supplementary source crops are limited to two per reading.
+
+The two label inventories are associated one-to-one. Independent inventory boxes remain the crop targets; shifted old boxes do not grow across neighboring labels. Case folding is used only to associate readings: conflicting case-sensitive values remain uncertain and must be reread or actually confirmed.
+
+An independent source-net review checks terminal groups; a separate full-image inventory preserves every label occurrence. All labels are reread in batches of at most four, uncertain first, with one wider-context retry for unresolved crops. Unreadable labels/connections remain pending. `series_cycle` is reserved for explicit simple two-terminal series loops. Netlist verification checks queried straight-wire connectivity: interior crossings do not join automatically, and declared interior junctions need actual small circle markers. It does not simulate transistor behavior or certify electrical functionality.
+
+Clear source observations that disagree must use the existing bounded local adjudication before drawing. A corroborated original can be restored; an unsupported changed grouping cannot silently become the contract. Historical disagreement still requires final source-fidelity review. If a clear final source partition contradicts the frozen plan, Scheduler saves a pending draft instead of attempting geometric edits toward that contract, even when native geometry has not yet passed.
+
+A clear source rereading may correct an initially uncertain relationship while unrelated uncertainty stays pending. Only relations clear in both observations count as hard conflicts; bounded local rereading preserves already established clear groups.
+
+Source-net review exposes a dynamic `membership` schema requiring every known terminal key exactly once; the program derives net groups and validates added component terminals. `SOURCE_NET_REPORT_INVALID` means the review failed to produce a valid structured report, not that the source image was proven ambiguous. `SOURCE_TOPOLOGY_UNCERTAIN` remains separate for unresolved source relationships.
+
+When final source-topology fidelity is required, Vision reports original-image pin groups in `source_topology`; the program compares them with the CAD groups and native verification state. A clear matching source map and verified CAD contacts cannot be contradicted by demanding extra dots at T joints or pixel proof of microscopic CAD gaps. Genuine source uncertainty/mismatches still block acceptance. Overlap defects include wire IDs and intervals for local correction. Planning has up to two supplementary source crops per run; the attached image and independent observations remain available.
+
+Explicit label clarifications may accompany the original request. The program records the submitted quote, source hash/position and original OCR reading; human confirmation is not reported as OCR success. An uncertain net is not a proven disconnection: a candidate may continue only when other clear terminal relations agree, and must pass the dedicated `source_topology_fidelity` image comparison. Clear conflicts or unresolved final vision still prevent completion. Final review includes relevant original-image details and coordinate transforms alongside the same CAD capture.
+
+When the request contains a clarification, planning must review every remaining uncertain label. An explicit label clarification (`补充确认`, `标注确认` or `label clarification`) additionally requires reviewing all required labels, including clear OCR readings; genuinely uncovered indices need reasons and keep their original certainty. Quote binding is serialized and rolls back on persistence failure. Applicable values require exact user-quote bindings; uncovered indices need explicit `unconfirmed` reasons and remain pending. Source-inspection events are immutable snapshots. Image symbols do not imply a requirement for CAD block references; unrequested block-count gates are rejected before drawing.
+
+For an ambiguous source connection, append `connection confirmation:` (or `连接确认：`) and your confirmed relationship to the request. Before sealing the plan, the Agent must bind the exact quote and source pins through `cader_confirm_source_connections`, or record why it cannot apply. Only confirmed merges are supported; unrelated uncertainty remains pending. Independent source review receives these confirmations and retains its raw reading separately. Human confirmation does not clear an unknown CAD write, authorize adopting another document, or imply unassisted image recognition.
+
+For circuit redraws, “hand-drawn” identifies the source medium. Rough strokes and handwritten fonts are output requirements only when explicitly requested. Independent final vision compares the actual source and CAD images; preliminary model opinions are withheld to reduce anchoring.
+
+If a queued Patch encounters a proven pre-dispatch rejection after budget renewal, the model receives its actual partial results and may replan missing operations. This requires the original connection/document and an unfrozen execution ledger; confirmed leaves are never replayed. Uncertain native outcomes still stop execution. Failed reservations remain spent.
+
+Symbols must actually reach their declared ports; a polyline bounding box is not endpoint evidence. Proven coincident ports may touch directly without a zero-length wire. A final Patch may request program readback/check-in with `unit_complete`, avoiding an extra model request; missing contacts return acknowledged results and missing items for continuation without replay.
 
 Cader CLI is a CAD agent terminal built on DeepSeek Harness. Describe tasks in a persistent conversation, select models and skills, reference images, inspect CAD status, or use a single command from a script.
 
 This guide is versioned alongside the implementation. Proposed features are tracked in the [roadmap](../development/roadmap.md).
+
+dev.11 separates visual business results from control handoff: `× cader_review_cad_view` means visual defects; `!` means capture/readback failure, an invalid report, clipping or uncertainty. Only a valid pass report receives `✓`, and independent Harness task acceptance still applies. `/quality` and historical status distinguish capture attempts from admitted vision-model request steps; failed captures do not count as vision calls, and these counters are not billing receipts.
+
+With the updated independent AutoCAD-MCP, capture preflights before changing plot state and verifies restoration by readback. Only complete evidence matching this request, drawing and path can classify an unchanged/fully restored failure as pending without freezing. Other outcomes remain protected. Capture currently requires the model layout; paper layouts are rejected before changes, without switching user layouts. Restart the CLI and its MCP child process to load the update. Historic unknown barriers remain intact and old drawings are never automatically adopted. See [real original-house regression](../validation/2026-11-24-capture-restoration-fix.md).
+
+dev.10 quality tasks automatically renew execution rounds within the original process: stop new dispatch, read and checkpoint progress, then continue on the same task, connection, drawing and grant. A Patch reserves its wrapper and all leaves before any mutation. An insufficient round admits none of its leaves; Scheduler dispatches only never-dispatched requests through the original tools before fresh model reasoning. Confirmed or unknown writes are never replayed. Changed bindings, failed readback or unknown writes stop continuation. Failed vision or post-review readback immediately returns control to Scheduler.
+
+In [`configs/runtime.yaml`](../../configs/runtime.yaml), `max_tool_calls: 100` limits each execution round. `max_task_tool_calls: 600` counts total tool reservations, including Patch wrappers/leaves and vision tools. `max_cad_operations_per_round: 64` and `max_cad_operations: 400` limit round/task CAD writes. Reservations precede dispatch and do not mean entities committed. `validation_tool_reserve: 8` protects validation capacity. Patch schemas adapt to round capacity, at most 32 operations. Total limits do not reset: `max_execution_rounds: 12`, `max_task_model_steps: 400` and the default 30-minute task duration apply across rounds; `max_model_steps: 100` remains the ordinary invocation limit.
+
+`max_task_tokens: 2000000` stops later requests using reported provider usage as a cost proxy, not an exact currency cap; it cannot undo an in-flight paid request. The CLI shows checkpoints, automatic renewal and total-limit pauses. The task's private `quality.json` retains observations, connection identity, confirmed operations, never-dispatched requests and budget counts. A paused task has not passed acceptance. Renewal is in-process only; restarting never restores write authority. `/quality resume` continues unfinished progressive regions or safely rechecks other tasks on the original binding, without replaying confirmed drawing or bypassing barriers.
+
+Explicit live validation: `pnpm live-smoke --mcp configs/mcp/AutoCAD.local.yaml --quality --round-cad-budget 4 --task "Create a new drawing with 10 separate circles and verify it"`. `--round-cad-budget` is valid only with `--quality`, accepts 1–64, and reduces this test's round CAD allowance; the report also requires actual automatic renewal. This uses paid models and real AutoCAD in a private test workspace. See [implementation and evidence](../validation/2026-11-24-budget-continuation.md).
 
 ## Contents
 
@@ -270,13 +460,25 @@ The current agent exposes only reviewed backend-status, layer and symbol-library
 
 ### Select a Skill and domain
 
+Managed checkpoint services may configure `checkpoint_timeout_ms: 600000` (1000–1800000 milliseconds). Only `execute_observed_operation` for `fork_checkpoint` and `get_checkpoint_snapshot` uses this deadline. Ordinary tools retain `tool_timeout_ms`; omitting the option preserves the ordinary deadline. Full Native snapshots of large drawings can take several minutes. A timeout still preserves an unknown outcome and requires reconciliation on the original connection: it never authorizes replay, reconnect or unlocking. This option does not implement background jobs or cross-connection recovery.
+
 ```text
 /skills use cad-redraw-review
 /domain electrical
 Assess @benchmark/fixtures/vision-calibration.png, separating observable facts from unknowns.
 ```
 
-Bundled skills are `cad-inspection` and `cad-redraw-review`. New skills require explicit registration; copying a folder does not activate it.
+| Bundled skill | Selection |
+| --- | --- |
+| `progressive-drawing` | Selected for large or complex drawing requests, explicit staging, progressive checkpoint resumption, and eligible whole-reference planning failures. MainAgent and VisionAgent load the relevant resources by stage. |
+| `cad-execution` | Default for the CAD quality workflow without a reference image when no skill is selected explicitly. |
+| `cad-redraw-review` | Default for authorized image tasks outside the progressive workflow when no skill is selected explicitly. |
+| `electrical-quality` | Domain guidance after the acceptance plan identifies an electrical schematic. |
+| `cad-inspection` | Available on demand to the main, subagent and vision roles for read-only CAD inspection. |
+
+`/skills list` shows role-visible skills. `/skills use <name>` sets a manual preload, and `/skills off` clears it. The Scheduler still loads the resources required by the task and stage. New skills require explicit catalog registration.
+
+During progressive repair, the second source-support refusal for the same geometry group in a repair turn returns control to the Scheduler before any CAD dispatch for that proposal. The failed group stays pending and other eligible scopes can continue.
 Skill and domain guidance support planning and checking, without Shell, COM or CAD write permission. See the [model and MCP guide](../development/model-configuration.md) for configuration details.
 
 <a id="commands"></a>
@@ -424,7 +626,7 @@ CLI changes must update both language guides, help and examples in the same comm
 `0.4.0-dev.1` introduced the reliability behavior below. Current dev.2 quality scheduling is described next; full v0.4 acceptance remains open.
 
 - `/mcp doctor` queries the backend and separates transport, cached observations, scratch ownership and freeze state. The current COM backend may lazily launch CAD/create a default document when none exists; this is not an independent native side-effect-free health API.
-- `/mcp recover` only reconciles an acknowledged mutation followed by a postflight read failure on the same original connection. It repeats the read, never the mutation. Unknown dispatch, timeouts, reconnects, legacy locks and capture uncertainty remain frozen; no lock deletion, CAD restart or implicit rebinding.
+- `/mcp recover` reconciles an acknowledged mutation/postflight read failure on the original connection. For a timed-out capture, it may also query that exact live backend request: matching completed execution identity, full `autocad-capture/1` restoration/cleanup proof, unchanged document binding and fresh Native readback are mandatory. A single original-status check is also attempted immediately after a capture timeout. This never repeats the export or accepts its old image; quality remains pending. Missing/pending/expired proof, other unknown writes, reconnects and historical barriers remain frozen. No lock deletion, CAD restart or implicit rebinding.
 - Model tools `cader_cad_health` and `cader_cad_recover` expose those operations. Frozen mutation tools disappear from subsequent model steps. Already queued sibling requests return blocked_not_dispatched, distinct from an unknown dispatched operation.
 - Private JSONL records preflight/dispatch/acknowledgement/postflight/artifact verification, original MCP failures, extractable HRESULT, call/operation IDs and stacks. Unavailable native thread/revision/MCP wire IDs are not invented.
 - Entity-specific postflight uses get_entity with the returned ObjectID and labels observation_scope=affected_entity. It is not a full drawing listing. Document operations and explicit final queries still inspect the full drawing. Health counts are timestamped cached full observations.
@@ -456,7 +658,7 @@ The CLI shows planning, drawing, geometry, topology, vision, correcting and comp
 
 Default ask approves the concrete plan and owned scratch once, covering layers, drawing, captures and safe local patches to task-created entities, with at most three cumulative corrections. The approval explicitly includes deletion of those entities. Foreign deletion, saving/overwrite, files and Shell retain existing permission checks. Grants expire at task end. `cader_apply_cad_patch` batches drawing/edit/delete operations through the original schemas, guards, serial owner and journal. It stops at the first failure; committed operations must never be replayed.
 
-Vision uses a strict report schema and one format repair on the same captured image; MainAgent and VisionAgent each allow up to 8192 output tokens by default. Shared limits are 40 model steps, 100 tool calls and four view reviews, not mandatory spending per task. Cancellation, invalid reports, failed vision, unknown entity references, changed observations and suspected capture clipping cannot complete. Nonessential observations and geometry already proven by queries should not become visual defects. Uncertainty without a localized defect remains pending instead of triggering speculative edits.
+Vision uses a strict report schema and one format repair on the same captured image; MainAgent and VisionAgent each allow up to 8192 output tokens by default. Quality tasks share 400 cumulative model steps; each ordinary verification scope allows four view reviews; the 100-tool execution-round allowance renews automatically within separate cumulative tool/CAD/time/usage limits. Ordinary nonscheduled turns retain the 100-tool limit. Cancellation, invalid reports, failed vision, unknown entity references, changed observations and suspected capture clipping cannot complete. Nonessential observations and geometry already proven by queries should not become visual defects. Uncertainty without a localized defect remains pending instead of triggering speculative edits.
 
 ```text
 画一个带有 5V 电源和一个灯泡的串联电路图。
@@ -464,7 +666,7 @@ Vision uses a strict report schema and one format repair on the same captured im
 /quality resume
 ```
 
-These are input examples, **not a claim that full real-CAD acceptance has passed**. `/quality` shows the latest checklist/evidence; `resume` rechecks on the same live connection and scratch, skips original drawing and preserves the three-correction limit. Reconnect, exit or ordinary session restore invalidates that ownership. Quality resume never clears a write barrier; `/mcp recover` retains its existing conditions.
+These are input examples, **not a claim that full real-CAD acceptance has passed**. `/quality` shows the latest checklist/evidence; `resume` rechecks on the same live connection and scratch, continues unfinished progressive regions (other tasks skip original drawing), and preserves the three-correction limit. Reconnect, exit or ordinary session restore invalidates that ownership. Quality resume never clears a write barrier; `/mcp recover` retains its existing conditions.
 
 Private `quality.json`, `verification.json`, `events.jsonl` and execution journals retain requirements, phases, per-round checks, visual results, image hashes, observed-state digests and failures. Native `document_revision` and `pixel_to_cad` are unavailable and explicitly null. Referenced ObjectIDs must exist in queries; pixel-only edits are not authorized. The border test is conservative clipping evidence, not proof of full image coverage.
 
@@ -561,3 +763,401 @@ Topology failures now identify coordinates, node degrees, wire IDs, nearest endp
 Component tasks also cannot acquire an unrequested line-entity ceiling. An uncertain visual verdict must identify an affected required check; all-pass checklists with unrelated global uncertainty require bounded report repair, never automatic promotion to pass. Updated 2026-11-22: the local reference and power/lamp cases passed real testing; this does not guarantee arbitrary drawing quality.
 
 MainAgent defaults to `reasoning_effort: low`, while vision remains `off`; output/step/tool/repair limits are unchanged. Adjust the MainAgent model YAML if needed. Bounded reasoning still incurs provider costs and cannot guarantee acceptance of every drawing. After restart, `cader -v` should report dev.7. [Actual retesting and limits](../validation/2026-11-21-complete-quality-retest.md).
+
+## dev.9: native creation and bounded recovery (2026-11-23)
+
+The paired AutoCAD-MCP fix attaches without implicit creation. Explicit new_drawing resolves Add metadata with bounded read-only readiness, invokes once, and binds only a uniquely new active document. An old ActiveDocument is not successful creation.
+
+Optional request_id is correlation, not idempotency or replay permission; successful names remain compatible. Cader supplies its operation ID. Only complete, matched native preflight evidence proving no invocation/implicit creation avoids freezing. The terminal distinguishes MCP receipt from native invocation. Legacy text, mismatched requests and failures/timeouts after invocation remain frozen.
+
+Agent-requested quality review yields to Scheduler immediately. API request timeouts remain unchanged; scheduled main turns use the existing task deadline (600 seconds by default), avoiding premature cancellation of nested vision. Child limits, shared budgets, user cancellation and at most three corrections remain enforced.
+
+A truncated plan with no valid submission gets one compact retry before CAD authorization; QUOTA is not retried. Generic illustrations may omit topology ports, and unrequested primitive ceilings are rejected. Visual malformed/truncated output gets one same-image repair. Only fully accepted current evidence supersedes prior failed visual attempts; failures remain recorded. Main failures and unmet requirements still block success.
+
+Old unknown barriers are not retrospectively released. Exit the old CLI and start a new workspace to load a new MCP process. Existing recover/resolve cannot adjudicate the old Add outcome. Isolation neither confirms the historical request nor adopts its drawing. Check dev.9 with cader -v. See [fix and layered validation](../validation/2026-11-23-native-document-create-fix.md).
+
+## dev.8: capability catalog, agent review and task evidence (2026-11-23)
+
+Each model step receives a unified tool/worker/Skill catalog with purpose, trigger, input/output, invocation entry, availability and refusal reason. Input references point to that step's actual tool schemas; availability is projected from the resolved DSH toolSet. Availability does not grant write permission. Model profiles accept optional description/when_to_use, and the Skill catalog accepts optional when_to_use. Explicit registration and lazy Markdown/resource loading remain enforced.
+
+The main agent can call `cader_review_cad_view`. In quality tasks the Harness binds this entry to frozen requirements and actual CAD observations. If omitted, mandatory Harness review still runs; model prose cannot complete a task. Valid reports are reused only within the same task with matching connection, document, write history, entity snapshot and reference image. Edits trigger revalidation. This is not a native revision guarantee; reuse never transfers across tasks, processes or resume. Clipping, invalid/cancelled reports, changed observations and unknown writes still block acceptance.
+
+Dynamic task_state supplies phase, original requirements, visual call count, latest report/image hash, checks and unmet conditions. `/quality` exposes the same evidence, with historical rather than live-drawing scope. The terminal distinguishes agent-requested review from Harness acceptance, new calls from reuse, and source comparison from ordinary visual review.
+
+```text
+Always use vision review after drawing.
+是否使用了视觉验证？
+继续
+以后按需做视觉检查。
+```
+
+The first input persists a session preference without a drawing plan or CAD call. The history inquiry reads recorded evidence without a model or new capture. Continue rechecks the bound task only when its original connection/document and frozen plan remain valid; it never replays drawing and does nothing to an already accepted task. The last input restores complexity-based review while preserving mandatory gates. Policy text cannot disable required acceptance, grant permission or clear barriers.
+
+The shorter MainAgent static prompt retains stable coordination and evidence/permission rules. CAD workflow knowledge is the registered cad-execution Skill; vision uses its own role prompt. New drawings without a reference do not require one. For a local launcher already bound to this repository, run `pnpm build`, restart, and check dev.8 with `cader -v`. One real house/tree task verifies active review and Harness reuse, not arbitrary redraw, DWG delivery or full v0.4 acceptance. See [implementation and tests](../validation/2026-11-23-capability-routing.md).
+
+Recovery sends only the latest eight operation records to the model; full audits remain persisted. A completed unit does not reset the shared token, time, step or execution-round budget.
+
+Scheduler supplies a fresh geometry/text readback at each drawing-unit start. Explicit confirmation quotes are offered from the actual request; source indices and values remain model-selected and program-checked. Terminal recovery counts distinguish the unit allowance from the task cumulative count.
+
+Planning and confirmation allow one compact retry for truncated output, malformed responses or model-response timeout. QUOTA/authentication errors are reported directly. Original failed records remain preserved.
+
+A visual report cannot claim every required condition passed while its overall verdict is uncertain, even with minor advice. The model must identify an affected required condition or submit a consistent report; bounded same-image repair never converts uncertainty into success automatically.
+
+## Long conversations and user clarification: current behavior
+
+Cader does not automatically compact and start a successor conversation at its limits. Over 20000 estimated visible-text tokens (excluding images/tools), or an input over 24000 characters, prompts manual `/compact` or `/clear`. Over 1900 stored messages or 1600000 serialized bytes prompts `/clear`. These are application guards, not the provider's actual context capacity. `/compact` disables tools and preserves the dialogue archive; `/clear` disposes the execution owner and cannot seamlessly inherit drawing authority. Renewable execution-round allowances are separate from chat compaction; task-wide limits do not reset automatically.
+
+A tool-approval y/N is not factual confirmation of a source label or connection. Existing tools can bind actual confirmation text, but a complete structured pending-question, batch clarification and answer-continuation workflow is not implemented. Necessary unresolved conditions still block acceptance. Stable source facts, proactive clarification and safe automatic compaction are proposed work, documented in the [engineering review](../development/2026-11-25-complex-redraw-engineering-review.md).
+
+Internal semantic-unit/recovery/round invocations use new DSH model sessions with structured task state and readback. This is distinct from automatically summarizing or rolling over the user ChatSession; the native CAD binding and total task budgets are preserved.
+
+For explicit large-reference runs, configuration ceilings are 30,000 task tool reservations, 20,000 CAD operations and 500 counted execution rounds. Defaults remain 600/400/12; per-round limits, validation reserves, total time/tokens and approvals still apply. The index reports candidate volume before drawing; limits are not an acceptance criterion.
+
+For indexed line art, independent raster checks release only source-supported centerlines; literal TEXT uses vision reading. Connected source edges may form a native path, with original-edge provenance and no invented bridge. Glyph groups are admitted together. Batch visual evidence binds source IDs to native entities and the attached crop, and must match the source/document/current native state. Compact Agent receipts reference full retained audit data. Final graphical connectivity, residual and visual checks remain mandatory; none certifies a functional netlist.
+
+Large-reference source batches validate submitted primitives first; `partial_verified` is progress, not complete regional acceptance. After every source item exists, Harness compares each paired high-resolution source/CAD window for full fidelity, followed by global and file checks. Low-confidence OCR can retain editable outline geometry; this does not certify an engineering netlist.
+
+Source literal reconciliation ignores repeated whitespace, while preserving case, units and numeric punctuation. Conflicting broad crops require two agreeing target-only rereads. When native source geometry is correct but a primitive is unresolved in a plot, Harness requests bounded real close-ups; it blocks unnecessary geometry moves and retains all conflicting reports. These checks never replace full regional/global acceptance.
+
+The source-ID compiler fills pending/accepted group siblings within the actual Patch capacity, including across worklist pages. Oversized groups continue in bounded primitive batches; remaining IDs stay pending and complete-window/global acceptance is mandatory. A label-only worker receives glyph lookup/readability tasks without whole-drawing planning context. Ink crossing an OCR box boundary stays editable outline geometry, preserving two-dimensional typesetting. Available shows compact evidence identities and defects; full snapshots remain in the private manifest.
+
+During indexed construction, independent source-pixel and exact native checks precede a CAD-only rendering review of the submitted primitives. The full reference is not a primitive completeness target. After every source item exists, complete high-resolution source/CAD comparisons and global/file acceptance remain mandatory; a CAD-only report cannot satisfy full source fidelity.
+
+On Windows, checkpoint replacement retries transient file-sharing denials for under five seconds using the same synced candidate; CAD operations are never replayed. Persistent failure reports CHECKPOINT_PERSIST_FAILED and retains the old checkpoint, candidate and private error details. Resolve the file lock or permissions before /quality resume in the original live session; restarting does not inherit write authority to the old drawing.
+
+A provider interruption does not block the controlled readonly checkpoint. In the original live connection, /quality resume can reconcile a stale source-task checkpoint only against an exact confirmed journal extension, frozen source/request bindings and a complete fresh native read. Unknown outcomes, extra or altered geometry, changed arguments and destructive suffixes still fail. Reconciliation changes neither visual acceptance nor document write authority.
+
+Private quality evidence loads through a shared byte-bounded reader (256MiB), separate from model context and token budgets. /quality, resume, continuation and user review share this path. QUALITY_MANIFEST_TOO_LARGE or QUALITY_MANIFEST_INVALID returns a recoverable error without disposing the session/connection or changing the original record. Resume reuses its parsed object. A new connection still cannot inherit the old drawing's write authority.
+
+Disputed source labels require two independent target-only readings; repeated wide-view agreement is insufficient. Tiny targets can use nearest-neighbor display enlargement with original crop, scale and inverse mapping audited; no new source information is created. Fresh evidence can refine only unexecuted source text. Acknowledged geometry requires controlled repair and revalidation; genuinely unreadable targets remain pending clarification.
+
+/quality resume and natural-language continuation check original connection/document/native ownership before invoking a model. A lost owner returns ORIGINAL_TASK_CONNECTION_LOST with the task's recorded pending artifact, if present, without reconnecting or replaying. Restarting cannot inherit old drawing write authority; cross-process checkpoint restoration is not yet available.
+A Harness-only checkpoint-fork integration is available for joint validation; there is no public cross-process restore slash command. An explicitly reviewed baseline and one-use MCP grant create a new controlled copy. Original evidence and unknown outcomes remain unchanged; old visual passes do not certify the new document. Fork/restored entities are journaled explicitly rather than fabricated drawing calls. General availability awaits full joint continuation validation.
+
+The recovered task imports an immutable reference copy into its new workspace, checking the original hash and dimensions without widening file-tool access. Later quality checkpoints preserve recovery provenance and the original execution budget; the new execution budget is recorded separately. Historical visual passes still require fresh verification of the new document.
+
+If restored items have independent Native checks but no regional check yet, Harness first performs fresh readonly readback and visual review, without waiting for repeated model worklist queries. Native mismatches or existing failed checks stop this automatic branch; a recovery marker never bypasses acceptance.
+
+Independent source-text readings may agree despite layout spaces between Han characters or after a numeric list prefix. The comparison key is never used as output text. SI case, numerical punctuation, orientation and Latin word boundaries remain significant; actual layout still requires visual acceptance. New source evidence may update only unexecuted labels, never rewrite confirmed entities or grant CAD acceptance.
+
+Model-facing execution status uses bounded summaries of recent operations and receipt identities. Full-document file query payloads stay in the Harness audit, including after saving. Counts, document binding, freeze state and recovery eligibility remain visible; previews never authorize replay or replace Native evidence.
+
+A reviewed indexed-source restore with a validated fork receipt prioritizes undrawn regions. Restored Native-ready regions remain awaiting_region_review, with source items committed, until NEW complete paired source/CAD windows and fresh Native brackets pass. Historical visual results never certify the new document. New drawing batches still require their normal automatic checks; global fidelity and DWG delivery checks remain mandatory.
+
+### Source typography refinement (2026-11-29)
+
+For indexed redraw tasks, `cader_apply_source_batch` accepts `mode: refine-text-layout` when the connected COM backend advertises the controlled `refit_text` operation. The Agent selects existing source text IDs; Harness derives the fit from hash-bound, isolated source ink, preserving the literal and entity ID. This uses the existing task authorization, serial patch budget, audit and unknown-result barriers. It is not a general text replacement command. Unsupported orientation/alignment, locked layers or ambiguous ink remain unresolved. Newly created source text uses the same ink-fit proof.
+
+Every changed batch requires fresh Native and visual checks; overlapping complete-window reviews become pending. Complete-window review compares paired source/CAD images with a count/hash catalog and fresh Native snapshots, without claiming per-ID pixel observations or exact printer pixel mapping. Local passes never replace full-source/global/file acceptance. The original large-sheet typography repair is implemented and fixture-tested; its real CAD regression is still pending explicit checkpoint/budget review.
+
+### Complete source-window detail evidence (2026-11-29)
+
+Large indexed source windows with Native content automatically include two overlapping source/CAD detail pairs, captured through the same controlled WCS export. These supplement the overview and cover its entire pixel-edge window; they do not reduce acceptance scope. Harness requires both detail images, exact source crops/native windows, matching document and verified capture restoration/cleanup before accepting the window. Small windows avoid these extra captures. Exact printer pixel mapping remains unsupported; detail crops use the declared source-to-WCS transform, not guessed CAD pixels. Whole-sheet HD regression is pending; existing coarse failures are retained.
+
+Complete-window partitions are reviewed independently, with exactly one source/CAD image pair per model invocation. Harness keeps both original reports and checks their conjunction and coverage; it does not synthesize a model verdict or a full-window screenshot. A retained-image reassessment must identify the original capture and hashes, retain the prior failures, charge new model usage, and remain distinct from current-CAD/global acceptance.
+
+Complete-window defects require normalized bounds in the current source crop. Harness obtains corresponding real Native closeups, checks each claim, and reassesses the original full pair once using the retained capture. Initial, local and final reports are preserved. Every local check and the full pair must pass; missing evidence, wrong crops, changed document/Native state, failed or uncertain local results block completion. These bounded read-only observations do not recurse or automatically add geometry based on a model claim. Confirmed repairs still require the controlled Patch and independent acceptance.
+
+Independent background-contrast checks can propose missing pale source strokes as additional pending items, preserving the original index and confirmed entities. MainAgent chooses bounded spatial groups through existing permission, whole-Patch budget, serial drawing and per-entity Native checks, followed by real local source/CAD pattern comparison. This does not claim individual pixel/entity correspondence for antialias dots or replace complete-window, global, connectivity or file acceptance. Resume loads the task's frozen index; history links to sealed files by hash instead of recursively embedding prior history.
+
+Spatial groups also respect exclusive region ownership: overlapping views do not authorize cross-region expansion. Harness can regroup only never-executed gap items in older checkpoints, preserving confirmed/unknown items and evidence. Internal metadata failures return to Scheduler. Each automatically checked batch hands control back before MainAgent selects another batch; fresh Native layer facts avoid redundant queries. The total task cap still pauses execution and preserves progress, including usage from failed calls.
+For indexed residual construction, a valid local visual `uncertain` result with no concrete defect can remain `pending_complete_window` when all source, Native and capture checks pass. Other admitted batches may continue; the item and its original report are **not accepted**. Only fresh complete paired source/CAD windows inside a full Native bracket can resolve it, followed by all global and DWG checks. Defects, invalid/missing evidence, changed Native data and unknown writes still block the affected execution. This grants no additional budget or recovery permission.
+
+Progressive resume now restores the previous budget before preflight; a rejected resume must not display a fresh zero allowance. A child evidence interruption can keep safe readonly checkpoints when the task signal is still active. A verified saved artifact does not erase the original visual failure, and no unknown write is replayed.
+
+Available also distinguishes remaining creation, committed items needing batch review, and items awaiting complete-window review. The Scheduler owns later complete-window release; MainAgent is not told to repeat the same local review to clear that state. Autonomous review and all program acceptance gates remain available.
+
+A definitive complete-window failure or invalid evidence returns to correction after its Native bracket instead of paying to sweep unrelated windows. Untested regions remain pending. An unchanged Native/source/owner/request failure is retained within the same Runtime; an explicit new Runtime may re-observe without resetting usage or elapsed time. Pixel-connectivity candidates grant no drawing authority. Complete entity counts do not override distorted glyphs, formula layout or outlines.
+
+After a complex source window fails, MainAgent can propose a local replacement of one confirmed path using dynamically exposed `cader_apply_source_batch` mode `refine-source-path`. Coordinates are original image pixels, top-left origin and y down; at most256 points, within4 pixels of the original target bounds. Harness checks source ink and independent source appearance before controlled creation/deletion, Native readback and visual checks. A known partial creation resumes only the remaining deletion; unknown writes never replay. The original index, retired entity records and reviews remain evidence. Prior complete-window passes are invalidated; full drawing/file acceptance is still required. This is not semantic formula typesetting or block reconstruction. Live-model large-sheet correction remains unvalidated; the32M task is paused and component tests do not establish completion.
+
+### Observation and rejection feedback during repair
+
+Repair turns expose `cader_view_image` and controlled `cader_review_cad_view`. Small crops may use up to8x nearest-neighbor display scaling without inventing source information. Crop coordinates default to original asset pixels. For an actually attached crop, use its `display_view_ref` with `coordinate_space: "display-normalized"` and `left/top/width/height` in that displayed view's0..1 frame. Harness converts crop offsets, rotation and display scaling. In this mode `rotation` adds a clockwise turn to the displayed orientation. Refs bind one Agent invocation, the matching image_ref and source bytes; another Agent/image, out-of-view selection or changed bytes reject without guessing or coordinate fallback. This reuses authorized images, not new captures, entity pixel ownership or quality acceptance. Scoped independent source readers retain their BASE/LOOKUP_n protocol and cannot widen it through this mode.
+
+Existing reports are reusable only while document/source/current Native binding, capture restoration/cleanup and PNG bytes remain valid. A valid fail/uncertain report may inform replanning, never acceptance. Invalid evidence still hands off; automatic post-write verification failures still stop the batch. Path rejection returns concrete `source_feedback` and source crop; unchanged proposals reject before paid review. All original windows/global/DWG still require independent acceptance. Actual reviewed records determine task caps and deadlines; resumption never resets them or erases historical limit failures.
+
+Resume and reviewed checkpoint recovery retain cumulative correction rounds. Invalid round records outside integer0..3 reject before reacquiring authority or calling a model; usage and original failures remain evidence.
+
+Local defect rechecks now enlarge the original source pixels by an integer nearest-neighbor scale (up to8x, targeting a768px long edge). The crop, WCS window and normalized defect coordinates remain unchanged; the scale is included in the scope hash and inverse image mapping. This adds display pixels, not source information or an acceptance exemption. Existing running owners require a reviewed cold continuation to load the change.
+
+Controlled source-path refinements also supply an explicitly labeled numeric candidate preview. It illustrates the proposed coordinates in the original crop, never a source image or a CAD screenshot. Its hash and specification are retained; independent source rejection still prevents any drawing dispatch. Full Native and visual acceptance remain separate.
+
+Source-path refusals are persisted. Repeating the same proposal (including numeric jitter that rounds to the same CAD arguments) returns its earlier feedback before another Native observation or paid source review. A genuinely changed proposal still needs all existing proofs. Refusals survive verified checkpoint forks; unrelated CAD changes do not resolve source ambiguity. Existing task step/cost/time budgets bound these observations; refused proposals are retained without automatic eviction.
+
+Path closeups retain geometric candidates instead of switching to literal-only label requests. Source refinement diagnostics may show other Native-matched numeric paths in gray and the proposed path in red, alongside the actual source image. These illustrations are neither source pixels nor CAD captures. Full specification/PNG hashes and the Native epoch are retained; invalid or uncertain readings remain pending, and complete windows must still pass.
+
+A valid two-vertex source path has no curve-fitting candidate: `cader_fit_source_path` returns `INSUFFICIENT_CURVE_VERTICES` as unavailable rather than a worker failure. This does not dispatch CAD or approve the path. Single-vertex and malformed inputs remain invalid.
+
+When a concrete source-worker failure terminates a quality task, the terminal report prioritizes that cause over an earlier child-reader invocation-step/generic failure. Provider quota failures and unrelated model errors retain their own diagnostics. This changes reporting only; quality acceptance and CAD recovery rules stay enforced.
+
+For complex reference redraws, a valid, localized failure in a newly added residual batch routes to the existing controlled path repair. Ordinary drawing pauses while repair is pending; incomplete or stale evidence still blocks. Independent source approval, permissions, serial Patch execution and renewed verification remain required. Failed evidence is retained, and a batch result never substitutes for whole-sheet acceptance. Saved drafts remain explicitly unaccepted.
+
+Checkpoint recovery retains explicit pending batch checks. A queue for another region cannot hide local checks, and completing one batch removes only its own pending IDs. Recovery never inherits old visual acceptance or replays acknowledged geometry.
+
+When a numeric path candidate reaches atomic batch budget rollover, continuation retains its exact resolved proposal instead of relying on an ephemeral candidate_ref. The next round recompiles through source, Native and known-prefix checks; acknowledged operations remain non-replayable.
+
+Path-replacement receipt reconciliation also merges pending checks, preserving other acknowledged source items that still require review.
+
+For unreadable labels traced as fragmented paths in complex redraws, repair may dynamically expose `cader_source_label_group` and source-batch mode `refine-source-label`. Main chooses one complete label box anchored to a reported source defect. Two independent readers must confirm the exact literal, case, units, orientation and exclusive text membership of every selected path. Bounds are 1–63 acknowledged task-owned paths, at most 4096 vertices and 512 original pixels per side, with rotations 0/90/180/270. Neighboring-owner fragments can join only when the complete box fits every original owner perception view. The tool returns complete ordered IDs and original owners; the first ID retains the current repair region as target owner. Migration provenance preserves original ownership and receipts, without cross-document authority. Diagram geometry, wires and uncertainty cause rejection.
+
+Existing task permissions, atomic budget preflight and serial Patch execution create native TEXT before deleting only that group. Parent index, source states and receipts remain archived; the new index reflects actual Native ownership. Known prefixes continue only unfinished leaves; unknown writes stop deletion. An incomplete group cannot become a checkpoint-fork baseline. Fresh batch, complete-window and DWG gates remain required. This capability is dynamically assembled for repair, not loaded for simple primitives.
+
+A repair pass processes one reported defect worklist, with at most 64 frozen source scopes and stable ID groups. Scheduler slices can continue that list without increasing the repair count; index migration does not renumber or repeat processed groups. An existing unfinished pass may safely finish at the configured pass limit, without opening a new pass or resetting total task budgets. Each new text group must pass automatic batch checks before the next group; fresh complete-window acceptance remains mandatory.
+Grouped label revision retains the original component owner anchor while its actual text box remains inside the parent perception window. Its centre falling in an overlapping neighbor does not reassign ownership. Omitted fragments from another owner still refuse the group; MainAgent cannot supply a new anchor. Loading the updated executor is required; this does not clear historic barriers or replace source/visual verification.
+A source-label reader may use one additional report-only step after a schema error on its final step. That step cannot invoke other tools or change the original judgment, literal, orientation or exclusive-label decision. Uncertainty, provider failures and global budget stops remain unaccepted.
+
+A complete label box may extend beyond the tight defect crop while staying inside its original parent perception window (at most512 original pixels), intersecting the defect and including at least one reported owned path. Single complete glyph paths are supported. Both independent readers receive actual source context as well as the boxed target, without producer guesses or the other reader’s result. These checks do not replace fresh Native, batch or complete-window acceptance.
+
+When a complete source/CAD window reports omitted content, Scheduler can discover additive source-stroke candidates inside the reported regions, including after the initial three global discovery passes. It checks the retained source-image evidence and a fresh full Native snapshot before and after the readonly helper. Existing TEXT boxes stay excluded. Regions are bounded to512 original pixels per side, at most64 per discovery; unchanged no-progress regions are recorded rather than repeatedly sampled. Candidates stay pending for MainAgent selection through the existing source-batch, permissions, serial execution and source/Native/visual checks. Old operations are not replayed, and full-window/global/DWG acceptance is still required. This adds no CLI command or blanket write permission.
+`cader_fit_source_path` can also propose a bounded source-connected stroke and measured width when circular fitting is unsuitable. It retains ordered original vertices (including repeated branch anchors), endpoints and closure, searches actual source ink without crossing whitespace, and refuses oversized/unavailable routes. Main selects the numeric candidate through the same source-batch; independent source, Native, visual and final DWG checks remain mandatory. This is not a whole-symbol reconstruction permission.
+Complex redraws use overlapping observation windows and distinct source ownership regions. A defect seen in one window can be routed to the neighboring region that owns its acknowledged paths. Cader retains the original failed evidence and pending acceptance; ownership, document binding and write permissions do not change. No manual region switch is needed, and every changed window still requires fresh independent acceptance.
+Checkpoint continuation also routes retained source-region repair hints by actual owner once per report. Existing admitted prefixes and all consumed counters stay intact; retained hints do not count as current visual acceptance.
+
+Controlled label readers may receive a content-bound numeric preview of the selected paths, aligned to the unmodified source crop. This is explicitly neither source pixels nor an AutoCAD screenshot, and grants no approval. Exact source readings, path membership, Native verification and final quality gates remain mandatory; changed preview files cause rejection.
+
+During source-label repair, Main may call the dynamically offered cader_review_source_label with the complete IDs, original-pixel bounds, tentative literal and rotation. It consults independent source readers without creating or deleting CAD, even when Main has no image-view calls left. Source approval can be reused for an identical subsequent refine-source-label proposal; fresh Native, permission and final quality checks remain mandatory. Refusals return errors and source feedback; provider failures hand back to Scheduler.
+
+
+A refused source-label review may include localization_hypotheses: bounded single-label hypotheses mapped by Harness from each independent reader’s actual CONTEXT crop into original pixels. They grant no approval. Main must query the complete group and obtain independent reads for the new exact proposal before any mutation; missing reliable candidates leave the refusal unresolved.
+
+
+Source-path repair may attach a source COPY with translucent magenta numeric ink at the exact BASE crop. The unmodified BASE remains the pixel authority. Prior refusals stay recorded; upgrading to this evidence requires two agreeing independent reads, and a new refusal is cached rather than resampled. This grants neither CAD authority nor task acceptance. An exhausted per-path repair limit is checked before paid source review.
+
+
+Complex redraws retain unfinished repair hints across additive source-index updates. Once new IDs are committed, Scheduler requeues the hints and gives other owners a turn between reported groups. Old reports locate work only; current CAD validation remains mandatory. Confirmed CAD requests are not replayed, active Native prefixes take priority, and unavailable evidence remains unverified.
+
+For MainAgent, image attachments and dynamic `Available.image_catalog` identify the same `image_ref`, purpose, original dimensions and crop coordinate convention. Scoped independent observers retain BASE-normalized catalog coordinates without whole-image dimensions or origins. Main must select the matching source reference; whole-source pixel coordinates do not belong to numeric previews or CAD crops. Scoped independent readers may use normalized crops only on their current BASE reference. Out-of-bounds requests return the selected image dimensions and cause, without silently clipping, translating or switching images. Newly opened workspace images join the next catalog; metadata grants no write or acceptance authority.
+
+
+Controlled local reviews may attach actual task-owned Native selection imagery when advertised by COM (up to64 entities, WMF rasterized using Windows GDI/Pillow in the optional vision environment). It aids entity identification only: original source, raw CAD PNG and independent acceptance remain required; no exact pixel mapping is claimed. Missing support retains ordinary checks. Unconfirmed ACK/restoration stops execution without replay. One reassessment reuses immutable evidence only within the same scope, Native list and requirements.
+
+
+For paired local reviews, verified before/after native paper facts may trim padding from the CAD PNG. Support is restricted to pixel-unit, zero-margin, unrotated centered-fit top-view windows, cross-checked against native scale/origin/window and actual PNG dimensions. Pixels are cropped without resampling; raw evidence stays immutable. The nominal window allows up to one CAD raster pixel of rounding and grants no entity ownership or quality pass. Unsupported facts retain ordinary framing. Main image metadata covers its existing authorized CAD references with dimensions, purpose and snapshot-only status; independent source readers remain scoped.
+
+Cader negotiates COM paper-observation support and opts in explicitly (MCP include_plot_paper defaults to false); no manual user switch is needed. Legacy servers/strict clients retain ordinary receipts.
+
+
+With verified complete Native evidence, historical local path-repair no-progress does not prevent a readonly complete-window review. Old repair hints are archived only after current independent visual acceptance and unchanged fresh full Native snapshots. Unknown writes, active batches, pending path/label transactions and deterministic text-layout errors still block. This handoff does not replay writes, reset budgets or replace global/saved-DWG acceptance.
+
+
+For a verified checkpoint recovery with every source item confirmed and no unfinished transaction, Scheduler hands off to complete-window verification after one local defect group per region. It retains remaining historical groups and attempt counts. Current image evidence and fresh full Native checks before and after the review remain mandatory; the handoff does not report completion.
+
+
+Completed path revisions restored through a verified checkpoint may await a new complete-window review when current fork ownership and source/target hashes match. Historical create IDs stay intact; the new mapping binds current entities. Old visual acceptance is never reused. Incomplete, unknown, unmapped or mismatched evidence still blocks.
+
+
+Damaged traced text can be repaired after program checks of the complete bounded task-owned path group and two independent observations of one complete text-only source label. Old fragments need not already resemble correct glyphs. Wires, symbols, neighboring labels and unclear literals still block. Actual rotated source views aid vertical reading; program converts character-order direction into CAD angle. Post-write and whole-drawing acceptance remain mandatory.
+
+
+Label-literal readers receive only actual source pixels and their rotated views. Old numeric-path previews remain program audit artifacts, outside reader input. Dedicated readers use the supplied bounded images; contradictory localization remains uncertain and invalid optional spatial hints are discarded with a reason. Complete old-path ownership, fresh Native checks and independent-reader agreement remain mandatory.
+
+
+Rotated views materialize the original-coordinate crop, rotate that local crop, then apply nearest-neighbor display enlargement. Original pixels and the source file are preserved. Audit records the preparation revision; rejected old measurements remain historical while corrected measurements may be reviewed again, without granting drawing or completion authority.
+
+Modern independent source-label observation exposes only its report submission tool. Source and available rotated views are attached directly; a zero image-view allowance never advertises additional cropping. A clear report cannot include relocation candidates and must be resubmitted consistently within bounded format repair. Judgment, literal and direction stay fixed; genuine rejection or uncertainty is not promoted. The revised report contract binds fresh cache entries while retaining previous failures and cumulative usage.
+
+Scoped traced-label repair may offer read-only cader_locate_source_labels; cader_source_label_group can also return local machine locations. It requires the local vision environment and processes at most512×512 original pixels inside the current parent perception scope. OCR literals, scores and ink isolation are hypotheses. A new box requires a new complete group query and independent source reads. Empty or cut connected source ink now blocks new label migration instead of silently omitting the deterministic failure. Preserve old copies and evidence; whole-drawing and saved-DWG acceptance remain required.
+
+
+Source label readers report character order in one program-selected image frame (READING_90 for a tall box, otherwise BASE). The Schema rejects other frame names; Harness maps the observed direction back to CAD. The original unrotated context remains the location authority. This does not approve the label or bypass independent reviews.
+
+
+The readonly fitter may offer `source-ink-chord/1` for a short, nearly straight open path. It keeps endpoints and direction, removes at most 1.25px internal digitization deviations and requires continuous actual source ink along the chord. It never joins whitespace, changes a branch/closed path or approves geometry. Main must choose the candidate; independent source, Native and visual gates remain. Curves and branching components may remain unresolved.
+
+
+Full-source window checks prioritize windows without an existing report. A refusal for unchanged Native/source/owner evidence remains blocked and is not resampled; other pending windows can still be checked. No failure is promoted to acceptance.
+
+
+For a reported local graphic whose old path representation is wrong, dynamic Available may expose read-only `cader_source_geometry_group` and `cader_apply_source_batch` mode `refine-source-geometry`. Bounded original-pixel line/rectangle/circle/arc/polyline proposals compile into editable polylines; Native circle types, text, fills and colors are outside this mode. Crossing paths retain exact exterior centerlines/widths, with old indexes and counters preserved. Source pixel coverage, holes/components/boundary-port connectivity, two independent source-only role readings, full Native brackets, whole-Patch capacity, permissions, serial receipts and automatic actual local CAD visual review remain mandatory. Overlapping or related migrations are limited to3; acknowledged prefixes continue only missing operations. Unknown outcomes require reconciliation, and an unfinished migration cannot cold-fork. Local acceptance never substitutes for the original full windows, global review or saved-DWG acceptance.
+
+New candidate width limits do not narrow or reject valid historical paths; protected exterior fragments retain their original widths. A local group query implementation error immediately returns control to the Scheduler and remains pending, preventing repeated paid attempts across groups.
+
+Controlled repair review reuses results only when the source, current document/Native snapshot, crop coverage and saved pixels match. Otherwise it captures a fresh local source/CAD pair; primitive visibility alone cannot replace source comparison. Valid failed reports return to the Agent for correction. Technical failure, invalid evidence or document changes yield to the Scheduler with a safe cause code. Inspection history never completes a window or the task.
+
+
+Before repair planning, the Scheduler verifies pending acknowledged batches and obtains a current local source/CAD comparison, reusing eligible evidence. A locally clear observation skips edits for that old defect only; complete original windows and final DWG acceptance remain mandatory. A clear reference image does not prove the CAD is correct. An undispatched exact exterior-port proposal refusal returns boundary/port feedback for bounded same-turn correction; unknown writes, Native drift and technical failures retain their existing recovery rules.
+
+
+Repair planning receives the current paired reference A and CAD B directly. The source uses the observed source window; CAD uses its observed plot-frame pixel crop. The model need not guess raw PNG offsets, and source coordinates are never applied as CAD pixels. Missing frames or changed evidence remain pending.
+
+
+Conflicting indexed-source label readings produce a visible clarification request with original-pixel bounds and candidate readings. An old orientation-only question is retired when a completed Native label migration has fresh independent agreeing readings bound to the same source, exact raw path membership and matching nearby bounds. This creates no user fact or visual acceptance; literal/value disagreements and the original rejection history remain. That fact remains pending while other regions may proceed. This user-only command records source facts; it is separate from whole-artifact human acceptance:
+
+```text
+/quality clarify
+/quality clarify {"bounds":[100,100,140,160],"text":"R1","rotation":90,"note":"Checked the original source"}
+/quality clarify {"kind":"geometry","bounds":[100,100,140,160],"classification":"nonliteral-graphic"}
+/quality resume
+```
+
+Bounds use original pixels, top-left origin and downward y. Rotation uses CAD WCS degrees:0 right,90 up,180 left,270 down. Facts bind the same source/request and retain original OCR/failed reviews. Repeated identical facts are idempotent; corrections explicitly reference the prior receipt_id using supersedes. Models cannot invoke this user command or override confirmed values. Reviewed checkpoint continuation reopens only the corresponding label; independent pure-text membership, Native, permission and visual gates remain mandatory.
+
+Use `kind:"geometry"` only after personally confirming that the specified source box contains graphic strokes rather than literal letters/numbers. Its receipt binds source hash, request and original-pixel bounds (maximum512px per side); it is not drawing approval or a visual pass. Only intersecting facts reach Main and two fresh independent source readers. Each reader must still observe the whole proposed ROI clearly, including any area outside the confirmed box. Uncertain/literal readings, failed ink/topology checks, Native drift and permission failures still block writes. Original disagreements remain unchanged. Same facts reopen the corresponding existing source group only once and preserve task usage; conflicting confirmed text is rejected. `/quality clarify` lists both fact types and pending classification questions; the Agent cannot invoke this user command.
+
+Answered graphic groups receive scheduling priority after any unfinished Native prefix and confirmed-label continuation. A group already attempted after that answer does not keep taking priority or reopen itself indefinitely.
+
+Label queries retain the complete contained path group alongside separately read nearby Native TEXT literal/rotation/bounds. A small neighboring TEXT bounding-box overlap cannot hide or classify those paths. Main may choose refine-text-layout only for current-owner text whose center lies in the actual defect, preserving literal and entity ID. Explicitly user-confirmed text paths cannot use graphic reconstruction. Source membership/ink, independent readers, serial Patch and complete drawing acceptance still apply.
+
+
+A slightly changed label crop reuses a user fact only when the source/current index and complete unique source-path ID set match, every edge moves at most8 original pixels, and the boxes still intersect. Nearby resemblance is insufficient. Current membership is recorded separately from the unchanged original receipt. Answered unfinished labels receive scheduling priority after any Native prefix/reconciliation. Old reading conflicts do not re-ask a fact after its corresponding Native migration; visual and full-drawing acceptance remain independent.
+
+A separately reviewed new saved checkpoint may be assembled by the trusted Host after an explicit local operator decision for one historical capture timeout. It requires the matching original terminal capture receipt with empty entity effects/restoration ACK, explicit Native/layout and saved before/after review, the original manifest hash, user-review receipt hash and new DWG/snapshot hashes. This does not clear/edit the old barrier or make `/quality resume` adopt an old window. Other unknown writes remain forbidden; full fork mapping, Native/source checks and fresh visual acceptance still apply. There is no Agent tool for creating this approval.
+
+### Independent review of traced labels
+
+Paths may represent text in complex redraws. When a local curve fit has no candidate, Harness can reuse bounded localization and independent source-label readers to check one complete, isolated, in-scope hypothesis without CAD writes. Main may select a supported exact proposal for controlled label migration. OCR and source review grant neither write permission nor drawing acceptance. Technical or evidence failures yield to Scheduler; regional, global and saved-DWG verification remain mandatory.
+
+Local geometry-group queries expose `migration_budget` from the same program function used by the compiler. Old path revision history does not consume this separate group-migration quota, and old path count does not determine new shape count. Main uses the actual proposed shapes and returned bound. Available capacity grants neither source approval, permission nor acceptance.
+
+The complete source-label group query can perform the same bounded independent source preflight directly, without a preceding fit request. `agent.tools_active` records actual active tool-set changes so traces can distinguish program assembly from a model claim; it changes no permissions or acceptance.
+
+A label membership capacity refusal can include `membership_diagnostic`: actual contained path/vertex counts, unchanged limits (63/4096), and whether membership is empty or exceeds capacity. When available, `next_readonly_action` points to the existing bounded localizer in the current repair area. Inspect one complete object and query its membership again; counts are neither text readings nor permission to omit paths or bypass owner, source, Native or visual checks.
+
+For current, fully bound pure-source label evidence, two clear readers with the same direction may differ only in the number of consecutive ASCII spaces. This is a layout difference, with original strings retained; case, values, units, signs, missing gaps and other whitespace remain strict. It creates no user confirmation or quality pass. A fully validated historical spacing-only rejection can trigger fresh independent source reads, retaining the old failure; genuine or newer disagreements remain blocked. Native text and visual spacing/layout verification remain mandatory.
+
+### Repair coordinate frames
+
+Complex source-repair group queries default to original source pixels. Explicit `coordinate_space=repair-normalized` selects0..1 in the PRIMARY source crop initially attached to that repair, never CAD or a later lookup. Geometry may use `geometry.coordinate_space=group-normalized` relative to the queried `source_crop`; keep the returned original `bounds/group_ref`. Circle/arc radius uses its shorter side; width stays in source pixels. Conversion precedes all existing scope, ownership, port, permission and verification checks. Unsupported proposals are refused, never clamped into scope. Error feedback separates the actual source display frame from the current defect.
+
+Geometry group queries also distinguish reported members from additional local/crossing members. Propose geometry only inside `bounds`; `effect_bounds` is a validation halo. The program retains exact exterior segments. An incomplete member list returns `expected_ids` before dispatch and may be corrected in the same controlled turn; source, Native, permission and visual checks still apply.
+
+A geometry-group query can return bounded `source_observations`: raw horizontal/vertical ink spans in original source pixels. These may be clipped by the queried crop, merged at intersections, or absent for curves/diagonals. Visible band thickness is a measurement, not an approved CAD line width. The model chooses a complete source-supported proposal; independent source roles, coverage, topology, Native and visual checks remain mandatory. Source-worker resource failures return control to the Scheduler without CAD writes.
+
+Source-window defect boxes are search hints. Before a closeup nominates a repair target, two independent source-only readers select program-numbered regions; the Harness maps IDs to the original crop and records both readings and image hashes. Missing or conflicting locations remain pending and cannot fall back to arbitrary whole-window entities. Localization does not approve CAD edits or completion. Legacy ungrounded repair hints are archived for a fresh review; already admitted known operation prefixes retain their original recovery checks.
+
+Within a task runtime, valid source-only grounding may be reused only for the identical source hash, crop, claim and grid version, after checking the current source hash. Unresolved results are not cached; CAD images and acceptance are not reused through this cache.
+
+Grayscale stroke evidence: binary `thickness` includes faint edges; `effective_ink_width` measures contrast mass per raw span and may be inflated at intersections. Neither approves a width. Compound proposals also receive a grayscale mass anomaly check; source topology, Native and actual visual checks remain mandatory. Local repair review covers mutable `bounds`; its readonly halo remains protected and subject to all original full windows/global checks.
+
+A cut-ink label preflight remains rejected. Optional `completion_hypothesis` is a component-complete source box extending at most8 original pixels, verified by the existing isolation check; it is neither a reading nor CAD approval. The Agent may choose it, requery the complete current group and request two fresh source readings. Owner, permissions, Native and visual checks still apply. Components reaching the bounded search edge receive no such suggestion.
+
+During source repair, Agent tool `cader_locate_source_labels` accepts optional `bounds` and `coordinate_space` for a smaller readonly lookup near the current defect. `source_ink_regions` contains at most128 connected-ink boxes and64 horizontal/vertical row hypotheses, with separate truncation flags. They are neither literals, CAD IDs nor write approval; a frame can also be one large component. Select one complete observable string, requery its full path membership and retain both independent source readings plus all execution/acceptance gates. A truncated local list does not prevent drawing an independently supported small part; unseen content stays pending.
+When a bounded source-label query returns no complete OCR hypothesis, `next_readonly_action` may offer the existing independent `cader_review_source_label` probe after the complete current owned group is checked. Main supplies a source-observed literal and direction; an empty locator result grants neither a source rejection nor write approval. Graphic repair primitives publish their kind-specific required fields; a polyline requires explicit `closed`, and invalid fields are refused before source compilation and Native dispatch.
+
+When the MCP service explicitly advertises `query_entity_presence`, a successful Native delete ACK is followed by a complete ModelSpace ID-only enumeration to verify that exact target is absent. This does not refresh the full drawing cache or replace batch, geometry, visual or saved/reopened DWG verification. Older services retain full-query readback. Invalid or failed advertised observations retain the write barrier; a COM lookup error never proves absence.
+
+A geometry query overlapping source-index text remains refused. `query_alternatives` may offer up to4 text-free subqueries inside that same box, each checked by the unchanged complete-group gate (at most12 candidates, explicit omissions/limits). Main must inspect the source and freshly query a relevant box. These suggestions neither mask text nor authorize edits. Existing geometry primitives support `width` in original source pixels (0.25–20); source/gray coverage, roles, topology, exterior, Native, visual and complete drawing acceptance still apply.
+
+An independent source-label reader may repeat the same source-only read once after malformed or length-limited JSON only when no report and no tool execution were accepted. The source hash, cancellation and original task budgets are checked; all usage remains counted. Existing reject/uncertain votes, submitted reports, CAD/file/Shell operations and QUOTA are not retried through this path. `source.label_format_retry` reports technical recovery only, never source or drawing acceptance.
+
+
+For local geometry repairs, `cader_source_geometry_group` may return `source_boundary_context`: observed source-pixel edge contacts and up to four fresh-query suggestions admitted by the existing complete-group gates. These are neither physical connection judgments nor write approval. The Agent must inspect and requery the source; every source, topology, Native and visual gate remains. Existing running processes are not hot-updated.
+
+
+For slow full-document observations, optionally set `observation_timeout_ms: 600000` (1000–1800000ms). Omission retains `tool_timeout_ms`. Only legacy `query_entities` and observed `query_entities`/`query_verification_entities` use it. Drawing, save and capture deadlines stay unchanged; checkpoint operations keep `checkpoint_timeout_ms`. This adds no total task budget, retry, reconnect or barrier release. `CAD_OBSERVATION_TIMEOUT` means verification remains pending, not an unknown write or completed save. Existing clients are not hot-reconfigured.
+
+`source_boundary_context.raster_edges` identifies source raster edge pixels (right/bottom equal bounds minus one), not geometric external ports. `rejected_queries` records candidate admission failures. If every candidate is refused, suggestions stay empty and all original guards remain.
+
+
+Paired window/local visual reviews may receive `native_window_catalog.observed_text`: current queried CAD strings and WCS boxes, capped at 32 records/2048 characters with omission counts and a hash. These help examine reading disagreements; they are neither source expectations, character pixel mappings nor readability approval. Independent source readings, actual images and every complete acceptance condition remain mandatory.
+
+A local text/geometry representation migration still retires old acceptance reports. The same owner retains an identity-bound **scheduling-only** record of windows actually inspected, so unseen windows receive priority. It is not acceptance evidence; recovery or a changed connection, source, request or window invalidates the hint. Every original window, global check and DWG check must still pass independently. Configuration, the actual DSH constructor and execution authorization share the 1–256 correction ceiling; the default remains 3 and existing task approvals and other budgets do not increase automatically. If initialization returns no quality result, use the actual `verification.json` diagnostic; the CLI does not invent a new 0/3 task or quality-manifest path. Existing checkpoints remain pending.
+Full-source window defects require `reference_target={description,literal?}`. Describe the original object/semantic landmarks without parent coordinate hints; genuine printed numeric or coordinate labels may be supplied as an unverified literal. Independent numbered-source readers receive only this target, not the parent type/location/guessed box. `source-object-grid/2` rejects old contaminated evidence. Location evidence grants no text fact, CAD-defect verdict or write permission; unresolved targets and every source/Native/window/global/DWG gate remain pending.
+
+Local geometry queries expose `protected_port_references` bound to the current group. A runtime publishing this Schema accepts `{protected_port:index}` for line endpoints/polyline vertices and resolves the exact geometric clip edge, rather than the final raster pixel. This grants no source or write approval. Numeric coordinates are never snapped; wrong groups, invalid references and missing connections remain refused. Every source, Native, permission and visual gate still applies. Active older runtimes are not hot-updated.
+
+Complete source paths confirmed as graphics cannot be replaced as text. Adjacent labels are not blocked merely by overlapping boxes. Legacy derived groups migrate under current Scheduler constraints while retaining original evidence and usage. Planning seeds are not complete geometry membership; actual edits still require full membership and independent verification.
+
+Automatic truncated-response recovery uses one fresh full Native read for both the validated checkpoint and bounded recovery summary, and records task.output_retry. It never stitches partial JSON or replays writes. Readback/identity timeouts still pause. A save marked failed_before_dispatch is not a saved DWG; retain the working drawing and evidence.
+
+A readonly geometry query may return a valid primary group alongside rejected_queries. Optional expansion/subquery refusals do not invalidate that certified group or authorize a rejected box. Use only the returned primary bounds or a fresh successful query; rejected exterior certificates still block writes. Width controls declared stroke coverage, not arbitrary HATCH/SOLID fills. Point-like ink still requires source, topology, Native and rendered-image validation.
+
+Parameterized source-repair circles/arcs use editable polylines with at most 0.15 source-pixel chord error. This can refine coarse traces; it does not promise native CIRCLE/ARC entity types or waive actual source/topology/rendered verification.
+
+The MainAgent profile uses generation.progressive_reasoning_effort: off for Harness progressive stages; ordinary requests retain reasoning_effort: low. This is an existing per-stage setting, not an extra tool permission or a verification bypass. Output limits and task budgets remain separate; actual model.route events show what was used.
+
+A readonly local repair observation does not complete its original window. It preserves unrelated accepted windows only when the existing complete-window validator confirms their binding against the same fresh Native/source/document evidence; stale windows still require fresh review. Unchanged restored readiness avoids transient drawing-state writes; all original Native checks remain.
+
+The first16 paths shown for a local repair are planning hints, not a complete-object allowlist. Within the same localized defect crop, Harness recomputes acknowledged owned membership for both queries and dispatch, so Main may select a complete child omitted from those hints. Complete membership, independent source evidence, Native, permission and visual checks remain mandatory; unrelated, incomplete and unknown writes remain blocked.
+
+Single-path refinement accepts either a fitter candidate_ref or a direct path hypothesis in original source pixels, never both. A rejected fitter candidate does not disable this entry. Direct proposals still require the same source, Native, permission, revision-limit and visual checks.
+
+An out-of-scope local analysis returns SOURCE_LABEL_LOCATION_SCOPE_INVALID with the current source frame/owner view and a readonly default-scope retry, rather than an OCR-service failure. Missing geometric connections return every missing protected_port reference in connection_diagnostic. The proposal stays rejected; Harness does not add or snap lines.
+
+## Retaining unresolved fine detail
+
+A passing overview cannot erase a previously failed, uncertain or interrupted closeup. Harness reuses controlled source/CAD capture and requires an explicit fresh check of the retained claim in its original source crop. Earlier claims are unverified evidence, so current pixels may refute a false alarm; they are not prescribed edits. Cancellation or invalid reports remain pending. Changes to the local full Native records, document, source or outstanding claims invalidate prior resolutions, including geometry changes inside unchanged bounds. Original complete windows, global review and saved/reopened DWG verification remain mandatory. Existing processes do not hot-load this fix.
+
+Controlled checkpoint recovery retains fine-detail obligations before removing old-owner window reports and resolutions. The new drawing needs fresh captures and explicit checks; original drawings, reports and ledgers remain preserved.
+
+A history container may archive another window's report. Detail obligations follow the report's bound source window; conflicting crop/owner declarations remain refused. Archival placement does not enlarge query or write scope.
+
+Nearby pending details may share one controlled closeup: at most256 source pixels on the longest shared edge and24 separate conditions. Larger original windows remain individual. Each condition must pass; insufficient actual rendered density or source/document/Native binding stays pending. Enlarged images or padded PNG dimensions do not prove clarity. Original complete-window/global/DWG checks remain mandatory.
+
+Source text, orientation or graphic classification confirmed through the existing clarification flow is supplied to Main and visual review only for the matching source SHA and visible crop intersection. It resolves source meaning; actual CAD appearance, position and connections still require independent acceptance. Changed facts invalidate related visual caches/detail resolutions without resetting other scopes' usage. Controlled cold recovery retains the bounded repair seed; shared closeups preserve separate conditions and the actual report digest. Existing processes must load these fixes through a controlled saved checkpoint.
+
+In progressive local repair, `cader_review_cad_view` first supplies the current bound source/CAD observation. A new question about an already supplied observation (up to2000 characters) may request one independent reconsideration; it is an untrusted hypothesis, not a new task, scope or requirement. Rephrasing reuses the valid result for the original observation/Native/source-fact epoch. Harness can use the same entry after a completed readonly Main turn that omitted it. Cancellation, invalid reports or Native changes remain pending. A local pass cannot replace retained details, complete windows, global checks or DWG acceptance.
+
+### Location feedback for local geometry coverage refusals
+
+`SOURCE_GEOMETRY_SOURCE_SUPPORT_REQUIRED` may include `source_feedback.coverage_diagnostics`: complete missing/extra pixel counts, the existing allowances and up to16 original-source pixel locations per category (top-left origin, y down). `truncated` means further locations remain. These are neither CAD coordinates, drawing instructions nor acceptance. The adapter checks bounds, counts, capacity, ordering and truncation; legacy reports may omit the field. Individual2px path support and composite1px coverage are distinct checks. Existing tolerances, source roles, topology/ports, Native, vision and complete drawing acceptance remain mandatory.
+
+
+Capture diagnostics: `CAD_CAPTURE_FAILED_FROZEN` means execution or state restoration remains unconfirmed. Preserve the original request and drawing, inspect `/mcp doctor`, and never replay an export, unlock by reconnecting, or accept an existing PNG as verification. If the original backend cannot be queried, obtain operator review of the isolation scope before controlled recovery. `CAD_CAPTURE_PENDING_VERIFICATION` means a native receipt proves no plot mutation or complete restoration, but no acceptable image is available; the Scheduler must still verify it. The two exact historical internal messages map to these diagnostics without rewriting original audits.
+
+
+A reviewed checkpoint retains its MCP output root for subsequent programmatic saves. The filename is preserved; results distinguish `original_requested_path`, the managed request path `requested_path`, and the actual exclusive artifact `path`. `/quality` exposes the requested alias and `managed_requested_path`. Permission checks use the actual managed path; consent for an old alias does not grant a different directory. MCP root binding and overwrite protection remain enforced. A terminal `DWG_SAVE_FAILED` or `DWG_DELIVERY_VERIFICATION_FAILED` takes precedence over an earlier incidental truncated/empty response; original model failures and detailed native diagnostics remain in the audit.
+
+
+Repair observations for candidates shorter than 128 original pixels include 32–64 pixels of context within the same existing parent window. Source/CAD views use the same actual observation frame. Context helps interpret clipped structures; it adds no source resolution, write authority, or final acceptance. Cached observations must cover both the context and their original candidate target; changed user facts visible in that context trigger reassessment.
+
+
+When the user explicitly requests completion of scanned rectangular frame outlines, record the bounded target intent through the user-only confirmation lane:
+
+```text
+/quality clarify {"kind":"geometry","bounds":[100,100,200,180],"classification":"frame-outline-intent","restoration":{"kind":"complete-frames","expected_count":2,"description":"Complete only these frame outlines; do not connect other wires"}}
+/quality resume
+```
+
+Bounds use original source pixels. Count and description must reflect an actual user confirmation; no Agent tool creates this receipt. This version supports axis-aligned rectangular frames with observed corner anchors, at least three supported sides and measured stroke widths. Intent does not classify enclosed glyphs, grant writes or accept a drawing. The original image and ink remain unchanged; proposal support and final residual checks share a receipt-bound expected frame target. Exterior endpoints, original content, two independent source-role observations, serial writes, Native readback, actual visual conditions and final DWG verification remain required. When a queried group covers the entire confirmed scope, an incomplete closed-frame count is refused before expensive Native/source checks with `SOURCE_FRAME_INTENT_INCOMPLETE`. A smaller independently queried group may make partial progress, but the final acknowledged count remains mandatory. Missing frame counts or visual conditions block completion; other wires and global pixel tolerances receive no exemption.
+
+A bounded repair inspection cannot clear an outstanding frame goal simply by passing a comparison against the raw scan. Harness injects the applicable frame conditions into inspection/reassessment, rejects older cached inspections that omitted them, and keeps `source_frame_goal_state` visible to Main. Pending acknowledged targets keep Main planning active; a visual reconsideration cannot waive that program condition. If Main makes no progress, `SOURCE_FRAME_INTENT_PENDING` identifies the remaining goal. Partial or unrelated scopes still retain their original permissions and acceptance rules.
+
+When resuming older checkpoints that already cleared a still-unmet confirmed frame group, Harness migrates its planning route once. It reuses the original fact and records the prior attempts; it does not clear task usage, Native evidence or geometric migration limits. Unrelated nonliteral facts are not reopened, and a pending Native prefix must settle before this routing migration.
+
+Confirmed frame planning uses the exact confirmed target box. Inspection context is separately labeled; padding is not promoted to a repair target. Confirmation loading and Scheduler use the same canonical evidence key so a local seed cannot silently fall back to a whole window. Older frame routing is upgraded once to frame-goal-clearance/2, with all history/use retained. An image tool that exhausts its allowance stays discoverable and returns IMAGE_VIEW_BUDGET_EXHAUSTED; image_catalog.crop_allowed becomes false. This neither grants more images nor new file/CAD access.
+
+
+Quality state uses compact JSON. Geometric replacements retain each distinct ancestral path revision, the complete original group audit and the previous conservative revision count, without multiplying identical history into every descendant. This changes storage only; source/Native/visual gates, quotas and the 256MiB reader limit remain. An older oversized record stays preserved and blocked until a trusted, value-equivalent storage migration is verified; do not truncate history, edit counters or replay drawing to work around it.
+
+
+An optional readonly label hypothesis that fails existing size, membership or confirmed-graphic protection is unavailable, rather than a technical evidence failure. It cannot grant writes; choose another complete, freshly queried child. Resource/provider/source-change/Native failures still pause. A strictly reviewed checkpoint fork can rebind a validated scheduling-only window-visit marker to its new owner, with original manifest provenance. This preserves inspection order only: all old reports, Native/visual acceptance and detail resolutions are retired, and every window/global/DWG condition still needs current verification.
+
+The capability catalog is rebuilt from the current Registry and toolSet for each model request as a current prompt section. Purpose, triggers, input/output contracts and availability remain visible without copying the same long descriptions into every budget snapshot. Available still refreshes active tool names, task phase, budget, images and permissions. Descriptions and old snapshots grant no access: actual schemas, execution guards and quality acceptance remain mandatory.
+
+When a capture, visual call or later readback interrupts review of committed entities, `/quality resume` rechecks the pending entities against actual Native data before continuing the controlled visual review. Missing, empty or previously failed check caches no longer create a circular prerequisite. Native checks persist before visual work; they neither accept the drawing nor replay confirmed writes. Remaining batch review uses `SOURCE_PENDING_BATCH_VERIFICATION_REQUIRED`, while historical errors stay unchanged. Source/owner changes, unknown writes and unfinished prefixes still follow the existing reconciliation rules.
+
+For local geometry repairs, exact historical exterior paths preserved by the compiler use the existing 4096-point reference-index bound, rather than the 256-point bound for new model proposals. Original vertices, width and closure stay intact, without simplification or splitting. New model proposals still allow at most 256 points. Complete membership, exterior equivalence, batch preflight, Native readback and visual review remain mandatory; excess capacity is refused. Existing running processes do not hot-load this change.
+
+
+Available assembles only the current task, budget and image snapshot for each step; actual tool feedback remains in the conversation. Queued continuation results are explicitly program-observed tool evidence, never user approval. Drawing tasks reserve estimated input plus output allowance before each model request, sharing reservations across readers. `TASK_TOKEN_REQUEST_BUDGET_INSUFFICIENT` or `MODEL_REQUEST_ESTIMATE_INVALID` returns control to the Scheduler to preserve progress before provider dispatch. Estimates are not a guaranteed billing bound: actual provider usage, including overruns, remains recorded, and task caps never increase automatically. Completed or failed requests release reservations; checkpoints with nonzero `model_token_reservations` cannot be restored as settled state. Existing processes require controlled version loading; original permission and acceptance gates still apply.
+
+
+For a valid uncertain window pair without a concrete defect, the Harness may reuse an already passing current adjacent pair as context for one independent reconsideration of the same original capture. Original requirements remain identical and the reconsidered pair must explicitly pass; failure, cancellation or continued uncertainty stays pending. Original reports, adjacent bindings and reconsideration results remain auditable. Changed Native/source state, missing valid neighbors or circular evidence cannot release acceptance. This adds no capture or renewed retry allowance, and retained details and full-drawing acceptance remain mandatory.
+
+
+Precisely preserved exterior paths use the existing4096-point contract in both TypeScript and Python source checks; new model proposals remain limited to256 points. Entering another validation layer does not turn historical geometry into a new proposal or simplify/split it. Aggregate resource caps, exterior/interior separation, source coverage, grayscale, topology, Native and visual checks remain mandatory.
+
+
+### User-confirmed source fidelity criteria
+
+For a source-backed progressive task, explicitly choose its acceptance criteria through the user CLI lane:
+
+```text
+/quality clarify {"kind":"fidelity","mode":"engineering","note":"Check engineering content and readability"}
+/quality resume
+```
+
+`engineering` keeps components, exact text/values/units, connections, relative layout, readability and every explicitly requested condition mandatory, including confirmed closed frames. Only unspecified minor font, spacing and lineweight differences without semantic change, obstruction or overlap are advisory. Missing wires, wrong connections, text errors and collisions remain failures. `source-appearance` requests source appearance fidelity. No criterion is assumed automatically.
+
+The receipt binds the original request/source; this is a user decision, never an Agent tool, source observation, write permission or acceptance. Changing mode requires `supersedes` with the current receipt ID; repeating the same mode is idempotent and cannot renew retries. The original manifest/reviews remain unchanged. Resume preserves Native entities, operations, all counters and the original start, invalidates prior visual acceptance and requires fresh criterion-bound window, detail, global and saved-DWG checks. Unknown/frozen writes or unfinished Native prefixes must be resolved first.
+
+Malformed tagged drawing proposals now report validation errors for the selected shape kind, including the precise port-reference path. Original Schema validation remains authoritative; improved diagnostics cannot authorize an invalid call.
+
+Geometry preflight may include `topology_diagnostics` with missing, unexpected or ambiguous boundary raster contacts and failure reasons. Coordinates use the original image and a half-open crop: right/bottom contact pixels are `right-1`/`bottom-1`. These are observations for further source queries, not CAD entity endpoints or connection instructions. Counts are complete; at most16 samples per category are returned and checked by the host. `protected_ports_match` still means protected contacts were observed in the source; the candidate must separately satisfy all source ports, connectivity and other gates.
+
+Source repair views can overlap while path ownership remains separate. If the current owner cannot query a complete object but a neighboring owner passes the existing complete readonly membership gates for the **same localized crop and claim**, Scheduler records `SOURCE_QUERY_OWNER_HANDOFF`, assembles the recipient view and lets Main plan there. Previous queues, report digests, actual usage and failed conditions remain; this does not draw or accept anything. Repeated handoffs cannot renew the recipient queue. Unknown writes, unfinished prefixes, a different active recipient task or exhausted attempt limits prevent handoff. An unavailable legal owner leaves verification pending; no scope expansion or ownership change is allowed. No new user command is required.
+
+
+If a source-only geometry reader reports a clear blank ROI while the same original ROI contains strong contrast against the page-corner background, Harness preserves the initial report and permits at most one fresh independent source reread for that reader, emitting `source.geometry_role_recheck`. Pixel counts detect a contradiction; they do not read text, approve a shape or rewrite a verdict. Literal, uncertain and rejected readings are not replaced. Each actual reread consumes the existing model and source-review budgets; at most two readers can each receive one reread. Remaining disagreement, cancellation, exhausted budget or provider failure returns to Scheduler. Both independent source roles, source support, topology, Native and final visual gates remain mandatory. Historical evidence is unchanged; no new user command is needed.
