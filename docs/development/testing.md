@@ -1162,3 +1162,11 @@ BUG277最终：pnpm typecheck、pnpm test1832/1832（0skip，67149.2578ms）、p
 2026-12-12 / #20：e736adb远端10项CI全部success，原始receipt在continuation-ci-e736adb.json。用户拒绝192续跑并要求保持暂停；manifest/执行账本/保存DWG哈希再次核对不变，专用进程身份仍匹配，无新关闭/保存/恢复/模型调用；原128额度不变。整图验收未通过。
 
 2026-12-13 / #20 / 实际256轮+616M授权：pnpm typecheck通过；pnpm test1953通过/0失败/0skip（58411.7877ms）；pnpm smoke通过（DSH组件，无新真实模型/CAD/full app profile结论）。配置/实际DSH构造/执行审批同界测试覆盖新256与拒绝257，默认3不变。原始细节清单复核648项，原保留计划键无缺失。私有日志correction256-{typecheck,test,smoke}.log；真实CAD只读重新核对进行中。
+
+2026-12-13 / #20：96ddc20 CI10项全success。真实CAD只读再核对3693实体与独立复开一致（232906ms，Saved=true，未知0），关闭前完整Native再次通过，旧专用进程正常退出且0SaveAs。首次require_dead状态查询WinError5失败；原托管会话结束后原检查器与require_dead通过，未绕过MCP守卫，随后签发一次性grant131。原失败保留，根因不作断言；新恢复映射与模型验证待完成。
+
+2026-12-13 / #20 / 第131实机轨迹调查：同组3个实际几何参数在group_ref精确匹配的当前状态下纯编译器重放，均为SOURCE_GEOMETRY_TARGET_OUTSIDE_SCOPE，非源支持拒绝；2个旧状态因perception不符未重建成功，原失败保留。0新模型/0CAD调用/0验收声明，证据attempt-131/preflight-replay-investigation.json。当前源支持两次拒绝分支仍待实机触发。
+
+2026-12-13 / 第131暂停0：真实Native独立只读复开3693逐字段一致（228328ms，Saved=true，未知0），3688基线未变、5退役/5新目标及1已知临时实体对账通过；模型TRANSPORT旧失败保留。预算预留/源事务均清，已有616M/256授权内同连接续跑，保留295137730 tokens/7839步/132轮，0新fork/SaveAs/重放。
+
+2026-12-13 / BUG283 / #20：全量真实轨迹核对两组源支持拒绝交接通过：各第2次明确源支持拒绝(dispatched=false)后主Agent无后续模型步或工具派发，均0Native派发。全部提案数4/3，源支持拒绝2/2，其它拒绝2/1；首次混计断言失败及修正保留，0新API/CAD复演。证明attempt-131/actual-two-source-rejection-handoff-proof.json。此前只查看近期事件遗漏旧记录的结论由此证据替代；整图验收仍未通过。
