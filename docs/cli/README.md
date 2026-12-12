@@ -982,7 +982,7 @@ Before repair planning, the Scheduler verifies pending acknowledged batches and 
 Repair planning receives the current paired reference A and CAD B directly. The source uses the observed source window; CAD uses its observed plot-frame pixel crop. The model need not guess raw PNG offsets, and source coordinates are never applied as CAD pixels. Missing frames or changed evidence remain pending.
 
 
-Conflicting indexed-source label readings produce a visible clarification request with original-pixel bounds and candidate readings. That fact remains pending while other regions may proceed. This user-only command records source facts; it is separate from whole-artifact human acceptance:
+Conflicting indexed-source label readings produce a visible clarification request with original-pixel bounds and candidate readings. An old orientation-only question is retired when a completed Native label migration has fresh independent agreeing readings bound to the same source, exact raw path membership and matching nearby bounds. This creates no user fact or visual acceptance; literal/value disagreements and the original rejection history remain. That fact remains pending while other regions may proceed. This user-only command records source facts; it is separate from whole-artifact human acceptance:
 
 ```text
 /quality clarify

@@ -47,12 +47,29 @@ export function matchingSourceLabelConfirmation(confirmations:SourceLabelConfirm
  if(matches.length>1&&matches.some(c=>c.text!==matches[0]!.text||c.rotation!==matches[0]!.rotation))throw Error('SOURCE_LABEL_CONFIRMATION_CONFLICT');
  return matches.at(-1);
 }
+/** Source-only hint retirement, never a user confirmation or CAD acceptance.
+ * A completed migration retires its raw path membership. Bind the later
+ * consensus to those exact paths, so unrelated/new disagreements stay visible. */
+function resolvedOrientationQuestion(work:any,rejection:any,ids:string[]){
+ const old=rejection.evidence,prior=old?.attempts,box=old?.region_binding?.bounds,paths=old?.region_binding?.paths_sha256;
+ const current=(e:any)=>e?.method==='source-label-source-region/5'&&e.report_schema_revision===SOURCE_LABEL_REPORT_REVISION&&e.orientation_revision===SOURCE_LABEL_ORIENTATION_REVISION;
+ const sameIds=(value:any)=>Array.isArray(value)&&value.every((id:any)=>typeof id==='string')&&value.length===ids.length&&new Set(value).size===value.length&&hash([...value].sort())===hash([...ids].sort());
+ if(!current(old)||!Array.isArray(ids)||!ids.every(id=>typeof id==='string')||!ids.length||ids.length>63||new Set(ids).size!==ids.length||!Array.isArray(prior)||prior.length!==2||prior.some((a:any)=>a.reading?.status!=='clear'||![0,90,180,270].includes(a.reading.rotation))||!sameObservedSourceLiteral(prior[0].reading.text,prior[1].reading.text)||prior[0].reading.rotation===prior[1].reading.rotation||!/^[a-f0-9]{64}$/.test(paths??'')||old.region_binding.source_sha256!==work.source_sha256)return false;
+ return (work.source_label_revisions??[]).some((r:any)=>{
+  const e=r.evidence,p=r.proposal,b=p?.bounds;
+  if(r.complete!==true||r.quality_accepted!==false||r.unknown||r.integrity_failure||r.source_sha256!==work.source_sha256||!/^[a-f0-9]{64}$/.test(r.native_snapshot_sha256??'')||!sameIds(p?.ids)||r.target?.kind!=='text'||r.target.text!==p.text||!sameObservedSourceLiteral(p.text,prior[0].reading.text)||!prior.some((a:any)=>a.reading.rotation===p.rotation))return false;
+  if(!Array.isArray(b)||b.length!==4||!b.every(Number.isFinite)||b[2]<=b[0]||b[3]<=b[1]||!Array.isArray(box)||box.length!==4||!box.every(Number.isFinite)||box[2]<=box[0]||box[3]<=box[1]||b.some((v:number,i:number)=>Math.abs(v-box[i])>8)||b[0]>=box[2]||b[2]<=box[0]||b[1]>=box[3]||b[3]<=box[1])return false;
+  if(!current(e)||e.contract!=='cader-source-label-observation/1'||e.user_resolution||e.source_sha256!==work.source_sha256||e.proposal_sha256!==hash(p)||e.quality_accepted!==false||e.region_binding?.source_sha256!==work.source_sha256||e.region_binding.paths_sha256!==paths||e.region_binding.path_count!==ids.length||!Array.isArray(e.region_binding.bounds)||e.region_binding.bounds.length!==4||hash(e.region_binding.bounds)!==hash(b)||!Array.isArray(e.attempts)||e.attempts.length!==2||new Set(e.attempts.map((a:any)=>a.id)).size!==2)return false;
+  return e.attempts.every((a:any)=>a.id&&a.reading?.status==='clear'&&a.reading.pure_text_region===true&&a.reading.exclusively_label===true&&!a.reading.candidates?.length&&sameObservedSourceLiteral(a.reading.text,p.text)&&a.reading.rotation===p.rotation&&sameIds(a.numeric_preview?.path_ids));
+ });
+}
 export function pendingSourceLabelQuestions(work:any){
  const questions:any[]=[],seen=new Set<string>();
  for(const rejection of [...work?.source_label_rejections??[]].reverse()){
   const e=rejection.evidence,bounds=e?.region_binding?.bounds,readers=e?.attempts;
   if(rejection.source_sha256!==work.source_sha256||!Array.isArray(bounds)||bounds.length!==4||!Array.isArray(readers)||readers.length!==2||readers.some((a:any)=>a.reading?.pure_text_region!==true||a.reading?.exclusively_label!==true)||matchingSourceLabelConfirmation(work.source_label_confirmations??[],work.source_sha256,bounds,{ids:readers[0]?.numeric_preview?.path_ids??[],memberships:work.source_label_confirmation_memberships??[],index_sha256:work.index_sha256}))continue;
   const readIds=readers[0]?.numeric_preview?.path_ids??[];if(readIds.length&&(work.source_label_revisions??[]).some((r:any)=>r.complete&&r.source_sha256===work.source_sha256&&r.evidence?.user_resolution&&(work.source_label_confirmations??[]).some((f:SourceLabelConfirmation)=>f.receipt_id===r.evidence.user_resolution.confirmation_id)&&hash([...r.proposal.ids].sort())===hash([...readIds].sort())))continue;
+  if(resolvedOrientationQuestion(work,rejection,readIds))continue;
   const spacingOnly=e.method==='source-label-source-region/5'&&e.report_schema_revision===SOURCE_LABEL_REPORT_REVISION&&e.orientation_revision===SOURCE_LABEL_ORIENTATION_REVISION&&readers.every((a:any)=>a.reading.status==='clear')&&sameObservedSourceLiteral(readers[0].reading.text,readers[1].reading.text);
   if((readers[0].reading.text===readers[1].reading.text||spacingOnly)&&readers[0].reading.rotation===readers[1].reading.rotation)continue;
   const key=hash(bounds);if(seen.has(key))continue;seen.add(key);
