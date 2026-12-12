@@ -118,8 +118,20 @@ export async function runTask(root: string, input: { task: string; mcpPath?: str
       const selection=progressiveDrawingSelection(input.originalTask??input.task,input.referenceTask?.image);
       let progressive=qualityEnabled&&Boolean(input.qualityResume?.progressive||selection.selected),globalGateFallback=false;
       let qualityResume=input.qualityResume;
-      if(progressive&&!input.skill)input.skill='progressive-drawing';
-      if(progressive)events.push({type:'skill.selected',name:'progressive-drawing',mode:'automatic',reason:selection.reason});
+      const selectSkill=(name:string,reason:string)=>{
+        const event={type:'skill.selected',name,mode:'automatic',reason};
+        events.push(event);input.onEvent?.(event);
+      };
+      if(progressive){
+        input.skill??='progressive-drawing';
+        selectSkill('progressive-drawing',qualityResume?.progressive?'progressive-checkpoint':selection.reason);
+      }else if(!input.skill&&input.image){
+        input.skill='cad-redraw-review';
+        selectSkill(input.skill,'reference-image');
+      }else if(!input.skill&&qualityEnabled){
+        input.skill='cad-execution';
+        selectSkill(input.skill,'cad-quality-workflow');
+      }
       const executeQuality=(activeRuntime?:Awaited<ReturnType<typeof createLiveRuntime>>)=>(progressive?runProgressiveTask:runQualityTask)({runtime:activeRuntime,root,profile:config.runtime.main_profile,task:input.originalTask??input.task,
         owner:input.executionOwner!,signal:input.signal,confirm:input.confirmTask,resume:qualityResume,referenceTask:input.referenceTask,alwaysVisual:input.alwaysVisual,
         onState:state=>{currentTaskState=state;},
@@ -151,8 +163,7 @@ export async function runTask(root: string, input: { task: string; mcpPath?: str
           // Same task, source and LIVE runtime: reservations/time are already
           // cumulative, so never restore/reset the active budget a second time.
           qualityResume={...quality,budget:undefined,progressive:null};progressive=true;globalGateFallback=true;input.skill='progressive-drawing';
-          const selected={type:'skill.selected',name:'progressive-drawing',mode:'automatic',reason:'whole-reference-gate-failed'};
-          events.push(selected);input.onEvent?.(selected);
+          selectSkill('progressive-drawing','whole-reference-gate-failed');
           const handoff={type:'task.progressive_fallback',reason:quality.failure!.code,native_writes_replayed:false,budget_reset:false};events.push(handoff);input.onEvent?.(handoff);
           quality=await executeQuality(runtime);
         }

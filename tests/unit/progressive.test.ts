@@ -100,7 +100,7 @@ async function fixture(extra:{truncation?:'recover'|'readback-fail';badBatch?:bo
   if(extra.scopeReconcile)(runtime as any).reassessCadView=async(question:string,imageRef:string)=>{reconciliations++;const result=await runtime.reviewCadView(question);return {...result,image_ref:imageRef};};
   const options:any={runtime,owner,task:requestTask,root:process.cwd(),profile:'MainAgent',persist:async(s:unknown)=>{saved=structuredClone(s);states.push(saved);},emit:(e:unknown)=>events.push(e)};
   if(extra.partial)options.referenceTask={request:requestTask,image:{path:'benchmark/fixtures/vision-calibration.png',sha256:sourceHash,width:extra.denseLimit?4096:pixels.width,height:extra.denseLimit?4096:pixels.height},outputPath:'.cader/tests/fixture-pending.dwg',freshDrawing:true};
-  const report=extra.taskReport?await runTask(process.cwd(),{task:requestTask,referenceTask:options.referenceTask,executionOwner:owner as never,executionTools:owner.definitions() as never,executionState:facts as never,permissionMode:'ask'},async()=>{factories++;return runtime as never;}):undefined;
+  const report=extra.taskReport?await runTask(process.cwd(),{task:requestTask,referenceTask:options.referenceTask,executionOwner:owner as never,executionTools:owner.definitions() as never,executionState:facts as never,permissionMode:'ask',onEvent:e=>events.push(e)},async()=>{factories++;return runtime as never;}):undefined;
   const result=report?.quality??await runProgressiveTask(options);
   return {result:result!,report,states,events,options,owner,entities,draws:()=>draws,views:()=>views,inspections:()=>inspections,recoveryReads:()=>recoveryReads,reconciliations:()=>reconciliations,factories:()=>factories,saved:()=>saved};
 }
@@ -111,6 +111,9 @@ test('independent complete acceptance supersedes an intermediate truncated model
 
 test('small-image global Gate failure selects progressive workflow once on the same live task and runtime',async()=>{
   const f=await fixture({taskReport:true,partial:true,taskText:'复现这张图纸并保存DWG。'});assert.ok(f.report!.quality!.progressive);assert.equal(f.factories(),1);assert.equal(f.draws(),0);assert.ok(f.inspections()>1);assert.ok(f.report!.quality!.progressive!.plan);
+  assert.deepEqual(f.events.filter(e=>e.type==='skill.selected').map(e=>[e.name,e.reason]),[
+    ['cad-redraw-review','reference-image'],['progressive-drawing','whole-reference-gate-failed'],
+  ]);
   const initial=JSON.parse(await readFile(resolve(f.report!.runDirectory,'quality-global-attempt.json'),'utf8'));assert.equal(initial.task_id,f.report!.quality!.task_id);assert.equal(initial.failure.code,'REFERENCE_INSPECTION_FAILED');assert.equal(initial.execution.operations.length,0);assert.equal(f.report!.quality!.quality_accepted,false);
   const existing=await fixture({taskReport:true,partial:true,taskText:'复现这张图纸并保存DWG。',priorNative:true});assert.equal(existing.report!.quality!.progressive,null);assert.equal(existing.draws(),0);
 });

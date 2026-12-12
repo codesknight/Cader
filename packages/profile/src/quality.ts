@@ -631,8 +631,11 @@ export async function runQualityTask(options: {
       await enter('blocked');
       return state();
     }
-    if(options.root && plan.domain === 'electrical-schematic')
+    if(options.root && plan.domain === 'electrical-schematic'){
       guidance = await (await loadSkills(options.root)).read('electrical-quality', 'main');
+      options.emit({type:'skill.loaded',name:'electrical-quality',resource:null,role:'main',mode:'domain-guidance',
+        sha256:createHash('sha256').update(guidance).digest('hex')});
+    }
     if(!await owner.authorizeTask(taskId, plan, options.confirm,referenceTask,maxRounds)) {
       await enter('blocked');
       return state();

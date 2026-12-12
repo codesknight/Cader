@@ -28,7 +28,7 @@ configs/
 `prompts/static/` 管稳定角色规则；`skills/` 管按需加载的指引。
 Available 仍由运行时按当前模型、工具 schema、Skill 目录和预算动态组装，不保存易过期的工具清单。
 Skill 清单显式列出 name、description、roles、mode 与 resource ID → Markdown 路径。
-当前 cad-inspection 对全部角色可见；cad-redraw-review 仅对 main / vision 可见。
+当前 `cad-inspection` 对 main、vision、subagent 可见。`cad-execution` 对 main 可见。`cad-redraw-review`、`electrical-quality`、`progressive-drawing` 对 main 和 vision 可见。角色可见性决定可读取范围，实际任务由能力目录和 Scheduler 按工作流与阶段装配。自动选择规则见[中文 CLI 手册](../cli/README.zh-CN.md#使用-skill-与专业指导)。
 未注册目录不会自动被发现；资源只能按注册 ID 加载，不执行文件或开放新工具。
 加载器拒绝重复名称、错误角色、额外 command 字段、越界路径/链接及超过 64 KiB 的资源；
 SKILL.md frontmatter 的 name 必须与清单一致。清单是发现元数据的来源，正文是按需上下文。

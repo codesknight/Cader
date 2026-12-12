@@ -468,7 +468,17 @@ MCP 配置路径以 Cader 配置根目录为基准，须在其中。普通 profi
 评估 @benchmark/fixtures/vision-calibration.png，区分可确认事实与未知信息。
 ```
 
-当前内置 `cad-inspection` 与 `cad-redraw-review`。新增 Skill 需要显式注册，复制一个目录不会自动加载。
+| 内置 Skill | 选择方式 |
+| --- | --- |
+| `progressive-drawing` | 大图、复杂任务、显式分阶段、渐进式检查点续跑，或符合条件的整图源门失败时自动启用。主 Agent 和 VisionAgent 按阶段加载资料。 |
+| `cad-execution` | 无参考图、未手动指定 Skill 时，作为 CAD 质量流程的默认指导。 |
+| `cad-redraw-review` | 渐进式路径之外，有授权图像且未手动指定 Skill 的任务默认加载。 |
+| `electrical-quality` | 验收计划识别为电气原理图后加载的领域指导。 |
+| `cad-inspection` | 主 Agent、通用子 Agent 和视觉角色可按需读取，指导只读 CAD 检查。 |
+
+`/skills list` 显示当前角色可见的 Skill，`/skills use <名称>` 设置手动预加载，`/skills off` 清除手动选择。Scheduler 会继续加载任务当前阶段必需的资料。新增 Skill 须在目录中显式注册。
+
+渐进式修正中，同一几何组在一个修正回合内第二次因源图支持不足被拒绝时，程序在该提案派发 CAD 前交回 Scheduler，保留该组待验状态，并继续可处理的其他范围。
 Skill 和专业指导用于规划与检查，不授予 Shell、COM 或 CAD 写权限。详细配置见[模型与 MCP 指南](../development/model-configuration.md)。
 
 <a id="commands"></a>

@@ -468,7 +468,17 @@ Managed checkpoint services may configure `checkpoint_timeout_ms: 600000` (1000â
 Assess @benchmark/fixtures/vision-calibration.png, separating observable facts from unknowns.
 ```
 
-Bundled skills are `cad-inspection` and `cad-redraw-review`. New skills require explicit registration; copying a folder does not activate it.
+| Bundled skill | Selection |
+| --- | --- |
+| `progressive-drawing` | Selected for large or complex drawing requests, explicit staging, progressive checkpoint resumption, and eligible whole-reference planning failures. MainAgent and VisionAgent load the relevant resources by stage. |
+| `cad-execution` | Default for the CAD quality workflow without a reference image when no skill is selected explicitly. |
+| `cad-redraw-review` | Default for authorized image tasks outside the progressive workflow when no skill is selected explicitly. |
+| `electrical-quality` | Domain guidance after the acceptance plan identifies an electrical schematic. |
+| `cad-inspection` | Available on demand to the main, subagent and vision roles for read-only CAD inspection. |
+
+`/skills list` shows role-visible skills. `/skills use <name>` sets a manual preload, and `/skills off` clears it. The Scheduler still loads the resources required by the task and stage. New skills require explicit catalog registration.
+
+During progressive repair, the second source-support refusal for the same geometry group in a repair turn returns control to the Scheduler before any CAD dispatch for that proposal. The failed group stays pending and other eligible scopes can continue.
 Skill and domain guidance support planning and checking, without Shell, COM or CAD write permission. See the [model and MCP guide](../development/model-configuration.md) for configuration details.
 
 <a id="commands"></a>

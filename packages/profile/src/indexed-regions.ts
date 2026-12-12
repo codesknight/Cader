@@ -858,11 +858,12 @@ export async function runIndexedRegions(c: Context) {
                 return{allowed,reason:allowed?'SOURCE_PREFLIGHT_REPLAN_SAME_OWNER':'SOURCE_PLANNING_HANDOFF_REQUIRED'};
             }}});
             await sync();if(owner.facts().frozen)throw Error('CAD_WRITE_FROZEN');
+            const sourceProposalsRejected=repairResult?.handoff?.code==='SOURCE_GEOMETRY_GROUP_SOURCE_REJECTIONS';
             const noRepairWrites=()=>!owner.facts().operations.slice(mark).some(op=>op.outcome==='committed')&&!work.active_batch&&!work.pending_source_label&&!work.pending_source_geometry&&!Object.values(work.items).some(s=>s.pending_path_revision);
             // Main's readonly explanation is NOT acceptance. If it omitted the
             // offered controlled entry, return its bounded hypothesis to the
             // SAME independent entry once, retaining all earlier reports.
-            if(!sourceFrameRepairState(index,work,repairBox).some(f=>f.status==='pending')&&!scopePass(currentObservation)&&!reassessmentRequested&&currentObservation&&repairResult?.status==='succeeded'&&repairResult.text?.trim()&&!evidenceFailed&&noRepairWrites()&&typeof runtime.reassessCadView==='function'){
+            if(!sourceProposalsRejected&&!sourceFrameRepairState(index,work,repairBox).some(f=>f.status==='pending')&&!scopePass(currentObservation)&&!reassessmentRequested&&currentObservation&&repairResult?.status==='succeeded'&&repairResult.text?.trim()&&!evidenceFailed&&noRepairWrites()&&typeof runtime.reassessCadView==='function'){
                 const stopBeforeReview=runtime.executionStop();if(stopBeforeReview)throw Error(stopBeforeReview);
                 await inspectRepair('Main只读复核假设（未验证，不授予通过）：'+repairResult.text.slice(0,1500));
                 c.emit({type:'task.source_readonly_reassessment',region:region.id,automatic:true,quality_accepted:false});
@@ -885,7 +886,7 @@ export async function runIndexedRegions(c: Context) {
             }
             region.source_path_repair_requested=false;
             const changed=owner.facts().operations.slice(mark).some(op=>op.outcome==='committed');
-            (region.source_path_group_history??=[]).push({evidence_sha256:repairEvidence,round:group.round,cursor:group.cursor,outcome:changed?'native_prefix_changed':'no_native_progress'});
+            (region.source_path_group_history??=[]).push({evidence_sha256:repairEvidence,round:group.round,cursor:group.cursor,outcome:changed?'native_prefix_changed':sourceProposalsRejected?'source_proposals_rejected':'no_native_progress'});
             if(!group.attempted.includes(group.cursor))group.attempted.push(group.cursor);
             group.pass_attempts=(group.pass_attempts??0)+1;if(changed)group.native_progress=(group.native_progress??0)+1;
             work.repair_owner_cursor=region.id;
