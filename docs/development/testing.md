@@ -1182,3 +1182,12 @@ BUG277最终：pnpm typecheck、pnpm test1832/1832（0skip，67149.2578ms）、p
 
 
 2026-12-13 / #20 / 第132真实模型+CAD首次标注迁移回归：真实自主提案后1条TEXT创建、31条旧路径删除全committed/native_acknowledged，事务前缀清空、3663当前源映射、0未知。新局部视觉实际报告VISUAL_REPORT_PASS，0中间Native派发；前后证明绑定不可变quality、账本及事件前缀。35窗口因Native变更重新待验，尚未最终保存独立复开，不作完整验收。没有新确定性模型或固定绘图序列。
+
+
+第132轮第139修正回合：真实模型另完成第2区单条路径替换，1条折线创建、1个旧路径删除均原生确认，path_revision.complete=true，仍3663当前源实体，未知0。北京时间04:37:13新的局部视觉VISUAL_REPORT_PASS，证明及不可变quality留first-path-repair-complete-proof.json。聊天最初按稍后调度活跃区将归属写为第9区，实体成员核对显示第2区，已主动更正并存owner-correction证据；原路径修正与通过证据保持。整图和最终新DWG保存独立复开仍未通过，继续原累计额度。
+
+
+第132轮第140修正回合又完成第9区不同路径的替换：第二条新折线及对应旧路径删除已原生确认，revision.complete=true；第2区第一条新路径仍在，不是同一路径重复替换。北京时间05:01:36新的局部视觉VISUAL_REPORT_PASS，待执行前缀清空、当前3663源实体、0未知。不可变quality与事件前缀证明second-path-replacement-complete-proof.json同时绑定实际实体归属及首路径仍有效；整窗/全局与最终保存复开仍待验。
+
+
+第132轮第140回合后续，第9区两个源路径新增Native折线并完成批次视觉核验，均work item.status=verified，不是整窗通过。当前已确认创建1TEXT/4折线、删除33，完整回执集合从初始3693映射精确推导到3665当前源实体，0未对账或临时实体，未知0。不可变quality和累计回执集合核对存additional-two-polylines-complete-proof.json；最初辅助审计以字符串直接匹配混合数值/字符串ID失败，改为两侧统一字符串后精确集合仍相等，旧辅助脚本及失败保留。未放宽源/Native/视觉门，未调用额外模型或CAD。最终保存独立复开仍待验。
