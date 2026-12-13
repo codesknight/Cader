@@ -101,6 +101,13 @@ export interface SourceGeometrySupportReport {
         not_source_approval: true;
     };
     source_observations?: {contract:'source-axis-observations/1';coordinate_system:'original-source-pixels';min_run_pixels:number;truncated:boolean;runs:{axis:'horizontal'|'vertical';start:Point;end:Point;thickness:number;pixels:number;effective_ink_width?:number}[];not_source_approval:true};
+    source_circle_observations?: {
+        contract:'source-circle-observations/1';coordinate_system:'original-source-pixels';sample_count:256;
+        detected_count:number;evaluated_count:number;measured_count:number;truncated:boolean;
+        candidates:{center:Point;radius:number;effective_ink_width:number;observable_angles:number;
+            supported_angles:number;support_fraction:number;fit_residual_pixels:number;extent_inside_bounds:boolean}[];
+        not_source_approval:true;meaning:string;
+    };
     ink_fidelity?: {contract:'source-grayscale-ink-mass/1';source_mass:number;proposal_mass:number;ratio:number|null;interior_margin:number;supersampling:16;matched:boolean;not_source_approval:true};
     path_checks: {
         id: string;
@@ -175,6 +182,13 @@ export function parseSourceGeometrySupport(value: unknown, input: SourceGeometry
         const m=r.source_observations,point=(p:Point)=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&p[0]>=b[0]&&p[0]<b[2]&&p[1]>=b[1]&&p[1]<b[3];
         if(!m||m.contract!=='source-axis-observations/1'||m.coordinate_system!=='original-source-pixels'||m.not_source_approval!==true||!Number.isSafeInteger(m.min_run_pixels)||m.min_run_pixels<3||m.min_run_pixels>11||typeof m.truncated!=='boolean'||!Array.isArray(m.runs)||m.runs.length>64||m.runs.some(v=>!['horizontal','vertical'].includes(v.axis)||!point(v.start)||!point(v.end)||!Number.isSafeInteger(v.thickness)||v.thickness<1||v.thickness>Math.max(b[2]-b[0],b[3]-b[1])||!integer(v.pixels)||v.pixels>area||v.pixels===0||(v.axis==='horizontal'?(v.start[1]!==v.end[1]||v.end[0]-v.start[0]+1<m.min_run_pixels):(v.start[0]!==v.end[0]||v.end[1]-v.start[1]+1<m.min_run_pixels))))throw Error('SOURCE_GEOMETRY_OBSERVATIONS_INVALID');
         if(m.runs.some(v=>v.effective_ink_width!==undefined&&(!Number.isFinite(v.effective_ink_width)||v.effective_ink_width<=0||v.effective_ink_width>v.thickness)))throw Error('SOURCE_GEOMETRY_EFFECTIVE_WIDTH_INVALID');
+    }
+    if(r.source_circle_observations!==undefined){
+        const m=r.source_circle_observations,positive=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>0;
+        if(!input.observations_only||input.items.length||r.geometry_supported||!m||m.contract!=='source-circle-observations/1'||m.coordinate_system!=='original-source-pixels'||m.sample_count!==256||m.not_source_approval!==true||typeof m.meaning!=='string'||!m.meaning||!integer(m.detected_count)||!integer(m.evaluated_count)||m.evaluated_count!==Math.min(64,m.detected_count)||!integer(m.measured_count)||m.measured_count>m.evaluated_count||!Array.isArray(m.candidates)||m.candidates.length!==Math.min(16,m.measured_count)||m.truncated!==(m.detected_count>m.evaluated_count||m.measured_count>m.candidates.length))throw Error('SOURCE_CIRCLE_OBSERVATIONS_INVALID');
+        for(const c of m.candidates){
+            if(!c||!Array.isArray(c.center)||c.center.length!==2||!c.center.every(Number.isFinite)||c.center[0]<b[0]||c.center[0]>=b[2]||c.center[1]<b[1]||c.center[1]>=b[3]||!positive(c.radius)||c.radius>Math.max(b[2]-b[0],b[3]-b[1])||!positive(c.effective_ink_width)||c.effective_ink_width<.25||c.effective_ink_width>20||!integer(c.observable_angles)||c.observable_angles<1||c.observable_angles>256||!integer(c.supported_angles)||c.supported_angles>c.observable_angles||!Number.isFinite(c.support_fraction)||Math.abs(c.support_fraction-c.supported_angles/c.observable_angles)>1e-9||!Number.isFinite(c.fit_residual_pixels)||c.fit_residual_pixels<0||c.fit_residual_pixels>3||c.extent_inside_bounds!==(c.center[0]-c.radius>=b[0]&&c.center[0]+c.radius<b[2]&&c.center[1]-c.radius>=b[1]&&c.center[1]+c.radius<b[3]))throw Error('SOURCE_CIRCLE_OBSERVATIONS_INVALID');
+        }
     }
     if(r.ink_fidelity!==undefined){const f=r.ink_fidelity,finite=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=area;
         if(!f||f.contract!=='source-grayscale-ink-mass/1'||f.not_source_approval!==true||f.supersampling!==16||!finite(f.source_mass)||!finite(f.proposal_mass)||!integer(f.interior_margin)||f.interior_margin*2>=Math.min(b[2]-b[0],b[3]-b[1])||typeof f.matched!=='boolean'||(f.source_mass===0?f.ratio!==null:typeof f.ratio!=='number'||!Number.isFinite(f.ratio)||Math.abs(f.ratio-f.proposal_mass/f.source_mass)>1e-9)||f.matched!==(f.ratio!==null&&f.ratio>=.7&&f.ratio<=1.35)||r.geometry_supported&&!f.matched)throw Error('SOURCE_GEOMETRY_INK_FIDELITY_INVALID');

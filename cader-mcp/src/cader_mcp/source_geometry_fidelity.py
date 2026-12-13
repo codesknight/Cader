@@ -36,6 +36,9 @@ def geometry_fidelity(image_path, request):
     left, top, right, bottom = request["bounds"]
     density = np.clip((background - image[top:bottom, left:right].astype(float)) / background, 0, 1)
     if observations:
+        from .source_circle_observations import source_circle_observations
+
+        report["source_circle_observations"] = source_circle_observations(density, left, top)
         for run in report["source_observations"]["runs"]:
             x0, y0 = run["start"]
             x1, y1 = run["end"]

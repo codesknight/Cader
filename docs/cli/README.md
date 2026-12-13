@@ -1,5 +1,7 @@
 # Cader CLI User Guide
 
+Controlled `cader_source_geometry_group` queries may offer `measured_circle_hypotheses` beside line measurements. These are incomplete, unclassified source-pixel measurements, including measured grayscale widths; glyphs and false detections remain possible. Only complete in-bounds circles become optional shape hypotheses. Omitted extents and detection limits stay explicit, with no clamping, automatic scope expansion or selected drawing plan. Main chooses a complete proposal, including other strokes; retained Native members still undergo combined source support. Source roles, coverage/grayscale/topology, Native, permissions, budgets and actual visual acceptance remain required.
+
 
 During a complete-source sweep, a valid independently located failure in an actual bound local source/CAD pair can return control to Scheduler before the rest of that failed window is checked. Unseen parts and retained details remain pending; the partial bundle cannot pass acceptance. Scheduler still obtains the fresh Native post-query before routing a controlled repair. Guess-only locations, uncertainty or invalid capture bindings cannot use this route. Post-edit local verification and final complete-window/global/DWG checks remain required.
 
