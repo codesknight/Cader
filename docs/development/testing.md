@@ -1224,3 +1224,7 @@ audit-second-label-visual133.py进一步只读核对通过：新TEXT当前verifi
 候选完整验证：`pnpm typecheck`通过；`pnpm test`1998 passed/0 failed/0 skipped（203308ms）；`pnpm smoke` exit0且realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false。`uv run --project cader-mcp --frozen pytest -q cader-mcp/tests`211 passed（115.21s，Windows已安装vision依赖）；`uv run --project cader-mcp --extra vision --frozen ruff check cader-mcp`及`ruff format --check cader-mcp`均通过；`uv run --project cader-mcp --frozen cader-mcp smoke` exit0/ok=true/discovery+round_trip+error_propagation全true，保留pydantic-settings Field lifespan forward-reference环境警告。日志位于隔离worktree私有.cader/runs/circle-validation/。CI及真实模型/AutoCAD候选联合验证尚待执行，活动原版的真实新标签迁移不能归因于候选。
 
 06a4cd4候选分支5项push CI全部success（新分支没有PR双触发，实际5项，不能写成10项）。最终模块原图私有探测重跑仍为4测量候选/0模型/CAD，仅组件。活动原版第三标签迁移的只读回执集合/当前源索引归属核对通过，10退役+1TEXT后3626实体、0未知；绑定scope的18:49:57局部VISUAL_REPORT_PASS与当前实体/可见可读覆盖pass一致。两个证明及原始quality保留，未做候选真实联调或整图验收。
+# 2026-12-13 / #20 新版真实冷加载与原始大图续跑134
+
+此前候选1998项Node/211项Python、typecheck/Ruff/两类smoke及15项同提交CI全部通过，范围仍按各组件标注。新增实际运行证据：用户绑定批准的正常关闭（SaveAs=0、force-kill=0），3626实体保存独立完整Native复开一致；134一次性MCP受控恢复，实体/源图/事实/700条细节条件及原累计用量连续性门通过，旧视觉全部退役。真实Main/Vision加载新版资源、真实只读几何组查询返回4圆候选；真实单路径创建/删除完整、19:44:03局部视觉通过。审计脚本只读文件，0额外模型/CAD调用。详见[实际证据和限制](2026-12-13-checkpoint133-pass2.md)。未声称圆组、35窗口/全局或新最终DWG验收通过。
+
