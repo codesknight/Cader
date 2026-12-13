@@ -70,6 +70,31 @@ for (const verdict of ['pass', 'fail', 'uncertain']) test('rephrasing cannot obt
   assert.equal(f.history.filter(h => h.reassessment).length, 1);
 });
 
+for(const verdict of ['pass','fail','uncertain'])test('overlapping repair histories share the existing same-epoch reconsideration: '+verdict,async()=>{
+  const f=fixture();f.verdict(verdict);const first=await reassessSourceRepair(f.options);
+  const originalFailure=f.history[0].review,history:any[]=[],prior=sourceDigest(f.history);
+  let duplicateDispatches=0;
+  f.runtime.reassessCadView=async()=>{duplicateDispatches++;throw Error('CAD_REVIEW_REUSE_DENIED');};
+  const next=await reassessSourceRepair({...f.options,history,reports:[originalFailure],question:'A different owner crop asks about the same unchanged evidence.'});
+  assert.equal(next.reused,true);assert.equal(duplicateDispatches,0);assert.equal(f.captures,1);assert.equal(f.reassessments,1);
+  assert.equal(sourceDigest(next.review),sourceDigest(first.review));assert.equal(next.review.structured!.verdict,verdict);
+  assert.equal(sourceDigest(f.history),prior,'original owner reservation/report must stay unchanged');
+  assert.equal(history.filter(h=>h.reassessment).length,0,'sharing must not invent a second model receipt');
+  assert.equal(f.history.at(-1).quality_accepted,false);
+});
+
+test('failed same-epoch reconsideration is not retried by switching repair histories',async()=>{
+  const f=fixture();f.error('QUOTA');await assert.rejects(reassessSourceRepair(f.options),/QUOTA/);
+  const originalFailure=f.history[0].review;f.error();
+  await assert.rejects(reassessSourceRepair({...f.options,history:[],reports:[originalFailure]}),/ALREADY_ATTEMPTED/);
+  assert.equal(f.reassessments,1);assert.equal(f.history.at(-1).reassessment.request_status,'failed');
+});
+
+test('a different runtime cannot borrow another runtime capture reservation',async()=>{
+  const a=fixture(),b=fixture();await reassessSourceRepair(a.options);await reassessSourceRepair(b.options);
+  assert.equal(a.reassessments,1);assert.equal(b.reassessments,1);assert.equal(b.captures,1);
+});
+
 for (const fault of ['quota', 'native', 'invalid', 'pixels']) test('failed reconsideration remains pending: ' + fault, async () => {
   const f = fixture(), base = f.runtime.reassessCadView;
   if (fault === 'quota') f.error('QUOTA');

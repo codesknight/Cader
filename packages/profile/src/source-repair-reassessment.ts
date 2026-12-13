@@ -12,6 +12,11 @@ type Options = Parameters<typeof inspectSourceRepair>[0] & {
   runtime: Parameters<typeof inspectSourceRepair>[0]['runtime'] & Partial<Pick<Runtime, 'reassessCadView'>>;
 };
 
+// A verified capture may cover overlapping owner repair crops. Its single
+// reconsideration belongs to this runtime/evidence epoch, not one region's
+// history array. The original persisted reservation remains authoritative.
+const runtimeReassessments = new WeakMap<Options['runtime'],Map<string,SourceRepairInspection>>();
+
 /** Readback facts, not inferred source meaning or permission to edit. */
 function nativeFacts(options: Options, entities: Record<string, any>[], snapshot: string) {
   const {index, tile, crop, document} = options;
@@ -80,7 +85,11 @@ export async function reassessSourceRepair(options: Options) {
   const epoch = sourceDigest({contract: 'source-repair-reassessment/1', scope: scope.id, basis_report: basisReport,
     source: options.index.source.sha256, snapshot: beforeSha, image: evidence.sha256,
     requirements: base.requirements, facts: facts?.sha256 ?? null, document: options.document});
-  const previous = options.history.find(h => h.reassessment?.epoch_sha256 === epoch && h.reassessment.request_status !== 'deferred_budget');
+  let shared=runtimeReassessments.get(options.runtime);
+  if(!shared){shared=new Map();runtimeReassessments.set(options.runtime,shared);}
+  const sharedEntry=shared.get(epoch);
+  const previous = options.history.find(h => h.reassessment?.epoch_sha256 === epoch && h.reassessment.request_status !== 'deferred_budget')??
+    (sharedEntry?.reassessment?.request_status!=='deferred_budget'?sharedEntry:undefined);
   if (previous) {
     if (previous.reassessment?.request_status !== 'completed' || !previous.usable_for_replanning ||
       !await options.runtime.isCadReviewCurrent(previous.review)) {
@@ -95,6 +104,7 @@ export async function reassessSourceRepair(options: Options) {
     reassessment: {epoch_sha256: epoch, question_sha256: sourceDigest(question),
       basis_image_sha256: evidence.sha256, request_status: 'requested'}};
   options.history.push(entry);
+  shared.set(epoch,entry);
   await options.persist();
   try {
     const {reassessment_context: _old, ...original} = base;
