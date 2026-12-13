@@ -1230,3 +1230,6 @@ audit-second-label-visual133.py进一步只读核对通过：新TEXT当前verifi
 
 后续实机补证：真实Main精确选择4圆测量，组合源覆盖仍缺183像素（允许17）而保持拒绝；同组2次SOURCE_GEOMETRY_SOURCE_SUPPORT_REQUIRED及1次端口引用错误，第二次明确源拒绝后立即交接，Actor后续模型/工具0。外部QUOTA后正常保存，独立完整Native只读核对211219ms通过：Saved=true、3626逐字段一致、0未知。官方账户is_available=false是外部阻塞，330888493 tokens/8693步/151修正与全部上限/原时钟保持；该实机行为验证与局部修订不等于35窗口或全局验收。
 
+2026-12-13 / BUG285候选：新增排序组件回归，覆盖35窗口中3当前失败/32旧提示的实际结构、继续核验及同owner表示修订、不匹配绑定、历史不变。该fixture只验证排序，不是模拟模型或整图CAD验收。完整typecheck/test/smoke、CI和真实原轨迹/冷加载证据待核对；实施见2026-12-13-window-review-freshness.md。
+
+BUG285本地检查完成：pnpm typecheck通过；新增8项回归通过，pnpm test 2006/2006、0skip（63915.9327ms），pnpm smoke退出0且3项真实评估标志均false。实际134 manifest只读重排证明32个仅旧提示窗口优先于3个当前访问窗口，0模型/0CAD、不改变任何通过状态。CI/实际冷加载未执行不得标为整图或实机修复通过。

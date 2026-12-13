@@ -11,6 +11,15 @@ const hash=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('h
 export function sourceWindowVisitKey(v:SourceWindowVisitIdentity){
  return hash({contract:'source-window-visit/1',region:v.region,view:v.view,source:v.source,request:v.request,connection:v.connection,native_target:v.native_target,document:v.document});
 }
+/** Scheduling only: an old owner's rebound hint cannot stand in for a fresh
+ * window inspection on this connection. Retain its history between unseen
+ * windows and windows already inspected by the current owner. */
+export function sourceWindowReviewPriority(region:{window_review?:unknown;source_window_visit?:SourceWindowVisit},expectedBinding:string):0|1|2{
+ if(region.window_review)return 2;
+ const visit=region.source_window_visit;
+ if(!visit||visit.purpose!=='scheduling-only'||visit.binding_sha256!==expectedBinding)return 0;
+ return visit.reviewed_fork_origin?1:2;
+}
 /** Call only AFTER the existing reviewed checkpoint and complete new Native
  * mapping gates. Rebind ordering metadata; every old acceptance is retired. */
 export function rebindReviewedSourceWindowVisit(marker:SourceWindowVisit|undefined,old:SourceWindowVisitIdentity,next:SourceWindowVisitIdentity,manifest:string):SourceWindowVisit|undefined{

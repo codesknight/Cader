@@ -140,6 +140,6 @@ export {scopedSourceUserFacts} from './source-user-facts.js';
 
 export {sourcePathRevisionCount,uniqueSourcePathRevisions,sourceGeometryPathHistory} from './source-path-history.js';
 
-export {sourceWindowVisitKey,rebindReviewedSourceWindowVisit} from './source-window-visit.js';
+export {sourceWindowVisitKey,rebindReviewedSourceWindowVisit,sourceWindowReviewPriority} from './source-window-visit.js';
 export {isSourceLabelHypothesisRefusal} from './source-label-query-refusal.js';
 export {recordSourceFidelityConfirmation,loadSourceFidelityConfirmations,assertSourceFidelityConfirmation,activeSourceFidelityConfirmation,sourceFidelityDescription}from'./source-fidelity-confirmation.js';

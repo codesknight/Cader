@@ -1,5 +1,5 @@
 import {isSourceLabelHypothesisRefusal} from './source-label-query-refusal.js';
-import {sourceWindowVisitKey} from './source-window-visit.js';
+import {sourceWindowVisitKey,sourceWindowReviewPriority} from './source-window-visit.js';
 import {sourcePathRevisionCount} from './source-path-history.js';
 import{SOURCE_GROUNDING_REVISION}from'@cader/dsh-adapter';
 import{scopedGeometryClassifications}from'@cader/dsh-adapter';
@@ -1064,8 +1064,7 @@ export async function runIndexedRegions(c: Context) {
     // repair of the first failed window resets every window to "unseen" and
     // permanently starves the rest. This marker affects ordering ONLY.
     const windowVisitKey=(r:ProgressiveRegion)=>sourceWindowVisitKey({region:r.id,view:index.tiles[Number(r.id.replace('source_tile_',''))]?.view,source:index.source.sha256,request:c.task,connection:terminalFacts.local_connection_id,native_target:terminalFacts.native_target,document:p.document});
-    const reviewedWindow=(r:ProgressiveRegion)=>Boolean(r.window_review||r.source_window_visit?.purpose==='scheduling-only'&&r.source_window_visit.binding_sha256===windowVisitKey(r));
-    const pendingRegions = p.regions.filter(r => r.status !== 'verified').sort((a,b)=>Number(reviewedWindow(a))-Number(reviewedWindow(b)));
+    const pendingRegions = p.regions.filter(r => r.status !== 'verified').sort((a,b)=>sourceWindowReviewPriority(a,windowVisitKey(a))-sourceWindowReviewPriority(b,windowVisitKey(b)));
     // At most eight read-only full-window reviews share a real native bracket.
     // No region is accepted until a fresh full post-query confirms the bracket.
     for (let offset = 0; offset < pendingRegions.length; offset += 8) {
