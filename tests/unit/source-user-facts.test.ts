@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {scopedSourceUserFacts,sourceDigest,reviewSourceWindowPairs,sourceWindowPairsAccepted,sourceDetailState,sourceDetailNativeHash} from '@cader/profile';
+import {scopedSourceUserFacts,sourceDigest,reviewSourceWindowPairs,sourceWindowPairsAccepted,sourceDetailState,sourceDetailNativeHash,sourceDetailObservationCrop} from '@cader/profile';
 import {labelFact,geometryFact} from './source-user-fact-fixture.js';import {fixtureWindowEvidence} from './source-window-fixture.js';
 const source='a'.repeat(64),crop={left:50,top:50,width:40,height:40};
 const work=()=>({source_sha256:source,source_label_confirmations:[labelFact(source,[55,55,65,65])],source_geometry_confirmations:[geometryFact(source,[70,70,80,80])]});
@@ -22,7 +22,10 @@ test('pair and required-closeup questions carry actual scoped facts and stale fa
  const changed=work(),first=changed.source_label_confirmations[0]!;changed.source_label_confirmations.push(labelFact(source,first.bounds,'R2',first.receipt_id));assert.equal(sourceWindowPairsAccepted(bundle,index,0,entities,'owned',snapshot,snapshot,[target],changed),false);
 });
 test('a changed scoped user fact invalidates a detail resolution even when Native records are unchanged',()=>{
- const w=work(),index:any={source:{sha256:source,width:200,height:200},tiles:[{owner:[0,0,200,200],view:[0,0,200,200]}]},target={key:sourceDigest({source,crop}),source_sha256:source,crop,claims:[{report_sha256:'f'.repeat(64),defects:[],uncertainties:[]}]},native=sourceDetailNativeHash(index,0,crop,[],'owned'),resolution={key:target.key,claims_sha256:sourceDigest(target.claims),document:'owned',native_detail_sha256:native,review_bundle_sha256:'d'.repeat(64),source_user_facts_sha256:scopedSourceUserFacts(w,source,crop)!.sha256};
+ const w=work(),index:any={source:{sha256:source,width:200,height:200},tiles:[{owner:[0,0,200,200],view:[0,0,200,200]}]},target={key:sourceDigest({source,crop}),source_sha256:source,crop,claims:[{report_sha256:'f'.repeat(64),defects:[],uncertainties:[]}]},observation_crop=sourceDetailObservationCrop(crop,index.tiles[0].view),native=sourceDetailNativeHash(index,0,observation_crop,[],'owned'),resolution={key:target.key,claims_sha256:sourceDigest(target.claims),document:'owned',native_detail_sha256:native,review_bundle_sha256:'d'.repeat(64),observation_crop,source_user_facts_sha256:scopedSourceUserFacts(w,source,observation_crop)!.sha256};
  assert.equal(sourceDetailState(index,0,[],[resolution],[],'owned',[target],w).pending.length,0);
+ const outside=work();outside.source_label_confirmations.push(labelFact(source,[15,15,25,25]));
+ assert.equal(scopedSourceUserFacts(outside,source,crop)!.sha256,scopedSourceUserFacts(w,source,crop)!.sha256,'The new fact lies outside the original target');
+ assert.equal(sourceDetailState(index,0,[],[resolution],[],'owned',[target],outside).pending.length,1,'Context facts remain part of the actual interpretation evidence');
  const first=w.source_label_confirmations[0]!;w.source_label_confirmations.push(labelFact(source,first.bounds,'R2',first.receipt_id));assert.equal(sourceDetailState(index,0,[],[resolution],[],'owned',[target],w).pending.length,1);
 });

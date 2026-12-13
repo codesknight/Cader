@@ -1104,8 +1104,9 @@ export async function runIndexedRegions(c: Context) {
             const valid=sourceWindowPairsAccepted(bundle,index,tile,before.entities,p.document!,hash,sourceDigest(after.entities),requiredDetails,work);
             for(const detail of bundle.required_details??[]){
                 if(!sourceRetainedDetailAccepted(detail,index,tile,before.entities,p.document!,hash,sourceDigest(after.entities),bundle,work))continue;
-                const native=sourceDetailNativeHash(index,tile,detail.target.crop,after.entities,p.document!);
-                const resolution={key:detail.target.key,claims_sha256:sourceDigest(detail.target.claims),document:p.document!,native_detail_sha256:native,review_bundle_sha256:sourceDigest(detail.bundle??bundle.detail_groups?.find(g=>g.group.key===detail.group_key)?.bundle),source_user_facts_sha256:scopedSourceUserFacts(work,index.source.sha256,detail.target.crop)?.sha256};
+                const observed=detail.bundle??bundle.detail_groups?.find(g=>g.group.key===detail.group_key)?.bundle,observation_crop=observed!.parent_scope.view.sourceView.crop;
+                const native=sourceDetailNativeHash(index,tile,observation_crop,after.entities,p.document!);
+                const resolution={key:detail.target.key,claims_sha256:sourceDigest(detail.target.claims),document:p.document!,native_detail_sha256:native,review_bundle_sha256:sourceDigest(observed),observation_crop:structuredClone(observation_crop),source_user_facts_sha256:scopedSourceUserFacts(work,index.source.sha256,observation_crop)?.sha256};
                 if(!(region.source_detail_resolutions??=[]).some(r=>sourceDigest(r)===sourceDigest(resolution)))region.source_detail_resolutions.push(resolution);
             }
             region.source_window_visit={binding_sha256:windowVisitKey(region),review_sha256:sourceDigest(bundle),observed_at:new Date().toISOString(),purpose:'scheduling-only'};

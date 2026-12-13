@@ -135,7 +135,7 @@ export {sourceRectangle,sourceFrameTarget,sourceFrameVisualRequirements,assertSo
 export {activeSourceFrameTarget,sourceFrameIntentChecks,sourceFrameRepairState,sourceFrameClearance} from './source-geometry-evidence.js';
 
 export {retainedSourceDetails,sourceDetailState,sourceDetailHistory,sourceDetailCheckId,sourceDetailNativeScope,sourceDetailNativeHash,assertRetainedSourceDetail,sourceDetailTargetsByRegion} from './source-detail-obligations.js';
-export {sourceDetailReviewGroups,sourceDetailGroupImageResolved} from './source-detail-groups.js';
+export {sourceDetailReviewGroups,sourceDetailGroupImageResolved,sourceDetailObservationCrop} from './source-detail-groups.js';
 export {scopedSourceUserFacts} from './source-user-facts.js';
 
 export {sourcePathRevisionCount,uniqueSourcePathRevisions,sourceGeometryPathHistory} from './source-path-history.js';

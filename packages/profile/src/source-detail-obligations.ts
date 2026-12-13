@@ -3,6 +3,7 @@ import type {SourceRepairInspection} from './source-repair-inspection.js';
 import {sourceDigest,sourceWindowReviewScope} from './source-worklist.js';
 import {scopedSourceUserFacts} from './source-user-facts.js';
 import type {SourceUserFacts} from './source-user-facts.js';
+import {sourceDetailObservationCrop} from './source-detail-groups.js';
 
 export type SourceDetailCrop={left:number;top:number;width:number;height:number};
 export interface RetainedSourceDetailTarget {
@@ -10,7 +11,7 @@ export interface RetainedSourceDetailTarget {
  claims:{report_sha256:string;captured_at?:string;defects:unknown[];uncertainties:unknown[]}[];
 }
 export interface SourceDetailResolution {
- key:string;claims_sha256:string;document:string;native_detail_sha256:string;review_bundle_sha256:string;source_user_facts_sha256?:string;
+ key:string;claims_sha256:string;document:string;native_detail_sha256:string;review_bundle_sha256:string;source_user_facts_sha256?:string;observation_crop?:SourceDetailCrop;
 }
 export type SourceDetailObservation=Pick<SourceRepairInspection,'crop'|'target_crop'|'review'|'before_sha256'|'after_sha256'|'usable_for_replanning'>&{requested_scope?:any;disputed_defects?:unknown[]};
 /** Preserve actual reports. A requested but failed detail becomes a pending
@@ -95,9 +96,16 @@ export function sourceDetailTargetsByRegion(index:ReferenceIndex,regions:readonl
 export function sourceDetailState(index:ReferenceIndex,tile:number,history:readonly SourceDetailObservation[],resolutions:readonly SourceDetailResolution[],entities:Record<string,any>[],document:string,remembered:readonly RetainedSourceDetailTarget[]=[],sourceUserFacts?:SourceUserFacts){
  const targets=sourceDetailTargets(index,tile,history,remembered);
  const open=targets.filter(target=>{
-  const native=sourceDetailNativeHash(index,tile,target.crop,entities,document);
-  const facts=scopedSourceUserFacts(sourceUserFacts,index.source.sha256,target.crop)?.sha256;
-  return !resolutions.some(r=>r.key===target.key&&r.claims_sha256===sourceDigest(target.claims)&&r.document===document&&r.native_detail_sha256===native&&r.source_user_facts_sha256===facts&&/^[a-f0-9]{64}$/.test(r.review_bundle_sha256));
+  const expected=sourceDetailObservationCrop(target.crop,index.tiles[tile]!.view);
+  return !resolutions.some(r=>{
+   if(r.key!==target.key||r.claims_sha256!==sourceDigest(target.claims)||r.document!==document||!/^[a-f0-9]{64}$/.test(r.review_bundle_sha256))return false;
+   const observed=r.observation_crop??target.crop;
+   if(!r.observation_crop&&sourceDigest(expected)!==sourceDigest(target.crop))return false;
+   try{sourceDetailObservationCrop(observed,index.tiles[tile]!.view);}catch{return false;}
+   if(observed.left>expected.left||observed.top>expected.top||observed.left+observed.width<expected.left+expected.width||observed.top+observed.height<expected.top+expected.height||Math.max(observed.width,observed.height)>Math.max(256,expected.width,expected.height))return false;
+   const native=sourceDetailNativeHash(index,tile,observed,entities,document),facts=scopedSourceUserFacts(sourceUserFacts,index.source.sha256,observed)?.sha256;
+   return r.native_detail_sha256===native&&r.source_user_facts_sha256===facts;
+  });
  });
  return {targets,pending:open};
 }

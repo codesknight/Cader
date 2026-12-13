@@ -1248,3 +1248,7 @@ BUG286补充：pnpm smoke退出0（realModelEvaluated/cadEvaluated/fullAppProfil
 136 resume1后：node seal-current-verified-windows136.mjs只读核查4/5/0/7区各2图对的当前完整窗口verified及当前Native/bundle摘要通过，4窗通过/21窗访问/全图未通过；这是实际运行记录的文件审计，不是新增模型意见。自然pause2后完整Native独立复开401250ms确认3606逐字段一致/0未知，然而当前Saved=false、CAD执行delta=0、没有新save回执。错误的“预期新增1次save”只读预检已保留并修正，不能伪造新保存。一次性SaveAs方案、脚本及原连接续跑守卫已准备，py_compile通过；无标志运行SaveAs候选实际在COM前拒绝。待实际用户批准，不宣称新SaveAs/关闭/冷启动或整体验收完成。详见当日记录，docs9c04777的10项CI全success。
 
 后续用户“继续处理剩余窗口”按已展示方案上下文记录授权。实际执行operator-reviewed-save136-pass2.py --execute-reviewed-save：一次Native SaveAs确认，Saved=true、3606实体完整Native前后相等、原manifest/账本/原文件不变；新保存3b85a9333c18b33fbc6be312edee2fa41c7dd790d55c0b0ee6f659d4e4c9a475，797753字节。未宣称新文件独立复开，也不冒充MCP回执。resume-saved136-pass2.py守卫通过，原owner/4窗通过/21访问记录及346736533 tokens/9144步/164修正均保留，继续实机原图；0关闭/冷fork/重放，临时hold释放。py_compile及git diff --check通过，本次仅更新脱敏记录，无生产源码变化。
+
+BUG287隔离候选：pnpm typecheck通过；5个聚焦测试文件共80项通过/0skip（12943.2312ms），新增7项上下文/绑定/失效回归。DSH fixture为确定性provider、无真实模型/CAD；全量pnpm test正在执行。原图136实际裁片/报告定位证据及旧失败保留，候选未进入活动运行、未作新实机验收。详见2026-12-14-retained-detail-context.md。
+
+BUG287最终本地检查：pnpm typecheck通过；pnpm test 2018/2018、0skip（89282.9954ms）；pnpm smoke退出0，真实模型/真实CAD/完整app profile均未执行。已注册Skill资源的8项检查通过。真实136仍固定727ff46，候选未冷加载、整图未验收，CI结果另记。

@@ -6,7 +6,7 @@ import {sourceWindowReviewScope,sourceDigest,sourceBatchReviewAccepted} from './
 import {scopedNativeWindowContainsTargets} from './cad-review-scope.js';
 import {assertRetainedSourceDetail,sourceDetailCheckId,sourceDetailNativeScope} from './source-detail-obligations.js';
 import type {RetainedSourceDetailTarget} from './source-detail-obligations.js';
-import {sourceDetailReviewGroups,sourceDetailGroupImageResolved} from './source-detail-groups.js';
+import {sourceDetailReviewGroups,sourceDetailGroupImageResolved,sourceDetailObservationCrop} from './source-detail-groups.js';
 import type {SourceDetailReviewGroup} from './source-detail-groups.js';
 import {scopedSourceUserFacts,sourceFidelityRequirements} from './source-user-facts.js';
 import type {SourceUserFacts} from './source-user-facts.js';
@@ -20,11 +20,11 @@ function detailRequirements(targets:readonly RetainedSourceDetailTarget[],crop:{
   const left=Math.max(target.crop.left,crop.left),top=Math.max(target.crop.top,crop.top),right=Math.min(target.crop.left+target.crop.width,crop.left+crop.width),bottom=Math.min(target.crop.top+target.crop.height,crop.top+crop.height);
   if(right<=left||bottom<=top)return [];
   const claims=target.claims.map(c=>({...c,defects:c.defects.map(raw=>{const d=raw as any;return{type:d?.type,evidence:d?.evidence,reference_target:d?.reference_target};})}));
-  return[{id:sourceDetailCheckId(target),description:'独立复核指定高清细节。旧主张只是待证假设，不是标准答案；用本次真实A/B像素确认或否定。'+(facts?.acceptance_criteria?.mode==='engineering'?'pass表示当前必须条件均可核验且满足；用户允许的未指定轻微样式差异可记录建议，不能仅为符合旧主张而改图。漏线/错连/错字/压线/不可读及显式条件仍不得豁免；不明须uncertain。':'pass表示本片段实际差异不存在且可核验，不是已看过；不清楚应uncertain。')+'只核验当前裁片可见交集，不为不可见部分作结论；其它片段另验。完整对象的原图像素框：'+JSON.stringify(target.crop)+'；本次Image A可见交集的0..1框：'+JSON.stringify([[(left-crop.left)/crop.width,(top-crop.top)/crop.height],[(right-crop.left)/crop.width,(bottom-crop.top)/crop.height]])+'。已移除旧猜测坐标与实体ID，勿把旧说法当作像素事实：'+JSON.stringify(claims)}];
+  return[{id:sourceDetailCheckId(target),description:'独立复核指定高清细节。旧主张只是待证假设，不是标准答案；用本次真实A/B像素确认或否定。'+(facts?.acceptance_criteria?.mode==='engineering'?'pass表示当前必须条件均可核验且满足；用户允许的未指定轻微样式差异可记录建议，不能仅为符合旧主张而改图。漏线/错连/错字/压线/不可读及显式条件仍不得豁免；不明须uncertain。':'pass表示本片段实际差异不存在且可核验，不是已看过；不清楚应uncertain。')+'只核验目标框的当前可见交集，不为不可见部分作结论；其它片段另验。周围真实像素只用于辨认被裁断的字形/符号，不增加编辑权限或本次细节验收范围；不要把共同裁切或放大本身当作图元缺陷。历史目标框可能只含对象局部，并不证明旧猜测字面值。必须复核的原图目标框：'+JSON.stringify(target.crop)+'；本次Image A目标可见交集的0..1框：'+JSON.stringify([[(left-crop.left)/crop.width,(top-crop.top)/crop.height],[(right-crop.left)/crop.width,(bottom-crop.top)/crop.height]])+'。已移除旧猜测坐标与实体ID，勿把旧说法当作像素事实：'+JSON.stringify(claims)}];
  });
 }
 function windowRequirements(focus:readonly RetainedSourceDetailTarget[],crop:{left:number;top:number;width:number;height:number},facts:ReturnType<typeof scopedSourceUserFacts>){
- return [{id:'indexed_region_fidelity',description:'核对当前原图A与CAD图B全部可见内容：符号含义、文字/数值/小数点、必要线宽、相对布局和窗口内连接一致，无遗漏或新增。允许未指定的字体、抗锯齿和源像素矢量近似差异，不能以近似为由豁免文字错误、缺线、错误连接或不可读内容。同窗边界的共同截断是预期取景，跨窗完整性及全图连接另验。每项缺陷提供本次Image A局部0..1的source_bounds。'},...detailRequirements(focus,crop,facts),...sourceFrameVisualRequirements(facts),...sourceFidelityRequirements(facts)];
+ return [{id:'indexed_region_fidelity',description:(focus.length?'本次是保留细节核验：核对下列明确目标框的当前可见交集，周围上下文仅帮助辨认，不增加本次目标。原完整窗口的全部内容由各完整图对另行独立核验。':'核对当前原图A与CAD图B全部可见内容：')+'符号含义、文字/数值/小数点、必要线宽、相对布局和窗口内连接一致，无遗漏或新增。允许未指定的字体、抗锯齿和源像素矢量近似差异，不能以近似为由豁免文字错误、缺线、错误连接或不可读内容。同窗边界的共同截断是预期取景，跨窗完整性及全图连接另验。每项缺陷提供本次Image A局部0..1的source_bounds。'},...detailRequirements(focus,crop,facts),...sourceFrameVisualRequirements(facts),...sourceFidelityRequirements(facts)];
 }
 export interface SourceWindowPairBundle {
  contract:'cader-source-window-pairs/1';grounding_revision?:typeof SOURCE_GROUNDING_REVISION;parent_scope:WindowScope['binding'];
@@ -160,7 +160,7 @@ export async function reviewSourceWindowPairs(options:{runtime:Pick<Runtime,'set
  // Current overview passes cannot erase unresolved, finer evidence. Reuse the
  // same real capture/grounding/reconciliation path for fresh focused pairs.
  if(result.required_details?.length&&result.parts.every(p=>p.review.review_valid&&p.review.structured?.verdict==='pass'&&(p.local_reviews??[]).every(l=>l.review.review_valid&&l.review.structured?.verdict==='pass'))){
-  for(const [n,group] of sourceDetailReviewGroups(result.required_details.map(d=>d.target)).entries()){
+  for(const [n,group] of sourceDetailReviewGroups(result.required_details.map(d=>d.target),options.index.tiles[options.tile]!.view).entries()){
    const details=group.target_keys.map(k=>result.required_details!.find(d=>d.target.key===k)!);
    const local=sourceDetailNativeScope(options.index,options.tile,group.crop,options.entities,options.document,options.snapshot);
    const shared=details.length>1?{group}:undefined;if(shared){(result.detail_groups??=[]).push(shared);for(const d of details)d.group_key=group.key;}
@@ -202,15 +202,16 @@ export function sourceWindowPairsAccepted(bundle:SourceWindowPairBundle,index:Re
 export function sourceRetainedDetailAccepted(detail:NonNullable<SourceWindowPairBundle['required_details']>[number],index:ReferenceIndex,tile:number,entities:Record<string,any>[],document:string,before:string,after:string,parent?:SourceWindowPairBundle,sourceUserFacts?:SourceUserFacts){
  try{
   assertRetainedSourceDetail(detail.target,index.source.sha256,index.tiles[tile]!.view);
-  let observed=detail.bundle,crop=detail.target.crop,targets=[detail.target];
+  let observed=detail.bundle,crop=sourceDetailObservationCrop(detail.target.crop,index.tiles[tile]!.view),targets=[detail.target];
   if(detail.group_key){
    if(detail.bundle||!parent?.required_details)return false;
-   const actual=parent.detail_groups?.find(g=>g.group.key===detail.group_key),planned=sourceDetailReviewGroups(parent.required_details.map(d=>d.target)).find(g=>g.key===detail.group_key);
+   const actual=parent.detail_groups?.find(g=>g.group.key===detail.group_key),planned=sourceDetailReviewGroups(parent.required_details.map(d=>d.target),index.tiles[tile]!.view).find(g=>g.key===detail.group_key);
    if(!actual||!planned||sourceDigest(actual.group)!==sourceDigest(planned)||!planned.target_keys.includes(detail.target.key))return false;
    targets=planned.target_keys.map(k=>parent.required_details!.find(d=>d.target.key===k)!.target);crop=planned.crop;observed=actual.bundle;
    if(sourceDigest(observed?.focus_target_keys)!==sourceDigest(planned.target_keys)||observed?.parts.some(p=>!sourceDetailGroupImageResolved(p.review.evidence,p.scope.view.sourceView.crop)))return false;
   }
   if(!observed||observed.required_details?.length||observed.detail_groups?.length)return false;
+  if(sourceDigest(observed.focus_target_keys)!==sourceDigest(targets.map(t=>t.key).sort()))return false;
   const local=sourceDetailNativeScope(index,tile,crop,entities,document,before);
   return sourceWindowPairsAccepted(observed,local.index,tile,entities,document,before,after,[],sourceUserFacts)&&observed.parts.every(p=>targets.every(t=>p.review.structured?.checklist.some(c=>c.requirement_id===sourceDetailCheckId(t)&&c.status==='pass')));
  }catch{return false;}
@@ -221,10 +222,11 @@ export function sourceWindowRepairParts(bundle:any){
  const parts=Array.isArray(bundle?.parts)?[...bundle.parts]:[];
  for(const detail of bundle?.required_details??[]){
   const local=detail?.bundle,source=bundle?.parent_scope?.source_sha256,view=bundle?.parent_scope?.view?.sourceView?.crop;
-  try{assertRetainedSourceDetail(detail.target,source,[view.left,view.top,view.left+view.width,view.top+view.height]);if(local?.contract==='cader-source-window-pairs/1'&&!local.required_details?.length&&local.parent_scope?.source_sha256===source&&sourceDigest(local.parent_scope.view?.sourceView?.crop)===sourceDigest(detail.target.crop))parts.push(...local.parts);}catch{}
+  try{const owner=[view.left,view.top,view.left+view.width,view.top+view.height];assertRetainedSourceDetail(detail.target,source,owner);if(local?.contract==='cader-source-window-pairs/1'&&!local.required_details?.length&&local.parent_scope?.source_sha256===source&&sourceDigest(local.parent_scope.view?.sourceView?.crop)===sourceDigest(sourceDetailObservationCrop(detail.target.crop,owner)))parts.push(...local.parts);}catch{}
  }
  for(const shared of bundle?.detail_groups??[]){
-  const planned=sourceDetailReviewGroups((bundle.required_details??[]).map((d:any)=>d.target)).find(g=>g.key===shared?.group?.key);
+  const view=bundle?.parent_scope?.view?.sourceView?.crop;
+  const planned=view&&sourceDetailReviewGroups((bundle.required_details??[]).map((d:any)=>d.target),[view.left,view.top,view.left+view.width,view.top+view.height]).find(g=>g.key===shared?.group?.key);
   if(planned&&sourceDigest(planned)===sourceDigest(shared.group)&&shared.bundle?.contract==='cader-source-window-pairs/1'&&!shared.bundle.required_details?.length&&!shared.bundle.detail_groups?.length)parts.push(...shared.bundle.parts);
  }
  return parts;

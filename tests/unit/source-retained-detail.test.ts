@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {retainedSourceDetails,sourceDetailState,sourceDetailHistory,sourceDetailCheckId,sourceDetailNativeScope,sourceDetailNativeHash,sourceDigest,reviewSourceWindowPairs,sourceWindowPairsAccepted,sourceWindowRepairParts} from '@cader/profile';
 import {fixtureWindowEvidence} from './source-window-fixture.js';
-import {sourceDetailTargetsByRegion} from '@cader/profile';
+import {sourceDetailTargetsByRegion,sourceDetailObservationCrop} from '@cader/profile';
 
 // Synthetic reports/Native/provider only. These are not real drawing verdicts.
 function fixture(){
@@ -46,8 +46,8 @@ test('a legacy generic pass cannot prove explicit resolution even after a local 
 test('remembered obligations survive replacement of the current window report',()=>{
  const f=fixture(),state=sourceDetailState(f.index,0,[f.history()],[],f.entities,'owned');
  assert.equal(retainedSourceDetails(f.index,0,[],[],f.entities,'owned',state.targets).length,1);
- const target=state.targets[0]!,native=sourceDetailNativeHash(f.index,0,target.crop,f.entities,'owned');
- const resolution={key:target.key,claims_sha256:sourceDigest(target.claims),document:'owned',native_detail_sha256:native,review_bundle_sha256:'e'.repeat(64)};
+ const target=state.targets[0]!,observation_crop=sourceDetailObservationCrop(target.crop,f.index.tiles[0].view),native=sourceDetailNativeHash(f.index,0,observation_crop,f.entities,'owned');
+ const resolution={key:target.key,claims_sha256:sourceDigest(target.claims),document:'owned',native_detail_sha256:native,review_bundle_sha256:'e'.repeat(64),observation_crop};
  assert.equal(retainedSourceDetails(f.index,0,[],[resolution],f.entities,'owned',state.targets).length,0);
  const unrelated=[...f.entities,{object_id:9,type:'AcDbLine',bounding_box:{min:[10,10,0],max:[20,20,0]}}];
  assert.equal(retainedSourceDetails(f.index,0,[],[resolution],unrelated,'owned',state.targets).length,0);
@@ -88,15 +88,31 @@ async function pairFixture(detail:'pass'|'fail'|'uncertain'|'invalid'|'missing-c
 }
 
 test('overview passes require a real independently scoped closeup and explicit retained-condition check',async()=>{
- const f=await pairFixture();assert.equal(sourceDetailCheckId(f.targets[0]!).length,64);assert.equal(f.calls.length,3);assert.equal(f.calls.filter(c=>c.focused).length,1);assert.deepEqual(f.calls.at(-1)!.crop,f.crop);assert.equal(f.accept(),true);
+ const f=await pairFixture();assert.equal(sourceDetailCheckId(f.targets[0]!).length,64);assert.equal(f.calls.length,3);assert.equal(f.calls.filter(c=>c.focused).length,1);assert.deepEqual(f.calls.at(-1)!.crop,sourceDetailObservationCrop(f.crop,f.index.tiles[0].view));assert.equal(f.accept(),true);
  assert(f.bundle.required_details![0]!.bundle!.parts[0]!.review.structured!.checklist.some(c=>c.requirement_id===sourceDetailCheckId(f.targets[0]!)&&c.status==='pass'));
  const omitted=structuredClone(f.bundle);delete omitted.required_details;assert.equal(f.accept(omitted),false,'Old overview-only acceptance misses the known HD requirement');
  const parts=sourceWindowRepairParts(f.bundle);assert.equal(parts.length,3,'Retained detail is actionable repair input while original parts remain intact');
 });
 
 for(const kind of ['fail','uncertain','invalid','missing-check']as const)test('current overview pass cannot clear a retained detail: '+kind,async()=>{const f=await pairFixture(kind);assert(f.bundle.parts.every(p=>p.review.structured?.verdict==='pass'));assert.equal(f.accept(),false);});
-for(const change of ['source','crop','snapshot','missing','recursive']as const)test('retained detail rejects binding change '+change,async()=>{
+for(const change of ['source','crop','snapshot','missing','recursive','focus','context']as const)test('retained detail rejects binding change '+change,async()=>{
  const f=await pairFixture(),b=structuredClone(f.bundle),d=b.required_details![0]!;
  if(change==='source')d.target.source_sha256='b'.repeat(64);if(change==='crop')d.target.crop.left++;if(change==='snapshot'){assert.equal(f.accept(b,'changed'),false);return;}if(change==='missing')delete d.bundle;if(change==='recursive')d.bundle!.required_details=[structuredClone(d)];
+ if(change==='focus')d.bundle!.focus_target_keys=[];if(change==='context')d.bundle!.parent_scope.view.sourceView.crop.left++;
  assert.equal(f.accept(b),false);
+});
+
+test('old clipped detail resolution remains pending until a fresh bound contextual review',()=>{
+ const f=fixture(),target=sourceDetailState(f.index,0,[f.history()],[],f.entities,'owned').targets[0]!;
+ const old={key:target.key,claims_sha256:sourceDigest(target.claims),document:'owned',native_detail_sha256:sourceDetailNativeHash(f.index,0,target.crop,f.entities,'owned'),review_bundle_sha256:'e'.repeat(64)};
+ assert.equal(retainedSourceDetails(f.index,0,[],[old],f.entities,'owned',[target]).length,1);
+});
+test('a change only in the actual observation context reopens a retained detail',()=>{
+ const f=fixture(),target=sourceDetailState(f.index,0,[f.history()],[],f.entities,'owned').targets[0]!,observation_crop=sourceDetailObservationCrop(target.crop,f.index.tiles[0].view);
+ const neighbor={object_id:2,type:'AcDbLine',start_point:[110,920,0],end_point:[115,925,0],bounding_box:{min:[110,920,0],max:[115,925,0]}},entities=[...f.entities,neighbor];
+ const resolution={key:target.key,claims_sha256:sourceDigest(target.claims),document:'owned',native_detail_sha256:sourceDetailNativeHash(f.index,0,observation_crop,entities,'owned'),review_bundle_sha256:'e'.repeat(64),observation_crop};
+ assert.equal(retainedSourceDetails(f.index,0,[],[resolution],entities,'owned',[target]).length,0);
+ const changed=structuredClone(entities);changed[1]!.end_point[0]+=.5;
+ assert.equal(sourceDetailNativeHash(f.index,0,target.crop,entities,'owned'),sourceDetailNativeHash(f.index,0,target.crop,changed,'owned'));
+ assert.equal(retainedSourceDetails(f.index,0,[],[resolution],changed,'owned',[target]).length,1);
 });
