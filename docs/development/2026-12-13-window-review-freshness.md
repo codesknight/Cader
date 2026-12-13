@@ -7,3 +7,5 @@
 回归覆盖受控恢复35窗中3窗当前失败/32窗仅旧提示的队列、后续失败后让位、表示修订后保留当前owner访问、不匹配的连接/文档/原图/区域绑定、旧提示溯源与报告不被改写。它是确定性排序组件测试，不能替代真实35窗口模型/CAD验收。候选本地完整检查、CI、原轨迹只读重排及真实冷加载验证待核对；当前真实运行仍固定d3e8b62，禁止活动资产热修改。
 
 本地实际命令及结果：Node24.9.0/pnpm11.28.5，pnpm typecheck通过；新增单文件node --test 8/8；pnpm test全量2006/2006、0skip（63915.9327ms）；pnpm smoke退出0，realModelEvaluated/cadEvaluated/fullAppProfileEvaluated均false。没有Python实现或协议改动。隔离只读重排实际134 manifest，原布尔判定35窗均为已访问；候选区分32旧提示/3当前访问，前8窗从9/10/15/8/11/17/16/18改为8/11/17/16/18/2/26/12。原manifest、Native、报告、预算与验收结果不变，0模型/0CAD；私有封存window-review-freshness-replay-proof.json及原manifest。CI与真实冷加载尚待执行，BUG285保持OPEN。
+
+实现e8fbeae普通推送后15项同提交CI全success。原运行先完成新文字修订及3611实体保存/独立复开，用户明确批准方案135并仅延时到2026-12-14 06:00。旧专用进程按完整Native复核后正常退出，没有operator SaveAs/force-kill；新受控135启动，付费模型放行前仍须完整连续性检查。实际排序实机回归与全图验收尚待核对，BUG285继续OPEN；源支持/质量门未改动。详见[原图运行证据](2026-12-13-checkpoint133-pass2.md)。
