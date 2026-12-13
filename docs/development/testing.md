@@ -1236,3 +1236,5 @@ BUG285本地检查完成：pnpm typecheck通过；新增8项回归通过，pnpm 
 
 BUG285实现e8fbeae同提交15项CI随后全success；135受控恢复已按实际用户批准启动，付费前连续性门及真实排序验证尚待核对。134新增两笔文字迁移分别删除9/8旧实体，首笔局部PASS、次笔局部视觉待验；正常保存后独立完整Native只读核对518344ms通过，3611实体逐字段一致、0未知。原6AM以外额度及累计计数保留；“截至06:00”是用户批准的新执行上限，不是整图完成承诺。
 2026-12-13 / BUG286候选：pnpm typecheck通过；node --test dist/tests/unit/source-repair-reassessment.test.js 19/19，pnpm test全量2011/2011、0skip（163235.3059ms）。新增跨history三种判定共享且零第二次入口调用、失败保留及跨runtime隔离5项回归。smoke/CI/真实冷加载待核对；组件fixture不代替真实原图验收，底层capture单次复验守卫未修改。
+
+BUG286补充：pnpm smoke退出0（realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false），727ff46同提交15项CI全success。原135独立完整Native复开609672ms通过，3611实体逐字段一致、Saved=true、0未知；用户绑定批准新受控136，当前初始连续性/真实模型回归尚待核对，不将组件缓存回归或文件保存当作整图通过。
