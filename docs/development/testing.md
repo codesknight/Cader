@@ -1272,3 +1272,7 @@ BUG288 c5e82c3的首批5项同提交CI全部success，已封存。137 host在既
 在同owner安全阶段fast-forward到候选，仅Python观测生产者变化；实际Node/Skill仍固定d5f9b74，编译adapter哈希不变。真实原失败输入经root实际辅助子进程再次重放，严格解析通过且报告仅geometry_supported改变，输入/原图不变。官方只读账户可用后同owner resume3；保留357835438 tokens、9462模型步、174修正、原起点及全部上限/12:00截止。0新增operator SaveAs/关闭/fork/旧写入重放；所有35窗口/细节/全局/最终验收仍未通过，后续真实模型调用该修复待验。
 
 私有审计报告旧not_authority_for_close_or_fork字段曾按Saved取反，不能解释为用户授权；保留原报告并加独立授权范围说明，未来报告恒明确不授予关闭或fork。索引封存脚本exec变量重绑定导致后续元数据注释失败，规范检查点已成功更新且没有CAD影响；保留失败记录，用独立路径变量完成注释，未重复保存或对账。
+
+137实机补证：Main自主调用装配后的只读源几何观测5次，实际tool.result均isError=false，与原输入bounds及输出哈希逐一绑定，所有geometry_supported=false。5次底层数值支持原本也为false，明确不冒充旧true分支的再次实机触发；旧真实失败输入的新隔离子进程重放另有证据。候选c5e82c3的全部15项同提交CI成功，docs eadfe48全部10项CI成功，旧首5项封存不覆盖。
+
+路径容量反馈亦在真实Main流程触发：13 proposed + 8 preserved > 16，dispatched=false，实际数量返回；随后3次更小合法源查询均成功，不将时序关系当作质量通过。第17区新完整窗口观察发现局部缺陷并交回Scheduler，当前owner访问6窗，整图未通过。后续第15区完成1次Native文字替换、删除7个旧描边实体，已确认创建/删除及revision complete，映射3600实体/未知0；新的实体映射与视觉正在复核，第16区进入新观察。原3606实体严格已保存检查点保留，不能宣称新3600实体状态已经独立复开通过。详见私有actual-source-observation-helper-loading-proof.json、actual-capacity-diagnostic-and-smaller-source-queries-proof.json与first-source-label-replacement-proof.json。
