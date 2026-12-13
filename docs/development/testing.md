@@ -1199,3 +1199,9 @@ BUG284真实停止回复回归通过：旧方向提问消失，5项人工事实�
 
 
 2026-12-13 / #20 / 充值后第133轮真实MCP保存稿复开及连续性门通过：3665映射/691细节/全部用户事实/全部正向source与visual scope用量保留，35窗口重新待验。原进程已不存在且未由本回合关闭；新受控副本0 operator SaveAs、0旧CAD写入重放，模型门通过后放行，原始起点与累计320319709 tokens/8391步/141修正保留。此为真实恢复验证，不是完整35窗或最终全图通过。
+
+
+第133轮首次新路径修正实际完成：实体成员核对属于source_tile_10，真实模型1条折线创建/1条旧路径删除均原生确认，path_revision.complete=true，3665映射/0未知。北京时间15:02:17实际局部视觉VISUAL_REPORT_PASS，事务前缀清空，旧写入不重放。不可变quality及事件前缀证明first-path-repair-complete-proof.json；整窗、35窗口细节/全局及最终保存独立复开仍待验，继续第15区等独立范围。
+
+
+第133轮第15区标注迁移：1个TEXT创建、9条旧碎片路径删除原生确认，label revision.complete/全部前缀清空；结合第10区先前单路径替换，当前3657实体映射与完整创建删除回执集合精确相等、0未知。北京时间15:13:47新的局部视觉报告VISUAL_REPORT_PASS，实体归属按成员核对为source_tile_15。不可变quality、回执及事件前缀证明first-label-complete-proof.json/first-label-local-visual-proof.json。35窗口因修改重新待验，未宣称整窗、全局或最终保存复开通过。
