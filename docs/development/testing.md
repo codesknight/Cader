@@ -1266,3 +1266,9 @@ BUG287 d0e90f3的5项同提交CI全success，workflow 49154315343，私有contin
 137 resume1完成2笔新路径的逐实体覆盖/局部PASS，本轮累计3笔（另1笔为局部source-gap图案PASS），Native实体完整映射3606、未知0。自然pause2新增正常MCP保存后，observe-checkpoint137-before138.py 137 --pause-pass=2完整Native独立复开247109ms通过：Saved=true/3606精确一致/3603基线不变/3退役3新目标。私有AST准备失败与封存发生在只读观察开始之后的真实顺序保留，完成时manifest/ledger哈希及Native均复核；无CAD写入或重复保存。官方账户只读检查可用后同owner resume2，保留355012261 tokens/9395步/173修正/原起点/全部上限/12:00截止。文件核查55项旧revision恢复门均符合、typography恢复门阻塞0，不用猜测修改生产代码。docs5f1a1a1全部10项CI成功；35窗口/细节/全局/最终验收仍待完成，详见当日记录。
 
 2026-12-14 / #20 / BUG288隔离候选：pnpm typecheck通过；pnpm test 2018/2018、0skip（73013.2122ms）；pnpm smoke退出0，为确定性DSH组件fixture，非真实模型/CAD。uv run --project cader-mcp ruff check cader-mcp通过，ruff format --check 43文件通过，pytest -q cader-mcp/tests 215通过（9.80s），cader-mcp smoke离线协议discovery/round_trip/error_propagation通过；既有Pydantic forward-reference warning保留。实际原输入经导出的checkSourceGeometry启动新隔离Python进程重放，严格解析通过，报告逐字段对比仅geometry_supported从true变false，0额外模型/CAD调用；不是原图验收。初次Ruff排序及非法exterior fixture失败保留。CI和同owner安全装配/真实模型继续尚待执行。详见2026-12-14-observation-only-authority.md。
+
+BUG288 c5e82c3的首批5项同提交CI全部success，已封存。137 host在既有前缀清空后正常MCP保存，pause3先封存manifest/ledger/身份，再完整Native独立复开282985ms通过：Saved=true、3606实体逐字段一致、3602基线不变、4现存新路径、2已确认中间实体退役、未知0。六次替换不是六个独立目标；原文件审计错误要求中间实体仍存活，纠正假设并保留失败，无CAD或模型影响。
+
+在同owner安全阶段fast-forward到候选，仅Python观测生产者变化；实际Node/Skill仍固定d5f9b74，编译adapter哈希不变。真实原失败输入经root实际辅助子进程再次重放，严格解析通过且报告仅geometry_supported改变，输入/原图不变。官方只读账户可用后同owner resume3；保留357835438 tokens、9462模型步、174修正、原起点及全部上限/12:00截止。0新增operator SaveAs/关闭/fork/旧写入重放；所有35窗口/细节/全局/最终验收仍未通过，后续真实模型调用该修复待验。
+
+私有审计报告旧not_authority_for_close_or_fork字段曾按Saved取反，不能解释为用户授权；保留原报告并加独立授权范围说明，未来报告恒明确不授予关闭或fork。索引封存脚本exec变量重绑定导致后续元数据注释失败，规范检查点已成功更新且没有CAD影响；保留失败记录，用独立路径变量完成注释，未重复保存或对账。
