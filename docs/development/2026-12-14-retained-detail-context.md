@@ -13,3 +13,5 @@
 随后全量pnpm test 2018/2018、0skip通过（99030.9477ms）；pnpm smoke退出0，realModelEvaluated/cadEvaluated/fullAppProfileEvaluated均false。Skill资源更新后的8项目录/角色/实际DSH组件检查通过（3303.482ms）。补强“仅观察上下文内源事实变化也须重新待验”的断言后重跑类型与测试，结果后记。真实136冲突证据已只读封存retained-detail-context-conflict-proof.json：两实际报告源/文档/Native状态相同，候选观察框包含原目标及既有上下文；没有把旧pass用于新验收，额外模型/CAD审计调用0。CI及候选真实冷加载仍待执行。
 
 最后补强断言后的pnpm typecheck及pnpm test通过：2018/2018、0fail/0skip、89282.9954ms。独立worktree的smoke和Skill检查结果如上，未改变活动运行或相邻MCP仓库；CI待普通提交后检查。BUG287继续OPEN，候选上下文还没有真实新capture/模型结论。
+
+源码提交d0e90f3普通push后，同提交跨平台5项CI全success（workflow 49154315343），私有continuation-ci-d0e90f3.json封存。该结果不包含真实模型或AutoCAD验收。活动136仍用727ff46；03:39完成当前owner的35窗口访问，当前12窗口verified，其余尚未通过。twelve-current-window-passes-proof.json及不可变quality封存当前源/文档/Native、各窗口bundle摘要与事件前缀，零额外模型/CAD调用；访问标记仅供调度。尚未授权当前进程关闭或新冷fork，候选实机验证待安全检查点及绑定批准。

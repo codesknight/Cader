@@ -1252,3 +1252,5 @@ BUG286补充：pnpm smoke退出0（realModelEvaluated/cadEvaluated/fullAppProfil
 BUG287隔离候选：pnpm typecheck通过；5个聚焦测试文件共80项通过/0skip（12943.2312ms），新增7项上下文/绑定/失效回归。DSH fixture为确定性provider、无真实模型/CAD；全量pnpm test正在执行。原图136实际裁片/报告定位证据及旧失败保留，候选未进入活动运行、未作新实机验收。详见2026-12-14-retained-detail-context.md。
 
 BUG287最终本地检查：pnpm typecheck通过；pnpm test 2018/2018、0skip（89282.9954ms）；pnpm smoke退出0，真实模型/真实CAD/完整app profile均未执行。已注册Skill资源的8项检查通过。真实136仍固定727ff46，候选未冷加载、整图未验收，CI结果另记。
+
+BUG287 d0e90f3的5项同提交CI全success，workflow 49154315343，私有continuation-ci-d0e90f3.json封存；未作候选真实验收。实际原图136在03:39完成当前连接35窗口访问，12窗口当前verified，twelve-current-window-passes-proof.json核对当前源/文档/Native/bundle绑定，未知0；保留未通过细节/窗口及全部旧记录。349850774 tokens / 9259步 / 169修正，所有上限、原起点和06:00截止保持。
