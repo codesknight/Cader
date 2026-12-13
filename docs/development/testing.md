@@ -1254,3 +1254,7 @@ BUG287隔离候选：pnpm typecheck通过；5个聚焦测试文件共80项通过
 BUG287最终本地检查：pnpm typecheck通过；pnpm test 2018/2018、0skip（89282.9954ms）；pnpm smoke退出0，真实模型/真实CAD/完整app profile均未执行。已注册Skill资源的8项检查通过。真实136仍固定727ff46，候选未冷加载、整图未验收，CI结果另记。
 
 BUG287 d0e90f3的5项同提交CI全success，workflow 49154315343，私有continuation-ci-d0e90f3.json封存；未作候选真实验收。实际原图136在03:39完成当前连接35窗口访问，12窗口当前verified，twelve-current-window-passes-proof.json核对当前源/文档/Native/bundle绑定，未知0；保留未通过细节/窗口及全部旧记录。349850774 tokens / 9259步 / 169修正，所有上限、原起点和06:00截止保持。
+
+实际136补证：10次同组第二次明确源支持拒绝交回Scheduler/dispatched=false已封存actual-two-rejection-handoff-proof.json，使用真实模型工具轨迹，额外审计模型/CAD调用0。pass3完整Native独立复开297188ms通过，3606精确相同/未知0但当前Saved=false。用户按绑定方案137实际批准后，唯一新operator SaveAs前后Native一致/Saved=true；正常关闭旧专用writer/CAD无强杀或额外保存，原账本不改写。候选d5f9b74的5项CI成功，root pnpm build通过；137真实MCP controlled fork已消费唯一grant、付费前连续性gate尚未开启，不宣称新视觉/整图通过。详见当日记录。
+
+137付费gate首次正确阻止验证脚本的数字子串替换错误，原脚本/失败保留；仅恢复原权威源坐标断言后，open-reviewed-continuity137.py及两份独立Node验证全通过，3606映射/749历史细节/939 source与2472 visual既有正用量scope/全部源事实/原累计用量和上限保持，35窗旧视觉全部退役。MCP fork对新的operator保存文件严格复开验证通过，未产生额外SaveAs或旧写入重放。d5f9b74全部15项CI全success。gate在04:18实际开启；候选新上下文真实模型结论和整图验收仍待执行，详见当日记录。
