@@ -27,3 +27,9 @@ DWG SHA256 `086cfc8f0ae31e6cb91122dbbfc282218fbbc7f5282572b5b37b155ce5e342dd`，
 第149修正回合真实Main另自主选择单路径修订：1折线创建和1旧实体删除均原生确认，revision.complete=true，3626实体映射，未知0；北京时间19:44:03新的局部VISUAL_REPORT_PASS。不可变quality及first-path-repair-complete-proof.json封存事件前缀SHA256 `115afcab26de24a1e204856c435c132b261e95a1d795170f3d9fd05972f3726e`。此为单路径局部通过，不是圆组/整窗/整图通过；新几何还需要正常保存及独立完整Native复开。
 
 私有接手索引刷新初版误将10000步断言改为15000，断言即停止、没有写索引或运行时；旧脚本保留，改回批准的10000后刷新通过。另一次只读诊断遗漏UTF-8编码导致读取失败，重用明确UTF-8后正常；两者未修改CAD或预算。所有旧失败保持，未放宽运行门。
+
+新版真实组修正随后验证了拒绝交接：同组3次提案，2次SOURCE_GEOMETRY_SOURCE_SUPPORT_REQUIRED及1次SOURCE_GEOMETRY_PORT_REFERENCE_INVALID；第二次明确源支持拒绝后，该Actor立即完成，后续模型/工具派发0。audit-handoff134.py封存事件前缀SHA256 `9356e052f620e8bc0f346091f2d701ed3f4ddcc1a8c310721e14562ae00fecfb`，不是离线重放。真实Main三次均选择4个圆，圆心/半径/线宽逐值等于新工具的测量候选；总形状14/15/15，但组合方案最后仍缺183像素、允许17，虽端口/灰度门已匹配，源覆盖门保持拒绝，未派发Native。actual-measured-circle-selection-and-rejection-proof.json明确区分工具被真实模型采用与几何未通过，未把源门失败改为通过。
+
+第151回合再次遇到真实模型QUOTA，累计330888493 tokens/8693模型步/151修正，尚未耗尽616M/10000步/256修正额度。20:07官方只读GET /user/balance为HTTP200/is_available=false，确认当前配置账户不可用；未额外付费探测或切换配置。Scheduler正常保存并框架复开校验通过，当前已暂停、原专用writer50360/AutoCAD28380保留，没有关闭/冷启动/新fork。待验DWG SHA256 `1dbbf57bf53380449af4a33e11f4ffcb1d3f8f84827ae9a0de83100d3791e3a3`，804181字节。完整Native独立只读核对进行中，初始Saved=true；未在核对完成前声称最终独立验收通过。当前706条窗口细节记录/699唯一目标（比恢复起点新增6唯一目标），全部旧条件保留；35窗口/全局仍未通过。充值并核对账户可用后，可沿用当前owner续跑，保持原起点、用量和今日23:00:48截止。
+
+随后独立只读完整Native复核211219ms通过：Saved=true，3626实体与已保存独立复开副本逐字段相等；3625基线不变、1旧实体退役/1新路径与完整源修订匹配，无临时实体、0未知。Native摘要 `df9a87b61ce8545cfbc6ad2cedcadb99d0c221a59e94a33bd58105d3456324d4`，报告native-readonly-before135-pass0/report.json；核对新增Open/SaveAs/Close/Activate均0。该文件路径中的before135是审计命名，未创建第135轮或发放新grant。保留当前owner、暂停记录、QUOTA及所有旧证据，接手索引已改指最新独立核对保存稿；不将其标为整图交付通过。
