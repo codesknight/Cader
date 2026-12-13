@@ -1170,6 +1170,8 @@ BUG280复验更新：07c25c3的1916项、typecheck、smoke及三组精确五任�
 ## BUG285：受控恢复的旧访问提示掩盖当前连接未核验窗口（OPEN，候选排序修复）
 
 134真实轨迹/manifest确认前3窗9/10/15已有当前报告，剩余32窗只有审核重绑定的旧owner排序提示；布尔排序把二者视为相同，保留旧失败优先顺序。隔离候选区分未访问/旧提示/当前访问3级，不改旧证据或质量门。详见[定位及回归](2026-12-13-window-review-freshness.md)。本地/CI及真实冷加载状态须据实补充，未标整图修复。
+
+2026-12-14实机补证：136实际727ff46在新连接完成9/10/15后，于00:14:04完成第8区新报告的后置Native核对/当前owner访问记录。actual-fresh-window-progress-proof.json及quality/事件前缀哈希封存，0额外模型/CAD审计调用。已越过旧3窗停滞，窗口缺陷保持未通过；后续窗口仍在运行，BUG保持OPEN跟踪。详见[当日实机记录](2026-12-14.md)。
 ## BUG286：跨修正窗口重复请求同一capture的复验（OPEN，候选调用端修复）
 
 135实际第8区completed与第9区CAD_REVIEW_REUSE_DENIED具有相同epoch/图像/Native/scope；各窗口独立history未共享登记。底层守卫正确保持拒绝。隔离按runtime共享登记，仅返回仍有效的既有报告，保留失败、原回执和全部质量门；2011项Node/typecheck通过，smoke/CI/真实冷加载待核对。详见[实机根因与候选](2026-12-13-cross-owner-reassessment.md)。

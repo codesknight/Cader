@@ -1238,3 +1238,5 @@ BUG285实现e8fbeae同提交15项CI随后全success；135受控恢复已按实�
 2026-12-13 / BUG286候选：pnpm typecheck通过；node --test dist/tests/unit/source-repair-reassessment.test.js 19/19，pnpm test全量2011/2011、0skip（163235.3059ms）。新增跨history三种判定共享且零第二次入口调用、失败保留及跨runtime隔离5项回归。smoke/CI/真实冷加载待核对；组件fixture不代替真实原图验收，底层capture单次复验守卫未修改。
 
 BUG286补充：pnpm smoke退出0（realModelEvaluated/cadEvaluated/fullAppProfileEvaluated=false），727ff46同提交15项CI全success。原135独立完整Native复开609672ms通过，3611实体逐字段一致、Saved=true、0未知；用户绑定批准新受控136，当前初始连续性/真实模型回归尚待核对，不将组件缓存回归或文件保存当作整图通过。
+
+2026-12-14 / #20 / 实际136初始连续性门通过；私有只读seal-window-progress136.py封存本连接9/10/15/8区依次产生的新报告与当前owner标记、实际后置Native约束。336637000 tokens/8873步/155修正、0未知，原图accepted=false。第8区仍未通过，但不再仅反复旧3窗；真实排序证据与全35窗验收明确区分。当前独立复验完成不等于BUG286同epoch跨owner路径已触发。实现及文档CI结果见[当日记录](2026-12-14.md)，本次无源码变化，不新增重复付费探针或测试。
