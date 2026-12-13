@@ -1183,3 +1183,7 @@ BUG280复验更新：07c25c3的1916项、typecheck、smoke及三组精确五任�
 最终本地全量2018/2018与typecheck/smoke通过；CI及候选真实上下文冷加载未执行，保持OPEN。旧运行仍自主处理原图，没有把组件结果当作实际窗口通过。
 
 d0e90f3普通推送后的5项同提交CI成功；候选真实新上下文仍未执行，保持OPEN。
+
+## BUG288：只读源观测错误转发提案批准（OPEN，隔离候选）
+
+真实137空提案的小ROI已被保留路径包络覆盖，数值层true被观测层转发，严格解析器正确拒绝SOURCE_CIRCLE_OBSERVATIONS_INVALID，修正提前保存。修复仅强制观测geometry_supported=false，不放宽解析或绘图门。4项旧代码失败回归、候选12项聚焦通过；完整本地/CI/真实辅助进程及模型继续验证待执行。见[定位记录](2026-12-14-observation-only-authority.md)。

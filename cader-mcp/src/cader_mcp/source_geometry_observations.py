@@ -59,6 +59,9 @@ def observe_geometry(image_path, request):
     if request.get("observations_only") is not True or request.get("items") != []:
         raise ValueError("SOURCE_OBSERVATIONS_ONLY_REQUEST_REQUIRED")
     report = geometry_support(image_path, request)
+    # Preserved stroke envelopes can already cover the ROI. Their numeric match
+    # is not approval of an empty proposal in this observation-only request.
+    report["geometry_supported"] = False
     image = cv2.imdecode(
         np.frombuffer(Path(image_path).read_bytes(), np.uint8), cv2.IMREAD_GRAYSCALE
     )
