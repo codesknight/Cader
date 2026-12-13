@@ -1258,3 +1258,5 @@ BUG287 d0e90f3的5项同提交CI全success，workflow 49154315343，私有contin
 实际136补证：10次同组第二次明确源支持拒绝交回Scheduler/dispatched=false已封存actual-two-rejection-handoff-proof.json，使用真实模型工具轨迹，额外审计模型/CAD调用0。pass3完整Native独立复开297188ms通过，3606精确相同/未知0但当前Saved=false。用户按绑定方案137实际批准后，唯一新operator SaveAs前后Native一致/Saved=true；正常关闭旧专用writer/CAD无强杀或额外保存，原账本不改写。候选d5f9b74的5项CI成功，root pnpm build通过；137真实MCP controlled fork已消费唯一grant、付费前连续性gate尚未开启，不宣称新视觉/整图通过。详见当日记录。
 
 137付费gate首次正确阻止验证脚本的数字子串替换错误，原脚本/失败保留；仅恢复原权威源坐标断言后，open-reviewed-continuity137.py及两份独立Node验证全通过，3606映射/749历史细节/939 source与2472 visual既有正用量scope/全部源事实/原累计用量和上限保持，35窗旧视觉全部退役。MCP fork对新的operator保存文件严格复开验证通过，未产生额外SaveAs或旧写入重放。d5f9b74全部15项CI全success。gate在04:18实际开启；候选新上下文真实模型结论和整图验收仍待执行，详见当日记录。
+
+137实机：Main/Vision新Skill加载哈希核对通过；1笔路径原子替换及局部source-gap图案PASS已绑定封存，不宣称逐实体可见性或完整窗口通过。旧batch格式target_coverage审计拒绝保留。QUOTA后正常MCP保存，完整Native独立复开210687ms通过，Saved=true/3606精确相同/3605基线不变/1退役1新目标/0未知；规范检查点和不可变saved-quality更新，所有旧失败保留。官方只读余额由可用变不可用，原计划重试未派发；用户实际充值后只读确认可用并核对同owner Saved/身份/账本/事实/额度，resume0原任务，0额外SaveAs/关闭/fork/旧写入重放。352490833 tokens/9333步/171修正及原上限/06:00截止保持；docs11c2d08全部10项CI成功。完整35窗/全局仍未通过，组件通过不等同整图验收。
