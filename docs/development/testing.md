@@ -1323,3 +1323,8 @@ BUG287小目标上下文分支首次取得明确实机证据：原62x67、32x38�
 2026-12-14 / #20 / BUG289隔离候选：pnpm typecheck通过；pnpm test 2030/2030、0skip（305139.7372ms）；pnpm smoke退出0，为确定性DSH组件fixture，非真实模型/CAD/app profile。uv run --project cader-mcp --extra vision ruff check cader-mcp通过，ruff format --check 43文件通过，pytest -q cader-mcp/tests 217通过（65.09s），cader-mcp smoke离线协议三项通过，既有Pydantic warning保留。两项新独立像素回归在原代码均因缺少raster_voids而失败，旧日志保留；候选38项聚焦Python与12项Node协议测试通过。首轮Ruff E501已修正并保留失败；两份真实139原输入的新隔离Python重放和候选严格适配器解析通过，去掉新增诊断后其它每一字段及拒绝完全不变，无额外模型/CAD调用。CI/实际新模型采用未执行，活动运行48087d6未改，不把诊断、离线重放或本地测试当作整图通过。详见2026-12-14-raster-void-diagnostics.md。
 
 补充封闭白区不能接触ROI外缘的协议拒绝后，再次pnpm typecheck通过，最终pnpm test 2031/2031、0skip（355677.2708ms，含13项新协议回归），pnpm smoke再次退出0；所有标记仍明确为确定性组件fixture。最终两份真实原输入重放和严格解析再次通过，原报告除新增诊断外全部字段及拒绝保持，0模型/CAD调用。Python只再修正注释，Ruff复核通过，前述217全量及协议smoke结果范围不变。
+
+
+139 pause1实机保存/核对通过：4笔Native文字迁移及1笔路径替换的全部回执保持，单目标真实局部可读/可见PASS与完整窗口验收分开；完整Native独立复开443047ms退出0，Saved=true、3561一致、3556基线未改、5新目标字段匹配、0未知。原805旧细节全部字段/claim保留，新增后815条；3份旧DWG逐哈希保持。seal-paused139.py 1、独立observe-checkpoint139.py 139 --pause-pass=1、同编排新官方余额检查+resume-audited139.py 1均实际通过，保持374379695 tokens/9993步/197修正、原起点与全部上限/截止，无新operator SaveAs/关闭/fork/重放。
+
+81c8ed7全部5项同提交CI成功，含Linux/Windows DSH/Python及source-vision组件；这不是新模型/AutoCAD采用候选诊断。实际原root可编辑Python包的导入位置及字节仍匹配原代码，隔离候选未影响运行中48087d6。39份封存JSON NTFS压缩前后逐文件SHA256/逻辑长度一致，存储报告与每文件回执保留，无删除/移动或DWG/活动账本变更；该存储维护不授予CAD或质量通过。
