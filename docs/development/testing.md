@@ -1318,3 +1318,8 @@ BUG287小目标上下文分支首次取得明确实机证据：原62x67、32x38�
 139第193修正真实模型/真实CAD：1笔路径替换及1笔Native文字迁移，共2创建/6删除全部有Native成功回执；文字两份独立原图读取一致，完整删除5旧轮廓，当前3598实体/0未知。`seal-first-local-path139.py`、`seal-first-label139.py`、`seal-first-label-visual139.py`文件审核实际退出0，真实提交绑定的新路径可见性与新文字可见性/可读性局部PASS分别保留。第9区完整窗口复验仍有其它读数与字形缺陷，真实失败及Scheduler交接保留；不是整窗/全图/最终DWG通过。审核不新增模型/CAD调用，未改变生产代码或验收门，沿用本次2018组件测试/typecheck及既有CI。
 
 139 pause0：第二笔文字迁移1创建/8删除全部确认，`seal-second-label139.py`文件核对退出0；`seal-paused139.py 0`先封存后，`strict-read-with-transient-hold.py observe-checkpoint139.py 139 --pause-pass=0`实际退出0，独立完整Native复开423985ms通过，Saved=true、3591一致/3588基线未改/3新目标完整字段匹配/0未知。原805目标每个字段/旧claim保持、新增后809条义务；规范检查点及旧文件哈希保留。官方可用性检查与`resume-audited139.py 0`同一次编排顺序执行，守卫实际通过、同owner恢复，372896612 tokens/9945步/194修正与原起点/全部上限/截止保持。只读审计和续跑的临时系统唤醒请求均有释放条件，不改变持久电源配置；私有新守卫py_compile通过，生产代码未变。Main实际加载恢复阶段的事件哈希已封存；22f268b全部10项同提交CI成功，未齐时旧封存失败保留。新第二文字的局部视觉及所有完整窗口/最终DWG验收仍待执行，不能将保存核对或历史局部PASS当作交付。
+
+
+2026-12-14 / #20 / BUG289隔离候选：pnpm typecheck通过；pnpm test 2030/2030、0skip（305139.7372ms）；pnpm smoke退出0，为确定性DSH组件fixture，非真实模型/CAD/app profile。uv run --project cader-mcp --extra vision ruff check cader-mcp通过，ruff format --check 43文件通过，pytest -q cader-mcp/tests 217通过（65.09s），cader-mcp smoke离线协议三项通过，既有Pydantic warning保留。两项新独立像素回归在原代码均因缺少raster_voids而失败，旧日志保留；候选38项聚焦Python与12项Node协议测试通过。首轮Ruff E501已修正并保留失败；两份真实139原输入的新隔离Python重放和候选严格适配器解析通过，去掉新增诊断后其它每一字段及拒绝完全不变，无额外模型/CAD调用。CI/实际新模型采用未执行，活动运行48087d6未改，不把诊断、离线重放或本地测试当作整图通过。详见2026-12-14-raster-void-diagnostics.md。
+
+补充封闭白区不能接触ROI外缘的协议拒绝后，再次pnpm typecheck通过，最终pnpm test 2031/2031、0skip（355677.2708ms，含13项新协议回归），pnpm smoke再次退出0；所有标记仍明确为确定性组件fixture。最终两份真实原输入重放和严格解析再次通过，原报告除新增诊断外全部字段及拒绝保持，0模型/CAD调用。Python只再修正注释，Ruff复核通过，前述217全量及协议smoke结果范围不变。

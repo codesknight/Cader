@@ -85,6 +85,12 @@ export interface SourceGeometrySupportReport {
         failure_reasons:string[];
         coordinate_system:'original-source-pixels; half-open crop';
         sample_limit:16;
+        raster_voids?: {
+            contract:'source-geometry-raster-voids/1';
+            source:{count:number;samples:{bounds:PixelBox;pixels:number;raster_seed:Point}[];truncated:boolean};
+            proposal:{count:number;samples:{bounds:PixelBox;pixels:number;raster_seed:Point}[];truncated:boolean};
+            not_source_approval:true;scope:string;
+        };
         missing_source_contacts:{count:number;samples:(SourceGeometryPort&{raster_contact:Point})[]};
         unexpected_proposal_contacts:{count:number;samples:(SourceGeometryPort&{raster_contact:Point})[]};
         ambiguous_contacts:{count:number;samples:(SourceGeometryPort&{raster_contact:Point})[]};
@@ -206,6 +212,24 @@ export function parseSourceGeometrySupport(value: unknown, input: SourceGeometry
         const reasons: [string,boolean][]=[['MISSING_BOUNDARY_CONTACT',missing.length>0],['UNEXPECTED_BOUNDARY_CONTACT',extra.length>0],['AMBIGUOUS_BOUNDARY_CONTACT',ambiguous.length>0],['BOUNDARY_CONNECTIVITY_CHANGED',ports&&!portGroups],['COMPONENT_COUNT_CHANGED',r.source_topology.components!==r.proposal_topology.components],['HOLE_COUNT_CHANGED',r.source_topology.holes!==r.proposal_topology.holes],['SOURCE_INK_MISSING',r.missing_pixels>Math.max(1,Math.floor(r.source_pixels*.015))],['PROPOSAL_INK_UNEXPLAINED',r.unexplained_pixels>Math.max(1,Math.floor(r.proposal_pixels*.01))],['PROTECTED_CONTACT_NOT_OBSERVED_IN_SOURCE',!protectedPorts],['FRAME_TARGET_UNSUPPORTED',r.frame_completion!==undefined&&!r.frame_completion.eligible],['PATH_SOURCE_SUPPORT_FAILED',r.path_checks.some(c=>!c.source_supported||c.width_envelope_unexplained_pixels>Math.max(1,Math.floor(c.width_envelope_pixels*.01)))]];
         const sample=(row:{count:number;samples:unknown[]},expected:SourceGeometryPort[])=>row?.count===expected.length&&same(row.samples,expected.slice(0,16).map(contact));
         if(!d||d.contract!=='source-geometry-topology-diagnostics/1'||d.coordinate_system!=='original-source-pixels; half-open crop'||d.sample_limit!==16||d.not_source_approval!==true||d.protected_ports_observed_in_source!==protectedPorts||typeof d.scope!=='string'||!d.scope.length||d.scope.length>2000||!same(d.failure_reasons,reasons.filter(([,failed])=>failed).map(([code])=>code))||!sample(d.missing_source_contacts,missing)||!sample(d.unexpected_proposal_contacts,extra)||!sample(d.ambiguous_contacts,ambiguous))throw Error('SOURCE_GEOMETRY_TOPOLOGY_DIAGNOSTICS_INVALID');
+        if(d.raster_voids!==undefined){
+            const v=d.raster_voids;
+            const row=(r:typeof v.source,expected:number)=>{
+                if(!r||r.count!==expected||!Array.isArray(r.samples)||r.samples.length!==Math.min(16,expected)||r.truncated!==(expected>16))return false;
+                const seeds=new Set<string>();let prior:number[]|undefined;
+                for(const s of r.samples){
+                    if(!s||!Array.isArray(s.bounds)||s.bounds.length!==4||!s.bounds.every(Number.isSafeInteger))return false;
+                    const box=s.bounds;
+                    if(box[0]<=b[0]||box[1]<=b[1]||box[2]>=b[2]||box[3]>=b[3]||box[2]<=box[0]||box[3]<=box[1]||!integer(s.pixels)||s.pixels<1||s.pixels>(box[2]-box[0])*(box[3]-box[1])||!Array.isArray(s.raster_seed)||s.raster_seed.length!==2||!s.raster_seed.every(Number.isSafeInteger)||s.raster_seed[0]<box[0]||s.raster_seed[0]>=box[2]||s.raster_seed[1]<box[1]||s.raster_seed[1]>=box[3])return false;
+                    const seed=JSON.stringify(s.raster_seed),order=[s.pixels,box[0],box[1]];
+                    if(seeds.has(seed))return false;
+                    if(prior){const changed=order.findIndex((n,i)=>n!==prior![i]);if(changed>=0&&order[changed]!<prior[changed]!)return false;}
+                    seeds.add(seed);prior=order;
+                }
+                return true;
+            };
+            if(!v||v.contract!=='source-geometry-raster-voids/1'||v.not_source_approval!==true||typeof v.scope!=='string'||!v.scope.length||v.scope.length>2000||!row(v.source,r.source_topology.holes)||!row(v.proposal,r.proposal_topology.holes))throw Error('SOURCE_GEOMETRY_RASTER_VOIDS_INVALID');
+        }
     }
     const supported = r.missing_pixels <= Math.max(1, Math.floor(r.source_pixels * .015)) && r.unexplained_pixels <= Math.max(1, Math.floor(r.proposal_pixels * .01)) && r.source_topology.components === r.proposal_topology.components && r.source_topology.holes === r.proposal_topology.holes && ports && portGroups && protectedPorts && r.path_checks.every(c => c.source_supported && c.width_envelope_unexplained_pixels <= Math.max(1, Math.floor(c.width_envelope_pixels * .01)));
     if (r.geometry_supported && !supported)

@@ -168,6 +168,31 @@ def geometry_support(image_path, request):
 
     a, b = topology(ink), topology(predicted)
 
+    def raster_voids(mask, expected):
+        # White regions use the dual connectivity of the existing 8-connected
+        # foreground. Keep every hole, including a single-pixel void: these
+        # observations explain a refusal and never reclassify or remove it.
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(255 - mask, connectivity=4)
+        exterior = set(np.concatenate((labels[0], labels[-1], labels[:, 0], labels[:, -1])))
+        holes = [i for i in range(1, count) if i not in exterior]
+        if len(holes) != expected:
+            raise ValueError("SOURCE_GEOMETRY_RASTER_VOID_COUNT_INVALID")
+        holes.sort(key=lambda i: (int(stats[i, 4]), int(stats[i, 0]), int(stats[i, 1])))
+        samples = []
+        for i in holes[:16]:
+            x, y, width, height, pixels = map(int, stats[i])
+            # A seed is an observed white pixel, not a geometric centre or a
+            # point to connect. Boxes bound the region, not an all-white rectangle.
+            row, column = np.argwhere(labels[y : y + height, x : x + width] == i)[0]
+            samples.append(
+                {
+                    "bounds": [left + x, top + y, left + x + width, top + y + height],
+                    "pixels": pixels,
+                    "raster_seed": [int(left + x + column), int(top + y + row)],
+                }
+            )
+        return {"count": len(holes), "samples": samples, "truncated": len(holes) > 16}
+
     def matches(p, q):
         return p["side"] == q["side"] and abs(p["coordinate"] - q["coordinate"]) <= 1.5
 
@@ -291,6 +316,19 @@ def geometry_support(image_path, request):
             "failure_reasons": failures,
             "coordinate_system": "original-source-pixels; half-open crop",
             "sample_limit": 16,
+            "raster_voids": {
+                "contract": "source-geometry-raster-voids/1",
+                "source": raster_voids(ink, a["holes"]),
+                "proposal": raster_voids(predicted, b["holes"]),
+                "not_source_approval": True,
+                "scope": (
+                    "Enclosed white raster regions at the unchanged topology threshold, "
+                    "smallest first. Bounds and seeds use original source pixels, not CAD. "
+                    "Size does not identify an artifact or function, authorize edits, "
+                    "discard a hole or relax any gate. "
+                    "Reobserve the actual source before replanning."
+                ),
+            },
             "missing_source_contacts": {
                 "count": len(missing_contacts),
                 "samples": [contact(p) for p in missing_contacts[:16]],

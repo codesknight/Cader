@@ -191,6 +191,57 @@ def test_local_geometry_support_is_a_proposal_and_keeps_graph_structure(tmp_path
     assert report["semantics"] == "not_verified"
 
 
+def test_raster_void_locations_keep_single_pixel_hole_and_original_coordinates(tmp_path):
+    image, path, request = fixture(tmp_path)
+    # An independent source-only 3x3 ring adds one enclosed white pixel.
+    image[60:63, 70:73] = 0
+    image[61, 71] = 255
+    cv2.imwrite(str(path), image)
+    request["source"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    before = copy.deepcopy(request)
+    report = geometry_support(path, request)
+    assert request == before
+    diagnostic = report["topology_diagnostics"]["raster_voids"]
+    assert diagnostic["not_source_approval"] is True
+    assert diagnostic["source"]["count"] == report["source_topology"]["holes"] == 2
+    assert diagnostic["proposal"]["count"] == report["proposal_topology"]["holes"] == 1
+    assert diagnostic["source"]["samples"][0] == {
+        "bounds": [71, 61, 72, 62],
+        "pixels": 1,
+        "raster_seed": [71, 61],
+    }
+    for row in [diagnostic["source"], diagnostic["proposal"]]:
+        assert not row["truncated"]
+        for sample in row["samples"]:
+            x, y = sample["raster_seed"]
+            assert sample["bounds"][0] <= x < sample["bounds"][2]
+            assert sample["bounds"][1] <= y < sample["bounds"][3]
+    assert "HOLE_COUNT_CHANGED" in report["topology_diagnostics"]["failure_reasons"]
+    assert not report["geometry_supported"]
+
+
+def test_raster_void_samples_are_bounded_without_losing_full_count(tmp_path):
+    image, path, request = fixture(tmp_path)
+    image[:] = 255
+    for i in range(20):
+        x, y = 40 + (i % 5) * 8, 40 + (i // 5) * 8
+        image[y : y + 3, x : x + 3] = 0
+        image[y + 1, x + 1] = 255
+    cv2.imwrite(str(path), image)
+    request["source"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    request["items"] = []
+    report = geometry_support(path, request)
+    voids = report["topology_diagnostics"]["raster_voids"]
+    assert voids["source"]["count"] == report["source_topology"]["holes"] == 20
+    assert len(voids["source"]["samples"]) == 16 and voids["source"]["truncated"]
+    assert all(s["pixels"] == 1 for s in voids["source"]["samples"])
+    assert voids["source"]["samples"] == sorted(
+        voids["source"]["samples"], key=lambda s: (s["pixels"], *s["bounds"][:2])
+    )
+    assert voids["proposal"] == {"count": 0, "samples": [], "truncated": False}
+    assert not report["geometry_supported"]
+
+
 @pytest.mark.parametrize("fault", ["missing", "bridge", "broken_frame", "extra"])
 def test_false_local_geometry_cannot_pass_coverage_or_topology(tmp_path, fault):
     _, path, request = fixture(tmp_path)
