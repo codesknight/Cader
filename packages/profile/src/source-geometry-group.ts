@@ -96,8 +96,12 @@ export function sourceGeometryGroup(index: ReferenceIndex, work: SourceWorklist,
     for (const { target } of outside)
         if (!target.closed)
             for (const [x, y] of [target.points[0]!, target.points.at(-1)!]) {
+                // An original exterior endpoint can lie on an edge's infinite
+                // extension. Keep it in the exterior, but it is not an ROI port.
                 for (const [side, edge, coordinate, value] of [['left', bounds[0], y, x], ['right', bounds[2], y, x], ['top', bounds[1], x, y], ['bottom', bounds[3], x, y]] as const)
-                    if (Math.abs(edge - value) < 1e-7 && !ports.some(p => p.side === side && Math.abs(p.coordinate - coordinate) < 1e-7))
+                    if (coordinate >= bounds[side === 'left' || side === 'right' ? 1 : 0]
+                        && coordinate <= bounds[side === 'left' || side === 'right' ? 3 : 2]
+                        && Math.abs(edge - value) < 1e-7 && !ports.some(p => p.side === side && Math.abs(p.coordinate - coordinate) < 1e-7))
                         ports.push({ side, coordinate });
             }
     ports.sort((a, b) => a.side.localeCompare(b.side) || a.coordinate - b.coordinate);

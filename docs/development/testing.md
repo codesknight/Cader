@@ -1328,3 +1328,7 @@ BUG287小目标上下文分支首次取得明确实机证据：原62x67、32x38�
 139 pause1实机保存/核对通过：4笔Native文字迁移及1笔路径替换的全部回执保持，单目标真实局部可读/可见PASS与完整窗口验收分开；完整Native独立复开443047ms退出0，Saved=true、3561一致、3556基线未改、5新目标字段匹配、0未知。原805旧细节全部字段/claim保留，新增后815条；3份旧DWG逐哈希保持。seal-paused139.py 1、独立observe-checkpoint139.py 139 --pause-pass=1、同编排新官方余额检查+resume-audited139.py 1均实际通过，保持374379695 tokens/9993步/197修正、原起点与全部上限/截止，无新operator SaveAs/关闭/fork/重放。
 
 81c8ed7全部5项同提交CI成功，含Linux/Windows DSH/Python及source-vision组件；这不是新模型/AutoCAD采用候选诊断。实际原root可编辑Python包的导入位置及字节仍匹配原代码，隔离候选未影响运行中48087d6。39份封存JSON NTFS压缩前后逐文件SHA256/逻辑长度一致，存储报告与每文件回执保留，无删除/移动或DWG/活动账本变更；该存储维护不授予CAD或质量通过。
+
+2026-12-14 / #20 / BUG290独立有限边界端口：旧代码四个方向的新增几何反例失败，真实角点1项通过；候选已构建入口的组/端口引用/新增测试36/36通过（1035.6037ms）。首次以Node strip-types直接调用既有TS测试，其.js fixture无法解析，ERR_MODULE_NOT_FOUND旧日志保留，改用仓库编译后测试入口验证。pnpm typecheck退出0，pnpm test2036/2036、0skip（77621.8106ms），pnpm smoke退出0，realModel/CAD/fullAppProfile均false。真实139冻结清单/原查询离线重放前复现内部非法端口，候选只移除1个框外伪端口，10真实端口及其余每字段/外部几何/证书完全一致，旧非法组仍拒绝，无额外模型/CAD调用。Python未新增变更，既有候选217 Python及协议smoke范围保持；CI/实际新模型采用待验。
+
+139 safe-pause2/3封存及完整Native独立读取均通过（526000ms/351125ms），3561实体严格一致、3556原实体保持、5新目标精确匹配、未知0；两次窗口Saved=false未夸称true。23:02官方账户不可用后保持暂停，实际用户充值回复及新官方可用证明绑定pause3，原resume-audited139.py 3 --after-actual-recharge退出0，同owner/同累计用量继续。此前有正余额的一次有界重试仅准备且未消耗。25份退出旧owner历史JSON/账本压缩前后逐SHA256/大小/mtime一致，数据不删除、不改原图/DWG/当前账本。原失败、原805细节字段和旧claims保持，整图尚未通过。
