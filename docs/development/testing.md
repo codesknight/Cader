@@ -1296,3 +1296,7 @@ BUG287小目标上下文分支首次取得明确实机证据：原62x67、32x38�
 自然pause6正常MCP保存，先封存manifest/账本/身份后完整Native独立复开453563ms通过：Saved=true、3602实体逐字段一致、3590基线字段未改、12现存新目标、5个已确认中间实体退役、未知0。新增几何与保留外段的完整字段匹配当前计划，文字内容/旋转/边界保持。规范检查点更新，所有旧DWG、失败、屏障与账本保留。原749细节每个key/原源/裁片/旧claim全部保持，新增后共779；全部实际用户源事实保持。官方只读账户可用后同owner resume6，保留362632859 tokens/9640步/180修正、原起点及全部上限/12:00截止，0新增operator SaveAs/关闭/fork/旧写入重放。当前owner访问15窗不等同通过，35窗/细节/全局/最终验收仍未完成。
 
 第二组只读证据封存首次早于handler最终tool.result，原生修正记录和11笔回执虽已完整，但审核正确拒绝提前宣称完整工具结果；旧失败保留，等真实最终结果后仅重跑文件审计并封存，未重放CAD。记录61196e6的10项同提交CI全部成功。
+
+137第181修正遇真实模型QUOTA，16窗当前owner已访问，整图未验收。正常保存路径复用已验证的pause6 artifact，没有新增Native操作或SaveAs。官方只读接口最初仍available=true且正余额，未仅凭QUOTA推断余额不足；准备的单次同任务恢复始终未派发。pause7先封存账本/manifest/身份，完整Native独立复开468562ms通过：3602逐字段一致、Native快照和已保存DWG哈希与pause6完全相同、未知0，但当前Saved=false，保留真实状态，不把缓存save当作当前Saved=true。原749细节及所有旧claim/用户事实保持，新增后780目标。
+
+恢复前再次官方只读查询确认available=false且所有余额非正，余额守卫在claim及operator-resume文件写入之前拒绝，付费重试0。实际用户充值/恢复问题已提出，专用writer/AutoCAD及全部窗口保留，不新增operator SaveAs/关闭/fork，不重放旧写入。现用363074778 tokens/9656步/181修正、原起点和616M/10000步/256修正及今日12:00截止均保持；等待期间原时钟继续，不自动延长截止或上限。provider-unavailable-safe-held-pause7.json与完整Native证据封存，规范strict Saved=true检查点仍为pause6。记录15cb064的10项同提交CI全成功。
