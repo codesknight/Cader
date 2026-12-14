@@ -1302,3 +1302,7 @@ BUG287小目标上下文分支首次取得明确实机证据：原62x67、32x38�
 恢复前再次官方只读查询确认available=false且所有余额非正，余额守卫在claim及operator-resume文件写入之前拒绝，付费重试0。实际用户充值/恢复问题已提出，专用writer/AutoCAD及全部窗口保留，不新增operator SaveAs/关闭/fork，不重放旧写入。现用363074778 tokens/9656步/181修正、原起点和616M/10000步/256修正及今日12:00截止均保持；等待期间原时钟继续，不自动延长截止或上限。provider-unavailable-safe-held-pause7.json与完整Native证据封存，规范strict Saved=true检查点仍为pause6。记录15cb064的10项同提交CI全成功。
 
 2026-12-14接续：用户实际回复“已充值，继续”，官方只读接口确认账户恢复可用；UTC05:37即北京时间13:37，已超过12:00实际授权截止，未发起付费模型。旧writer36972及私有ROT桥已不在，AutoCAD58492创建身份保持；manifest、执行账本及已保存DWG哈希均未变，没有resume7，退出原因未建立，不声称正常退出。原私有别名只读访问失败保留；标准GetActiveObject只读连接核对HWND PID仍为58492，7文档保留，完整Native重新对账执行中。不关闭窗口、不新SaveAs、不发MCP grant；准备绑定具体新方案请求单次保存/正常退出/受控恢复与新截止，原额度/用量/起点保留。
+
+2026-12-14 / #20 / 138授权恢复验证：用户单独批准一次性保存/正常关闭/受控恢复，并明确将截止延至12月15日12:00。标准ROT只读核对591062ms、SaveAs前后完整Native一致、Saved=true、正常CAD退出及新MCP副本3602实体映射均实际通过。`audit-retained138-before-paid.mjs`核对780旧目标每个字段/1056旧claim、原图哈希、原请求、用户事实、所有verification scope用量及累计起点不变；导出义务后共781细节。`open-reviewed-continuity138.py`通过完整连续性和35待验窗口调度迁移检查，才开放真实模型，未沿用旧视觉通过。新实例模块实际导入哈希匹配独立MCP提交；0未知写入、0旧写入重放。
+
+本机`pnpm typecheck`退出0；`pnpm test`2018/2018通过、0跳过、55704.3739ms。私有Python恢复守卫`py_compile`及生成Node脚本`--check`通过，实际缺flag的保存拒绝与授权后的单次执行分别有证据。未修改生产Python/Harness代码，不重复声称旧场景再次实机触发；源码068f3fc的10项CI既有成功。新恢复原图已进入实际Vision观察并正常产生2次model.usage，尚无新的完整整窗/整图通过，不能将真实调用或恢复检查当作最终DWG验收。
