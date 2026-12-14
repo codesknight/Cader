@@ -1189,3 +1189,5 @@ d0e90f3普通推送后的5项同提交CI成功；候选真实新上下文仍未�
 真实137空提案的小ROI已被保留路径包络覆盖，数值层true被观测层转发，严格解析器正确拒绝SOURCE_CIRCLE_OBSERVATIONS_INVALID，修正提前保存。修复仅强制观测geometry_supported=false，不放宽解析或绘图门。4项旧代码失败回归、候选12项聚焦通过；完整本地/CI/真实辅助进程及模型继续验证待执行。见[定位记录](2026-12-14-observation-only-authority.md)。
 
 BUG288候选已完成5项同提交CI与原失败输入的实际root新子进程只读重放。正常保存后完整Native独立复开通过，安全阶段仅装配Python生产者；Node/Skill仍d5f9b74、AutoCAD同owner不关闭，resume3保持原用量/全部上限和12:00截止。真实模型下一次调用及整图仍待验，BUG保持OPEN。详见当日记录。
+
+BUG287实机补证：137实际第21区两个原小目标（62x67、32x38）及旧claim保持，真实190x195共享上下文的实际模型检查PASS，绑定实际Native局部投影/裁片域源事实，窗口最终verified。小目标分支已真实验证；原第8区大目标及整图未通过保留，继续OPEN追踪范围，详见当日记录。
