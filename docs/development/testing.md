@@ -1336,3 +1336,5 @@ BUG287小目标上下文分支首次取得明确实机证据：原62x67、32x38�
 2026-12-15 / #20 / 原图140实机装配：ee4e4de全部15项同提交CI成功；原工作区pnpm typecheck退出0。批准的一次SaveAs前后完整Native一致且Saved=true，旧文件/账本/清单不变；正常退出旧专用进程，未强杀。新的实际MCP受控fork连续两次完整Native读取、3561实体双射和源文件指纹校验通过。额外audit-retained140-before-paid、verify-continuity140、verify-reviewed-visit140均退出0：819目标字段/1110旧claims、已确认事实、全部scopes、原始起点与376687289 tokens/10045步/198修正保留，35窗重新pending；官方可用检查通过后再开放模型入口。预算纯组件恢复另核对执行轮143/工具12769/CAD2350和剩余5955步/7231工具，未扩额或清零。
 
 真实Main/Vision新版Skill加载的发布字节一致；三份实际Main源支持拒绝包含raster_voids，首份后同一Main继续实际模型请求，全部拒绝保持且0CAD派发，不等于改善几何。真实Main在第12区实际执行1创建/1删除路径替换，完整单目标Native及实际CAD局部视觉PASS（00:17:24），不是窗口/全图/已保存通过；未知0。原BUG290故障框的同查询新模型复验未观察。没有新增付费短任务或缩小替代图，既有2036 Node/217 Python及smoke仍明确属于离线组件范围。完整35窗/细节/全局/最终保存独立复开仍未通过。
+
+2026-12-15 / #20 / 140真实交接补充：同一Main、同一group_ref第二次明确源支持拒绝时立即交回Scheduler，8ms后Main完成，两次均未派发CAD，实际调用/拒绝/交接与事件前缀哈希封存；不计绘图通过。75份封存JSON透明NTFS压缩逐文件SHA256/逻辑长度一致，回收3650778091字节，不改当前quality/ledger/原图/DWG。文档记录及私有诊断索引维护后，pnpm typecheck退出0，pnpm test2036/2036、0fail/skip（432479.7407ms）；未改运行中生产代码，既有Python/DSH smoke范围保持。
