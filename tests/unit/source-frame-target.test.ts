@@ -40,7 +40,7 @@ test('only whole bounded axis-aligned candidates receive a scoped target, never 
  assert.equal(sourceFrameTarget(f.index,f.group.bounds,[{...rectangle,stroke_width:20}],[fact]),undefined);
  assert.equal(sourceRectangle({...rectangle,points:[[NaN,60],[80,60],[80,80],[NaN,80]]}),null);
  assert.equal(sourceFrameTarget(f.index,f.group.bounds,[{...rectangle,stroke_width:NaN}],[fact]),undefined);
- assert.throws(()=>sourceFrameTarget(f.index,f.group.bounds,[rectangle,{...rectangle,id:'extra'}],[fact]),/TARGET_COUNT/);
+ assert.throws(()=>sourceFrameTarget(f.index,f.group.bounds,[rectangle,{...rectangle,id:'extra',points:[[62,60],[82,60],[82,80],[62,80]]}],[fact]),/TARGET_COUNT/);
  assert.throws(()=>sourceFrameTarget(f.index,f.group.bounds,[rectangle],[{receipt_id:'f'.repeat(64),source_sha256:f.index.source.sha256,bounds:fact.bounds,classification:'frame-outline-intent',restoration:fact.restoration} as any]),/CONFIRMATION_INVALID/);
 });
 

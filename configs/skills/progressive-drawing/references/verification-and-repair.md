@@ -21,6 +21,8 @@ When a user-confirmed `frame-outline-intent` is pending, choose observed axis-al
 
 Smaller complete queries may make partial progress. The final acknowledged frame count and actual visuals must still meet the full goal. A full-scope `SOURCE_FRAME_INTENT_INCOMPLETE` refusal gives expected/proposed counts; correct the proposed closed-frame representation, not the validator. Even a local visual pass describing fidelity to the raw scan cannot waive a pending explicit restoration goal. Ask only for an essential source-intent ambiguity; do not ask the user to choose an algorithm.
 
+`SOURCE_FRAME_TARGET_DUPLICATE` identifies candidate outlines with equal bounds and reports proposed, unique and excess duplicate frame counts. Different IDs, winding, starting corners or widths do not make equal outlines distinct frames. Inspect the source and correct the proposed shapes or preservation choice while keeping the complete queried membership and its exact `group_ref`/bounds. The program leaves the proposal unchanged; this refusal authorizes no CAD deletion and grants no additional count, views, budget or acceptance.
+
 ### Coordinates and numeric geometry
 
 - Group-query `bounds` default to ORIGINAL source pixels, top-left origin/y down. `repair-normalized` means0..1 in the PRIMARY source image originally supplied to THIS repair, not a later crop or CAD view.
