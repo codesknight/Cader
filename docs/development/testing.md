@@ -1300,3 +1300,5 @@ BUG287小目标上下文分支首次取得明确实机证据：原62x67、32x38�
 137第181修正遇真实模型QUOTA，16窗当前owner已访问，整图未验收。正常保存路径复用已验证的pause6 artifact，没有新增Native操作或SaveAs。官方只读接口最初仍available=true且正余额，未仅凭QUOTA推断余额不足；准备的单次同任务恢复始终未派发。pause7先封存账本/manifest/身份，完整Native独立复开468562ms通过：3602逐字段一致、Native快照和已保存DWG哈希与pause6完全相同、未知0，但当前Saved=false，保留真实状态，不把缓存save当作当前Saved=true。原749细节及所有旧claim/用户事实保持，新增后780目标。
 
 恢复前再次官方只读查询确认available=false且所有余额非正，余额守卫在claim及operator-resume文件写入之前拒绝，付费重试0。实际用户充值/恢复问题已提出，专用writer/AutoCAD及全部窗口保留，不新增operator SaveAs/关闭/fork，不重放旧写入。现用363074778 tokens/9656步/181修正、原起点和616M/10000步/256修正及今日12:00截止均保持；等待期间原时钟继续，不自动延长截止或上限。provider-unavailable-safe-held-pause7.json与完整Native证据封存，规范strict Saved=true检查点仍为pause6。记录15cb064的10项同提交CI全成功。
+
+2026-12-14接续：用户实际回复“已充值，继续”，官方只读接口确认账户恢复可用；UTC05:37即北京时间13:37，已超过12:00实际授权截止，未发起付费模型。旧writer36972及私有ROT桥已不在，AutoCAD58492创建身份保持；manifest、执行账本及已保存DWG哈希均未变，没有resume7，退出原因未建立，不声称正常退出。原私有别名只读访问失败保留；标准GetActiveObject只读连接核对HWND PID仍为58492，7文档保留，完整Native重新对账执行中。不关闭窗口、不新SaveAs、不发MCP grant；准备绑定具体新方案请求单次保存/正常退出/受控恢复与新截止，原额度/用量/起点保留。
