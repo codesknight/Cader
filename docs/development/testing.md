@@ -1308,3 +1308,9 @@ BUG287小目标上下文分支首次取得明确实机证据：原62x67、32x38�
 本机`pnpm typecheck`退出0；`pnpm test`2018/2018通过、0跳过、55704.3739ms。私有Python恢复守卫`py_compile`及生成Node脚本`--check`通过，实际缺flag的保存拒绝与授权后的单次执行分别有证据。未修改生产Python/Harness代码，不重复声称旧场景再次实机触发；源码068f3fc的10项CI既有成功。新恢复原图已进入实际Vision观察并正常产生2次model.usage，尚无新的完整整窗/整图通过，不能将真实调用或恢复检查当作最终DWG验收。
 
 138 pause0实机检查：Main自主2笔路径替换、第一条逐实体局部PASS与真实提交绑定，0未知；正常MCP保存及独立只读完整Native复开219110ms通过，Saved=true、3602逐字段一致/3600基线未改/2新目标匹配。原781目标全部字段及1057旧claim保留，新义务后785目标；全部用户事实、原始起点、累计usage scope及额度保留。15:07新账户只读可用、进程创建身份/活动文档/完整快照/manifest/账本/额度守卫实际通过后，same-owner resume0；0新operator SaveAs/关闭/fork/重放。操作员原图裁片观察单列，未冒充用户事实或模型验收。pnpm版本11.28.5、Node v24.9.0已实查；延用当前无生产改动的2018本地测试和typecheck结果。7ba2a91全部10项CI通过，最初1项运行中未提前封存为成功。所有35窗/细节/全局/最终DWG验收仍待完成。
+
+138实机追加：pause1/2/3完整Native独立复开分别250625ms/260547ms/462875ms通过，均3602逐字段一致/3599基线未改/3新目标匹配/0未知；pause1 Saved=true，pause2/3 Saved=false且缓存artifact/Native均未改变，无新增save回执。官方QUOTA/余额不可用、用户实际充值及恢复后的账户可用均实际记录；过期余额证据曾在claim前被拒绝，随后同工具编排内顺序新检查+全部守卫通过才resume2，无付费盲重试或新operator SaveAs/关闭/fork。
+
+实际138同Main/同组两次明确源支持拒绝即Scheduler交接已逐调用绑定，事件rejections=2/dispatched=false、Main随后结束；0新审计模型/CAD调用，非离线模型重放。48087d6全部10项CI通过。方案139预算组件只读试算使用真实ExecutionBudget.restore及原任务封存计数，保留12575工具/2299 CAD/371708979 tokens/141执行轮，提案剩7425工具/6088模型步；没有激活新额度或调用模型/CAD。待实际用户批准保存/关闭/受控恢复及提案模型步/工具上限；其余额度、9912已用模型步/192修正及原起点不变。私有Save/正常关闭守卫py_compile通过，未执行，初稿修正保存后文档路径元数据且保留旧稿。无生产源码改变，沿用已通过的2018组件测试/typecheck，整图仍未通过。
+
+139在实际用户批准后执行成功：一次SaveAs Saved=true/前后全Native一致/旧文件与账本不变，正常writer/CAD退出、无强杀；一份MCP受控副本完整Native映射通过。`audit-retained139-before-paid.mjs`核对804旧目标每字段/1090旧claim、全部原用户事实和每项usage scope/实际预留计数/原始起点不变，导出义务后805目标。`open-reviewed-continuity139.py`验证新模型步16000、工具20000、余7425工具由20000-12575实际已用值推导、原始9912模型步/192修正保持；零审核模型/CAD调用，才打开付费门。所有35窗重新待验，旧视觉不复用；18:24官方账户可用后真实模型继续，实际Node/Skill固定48087d6。生成Node脚本在签发MCP grant之前及写入后均执行--check，Python AST/py_compile通过。未修改生产源码，延用2018组件测试/typecheck及48087d6的10项CI；全部整图条件尚未通过。
