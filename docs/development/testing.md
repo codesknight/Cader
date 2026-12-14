@@ -1332,3 +1332,7 @@ BUG287小目标上下文分支首次取得明确实机证据：原62x67、32x38�
 2026-12-14 / #20 / BUG290独立有限边界端口：旧代码四个方向的新增几何反例失败，真实角点1项通过；候选已构建入口的组/端口引用/新增测试36/36通过（1035.6037ms）。首次以Node strip-types直接调用既有TS测试，其.js fixture无法解析，ERR_MODULE_NOT_FOUND旧日志保留，改用仓库编译后测试入口验证。pnpm typecheck退出0，pnpm test2036/2036、0skip（77621.8106ms），pnpm smoke退出0，realModel/CAD/fullAppProfile均false。真实139冻结清单/原查询离线重放前复现内部非法端口，候选只移除1个框外伪端口，10真实端口及其余每字段/外部几何/证书完全一致，旧非法组仍拒绝，无额外模型/CAD调用。Python未新增变更，既有候选217 Python及协议smoke范围保持；CI/实际新模型采用待验。
 
 139 safe-pause2/3封存及完整Native独立读取均通过（526000ms/351125ms），3561实体严格一致、3556原实体保持、5新目标精确匹配、未知0；两次窗口Saved=false未夸称true。23:02官方账户不可用后保持暂停，实际用户充值回复及新官方可用证明绑定pause3，原resume-audited139.py 3 --after-actual-recharge退出0，同owner/同累计用量继续。此前有正余额的一次有界重试仅准备且未消耗。25份退出旧owner历史JSON/账本压缩前后逐SHA256/大小/mtime一致，数据不删除、不改原图/DWG/当前账本。原失败、原805细节字段和旧claims保持，整图尚未通过。
+
+2026-12-15 / #20 / 原图140实机装配：ee4e4de全部15项同提交CI成功；原工作区pnpm typecheck退出0。批准的一次SaveAs前后完整Native一致且Saved=true，旧文件/账本/清单不变；正常退出旧专用进程，未强杀。新的实际MCP受控fork连续两次完整Native读取、3561实体双射和源文件指纹校验通过。额外audit-retained140-before-paid、verify-continuity140、verify-reviewed-visit140均退出0：819目标字段/1110旧claims、已确认事实、全部scopes、原始起点与376687289 tokens/10045步/198修正保留，35窗重新pending；官方可用检查通过后再开放模型入口。预算纯组件恢复另核对执行轮143/工具12769/CAD2350和剩余5955步/7231工具，未扩额或清零。
+
+真实Main/Vision新版Skill加载的发布字节一致；三份实际Main源支持拒绝包含raster_voids，首份后同一Main继续实际模型请求，全部拒绝保持且0CAD派发，不等于改善几何。真实Main在第12区实际执行1创建/1删除路径替换，完整单目标Native及实际CAD局部视觉PASS（00:17:24），不是窗口/全图/已保存通过；未知0。原BUG290故障框的同查询新模型复验未观察。没有新增付费短任务或缩小替代图，既有2036 Node/217 Python及smoke仍明确属于离线组件范围。完整35窗/细节/全局/最终保存独立复开仍未通过。
