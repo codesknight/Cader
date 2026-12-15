@@ -1360,3 +1360,7 @@ BUG287小目标上下文分支首次取得明确实机证据：原62x67、32x38�
 ## 2026-12-15 / Issue #20 / BUG294
 
 隔离worktree候选修复：Native单成员源确认保持原回执的有界匹配。旧实现的新回归保留3项失败；修复后聚焦186/186，typecheck通过；pnpm typecheck、pnpm test 2070/2070（0fail/skip，298083.0598ms）、pnpm smoke（DSH组件fixture，ok=true）均exit0。实际失败输入仅作纯函数重放，新旧源/索引/确认哈希不变，无额外模型/CAD调用。当前142独立只读复开3539实体逐字段相同、0未知，Saved=false；候选真实模型/CAD采用及同提交CI待执行。详见[实施记录](2026-12-15-native-confirmation-binding.md)，原始私有证据保留在.cader/runs/。
+
+后续实际结果：80b5c7c同提交15项CI全部success；用户方案143批准后，一次operator SaveAs的Saved=true及完整Native前后一致、原文件/账本/清单不变、旧专用进程正常退出均有实机回执。根目录快进后pnpm typecheck退出0。143受控恢复完整Native双读/映射3539、付费前全字段连续性与旧视觉退役审查通过（841细节/1145声明、全部源事实/scope/预留计数及累计用量保留）。真实Cader持久化的单Native确认成员观察为正；首段局部显示仍FAIL、0额外模型/几何写入，未计视觉或整图通过。后续Main派发/ACK/新视觉与最终验收待执行。
+
+143首段暂停的额外完整Native只读复开核对通过：3539实体逐字段相同、全部基线实体未变、0未知、Saved=true，435094ms；沿同一owner继续，无新增operator SaveAs/关闭/fork。开发文档本机复核typecheck及2070/2070 Node测试（0fail/skip，170313.7345ms）通过；先前沙箱pnpm缓存rename EPERM发生在检查启动前，原环境失败日志保留。运行代码相对已通过15项CI的80b5c7c保持不变。
