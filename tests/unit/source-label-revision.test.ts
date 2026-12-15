@@ -18,7 +18,7 @@ function fixture(){
 }
 
 test('new report-format clear votes alone cannot compile a destructive label migration',()=>{
- const f=fixture();f.evidence.report_schema_revision='clear-without-relocation/2';
+ const f=fixture();f.evidence.report_schema_revision='clear-without-relocation/3';
  assert.throws(()=>f.prepare(),/SOURCE_LABEL_REGION_INK_PROOF_REQUIRED/);assert.equal(f.work.active_batch,undefined);assert.equal(f.work.pending_source_label,undefined);
 });
 
@@ -134,14 +134,14 @@ for(const visible of [false,true,undefined])test('source-only region evidence ne
 });
 
 for(const fault of ['relocation','unknown-version','bad-attempts'])test('canonical clear evidence cannot retain contradictory localization metadata: '+fault,()=>{
- const f=fixture();f.evidence.report_schema_revision=fault==='unknown-version'?'future/999':'clear-without-relocation/2';
+ const f=fixture();f.evidence.report_schema_revision=fault==='unknown-version'?'future/999':'clear-without-relocation/3';
  if(fault==='relocation')f.evidence.attempts[0].reading.candidates=[{bounds:[0,0,1,1],text:'OTHER',rotation:0}];
  if(fault==='bad-attempts')f.evidence.attempts={};
  assert.throws(()=>f.prepare(),/SOURCE_LABEL_INDEPENDENT_PROOF_REQUIRED/);assert.equal(f.work.pending_source_label,undefined);assert.equal(f.work.active_batch,undefined);
 });
 
 for(const fault of ['none','unknown-revision','opposite-view','extra-view','incompatible-method']as const)test('single-frame source evidence binds its report to the supplied image: '+fault,()=>{
- const f=fixture(),paths=f.proposal.ids.map((id:string)=>f.index.items.find((i:any)=>i.id===id));f.evidence.report_schema_revision='clear-without-relocation/2';f.evidence.method='source-label-source-region/5';f.evidence.orientation_revision=fault==='unknown-revision'?'future/99':'single-source-frame/1';f.evidence.region_binding=sourceLabelRegionBinding(f.index.source.sha256,f.proposal,paths);
+ const f=fixture(),paths=f.proposal.ids.map((id:string)=>f.index.items.find((i:any)=>i.id===id));f.evidence.report_schema_revision='clear-without-relocation/3';f.evidence.method='source-label-source-region/5';f.evidence.orientation_revision=fault==='unknown-revision'?'future/99':'single-source-frame/1';f.evidence.region_binding=sourceLabelRegionBinding(f.index.source.sha256,f.proposal,paths);
  f.evidence.attempts=f.evidence.attempts.map((a:any,i:number)=>{const b=f.proposal.bounds,pad=i===0?3:1;return {...a,view:{crop:{left:b[0]-pad,top:b[1]-pad,width:b[2]-b[0]+2*pad,height:b[3]-b[1]+2*pad},display_scale:8},reading:{...a.reading,pure_text_region:true,orientation_view:'BASE',baseline_direction:'right'},numeric_preview:{source_sha256:f.index.source.sha256,paths_sha256:sourceDigest(paths),path_ids:paths.map((p:any)=>p.id),supplied_to_reader:false}};});
  if(fault==='incompatible-method')f.evidence.method='source-label-context/2';
  if(fault==='opposite-view')Object.assign(f.evidence.attempts[0].reading,{orientation_view:'READING_270',baseline_direction:'down'});if(fault==='extra-view')f.evidence.attempts[0].reading_views=[{id:'READING_270'}];
@@ -152,7 +152,7 @@ test('empty label membership reports zero paths for the Native-context fallback'
 
 function spacingEvidence(){
  const f=fixture(),paths=f.proposal.ids.map((id:string)=>f.index.items.find((p:any)=>p.id===id));f.proposal.text='10P/10P 100/1A';
- Object.assign(f.evidence,{method:'source-label-source-region/5',report_schema_revision:'clear-without-relocation/2',orientation_revision:'single-source-frame/1',proposal_sha256:sourceDigest(f.proposal),region_binding:sourceLabelRegionBinding(f.index.source.sha256,f.proposal,paths)});
+ Object.assign(f.evidence,{method:'source-label-source-region/5',report_schema_revision:'clear-without-relocation/3',orientation_revision:'single-source-frame/1',proposal_sha256:sourceDigest(f.proposal),region_binding:sourceLabelRegionBinding(f.index.source.sha256,f.proposal,paths)});
  f.evidence.attempts=f.evidence.attempts.map((a:any,n:number)=>{const b=f.proposal.bounds,pad=n===0?3:1;return {...a,view:{crop:{left:b[0]-pad,top:b[1]-pad,width:b[2]-b[0]+2*pad,height:b[3]-b[1]+2*pad},display_scale:8},reading:{...a.reading,text:n?'10P/10P  100/1A':f.proposal.text,pure_text_region:true,orientation_view:'BASE',baseline_direction:'right'},numeric_preview:{source_sha256:f.index.source.sha256,paths_sha256:sourceDigest(paths),path_ids:paths.map((p:any)=>p.id),supplied_to_reader:false}};});
  return {...f,paths};
 }
@@ -178,7 +178,7 @@ async function generatedNativeLabel(){
 }
 function nativeLabelEvidence(f:Awaited<ReturnType<typeof generatedNativeLabel>>,text='X7'){
  const old=f.index.items.find((i:any)=>i.id===f.id),proposal:any={ids:[f.id],bounds:[...old.bounds],text,rotation:0},paths=[old];
- const evidence:any={contract:'cader-source-label-observation/1',source_sha256:f.index.source.sha256,proposal_sha256:sourceDigest(proposal),quality_accepted:false,method:'source-label-source-region/5',report_schema_revision:'clear-without-relocation/2',orientation_revision:SOURCE_LABEL_ORIENTATION_REVISION,context_revision:SOURCE_LABEL_CONTEXT_REVISION,region_binding:sourceLabelRegionBinding(f.index.source.sha256,proposal,paths),attempts:[0,1].map(n=>{const pad=n?1:3,b=proposal.bounds;return{id:'new-independent-native-source-'+n,view:{crop:{left:b[0]-pad,top:b[1]-pad,width:b[2]-b[0]+2*pad,height:b[3]-b[1]+2*pad},display_scale:8},orientation_context_view:sourceLabelOrientationContext(f.index.source,b),reading:{status:'clear',text,pure_text_region:true,exclusively_label:true,orientation_view:'BASE',baseline_direction:'right',rotation:0,evidence:'Synthetic complete source-only unit evidence; not real-model evaluation'}};})};
+ const evidence:any={contract:'cader-source-label-observation/1',source_sha256:f.index.source.sha256,proposal_sha256:sourceDigest(proposal),quality_accepted:false,method:'source-label-source-region/5',report_schema_revision:'clear-without-relocation/3',orientation_revision:SOURCE_LABEL_ORIENTATION_REVISION,context_revision:SOURCE_LABEL_CONTEXT_REVISION,region_binding:sourceLabelRegionBinding(f.index.source.sha256,proposal,paths),attempts:[0,1].map(n=>{const pad=n?1:3,b=proposal.bounds;return{id:'new-independent-native-source-'+n,view:{crop:{left:b[0]-pad,top:b[1]-pad,width:b[2]-b[0]+2*pad,height:b[3]-b[1]+2*pad},display_scale:8},orientation_context_view:sourceLabelOrientationContext(f.index.source,b),reading:{status:'clear',text,pure_text_region:true,exclusively_label:true,orientation_view:'BASE',baseline_direction:'right',rotation:0,evidence:'Synthetic complete source-only unit evidence; not real-model evaluation'}};})};
  const target=sourceLabelCandidate(f.index,f.work,proposal).target;
  const ink:any={source_sha256:f.index.source.sha256,method:'isolated-ocr-ink-bounds/1',report_sha256:'b'.repeat(64),proposal:{id:target.id,status:'clear',rotation:0,original_bounds:[...old.bounds],ink_bounds:[...old.bounds],rectangle_sha256:'c'.repeat(64),foreground_pixels:25,reason:'Synthetic unit ink proof'}};
  return{proposal,evidence,ink};
@@ -206,4 +206,15 @@ test('an acknowledged machine-label fixture fact binds padded pure-source eviden
  d.evidence.attempts=d.evidence.attempts.map((a:any,n:number)=>{const b=d.proposal.bounds,pad=n?1:3;return{...a,view:{crop:{left:b[0]-pad,top:b[1]-pad,width:b[2]-b[0]+2*pad,height:b[3]-b[1]+2*pad},display_scale:8},orientation_context_view:sourceLabelOrientationContext(f.index.source,b),reading:{...a.reading,text:n?'SECOND_DISAGREEMENT':'FIRST_DISAGREEMENT',rotation:n?90:0,baseline_direction:n?'up':'right'}};});
  const target=sourceLabelCandidate(f.index,f.work,d.proposal).target;d.ink.proposal.id=target.id;d.ink.proposal.original_bounds=[...d.proposal.bounds];
  const result=prepareSourceLabelRevision(f.index,f.work,d.proposal,d.evidence,d.ink,f.native,'synthetic-bounded-user-fact',0,2);assert.equal(result.operations.length,2);assert.equal(f.work.pending_source_label!.evidence.user_resolution!.confirmation_id,fact.receipt_id);assert.equal(f.work.pending_source_label!.quality_accepted,false);assert.deepEqual(f.work.pending_source_label!.evidence.attempts.map(a=>a.reading.text),['FIRST_DISAGREEMENT','SECOND_DISAGREEMENT']);assert.deepEqual(fact.bounds,originalBounds);
+});
+
+
+for(const mode of ['isolated-unreadable','mixed-unreadable','old-report']as const)test('explicit source fact does not turn uncertain fixture OCR into consensus or waive geometry: '+mode,async()=>{
+ const f=await generatedNativeLabel(),d=nativeLabelEvidence(f,'Q7'),input={bounds:[...d.proposal.bounds],text:'Q7',rotation:0},body={contract:'cader-source-label-confirmation/1',origin:'interactive-user-command',task_id:'synthetic-only',request_sha256:'b'.repeat(64),manifest_sha256:'c'.repeat(64),source_sha256:f.index.source.sha256,bounds:input.bounds,text:input.text,rotation:0,raw_input:JSON.stringify(input),at:'2026-01-01T00:00:00Z',quality_accepted:false,not_ocr_success:true},fact:any={...body,receipt_id:sourceDigest(body)};
+ f.work.source_label_confirmations=[fact];d.evidence.user_resolution={source:'explicit_user_confirmation',confirmation_id:fact.receipt_id};
+ d.evidence.attempts=d.evidence.attempts.map((a:any)=>({...a,reading:{...a.reading,status:'uncertain',text:null,rotation:null,baseline_direction:null,pure_text_region:mode!=='mixed-unreadable',exclusively_label:mode!=='mixed-unreadable'}}));
+ if(mode==='old-report')d.evidence.report_schema_revision='clear-without-relocation/2';
+ const action=()=>prepareSourceLabelRevision(f.index,f.work,d.proposal,d.evidence,d.ink,f.native,'synthetic-uncertain-membership',0,2);
+ if(mode!=='isolated-unreadable'){assert.throws(action,/SOURCE_LABEL_/);assert.equal(f.work.pending_source_label,undefined);return;}
+ const result=action();assert.equal(result.operations.length,2);assert.equal(f.work.pending_source_label!.evidence.user_resolution!.confirmation_id,fact.receipt_id);assert.deepEqual(f.work.pending_source_label!.evidence.attempts.map(a=>a.reading.text),[null,null]);assert.equal(f.work.pending_source_label!.quality_accepted,false);
 });

@@ -63,6 +63,6 @@ for(const drift of [false,true])test('source-label clear report excludes relocat
  try{
   runtime.enableTaskBudget();const action=()=>runtime.observeSourceLabel(path,index,proposal,paths);
   if(drift){await assert.rejects(action());assert.equal(models,5);assert.ok(events.some(e=>e.type==='tool.result'&&e.error?.info?.code==='REPORT_SCHEMA_REPAIR_SEMANTIC_DRIFT'));return;}
-  const evidence=await action();assert.equal(models,10);assert.equal(evidence.report_schema_revision,'clear-without-relocation/2');assert.equal(evidence.attempts.length,2);assert.notEqual(evidence.attempts[0]!.id,evidence.attempts[1]!.id);assert.ok(evidence.attempts.every(a=>a.reading.status==='clear'&&!a.reading.candidates?.length));assert.equal(events.filter(e=>e.type==='agent.schema_repair').length,2);assert.equal(evidence.quality_accepted,false);
+  const evidence=await action();assert.equal(models,10);assert.equal(evidence.report_schema_revision,'clear-without-relocation/3');assert.equal(evidence.attempts.length,2);assert.notEqual(evidence.attempts[0]!.id,evidence.attempts[1]!.id);assert.ok(evidence.attempts.every(a=>a.reading.status==='clear'&&!a.reading.candidates?.length));assert.equal(events.filter(e=>e.type==='agent.schema_repair').length,2);assert.equal(evidence.quality_accepted,false);
  }finally{await runtime.dispose();delete process.env[key];}
 });

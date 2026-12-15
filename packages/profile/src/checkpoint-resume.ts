@@ -92,7 +92,7 @@ export function prepareCheckpointResume(original:any,input:{task_id:string;appro
  if(work.pending_source_label)fail('SOURCE_LABEL_MIGRATION_PENDING');
  if(work.pending_source_geometry)fail('SOURCE_GEOMETRY_MIGRATION_PENDING');
  for(const revision of work.source_label_revisions??[]){
-  if(revision.evidence?.report_schema_revision!==SOURCE_LABEL_REPORT_REVISION)continue;
+  if(revision.evidence?.report_schema_revision!==SOURCE_LABEL_REPORT_REVISION&&revision.evidence?.report_schema_revision!=='clear-without-relocation/2')continue;
   try{if(!revision.target_state?.initial_typography)fail('SOURCE_LABEL_ISOLATION_UNVERIFIED');sourceTextBounds(index,revision.target,revision.target_state);}catch{fail('SOURCE_LABEL_ISOLATION_UNVERIFIED');}
  }
  const byHandle=new Map(fork.mapping.map(r=>[r.handle,r])),byOld=new Map(input.bridge.unique_projection_candidates.map(r=>[r.legacy_object_id,r]));

@@ -95,3 +95,5 @@ A full-window sweep may return `GROUNDED_LOCAL_DEFECT` after independent source 
 - negative_only是实际Native导出无可见墨迹的FAIL证据，不是对象不存在或Vision通过。保留失败，按源、Native、ACK及新视觉门修正，不重复采集同一空白来消耗额度。
 
 - 已有用户源确认可按同一当前完整成员绑定少量留白变化。无path且唯一完整Native TEXT时仍检查同索引、完整IDs及原8像素界限；不要因为裁框微变要求用户重复确认。确认不替代纯文字/墨迹、Native、权限、ACK或视觉核验，也不授予无谱系旧Native修改权。
+
+- 识字/方向不清与范围归属分别核对：完整单一纯文字框内字面值不清应保留uncertain/null，不因识字不清自动判为范围不纯，也不在无重定位需要时提交候选。混入导线、图框、图符、邻字、截字或文字/图形类别仍不明时继续pure=false。有效用户事实只补字面值/方向，两次新归属观察及全部墨迹/Native/权限/ACK/视觉门保持；报告revision 3不复用旧报告作为新证据。

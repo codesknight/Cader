@@ -1364,3 +1364,9 @@ BUG287小目标上下文分支首次取得明确实机证据：原62x67、32x38�
 后续实际结果：80b5c7c同提交15项CI全部success；用户方案143批准后，一次operator SaveAs的Saved=true及完整Native前后一致、原文件/账本/清单不变、旧专用进程正常退出均有实机回执。根目录快进后pnpm typecheck退出0。143受控恢复完整Native双读/映射3539、付费前全字段连续性与旧视觉退役审查通过（841细节/1145声明、全部源事实/scope/预留计数及累计用量保留）。真实Cader持久化的单Native确认成员观察为正；首段局部显示仍FAIL、0额外模型/几何写入，未计视觉或整图通过。后续Main派发/ACK/新视觉与最终验收待执行。
 
 143首段暂停的额外完整Native只读复开核对通过：3539实体逐字段相同、全部基线实体未变、0未知、Saved=true，435094ms；沿同一owner继续，无新增operator SaveAs/关闭/fork。开发文档本机复核typecheck及2070/2070 Node测试（0fail/skip，170313.7345ms）通过；先前沙箱pnpm缓存rename EPERM发生在检查启动前，原环境失败日志保留。运行代码相对已通过15项CI的80b5c7c保持不变。
+
+## 2026-12-15 / Issue20 / BUG295
+
+仅隔离worktree修改读图提示/Schema语义，报告revision 3强制新读；原编译纯文字、墨迹和执行/视觉门不改。原实现新增4项回归2pass/2fail；首次tsx启动错误另存，不算回归。候选首次聚焦274/275，发现旧v2恢复隔离要求随revision升版被遗漏；补回v2/v3共同检查后typecheck及276/276聚焦通过（0fail/skip，23385.0446ms）。全量、DSH smoke、CI和新实机另记；旧拒绝不改成通过。
+
+BUG295候选完整检查实际通过：pnpm typecheck；pnpm test 2075/2075、0fail/skip（296424.6894ms）；pnpm smoke（DSH组件fixture，ok=true、非付费模型/真实CAD）。无Python或MCP线协议变更。新报告v3必须新读取，旧v2恢复隔离门也有负对照，旧证据/失败保留；同提交CI及真实新代码采用待执行。

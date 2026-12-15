@@ -1,3 +1,4 @@
+import {SOURCE_LABEL_REPORT_REVISION} from '@cader/dsh-adapter';
 import test from'node:test';import assert from'node:assert/strict';import{createHash}from'node:crypto';import{createSourceWorklist,prepareCheckpointResume,sourceDigest,sourceWindowVisitKey}from'@cader/profile';
 import {resolve} from 'node:path';
 function fixture(){const index:any={version:1,source:{sha256:'a'.repeat(64),width:100,height:100},items:[{id:'path',kind:'path',status:'proposal',bounds:[10,20,20,20],points:[[10,20],[20,20]],stroke_width:1,closed:false}],engine:{},tiles:[]},work=createSourceWorklist(index,'frozen');work.items.path = {status:'verified',entity_ids:[1],operation_ids:['old-draw'],visual_evidence:{old:'pass'}};
@@ -110,8 +111,8 @@ for(const complete of [false,true])test('a pending label transaction cannot be t
  const {original,input}=fixture();original.progressive.source_worklist.pending_source_label={complete};assert.throws(()=>prepareCheckpointResume(original,input),/SOURCE_LABEL_MIGRATION_PENDING/);
 });
 
-test('Native ACK and clear model votes cannot recover a modern label created without isolated-ink proof',()=>{
- const {original,input}=fixture();original.progressive.source_worklist.source_label_revisions=[{complete:true,evidence:{report_schema_revision:'clear-without-relocation/2'},target_state:{}}];const before=sourceDigest(original);
+for(const version of ['clear-without-relocation/2',SOURCE_LABEL_REPORT_REVISION])test('Native ACK and clear model votes cannot recover a modern label created without isolated-ink proof: '+version,()=>{
+ const {original,input}=fixture();original.progressive.source_worklist.source_label_revisions=[{complete:true,evidence:{report_schema_revision:version},target_state:{}}];const before=sourceDigest(original);
  assert.throws(()=>prepareCheckpointResume(original,input),/SOURCE_LABEL_ISOLATION_UNVERIFIED/);assert.equal(sourceDigest(original),before);assert.equal(original.quality_accepted,false);
 });
 test('repeated verified forks reference sealed history instead of recursively duplicating it',()=>{
