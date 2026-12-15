@@ -44,7 +44,7 @@ for(const status of ['clear','reject','tampered']as const)test('source-bound num
  const file='benchmark/fixtures/vision-calibration.png',image=await readReferenceImage(process.cwd(),file),sha=createHash('sha256').update(image.data).digest('hex'),index={source:{sha256:sha,width:image.width,height:image.height}}as ReferenceIndex;
  const proposal:any={ids:['a'],bounds:[10,10,40,25],text:'SECRET_PRODUCER_LITERAL',rotation:0},paths:SourceItem[]=[{id:'a',kind:'path',status:'proposal',bounds:[10,10,20,20],points:[[10,10],[20,20]],closed:false,pixel_length:14,stroke_width:1}],directory=await mkdtemp(resolve('.cader/tests/label-preview-reader-'));let calls=0;
  const run=async(_profile:string,instruction:string,r:any)=>{
-  calls++;assert.equal(r.image,file);assert.equal(r.independentEvidence,true);assert.doesNotMatch(instruction,/SECRET_PRODUCER_LITERAL/);assert.match(instruction,/只看实际源像素/);assert.doesNotMatch(instruction,/selected_numeric_paths/);assert.equal(r.sourceDetails.length,1);assert.equal(r.sourceDetails[0].path,file);assert.equal(r.maxImageViews,0);
+  calls++;assert.equal(r.image,file);assert.equal(r.independentEvidence,true);assert.doesNotMatch(instruction,/SECRET_PRODUCER_LITERAL/);assert.match(instruction,/只看实际源像素/);assert.doesNotMatch(instruction,/selected_numeric_paths/);assert.equal(r.sourceDetails.length,2);assert.equal(r.sourceDetails[1].view.display_scale,1);assert.equal(r.sourceDetails[0].path,file);assert.equal(r.maxImageViews,0);
   const previews=await Promise.all((await readdir(directory)).filter(n=>n.endsWith('.png')).map(async n=>({path:resolve(directory,n),image:await readReferenceImage(process.cwd(),resolve(directory,n))})));const currentPreview=previews.find(p=>p.image.width===r.imageView.crop.width&&p.image.height===r.imageView.crop.height)!;const previewPath=currentPreview.path,preview=currentPreview.image;assert.equal(preview.width,r.imageView.crop.width);assert.equal(preview.height,r.imageView.crop.height);assert.ok(r.sourceDetails.every((d:any)=>d.path===file),'Source readers never receive old numeric-path pixels');
   await r.extraTools[0].execute({status:status==='tampered'?'clear':status,text:'10kΩ',orientation_view:'BASE',baseline_direction:'right',pure_text_region:status!=='reject',evidence:'Deterministic pixel/geometry check'}, {concludeTurn(){}});if(status==='tampered')await writeFile(previewPath,'Modified during reading');return{id:'independent-preview-reader-'+calls,status:'succeeded'}as any;
  };
@@ -85,4 +85,19 @@ for(const scenario of ['clear-hint','reject-outside','uncertain-inverted','clear
  if(scenario.startsWith('clear')){await assert.rejects(action(),/TOOL_ARGUMENTS_INVALID/);assert.equal(calls,1);return;}
  const e=await action();assert.equal(calls,2);assert.equal(e.quality_accepted,false);
  for(const a of e.attempts){assert.equal(a.reading.status,scenario.startsWith('reject')?'reject':'uncertain');assert.equal(a.reading.candidates?.length,scenario==='clear-hint'?1:0);assert.ok(a.reading.localization_notes!.length>0);assert.equal(a.numeric_preview!.supplied_to_reader,false);}
+});
+
+test('small original glyph receives a bounded wider original orientation context',async()=>{
+ const {sourceLabelOrientationContext}=await import('@cader/dsh-adapter');
+ assert.deepEqual(sourceLabelOrientationContext({width:4967,height:3509},[2230,909,2248,915]),{crop:{left:1855,top:528,width:768,height:768},display_scale:1});
+ assert.equal(sourceLabelOrientationContext({width:4967,height:3509},[20,20,90,40]),undefined);
+ const edge=sourceLabelOrientationContext({width:100,height:80},[1,1,12,8])!;assert.deepEqual(edge.crop,{left:0,top:0,width:100,height:80});
+});
+
+test('Native-label reread supplies actual orientation context without exposing current or proposed text',async()=>{
+ const file='benchmark/fixtures/vision-calibration.png',image=await readReferenceImage(process.cwd(),file),sha=createHash('sha256').update(image.data).digest('hex'),index={source:{sha256:sha,width:image.width,height:image.height}}as ReferenceIndex;
+ const proposal:any={ids:['machine_label'],bounds:[40,40,58,46],text:'PROPOSED_SECRET',rotation:90},member:any={id:'machine_label',kind:'text',status:'proposal',bounds:[40,40,58,46],text:'CURRENT_NATIVE_SECRET',quad:[[40,40],[58,40],[58,46],[40,46]],score:0,alternatives:[]};let calls=0;
+ const directory=await mkdtemp(resolve('.cader/tests/native-source-only-'));
+ const result=await observeSourceLabel(async(_profile,instruction,r)=>{calls++;assert.doesNotMatch(instruction+JSON.stringify(r.sourceDetails),/PROPOSED_SECRET|CURRENT_NATIVE_SECRET/);assert.equal(r.sourceDetails.length,2);assert(r.sourceDetails.every((d:any)=>d.path===file));assert.equal(r.sourceDetails[1].view.display_scale,1);assert.equal(r.cadDetails,undefined);assert.equal(r.onlyTools.length,1);await r.extraTools[0].execute({status:'clear',text:'Q',pure_text_region:true,orientation_view:'BASE',baseline_direction:'up',evidence:'Deterministic source reader fixture'}, {concludeTurn(){}});return {id:'native-source-reader-'+calls,status:'succeeded'}as any;},'fixture',process.cwd(),file,index,proposal,[member],undefined,()=>{},{pathPreviewDirectory:directory});
+ assert.equal(calls,2);assert.equal(result.context_revision,'original-orientation-context/1');assert(result.attempts.every(a=>a.numeric_preview===undefined&&a.orientation_context_view!==undefined));assert.equal(result.quality_accepted,false);
 });

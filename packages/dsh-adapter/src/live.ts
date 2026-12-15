@@ -1,3 +1,4 @@
+import {emptyNativeVisibilityFailure} from './native-negative-observation.js';
 import {sourceGeometryPrimitiveSchema} from './source-geometry-schema.js';
 import {planningOwner,sameUnwrittenPlanningOwner,planningRejectionKey} from './planning-slice.js';
 import {sourceGroundingCacheKey,locateSourceDefect as locateSourceDefectGrid} from './source-grounding.js';
@@ -1157,6 +1158,11 @@ export async function createLiveRuntime(options: LiveOptions) {
         if((detail.evidence as any)?.native_selection!==true||proof?.contract!=='autocad-entity-capture/1'||proof.stage!=='complete'||proof.restoration_verified!==true||proof.cleanup_verified!==true||proof.mutation_uncertain!==false||JSON.stringify(proof.requested_entity_ids)!==JSON.stringify(selectedIds))throw Error('CAD_ENTITY_DETAIL_BINDING_INVALID');
         visualReviews++;rememberCadImage(detail,'isolated actual Native selection');reviewDetails.get(ref)!.push({...detail,entity_ids:selectedIds});
         emit({type:'cad.native_entity_detail',image_ref:ref,scope_id:boundScope.id,entity_ids:selectedIds,evidence:detail.evidence});
+        if((detail.evidence as any)?.negative_only===true){
+          const failed=emptyNativeVisibilityFailure(boundScope,evidenceInput.entity_snapshot,evidenceInput.requirements??[],selectedIds);
+          const result={image_ref:ref,evidence:{...capture.evidence as Record<string,unknown>,reference:null,local_details:reviewDetails.get(ref)??[],review_scope:boundScope},requirements:question,review_valid:true,...failed,source_topology_evidence:null,attempts:[],programmatic_negative_evidence:true};
+          emit({type:'cad.native_entity_empty',image_ref:ref,scope_id:boundScope.id,entity_ids:selectedIds,quality_accepted:false,model_calls:0});emit({type:'cad.review',...result});return result;
+        }
       }
       const captureFrame=nominalPlotFrame((capture.evidence as any)?.capture_receipt as CaptureReceipt|undefined,(capture.evidence as any)?.width,(capture.evidence as any)?.height);
       const reference=referenceImage?await readReferenceImage(options.workspaceRoot??options.root,referenceImage):undefined;

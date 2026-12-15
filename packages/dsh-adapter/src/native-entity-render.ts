@@ -5,6 +5,7 @@ import {workspacePath,readReferenceImage} from '@cader/config';
 import {runSourceHelper} from './source-helper.js';
 import {fileURLToPath} from 'node:url';
 import {existsSync} from 'node:fs';
+import {paletteOnlyNativeWmf} from './native-negative-observation.js';
 export function nativeEntityRendererAvailable(){return process.platform==='win32'&&existsSync(resolve(fileURLToPath(new URL('../../../',import.meta.url)),'cader-mcp/.venv/Lib/site-packages/PIL/Image.py'));}
 export async function renderNativeEntityWmf(options:{root?:string;workspace:string;runDirectory:string},sourcePath:string,sourceSha:string,outputPath:string,minLongEdge:number,signal:AbortSignal){
  const root=options.root??fileURLToPath(new URL('../../../',import.meta.url));
@@ -17,5 +18,6 @@ export async function renderNativeEntityWmf(options:{root?:string;workspace:stri
  await runSourceHelper({python,args:['-m','cader_mcp.native_entity_render',input,report],root,signal,diagnostic:report+'.diagnostic',metadata:{scope:'Renderer only, preceding native capture audited separately',source_sha256:sourceSha}});
  const r=JSON.parse(await readFile(report,'utf8')),png=await readReferenceImage(options.workspace,output);
  if(r.contract!=='cader-native-entity-raster/1'||r.source_sha256!==sourceSha||r.png_sha256!==digest(png.data)||digest(await readFile(source))!==sourceSha||r.width!==png.width||r.height!==png.height||Math.max(png.width,png.height)<minLongEdge||r.interpolated_source_image!==false||r.pixel_to_cad!==null||r.cad_verified_by_renderer!==false||r.quality_accepted!==false)throw Error('NATIVE_ENTITY_RENDER_BINDING_INVALID');
+ if(r.negative_only===true&&(r.foreground_bounds!==null||r.negative_reason!=='no-native-wmf-paint-records'||!paletteOnlyNativeWmf(await readFile(source))))throw Error('NATIVE_ENTITY_NEGATIVE_BINDING_INVALID');
  return {path:output,render:r};
 }

@@ -29,6 +29,8 @@ export function sourceRepairQueryScope(index:ReferenceIndex,work:SourceWorklist,
  // scope so the existing no-contained-path diagnostic still works; this can
  // never admit a path query or mutation through the unchanged group gates.
  if(!repair.source_ids.length||!repair.defect)return {tile,crop:{...c},source_ids:[...repair.source_ids]};
+ const labels=repair.source_ids.map(id=>index.items.find(i=>i.id===id));
+ if(labels.length===1&&labels[0]?.kind==='text'&&sourceItemOwner(index,labels[0])===tile&&['committed','verified'].includes(work.items[labels[0].id]?.status??'')&&work.items[labels[0].id]!.entity_ids.length===1&&work.source_label_revisions?.some(r=>r.complete&&!r.unknown&&r.target.id===labels[0]!.id)&&labels[0].bounds[0]>=c.left&&labels[0].bounds[1]>=c.top&&labels[0].bounds[2]<=c.left+c.width&&labels[0].bounds[3]<=c.top+c.height)return {tile,crop:{...c},source_ids:[labels[0].id]};
  const ids=index.items.filter((i):i is Path=>i.kind==='path'&&sourceItemOwner(index,i)===tile&&i.points.length<=256&&Boolean(work.items[i.id])&&['committed','verified'].includes(work.items[i.id]!.status))
   .filter(i=>pathIntersectsRepairCrop(work.items[i.id]!.pending_path_revision?.target??effectiveSourcePath(index,i,work.items[i.id]!),c)).map(i=>i.id);
  if(!ids.some(id=>repair.source_ids.includes(id)))throw Error('SOURCE_REPAIR_QUERY_ANCHOR_INVALID');
@@ -105,6 +107,10 @@ export function currentSourceRepairReports(index:ReferenceIndex,document:string,
  * bounding box alone is not evidence that its segments intersect the defect. */
 export function sourcePathRepairContext(index:ReferenceIndex,work:SourceWorklist,tile:number,bundle:any,cursor=0,preferredIds:readonly string[]=[],frozenGroups?:SourceRepairGroupScope[]){
   const view=index.tiles[tile]!.view;
+  const nativeLabel=index.items.find(i=>i.kind==='text'&&preferredIds.includes(i.id)&&sourceItemOwner(index,i)===tile&&['committed','verified'].includes(work.items[i.id]?.status??'')&&work.items[i.id]!.entity_ids.length===1&&work.source_label_revisions?.some(r=>r.complete&&!r.unknown&&r.target.id===i.id));
+  if(nativeLabel){const [x,y,a,b]=nativeLabel.bounds,crop={left:Math.max(view[0],x-8),top:Math.max(view[1],y-8),width:Math.min(view[2],a+8)-Math.max(view[0],x-8),height:Math.min(view[3],b+8)-Math.max(view[1],y-8)},ids=[nativeLabel.id],group={key:sourceDigest(ids),crop,defect:{type:'machine_native_label_visibility_pending',source_id:nativeLabel.id,current_native_literal_is_not_source_truth:true},source_ids:ids};
+   return {...group,paths:[],native_labels:[nativeLabel],cursor:0,group_scopes:[group],group_count:1,alternatives:[],coordinate_system:'original image pixels, top-left origin, y down',scope:'One acknowledged machine-generated Native label; source inspection only, no literal, Native or quality approval'};
+  }
   let crop={left:view[0],top:view[1],width:view[2]-view[0],height:view[3]-view[1]},defect:unknown=null;
   const crops:{crop:typeof crop;defect:unknown}[]=[];
   const pending=index.items.find(i=>work.items[i.id]?.pending_path_revision&&sourceItemOwner(index,i)===tile);

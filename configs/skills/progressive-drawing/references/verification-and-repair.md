@@ -89,3 +89,7 @@ Completion requires every original window and retained fine-detail condition, cr
 ## Grounded defect handoff
 
 A full-window sweep may return `GROUNDED_LOCAL_DEFECT` after independent source localization and an actual, bound local source/CAD pair confirm a failure. This is repair input only. Main should choose an offered controlled local repair; do not wait for every remaining window/detail to be inspected before acting on this defect. The original parent report, local evidence and unobserved obligations remain. A partial/handoff bundle never passes a window or task. After repair, complete original windows, retained details, topology/global and DWG gates are still mandatory. A guessed parent box, uncertain location, mismatched capture or failed source-target identity cannot nominate an edit. Post-edit local acceptance retains its complete checks.
+
+- 小字形近裁片可能把旋转字母误认为标点；若有ORIENTATION CONTEXT，结合同一未修改原图的排列与字形方向核对。邻字不并入目标，不凭常识补字，仍不明须uncertain。
+- Native TEXT字面值不是原图事实。若明确提供complete-machine-native-text-revision-group，可对该单个机器标签请求新的两次独立源读取和墨迹检查，再自主选择refine-source-label；用户确认祖先、未知及无关旧Native保护，谱系上限不重置。
+- negative_only是实际Native导出无可见墨迹的FAIL证据，不是对象不存在或Vision通过。保留失败，按源、Native、ACK及新视觉门修正，不重复采集同一空白来消耗额度。

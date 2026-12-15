@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {sourceLabelRegionBinding} from '@cader/dsh-adapter';
+import {sourceLabelRegionBinding,sourceLabelOrientationContext,SOURCE_LABEL_CONTEXT_REVISION,SOURCE_LABEL_ORIENTATION_REVISION} from '@cader/dsh-adapter';
 import {assertSourceLabelEvidence,sourceLabelSpacingRecheck} from '@cader/profile';
 import {createSourceWorklist,sourceItemOperation,sourceDigest,sourceLabelCandidate,sourceLabelGroup,prepareSourceLabelRevision,reconcileSourceBatch,verifySourceCheckpoint,finalizeSourceLabelRevision,reconcileKnownSourceCheckpoint} from '@cader/profile';
 
@@ -171,4 +171,31 @@ test('only a fully bound spacing-only rejection is eligible for fresh source rec
 for(const fault of ['value','direction','uncertain','legacy','impure']as const)test('spacing comparison cannot release a changed literal or unproven reader: '+fault,()=>{
  const f=spacingEvidence();if(fault==='value')f.evidence.attempts[1].reading.text='10P/10P 200/1A';if(fault==='direction')f.evidence.attempts[1].reading.rotation=90;if(fault==='uncertain')f.evidence.attempts[1].reading.status='uncertain';if(fault==='legacy')delete f.evidence.report_schema_revision;if(fault==='impure')f.evidence.attempts[1].reading.pure_text_region=false;
  assert.throws(()=>assertSourceLabelEvidence(f.index,f.proposal,f.evidence,f.paths),fault==='legacy'?/SOURCE_LABEL_REGION_PROOF_REQUIRED/:/SOURCE_LABEL_INDEPENDENT_PROOF_REQUIRED/);assert.equal(f.work.pending_source_label,undefined);
+});
+
+async function generatedNativeLabel(){
+ const f=fixture();f.prepare();reconcileSourceBatch(f.work,[f.ack(0),f.ack(1),f.ack(2)]);const native=[f.entities[2]!,f.textNative()];await finalizeSourceLabelRevision(f.index,f.work,native,await mkdtemp(resolve('.cader/tests/native-label-reread-')));return {...f,native,id:f.index.items.find((i:any)=>i.kind==='text').id};
+}
+function nativeLabelEvidence(f:Awaited<ReturnType<typeof generatedNativeLabel>>,text='X7'){
+ const old=f.index.items.find((i:any)=>i.id===f.id),proposal:any={ids:[f.id],bounds:[...old.bounds],text,rotation:0},paths=[old];
+ const evidence:any={contract:'cader-source-label-observation/1',source_sha256:f.index.source.sha256,proposal_sha256:sourceDigest(proposal),quality_accepted:false,method:'source-label-source-region/5',report_schema_revision:'clear-without-relocation/2',orientation_revision:SOURCE_LABEL_ORIENTATION_REVISION,context_revision:SOURCE_LABEL_CONTEXT_REVISION,region_binding:sourceLabelRegionBinding(f.index.source.sha256,proposal,paths),attempts:[0,1].map(n=>{const pad=n?1:3,b=proposal.bounds;return{id:'new-independent-native-source-'+n,view:{crop:{left:b[0]-pad,top:b[1]-pad,width:b[2]-b[0]+2*pad,height:b[3]-b[1]+2*pad},display_scale:8},orientation_context_view:sourceLabelOrientationContext(f.index.source,b),reading:{status:'clear',text,pure_text_region:true,exclusively_label:true,orientation_view:'BASE',baseline_direction:'right',rotation:0,evidence:'Synthetic complete source-only unit evidence; not real-model evaluation'}};})};
+ const target=sourceLabelCandidate(f.index,f.work,proposal).target;
+ const ink:any={source_sha256:f.index.source.sha256,method:'isolated-ocr-ink-bounds/1',report_sha256:'b'.repeat(64),proposal:{id:target.id,status:'clear',rotation:0,original_bounds:[...old.bounds],ink_bounds:[...old.bounds],rectangle_sha256:'c'.repeat(64),foreground_pixels:25,reason:'Synthetic unit ink proof'}};
+ return{proposal,evidence,ink};
+}
+test('a machine-generated Native label can be replaced only after fresh bound independent source proof',async()=>{
+ const f=await generatedNativeLabel(),d=nativeLabelEvidence(f);const before=f.work.index_sha256,old=f.native.find(e=>e.object_id===8)!;
+ assert.equal(sourceLabelGroup(f.index,f.work,d.proposal.bounds,{tile:0,crop:{left:0,top:0,width:40,height:30},source_ids:[f.id]})[0]!.id,f.id);
+ const prepared=prepareSourceLabelRevision(f.index,f.work,d.proposal,d.evidence,d.ink,f.native,'native-correction',0,2);assert.deepEqual(prepared.operations.map(o=>o.tool.split('__').at(-1)),['draw_text','delete_entity']);
+ const r=f.work.pending_source_label!;assert.equal(r.prior[0]!.item.kind,'text');assert.equal(r.prior[0]!.state.entity_ids[0],old.object_id);assert.equal(r.parent_index_sha256,before);
+ const a:any=sourceItemOperation(f.index,r.target,r.target_state).arguments,newNative={object_id:9,type:'AcDbText',text_string:a.text,rotation_radians:0,bounding_box:{min:[a.fit_box[0],a.fit_box[1],0],max:[a.fit_box[2],a.fit_box[3],0]}};
+ const ops=prepared.operations.map((leaf,i)=>({operation_id:'new-native-ack-'+i,tool_call_id:'native-correction:patch:'+i,tool:leaf.tool,outcome:'committed',created_entity_ids:i?[]:[9],request_arguments_sha256:f.work.active_batch!.arguments_sha256[i],execution_receipt:{status:'succeeded',native_acknowledged:true,affected_entities:{complete:true,created:i?[]:['9'],deleted:i?['8']:[],modified:[]}}}));
+ reconcileSourceBatch(f.work,ops as any);assert(r.complete);const result=await finalizeSourceLabelRevision(f.index,f.work,[f.entities[2]!,newNative],await mkdtemp(resolve('.cader/tests/native-label-corrected-')));assert.equal(result.quality_accepted,false);assert.equal(f.work.source_label_revisions!.length,2);assert.equal(f.work.items[f.id],undefined);assert.equal(verifySourceCheckpoint(f.index,f.work,[f.entities[2]!,newNative]).ok,true);
+});
+for(const fault of ['context','disagree','uncertain','literal-unchanged','user-ancestor','unknown-ancestor','legacy-native']as const)test('Native literal replacement refuses '+fault+' without CAD effects',async()=>{
+ const f=await generatedNativeLabel();const d=nativeLabelEvidence(f,fault==='literal-unchanged'?'10kΩ':'X7');
+ if(fault==='context')delete d.evidence.context_revision;if(fault==='disagree')d.evidence.attempts[1].reading.text='OTHER';if(fault==='uncertain')d.evidence.attempts[1].reading.status='uncertain';
+ if(fault==='user-ancestor')f.work.source_label_revisions![0]!.evidence.user_resolution={source:'explicit_user_confirmation',confirmation_id:'protected'};
+ if(fault==='unknown-ancestor')f.work.source_label_revisions![0]!.unknown=true;if(fault==='legacy-native')f.work.source_label_revisions=[];
+ assert.throws(()=>prepareSourceLabelRevision(f.index,f.work,d.proposal,d.evidence,d.ink,f.native,'refused',0,2),/SOURCE_LABEL_/);assert.equal(f.work.active_batch,null);assert.equal(f.work.pending_source_label,undefined);
 });

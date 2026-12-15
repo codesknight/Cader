@@ -11,6 +11,13 @@ export interface SourceBatchRepairInput {
  source_sha256:string;source_index_sha256:string;native_snapshot_sha256:string;item_ids:string[];
  parts:{scope:Omit<ReturnType<typeof sourceWindowReviewScope>['binding'],'mode'>&{mode:string};review:Awaited<ReturnType<Runtime['reviewCadView']>>}[];
 }
+/** Failed Native-only observation is repair input, never a paired-window pass. */
+export interface SourceNativeNegativeRepairInput {
+ contract:'cader-source-native-negative-repair-input/1';quality_accepted:false;
+ source_sha256:string;source_index_sha256:string;native_snapshot_sha256:string;item_ids:string[];
+ parts:{scope:Record<string,unknown>;review:Awaited<ReturnType<Runtime['reviewCadView']>>}[];
+}
+
 type Gaps=Awaited<ReturnType<Runtime['proposeSourceGaps']>>;
 
 /** Pending evidence is never a visual pass. Only a NEW complete paired source

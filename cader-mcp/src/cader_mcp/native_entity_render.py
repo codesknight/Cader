@@ -32,6 +32,30 @@ def placeable_bounds(data: bytes) -> tuple[int, int, int, int, int]:
     return left, top, right, bottom, inch
 
 
+def has_no_paint_records(data: bytes) -> bool:
+    """Recognize ONLY a complete palette/window-only WMF, never an unknown escape.
+
+    This proves no painting operations were exported, not entity absence or pass.
+    """
+    placeable_bounds(data)
+    if struct.unpack_from("<H", data, 24)[0] != 9:
+        return False
+    if 22 + struct.unpack_from("<I", data, 28)[0] * 2 != len(data):
+        return False
+    allowed = {0x0103, 0x020B, 0x020C, 0x00F7, 0x0234, 0x0035}
+    offset = 40
+    while offset + 6 <= len(data):
+        words, function = struct.unpack_from("<IH", data, offset)
+        if words < 3 or offset + words * 2 > len(data):
+            return False
+        offset += words * 2
+        if function == 0:
+            return words == 3 and offset == len(data)
+        if function not in allowed:
+            return False
+    return False
+
+
 def render(request: dict) -> dict:
     source, output = Path(request["source_path"]), Path(request["output_path"])
     expected, edge = request["source_sha256"], request["min_long_edge"]
@@ -72,12 +96,13 @@ def render(request: dict) -> dict:
         image = metafile.convert("RGB")
     mask = image.convert("L").point(lambda value: 255 if value < 250 else 0)
     ink_bounds = mask.getbbox()
-    if ink_bounds is None:
+    negative_only = ink_bounds is None and has_no_paint_records(raw)
+    if ink_bounds is None and not negative_only:
         raise ValueError("NATIVE_ENTITY_RENDER_EMPTY")
     # This artifact locates selected entities. Raw CAD imagery still owns visual
     # fidelity; cropped pen edges in WMF may touch this diagnostic's boundary.
     white = Image.new("RGB", image.size, "white")
-    if ImageChops.difference(image, white).getbbox() is None:
+    if ImageChops.difference(image, white).getbbox() is None and not negative_only:
         raise ValueError("NATIVE_ENTITY_RENDER_EMPTY")
     with output.open("xb") as stream:
         image.save(stream, format="PNG")
@@ -95,8 +120,11 @@ def render(request: dict) -> dict:
         "dpi": dpi,
         "wmf_bounds": [left, top, right, bottom],
         "wmf_units_per_inch": inch,
-        "foreground_bounds": list(ink_bounds),
-        "border_ink": (
+        "foreground_bounds": list(ink_bounds) if ink_bounds else None,
+        "negative_only": negative_only,
+        "negative_reason": "no-native-wmf-paint-records" if negative_only else None,
+        "border_ink": bool(ink_bounds)
+        and (
             ink_bounds[0] == 0
             or ink_bounds[1] == 0
             or ink_bounds[2] == image.width

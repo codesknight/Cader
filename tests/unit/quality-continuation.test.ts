@@ -9,3 +9,11 @@ for(const command of ['/quality resume','继续'])test('actual CLI lost-connecti
  const base=resolve('.cader/tests');await mkdir(base,{recursive:true});const root=await mkdtemp(join(base,'lost-owner-')),path=join(root,'quality.json'),raw=JSON.stringify(saved());let runners=0;const session=await InteractiveSession.create(process.cwd(),root,async()=>{runners++;throw Error('No model/runtime allowed');});
  try{await writeFile(path,raw);session.state.qualityRun=path;const originalConnection=session.execution.facts().local_connection_id,reply=await session.execute(command);assert.equal(reply.error,true);assert.match(reply.text,/ORIGINAL_TASK_CONNECTION_LOST/);assert.equal(runners,0);assert.equal(await readFile(path,'utf8'),raw);assert.equal(session.execution.facts().local_connection_id,originalConnection);}finally{await session.dispose();await rm(root,{recursive:true,force:true});}
 });
+
+test('restored selected-entity observation failure is not an unknown write',()=>{
+ const q=saved();(q.execution.operations as any[]).push({tool:'export_current_view',operation_id:'selection',outcome:'committed_observation_failed',stage:'entity_capture_restored'});
+ assert.equal(qualityContinuationBlock(q,current),null);
+ assert.equal(qualityContinuationBlock(q,{...current,frozen:true})!.code,'CAD_WRITE_FROZEN');
+ for(const stage of ['entity_capture','postflight','capture_unknown']){const r=structuredClone(q);(r.execution.operations as any[]).at(-1).stage=stage;assert.equal(qualityContinuationBlock(r,current)!.code,'CAD_WRITE_FROZEN');}
+ const unknown=structuredClone(q);(unknown.execution.operations as any[]).at(-1).outcome='unknown';assert.equal(qualityContinuationBlock(unknown,current)!.code,'CAD_WRITE_FROZEN');
+});

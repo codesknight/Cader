@@ -74,7 +74,7 @@ def test_existing_output_and_outside_directory_never_overwrite(tmp_path):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Actual Windows GDI WMF decoder, not emulated")
-def test_windows_native_vector_rasterization_and_empty_refusal(tmp_path):
+def test_windows_native_vector_rasterization_and_strict_negative_empty_evidence(tmp_path):
     r = request(tmp_path)
     before = Path(r["source_path"]).read_bytes()
     result = render(r)
@@ -86,6 +86,21 @@ def test_windows_native_vector_rasterization_and_empty_refusal(tmp_path):
     empty_dir = tmp_path / "empty"
     empty_dir.mkdir()
     r = request(empty_dir, wmf(False))
-    with pytest.raises(ValueError, match="RENDER_EMPTY"):
-        render(r)
-    assert not Path(r["output_path"]).exists()
+    negative = render(r)
+    assert negative["negative_only"] is True
+    assert negative["negative_reason"] == "no-native-wmf-paint-records"
+    assert negative["foreground_bounds"] is None
+    assert negative["quality_accepted"] is False
+    assert negative["cad_verified_by_renderer"] is False
+    assert Path(r["output_path"]).exists()
+
+
+def test_no_paint_classifier_rejects_geometry_unknown_records_and_truncation():
+    from cader_mcp.native_entity_render import has_no_paint_records
+
+    assert has_no_paint_records(wmf(False))
+    assert not has_no_paint_records(wmf(True))
+    assert not has_no_paint_records(wmf(False)[:-1])
+    escape = bytearray(wmf(False))
+    struct.pack_into("<H", escape, 44, 0x0626)
+    assert not has_no_paint_records(bytes(escape))

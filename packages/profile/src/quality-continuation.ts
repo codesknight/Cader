@@ -2,7 +2,7 @@
  * still run inside Scheduler; this never grants or restores write authority. */
 export function qualityContinuationBlock(saved:any,current:{frozen:boolean;local_connection_id:string|null;scratch:string|null;native_target?:unknown}){
  const operations=Array.isArray(saved.execution?.operations)?saved.execution.operations:[];
- const unknown=operations.some((op:any)=>op.outcome==='unknown'||op.outcome==='committed_observation_failed'&&!(op.tool==='export_current_view'&&op.stage==='capture_restored'));
+ const unknown=operations.some((op:any)=>op.outcome==='unknown'||op.outcome==='committed_observation_failed'&&!(op.tool==='export_current_view'&&['capture_restored','entity_capture_restored'].includes(op.stage)));
  if(current.frozen||saved.execution?.frozen||unknown)return {code:'CAD_WRITE_FROZEN',reason:'原写入屏障或未知操作仍需对账；未连接模型、未重放CAD。'};
  const owned=operations.some((op:any)=>op.outcome==='committed'&&op.tool==='new_drawing')||Boolean(saved.progressive?.document);
  if(!owned)return null;

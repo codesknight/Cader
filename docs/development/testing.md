@@ -1346,3 +1346,7 @@ BUG287小目标上下文分支首次取得明确实机证据：原62x67、32x38�
 2026-12-15 / #20 / 受控恢复141：pnpm typecheck退出0，67fc355全部15项CI成功；旧140独立复开3,539实体一致，关闭前完整Native再读一致，正常退出、0新增SaveAs/强杀。新fork完整Native连续读取/3,539映射通过；三个额外连续性/完整字段验证器退出0，838细节/1,140声明/全部事实/用量/原起点及预留保留，35窗无旧视觉复用。新官方账户证明后放行；当前是新版真实流程继续，尚非整图通过。见[记录](2026-12-15-controlled-restore141.md)。
 
 恢复141文档补记后的实际离线检查：正常宿主环境pnpm typecheck退出0，pnpm test2041/2041、0fail/skip（285268.1915ms）。首次沙箱调用因pnpm系统缓存rename EPERM而未启动typecheck，原日志保留；未当作产品测试失败或通过。生产代码、Python与Harness均未新增改动，当前真实运行仍固定67fc355。
+
+2026-12-15 / #20 / BUG292–293候选最终本地检查：pnpm typecheck退出0；pnpm test2059/2059、0fail/skip（366218.6797ms）；pnpm smoke退出0，仍为真实DSH组件与确定性提供者/源/Native fixture，realModelEvaluated/cadEvaluated/fullAppProfileEvaluated均false。uv run --project cader-mcp ruff check cader-mcp、ruff format --check cader-mcp、pytest -q cader-mcp/tests（218通过，33.49s）和cader-mcp smoke均退出0。
+
+原完整141清单纯预检重放证明旧代码误报冻结、新候选不误造未知；冻结、未知和外来Native身份仍阻止，原清单哈希不变。真实WMF纯离线GDI重放只产生negative_only FAIL证据、0模型/CAD调用。首次新fixture缺少正式墨迹绑定、缓存字段次序错误及现代读者多余字段，修正前的失败日志保留；verifier-only重复观察是真实组件路径问题，修复回归已通过。首次全量2059中两项新回归失败（恢复终态不一致与现代fixture多余字段）已明确修正，最终全量通过。首次Ruff格式检查失败已仅格式化候选文件并完整复跑通过；未抹除旧失败。候选文档同步曾遇自动审批通道断连、动作未执行；原范围重试通过，无绕过。CI及新实机冷加载另行核对，整图未通过。

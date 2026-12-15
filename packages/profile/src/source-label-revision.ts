@@ -3,7 +3,7 @@ import type {SourceLabelConfirmation} from './source-label-confirmation.js';
 import {assertSourceGeometryConfirmation} from './source-geometry-confirmation.js';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {parseReferenceIndex,sourceLabelRegionBinding,sourceLabelOrientation,sameObservedSourceLiteral,SOURCE_LABEL_REPORT_REVISION,SOURCE_LABEL_ORIENTATION_REVISION} from '@cader/dsh-adapter';
+import {parseReferenceIndex,sourceLabelRegionBinding,sourceLabelOrientation,sameObservedSourceLiteral,SOURCE_LABEL_REPORT_REVISION,SOURCE_LABEL_ORIENTATION_REVISION,SOURCE_LABEL_CONTEXT_REVISION,sourceLabelOrientationContext} from '@cader/dsh-adapter';
 import type {ReferenceIndex,SourceItem,SourceLabelProposal,SourceLabelEvidence} from '@cader/dsh-adapter';
 import {sourceDigest,assertSourceWorklist,sourceItemOwner,sourceItemOperation,verifySourceCheckpoint,cadRequestDigest} from './source-worklist.js';
 import type {SourceState,SourceWorklist,SourceTextInkProof} from './source-worklist.js';
@@ -28,7 +28,18 @@ export function assertSourceLabelRepairScope(index:ReferenceIndex,b:number[],ids
  const v=index.tiles[scope.tile]?.view,c=scope.crop;
  if(!v||b.length!==4||!b.every(Number.isFinite))throw Error('SOURCE_LABEL_OUTSIDE_REPAIR_SCOPE');
  const [left,top,right,bottom]=b as [number,number,number,number];
- if(left<0||top<0||right>=index.source.width||bottom>=index.source.height||right<=left||bottom<=top||Math.max(right-left,bottom-top)>512||left<v[0]||top<v[1]||right>v[2]||bottom>v[3]||left>=c.left+c.width||right<=c.left||top>=c.top+c.height||bottom<=c.top||!ids.some(id=>scope.source_ids.includes(id))||!ids.length||ids.some((id,n)=>{const item=index.items.find(i=>i.id===id);return !item||item.kind!=='path'||n===0&&sourceItemOwner(index,item)!==scope.tile;}))throw Error('SOURCE_LABEL_OUTSIDE_REPAIR_SCOPE');
+ if(left<0||top<0||right>=index.source.width||bottom>=index.source.height||right<=left||bottom<=top||Math.max(right-left,bottom-top)>512||left<v[0]||top<v[1]||right>v[2]||bottom>v[3]||left>=c.left+c.width||right<=c.left||top>=c.top+c.height||bottom<=c.top||!ids.some(id=>scope.source_ids.includes(id))||!ids.length||ids.some((id,n)=>{const item=index.items.find(i=>i.id===id);return !item||!['path','text'].includes(item.kind)||n===0&&sourceItemOwner(index,item)!==scope.tile;}))throw Error('SOURCE_LABEL_OUTSIDE_REPAIR_SCOPE');
+}
+
+/** Only a previously machine-generated, acknowledged label may be reread and
+ * replaced. User-resolved ancestors and unrelated legacy Native text stay protected. */
+function machineLabelHistory(work:SourceWorklist,id:string){
+ const ids=new Set([id]),history:NonNullable<SourceWorklist['source_label_revisions']>=[];
+ for(const r of [...work.source_label_revisions??[]].reverse())if(ids.has(r.target.id)){
+  if(!r.complete||r.unknown||r.evidence.user_resolution)return;
+  history.push(r);for(const p of r.prior)ids.add(p.item.id);
+ }
+ return history.length?history:undefined;
 }
 
 /** Query and dispatch share complete membership. Neighbor fragments are never
@@ -36,10 +47,11 @@ export function assertSourceLabelRepairScope(index:ReferenceIndex,b:number[],ids
 export function sourceLabelGroup(index:ReferenceIndex,work:SourceWorklist,b:number[],scope:LabelRepairScope){
  assertSourceWorklist(index,work);
  if(b.length!==4||!b.every(Number.isFinite)||b[2]!<=b[0]!||b[3]!<=b[1]!)throw Error('SOURCE_LABEL_OUTSIDE_REPAIR_SCOPE');
- const items=index.items.filter((i):i is Extract<SourceItem,{kind:'path'}>=>i.kind==='path').map(i=>effectiveSourcePath(index,i,work.items[i.id]!)).filter(i=>i.points.every(([x,y])=>x>=b[0]!-1&&y>=b[1]!-1&&x<=b[2]!+1&&y<=b[3]!+1));
+ let items:SourceItem[]=index.items.filter((i):i is Extract<SourceItem,{kind:'path'}>=>i.kind==='path').map(i=>effectiveSourcePath(index,i,work.items[i.id]!)).filter(i=>i.points.every(([x,y])=>x>=b[0]!-1&&y>=b[1]!-1&&x<=b[2]!+1&&y<=b[3]!+1));
+ if(!items.length){const texts=index.items.filter(i=>i.kind==='text'&&i.bounds[0]>=b[0]!-1&&i.bounds[1]>=b[1]!-1&&i.bounds[2]<=b[2]!+1&&i.bounds[3]<=b[3]!+1&&machineLabelHistory(work,i.id));if(texts.length===1)items=texts;}
  if(items.some(i=>!['committed','verified'].includes(work.items[i.id]!.status)||work.items[i.id]!.pending_path_revision))throw Error('SOURCE_LABEL_OWNED_PATH_REQUIRED');
  items.sort((a,z)=>Number(sourceItemOwner(index,z)===scope.tile)-Number(sourceItemOwner(index,a)===scope.tile));
- if(items.length<1||items.length>63||items.reduce((n,i)=>n+i.points.length,0)>4096)throw Error('SOURCE_LABEL_GROUP_CAPACITY_OR_INCOMPLETE',{cause:{path_count:items.length,vertex_count:items.reduce((n,i)=>n+i.points.length,0)}});
+ if(items.length<1||items.length>63||items.reduce((n,i)=>n+(i.kind==='path'?i.points.length:0),0)>4096)throw Error('SOURCE_LABEL_GROUP_CAPACITY_OR_INCOMPLETE',{cause:{path_count:items.length,vertex_count:items.reduce((n,i)=>n+(i.kind==='path'?i.points.length:0),0)}});
  // The same canonical validator also checks pending revisions, exact ownership,
  // complete membership and perception bounds; this is NOT a source reading.
  sourceLabelCandidate(index,work,{ids:items.map(i=>i.id),bounds:b as [number,number,number,number],text:'?',rotation:0},scope);
@@ -58,20 +70,21 @@ export interface SourceLabelRevision {
 export function sourceLabelCandidate(index:ReferenceIndex,work:SourceWorklist,proposal:SourceLabelProposal,repairScope?:LabelRepairScope){
  assertSourceWorklist(index,work);const b=proposal?.bounds,ids=proposal?.ids;
  if(!b||b.length!==4||!b.every(Number.isFinite)||b[0]<0||b[1]<0||b[2]>=index.source.width||b[3]>=index.source.height||b[2]<=b[0]||b[3]<=b[1]||Math.max(b[2]-b[0],b[3]-b[1])>512||!Array.isArray(ids)||ids.length<1||ids.length>63||new Set(ids).size!==ids.length||typeof proposal.text!=='string'||!proposal.text.trim()||proposal.text.length>256||/[\r\n\u0000]/u.test(proposal.text)||![0,90,180,270].includes(proposal.rotation))throw Error('SOURCE_LABEL_CANDIDATE_INVALID');
- const paths=ids.map(id=>{const item=index.items.find(i=>i.id===id),s=work.items[id];if(!item||item.kind!=='path'||!s||!['committed','verified'].includes(s.status)||s.entity_ids.length!==1||s.pending_path_revision)throw Error('SOURCE_LABEL_OWNED_PATH_REQUIRED');const path=effectiveSourcePath(index,item,s);if(path.points.some(([x,y])=>x<b[0]-1||y<b[1]-1||x>b[2]+1||y>b[3]+1))throw Error('SOURCE_LABEL_PATH_OUTSIDE_BOX');return path;});
- if(paths.reduce((n,p)=>n+p.points.length,0)>4096)throw Error('SOURCE_LABEL_SCOPE_INVALID');
+ const paths=ids.map(id=>{const item=index.items.find(i=>i.id===id),s=work.items[id];if(!item||!s||!['committed','verified'].includes(s.status)||s.entity_ids.length!==1||s.pending_path_revision)throw Error('SOURCE_LABEL_OWNED_PATH_REQUIRED');if(item.kind==='text'){const history=ids.length===1&&machineLabelHistory(work,item.id);if(!history)throw Error('SOURCE_LABEL_OWNED_PATH_REQUIRED');if(history.length>=3)throw Error('SOURCE_LABEL_MIGRATION_LIMIT');if(item.bounds[0]<b[0]-1||item.bounds[1]<b[1]-1||item.bounds[2]>b[2]+1||item.bounds[3]>b[3]+1)throw Error('SOURCE_LABEL_PATH_OUTSIDE_BOX');return item;}if(item.kind!=='path')throw Error('SOURCE_LABEL_OWNED_PATH_REQUIRED');const path=effectiveSourcePath(index,item,s);if(path.points.some(([x,y])=>x<b[0]-1||y<b[1]-1||x>b[2]+1||y>b[3]+1))throw Error('SOURCE_LABEL_PATH_OUTSIDE_BOX');return path;});
+ if(paths.reduce((n,p)=>n+(p.kind==='path'?p.points.length:0),0)>4096)throw Error('SOURCE_LABEL_SCOPE_INVALID');
  // Protect confirmed graphic members, not neighboring overlapping boxes.
  // This shared gate runs on both read-only proposals and Native dispatch.
  for(const fact of work.source_geometry_confirmations??[]){
   assertSourceGeometryConfirmation(fact);
   if(fact.source_sha256!==index.source.sha256)throw Error('SOURCE_GEOMETRY_CONFIRMATION_SOURCE_CHANGED');
   if(fact.classification==='frame-outline-intent')continue;
-  if(paths.some(p=>p.points.every(([x,y])=>x>=fact.bounds[0]-1&&x<=fact.bounds[2]+1&&y>=fact.bounds[1]-1&&y<=fact.bounds[3]+1)))throw Error('SOURCE_LABEL_EXPLICIT_GRAPHIC_PROTECTED');
+  if(paths.some(p=>p.kind==='path'?p.points.every(([x,y])=>x>=fact.bounds[0]-1&&x<=fact.bounds[2]+1&&y>=fact.bounds[1]-1&&y<=fact.bounds[3]+1):p.bounds[0]>=fact.bounds[0]-1&&p.bounds[1]>=fact.bounds[1]-1&&p.bounds[2]<=fact.bounds[2]+1&&p.bounds[3]<=fact.bounds[3]+1))throw Error('SOURCE_LABEL_EXPLICIT_GRAPHIC_PROTECTED');
  }
  const owner=sourceItemOwner(index,paths[0]!);
  const owners=new Set(paths.map(i=>sourceItemOwner(index,i)));
  if(owners.size>1&&[...owners].some(o=>{const v=index.tiles[o]!.view;return b[0]<v[0]||b[1]<v[1]||b[2]>v[2]||b[3]>v[3];}))throw Error('SOURCE_LABEL_CROSS_OWNER_VIEW_REQUIRED');
  if(repairScope)assertSourceLabelRepairScope(index,b,ids,repairScope);
+ if(paths[0]?.kind==='text'&&index.items.some(i=>!ids.includes(i.id)&&['committed','verified'].includes(work.items[i.id]!.status)&&i.bounds[0]>=b[0]-1&&i.bounds[1]>=b[1]-1&&i.bounds[2]<=b[2]+1&&i.bounds[3]<=b[3]+1))throw Error('SOURCE_LABEL_GROUP_INCOMPLETE');
  const omitted=index.items.filter(i=>i.kind==='path'&&!ids.includes(i.id)&&['committed','verified'].includes(work.items[i.id]!.status)).some(i=>effectiveSourcePath(index,i as Extract<SourceItem,{kind:'path'}>,work.items[i.id]!).points.every(([x,y])=>x>=b[0]-1&&y>=b[1]-1&&x<=b[2]+1&&y<=b[3]+1));
  if(omitted)throw Error('SOURCE_LABEL_GROUP_INCOMPLETE');
  const target:Text={id:'label_'+sourceDigest({source:index.source.sha256,proposal}).slice(0,32),kind:'text',status:'proposal',bounds:[...b],text:proposal.text,quad:[[b[0],b[1]],[b[2],b[1]],[b[2],b[3]],[b[0],b[3]]],score:0,alternatives:[]};
@@ -98,6 +111,7 @@ export function assertSourceLabelEvidence(index:ReferenceIndex,proposal:SourceLa
  const literalMatches=(reading:{text:unknown;pure_text_region?:boolean})=>reading.text===proposal.text||e.method==='source-label-source-region/5'&&e.report_schema_revision===SOURCE_LABEL_REPORT_REVISION&&e.orientation_revision===SOURCE_LABEL_ORIENTATION_REVISION&&reading.pure_text_region===true&&sameObservedSourceLiteral(reading.text,proposal.text);
  if((e?.user_resolution||confirmation)&&!confirmed)throw Error('SOURCE_LABEL_USER_CONFIRMATION_REQUIRED');
  if(confirmed&&(e.method!=='source-label-source-region/5'||e.report_schema_revision!==SOURCE_LABEL_REPORT_REVISION||e.orientation_revision!==SOURCE_LABEL_ORIENTATION_REVISION))throw Error('SOURCE_LABEL_USER_MEMBERSHIP_PROOF_REQUIRED');
+ if(e?.context_revision!==undefined&&e.context_revision!==SOURCE_LABEL_CONTEXT_REVISION)throw Error('SOURCE_LABEL_REGION_PROOF_REQUIRED');
  if(e?.orientation_revision!==undefined&&(e.orientation_revision!==SOURCE_LABEL_ORIENTATION_REVISION||e.method!=='source-label-source-region/5'||e.report_schema_revision!==SOURCE_LABEL_REPORT_REVISION))throw Error('SOURCE_LABEL_REGION_PROOF_REQUIRED');
  if(e?.report_schema_revision!==undefined&&(e.report_schema_revision!==SOURCE_LABEL_REPORT_REVISION||!Array.isArray(e.attempts)||e.attempts.some(a=>a.reading.candidates?.length)))throw Error('SOURCE_LABEL_INDEPENDENT_PROOF_REQUIRED');
  if(e?.contract!=='cader-source-label-observation/1'||e.source_sha256!==index.source.sha256||e.proposal_sha256!==sourceDigest(proposal)||e.quality_accepted!==false||e.method!==undefined&&!['source-label-context/2','source-label-path-preview/3','source-label-pure-region/4','source-label-source-region/5'].includes(e.method)||!Array.isArray(e.attempts)||e.attempts.length!==2||new Set(e.attempts.map(a=>a.id)).size!==2||e.attempts.some(a=>!a.id||a.reading.exclusively_label!==true||(confirmed?(a.reading.status==='reject'||a.reading.pure_text_region!==true):(a.reading.status!=='clear'||!literalMatches(a.reading)||a.reading.rotation!==proposal.rotation))))throw Error('SOURCE_LABEL_INDEPENDENT_PROOF_REQUIRED');
@@ -107,8 +121,12 @@ export function assertSourceLabelEvidence(index:ReferenceIndex,proposal:SourceLa
    const binding=paths&&sourceLabelRegionBinding(index.source.sha256,proposal,paths);
    valid=Boolean(binding&&e.region_binding&&sourceDigest(e.region_binding)===sourceDigest(binding)&&e.attempts.every((a,i)=>{
     const r=a.reading,preview=a.numeric_preview,b=proposal.bounds,pad=i===0?3:1,left=Math.max(0,Math.floor(b[0])-pad),top=Math.max(0,Math.floor(b[1])-pad),crop={left,top,width:Math.min(index.source.width,Math.ceil(b[2])+pad)-left,height:Math.min(index.source.height,Math.ceil(b[3])+pad)-top};
-    if(e.method==='source-label-source-region/5'&&preview?.supplied_to_reader!==false)return false;
-    if(!r.pure_text_region||!r.orientation_view||(!r.baseline_direction?!confirmed:r.rotation!==sourceLabelOrientation(r.baseline_direction,r.orientation_view))||sourceDigest(a.view.crop)!==sourceDigest(crop)||a.view.display_scale!==Math.min(8,Math.max(1,Math.ceil(768/Math.max(crop.width,crop.height))))||preview?.source_sha256!==index.source.sha256||preview.paths_sha256!==binding!.paths_sha256||sourceDigest(preview.path_ids)!==sourceDigest(paths!.map(p=>p.id)))return false;
+    const nativeText=paths!.length===1&&paths![0]!.kind==='text';
+    const orientationContext=sourceLabelOrientationContext(index.source,b);
+    if(e.context_revision===SOURCE_LABEL_CONTEXT_REVISION&&sourceDigest(a.orientation_context_view??null)!==sourceDigest(orientationContext??null))return false;
+    if(nativeText){if(e.method!=='source-label-source-region/5'||e.orientation_revision!==SOURCE_LABEL_ORIENTATION_REVISION||e.context_revision!==SOURCE_LABEL_CONTEXT_REVISION||preview!==undefined)return false;}
+    else if(e.method==='source-label-source-region/5'&&preview?.supplied_to_reader!==false)return false;
+    if(!r.pure_text_region||!r.orientation_view||(!r.baseline_direction?!confirmed:r.rotation!==sourceLabelOrientation(r.baseline_direction,r.orientation_view))||sourceDigest(a.view.crop)!==sourceDigest(crop)||a.view.display_scale!==Math.min(8,Math.max(1,Math.ceil(768/Math.max(crop.width,crop.height))))||!nativeText&&(preview?.source_sha256!==index.source.sha256||preview.paths_sha256!==binding!.paths_sha256||sourceDigest(preview.path_ids)!==sourceDigest(paths!.map(p=>p.id))))return false;
     if(e.orientation_revision===SOURCE_LABEL_ORIENTATION_REVISION){const vertical=b[3]-b[1]>b[2]-b[0];if(r.orientation_view!==(vertical?'READING_90':'BASE')||(a.reading_views?.length??0)!==(vertical?1:0))return false;}
     if(r.orientation_view==='BASE')return true;
     const v=a.reading_views?.find(v=>v.id===r.orientation_view),rotation=r.orientation_view==='READING_90'?90:270;
@@ -142,7 +160,7 @@ export function prepareSourceLabelRevision(index:ReferenceIndex,work:SourceWorkl
   if(r.complete||r.unknown||sourceDigest(r.proposal)!==sourceDigest(proposal))throw Error('SOURCE_LABEL_PENDING_TARGET_CHANGED');
   const projection=sourceLabelProjection(index,work);if(!verifySourceCheckpoint(projection.index,projection.work,entities).ok)throw Error('SOURCE_LABEL_PREFIX_NATIVE_MISMATCH');
  }else{
-  const {target,paths}=sourceLabelCandidate(index,work,proposal);assertSourceLabelEvidence(index,proposal,evidence,paths,work.source_label_confirmations);
+  const {target,paths}=sourceLabelCandidate(index,work,proposal);if(paths[0]?.kind==='text'&&(evidence.method!=='source-label-source-region/5'||evidence.orientation_revision!==SOURCE_LABEL_ORIENTATION_REVISION||evidence.context_revision!==SOURCE_LABEL_CONTEXT_REVISION))throw Error('SOURCE_LABEL_REGION_PROOF_REQUIRED');if(paths[0]?.kind==='text'&&proposal.text===(work.items[paths[0].id]!.text??paths[0].text)&&proposal.rotation===(work.items[paths[0].id]!.rotation??0))throw Error('SOURCE_LABEL_LITERAL_ALREADY_MATCHES');assertSourceLabelEvidence(index,proposal,evidence,paths,work.source_label_confirmations);
   if(evidence.report_schema_revision===SOURCE_LABEL_REPORT_REVISION&&(!ink||ink.proposal.status!=='clear'))throw Error('SOURCE_LABEL_REGION_INK_PROOF_REQUIRED');
   if(!verifySourceCheckpoint(index,work,entities).ok||Object.values(work.items).some(s=>s.pending_path_revision))throw Error('SOURCE_LABEL_NATIVE_PRECONDITION');
   const target_state:SourceState={status:'accepted',entity_ids:[],operation_ids:[],rotation:proposal.rotation,text:proposal.text,...ink?{initial_typography:ink}:{},source_evidence:{kind:'independent-source-label-revision',source_sha256:index.source.sha256,evidence_sha256:sourceDigest(evidence),quality_accepted:false}};

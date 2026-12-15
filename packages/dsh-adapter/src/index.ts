@@ -25,6 +25,7 @@ export type { CaptureReceipt } from './capture-evidence.js';
 export {entityCaptureEvidence} from './entity-capture-evidence.js';
 export type {EntityCaptureReceipt} from './entity-capture-evidence.js';
 export {renderNativeEntityWmf,nativeEntityRendererAvailable} from './native-entity-render.js';
+export {paletteOnlyNativeWmf,emptyNativeVisibilityFailure} from './native-negative-observation.js';
 export { nativeCreateRejection } from './native-create.js';
 export type { ToolDefinition } from '@deepseek-ai/dsh-tools';
 export { prepareImageView,IMAGE_VIEW_PREPARATION, attachmentToSource, inspectCadImageBorder } from './image-view.js';
@@ -70,7 +71,7 @@ export {parseSourceTypography} from './source-typography.js';
 export type {SourceInkProposal,SourceTypographyReport} from './source-typography.js';
 
 export {sourcePathPreview,sourceLabelPathPreview,sourcePathOverlay} from './source-path-preview.js';
-export {observeSourceLabel,sourceLabelOrientation,sourceLabelRegionBinding,sameObservedSourceLiteral,SOURCE_LABEL_REPORT_REVISION,SOURCE_LABEL_ORIENTATION_REVISION} from './source-label-observation.js';
+export {observeSourceLabel,sourceLabelOrientation,sourceLabelOrientationContext,SOURCE_LABEL_CONTEXT_REVISION,sourceLabelRegionBinding,sameObservedSourceLiteral,SOURCE_LABEL_REPORT_REVISION,SOURCE_LABEL_ORIENTATION_REVISION} from './source-label-observation.js';
 export type {SourceLabelProposal,SourceLabelReading,SourceLabelEvidence} from './source-label-observation.js';
 export {locateSourceLabels,parseSourceLabelLocations,sourceLabelSearchCrop} from './source-label-locations.js';
 export type {SourceLabelLocations,LabelLocationCrop} from './source-label-locations.js';
