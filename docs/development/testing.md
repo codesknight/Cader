@@ -1376,3 +1376,7 @@ BUG295候选完整检查实际通过：pnpm typecheck；pnpm test 2075/2075、0f
 144后续自然回归：同一真实Main、同一几何组第二次明确派发前源支持拒绝后，实际发出SOURCE_GEOMETRY_GROUP_SOURCE_REJECTIONS（rejections=2、dispatched=false），Scheduler交接并进入下一窗口；该拒绝修正段0 CAD派发，非离线重放。上述早期“本轮未触发”限定在01:40时点，后续分支证据及范围见[当日记录](2026-12-16.md)。当前版本路径容量超限实际分支尚未自然覆盖，整图仍待验。2655302文档提交的两组共10项CI检查全部success，运行代码未热更。
 
 144检查点1：第二处文字行的两次真实源读取一致，一笔新建TEXT/14笔碎片删除均Native ACK，新实际局部渲染可见性及可读性pass。Cader普通保存、独立复开后，额外只读完整Native对账3526实体逐字段一致（Saved=true、未知0、549844ms）；3524基线实体不变、15个退役及两个新TEXT均与源修正/ACK谱系匹配。仅沿同owner续跑，无新operator SaveAs/关闭/fork；仍0/35新整窗口通过，全部交付门未完成。实际用量、完整连续性、私有索引修正范围及CLI显示限制见[当日记录](2026-12-16.md)。b50f2d9文档提交两组CI完成success；本段未改运行代码，沿用已记录的2075项本地测试、typecheck、DSH组件smoke及530f73c同提交15项CI证据。
+
+## 2026-12-16 / BUG296 / Issue20
+
+隔离候选新增边界接触诊断，实际命令：pnpm typecheck；pnpm test（2093/2093、0fail/skip、267863.8128ms）；pnpm smoke（DSH组件fixture，非真实模型/CAD/完整app profile）；uv run --project cader-mcp ruff check cader-mcp；uv run --project cader-mcp ruff format --check cader-mcp；uv run --project cader-mcp pytest -q cader-mcp/tests（225/225、37.80s）；通过cader_mcp.smoke.run_smoke执行离线协议smoke，三项ok=true。聚焦Node101/101（34698.8743ms），Python22/22（1.16s）。原实现同一新增用例实际Node16fail/1pass（22272.4655ms）、Python6fail/1pass，旧失败保留。实际原图三框（两真实Main、一operator检查）旧字段/拒绝完全不变，候选Node解析新增诊断；不计模型选框或整图验收。CI及新实机另记；当前530f73c未热改。[详细范围](2026-12-16-source-cut-diagnostics.md)。
