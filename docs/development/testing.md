@@ -1350,3 +1350,9 @@ BUG287小目标上下文分支首次取得明确实机证据：原62x67、32x38�
 2026-12-15 / #20 / BUG292–293候选最终本地检查：pnpm typecheck退出0；pnpm test2059/2059、0fail/skip（366218.6797ms）；pnpm smoke退出0，仍为真实DSH组件与确定性提供者/源/Native fixture，realModelEvaluated/cadEvaluated/fullAppProfileEvaluated均false。uv run --project cader-mcp ruff check cader-mcp、ruff format --check cader-mcp、pytest -q cader-mcp/tests（218通过，33.49s）和cader-mcp smoke均退出0。
 
 原完整141清单纯预检重放证明旧代码误报冻结、新候选不误造未知；冻结、未知和外来Native身份仍阻止，原清单哈希不变。真实WMF纯离线GDI重放只产生negative_only FAIL证据、0模型/CAD调用。首次新fixture缺少正式墨迹绑定、缓存字段次序错误及现代读者多余字段，修正前的失败日志保留；verifier-only重复观察是真实组件路径问题，修复回归已通过。首次全量2059中两项新回归失败（恢复终态不一致与现代fixture多余字段）已明确修正，最终全量通过。首次Ruff格式检查失败已仅格式化候选文件并完整复跑通过；未抹除旧失败。候选文档同步曾遇自动审批通道断连、动作未执行；原范围重试通过，无绕过。CI及新实机冷加载另行核对，整图未通过。
+
+2026-12-15 / #20 / 恢复142实机范围：c53a7f4累计15项同提交CI全部成功；关闭旧专用进程后根工作区pnpm typecheck退出0。受控新MCP fork、3539 Native双射/连续读回，以及840目标所有字段/1143声明/全部用户事实/scopes/预留/原始起点用量的额外审计均通过，官方余额接口200可用后才开闸。实际空白选择的WMF/GDI负面FAIL和完整恢复/清理已验证，0视觉模型请求，不是源模型或整图通过。首轮正常保存/只读hash及summary核对完成，额外全字段独立复开正在进行。准备阶段的换行元数据失败在grant前发生，纯机械修正经完整无副作用前缀预检通过，原计划/批准/失败保留；没有重试已派发动作。见[范围与限制](2026-12-15-controlled-restore142.md)。
+
+142首轮保存后的完整Native额外核对已完成：observe-checkpoint142.py 142 --pause-pass=0退出0，耗时462922ms，Saved=true、3,539实体逐字段与现成独立复开稿一致，全部3,539基线实体不变、无新增几何实体、未知0。封存原清单/账本/840目标与1143声明后，新官方可用检查通过，resume-audited142.py 0退出0；同owner保留387,729,825 tokens/10,303步/204修正及原起点和全部上限/截止，不新增operator SaveAs、关闭、fork、旧写入重放或视觉通过复用。新源模型实际采用及整图验收仍待观察。
+
+恢复142证据文档补记后的实际检查：pnpm typecheck退出0，pnpm test2059/2059、0fail/skip（261274.4491ms）。仅文档变化，执行代码与配置/Skill仍固定c53a7f4；不新增Python/Harness源改动，既有218 Python及两类smoke范围保持。旧失败不删除。
