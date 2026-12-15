@@ -93,3 +93,5 @@ A full-window sweep may return `GROUNDED_LOCAL_DEFECT` after independent source 
 - 小字形近裁片可能把旋转字母误认为标点；若有ORIENTATION CONTEXT，结合同一未修改原图的排列与字形方向核对。邻字不并入目标，不凭常识补字，仍不明须uncertain。
 - Native TEXT字面值不是原图事实。若明确提供complete-machine-native-text-revision-group，可对该单个机器标签请求新的两次独立源读取和墨迹检查，再自主选择refine-source-label；用户确认祖先、未知及无关旧Native保护，谱系上限不重置。
 - negative_only是实际Native导出无可见墨迹的FAIL证据，不是对象不存在或Vision通过。保留失败，按源、Native、ACK及新视觉门修正，不重复采集同一空白来消耗额度。
+
+- 已有用户源确认可按同一当前完整成员绑定少量留白变化。无path且唯一完整Native TEXT时仍检查同索引、完整IDs及原8像素界限；不要因为裁框微变要求用户重复确认。确认不替代纯文字/墨迹、Native、权限、ACK或视觉核验，也不授予无谱系旧Native修改权。

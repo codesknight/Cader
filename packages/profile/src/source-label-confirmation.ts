@@ -18,7 +18,12 @@ export interface SourceLabelConfirmation {
 export interface SourceLabelConfirmationMembership {confirmation_id:string;source_sha256:string;index_sha256:string;ids:string[];kind:'current-source-index-observation';historical_membership_not_claimed:true;quality_accepted:false}
 export function sourceLabelConfirmationMemberships(index:ReferenceIndex,facts:SourceLabelConfirmation[]):SourceLabelConfirmationMembership[]{
  const indexHash=hash(index);
- return facts.map(f=>{assertSourceLabelConfirmation(f);if(f.source_sha256!==index.source.sha256)throw Error('SOURCE_LABEL_CONFIRMATION_SOURCE_CHANGED');return{confirmation_id:f.receipt_id,source_sha256:f.source_sha256,index_sha256:indexHash,ids:index.items.filter(i=>i.kind==='path'&&i.points.every(([x,y])=>x>=f.bounds[0]-1&&y>=f.bounds[1]-1&&x<=f.bounds[2]+1&&y<=f.bounds[3]+1)).map(i=>i.id).sort(),kind:'current-source-index-observation',historical_membership_not_claimed:true,quality_accepted:false};});
+ return facts.map(f=>{assertSourceLabelConfirmation(f);if(f.source_sha256!==index.source.sha256)throw Error('SOURCE_LABEL_CONFIRMATION_SOURCE_CHANGED');const paths=index.items.filter(i=>i.kind==='path'&&i.points.every(([x,y])=>x>=f.bounds[0]-1&&y>=f.bounds[1]-1&&x<=f.bounds[2]+1&&y<=f.bounds[3]+1));
+ // Preserve path groups exactly. A Native-only observation must identify ONE
+ // fully contained label; candidate lineage/ownership/purity still gate edits.
+ const labels=paths.length?[]:index.items.filter(i=>i.kind==='text'&&i.bounds[0]>=f.bounds[0]-1&&i.bounds[1]>=f.bounds[1]-1&&i.bounds[2]<=f.bounds[2]+1&&i.bounds[3]<=f.bounds[3]+1);
+ const ids=(paths.length?paths:labels.length===1?labels:[]).map(i=>i.id).sort();
+ return{confirmation_id:f.receipt_id,source_sha256:f.source_sha256,index_sha256:indexHash,ids,kind:'current-source-index-observation',historical_membership_not_claimed:true,quality_accepted:false};});
 }
 export function pendingConfirmedSourceLabelOwner(index:ReferenceIndex,work:any){
  const facts:SourceLabelConfirmation[]=work.source_label_confirmations??[],retired=new Set(facts.map(f=>f.supersedes));

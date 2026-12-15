@@ -1356,3 +1356,7 @@ BUG287小目标上下文分支首次取得明确实机证据：原62x67、32x38�
 142首轮保存后的完整Native额外核对已完成：observe-checkpoint142.py 142 --pause-pass=0退出0，耗时462922ms，Saved=true、3,539实体逐字段与现成独立复开稿一致，全部3,539基线实体不变、无新增几何实体、未知0。封存原清单/账本/840目标与1143声明后，新官方可用检查通过，resume-audited142.py 0退出0；同owner保留387,729,825 tokens/10,303步/204修正及原起点和全部上限/截止，不新增operator SaveAs、关闭、fork、旧写入重放或视觉通过复用。新源模型实际采用及整图验收仍待观察。
 
 恢复142证据文档补记后的实际检查：pnpm typecheck退出0，pnpm test2059/2059、0fail/skip（261274.4491ms）。仅文档变化，执行代码与配置/Skill仍固定c53a7f4；不新增Python/Harness源改动，既有218 Python及两类smoke范围保持。旧失败不删除。
+
+## 2026-12-15 / Issue #20 / BUG294
+
+隔离worktree候选修复：Native单成员源确认保持原回执的有界匹配。旧实现的新回归保留3项失败；修复后聚焦186/186，typecheck通过；pnpm typecheck、pnpm test 2070/2070（0fail/skip，298083.0598ms）、pnpm smoke（DSH组件fixture，ok=true）均exit0。实际失败输入仅作纯函数重放，新旧源/索引/确认哈希不变，无额外模型/CAD调用。当前142独立只读复开3539实体逐字段相同、0未知，Saved=false；候选真实模型/CAD采用及同提交CI待执行。详见[实施记录](2026-12-15-native-confirmation-binding.md)，原始私有证据保留在.cader/runs/。
