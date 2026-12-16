@@ -1380,3 +1380,7 @@ BUG295候选完整检查实际通过：pnpm typecheck；pnpm test 2075/2075、0f
 ## 2026-12-16 / BUG296 / Issue20
 
 隔离候选新增边界接触诊断，实际命令：pnpm typecheck；pnpm test（2093/2093、0fail/skip、267863.8128ms）；pnpm smoke（DSH组件fixture，非真实模型/CAD/完整app profile）；uv run --project cader-mcp ruff check cader-mcp；uv run --project cader-mcp ruff format --check cader-mcp；uv run --project cader-mcp pytest -q cader-mcp/tests（225/225、37.80s）；通过cader_mcp.smoke.run_smoke执行离线协议smoke，三项ok=true。聚焦Node101/101（34698.8743ms），Python22/22（1.16s）。原实现同一新增用例实际Node16fail/1pass（22272.4655ms）、Python6fail/1pass，旧失败保留。实际原图三框（两真实Main、一operator检查）旧字段/拒绝完全不变，候选Node解析新增诊断；不计模型选框或整图验收。CI及新实机另记；当前530f73c未热改。[详细范围](2026-12-16-source-cut-diagnostics.md)。
+
+### 2026-12-16 第 145 轮受控恢复（#20）
+
+d719c6e 的 CI [49641278022](https://github.com/codesknight/Cader/actions/runs/49641278022) 五项成功。主工作区 pnpm typecheck 首次在沙箱内因 pnpm 缓存 EPERM 未启动编译，使用本机 Node 24.9.0 与 pnpm 11.28.5 重试退出 0。真实 AutoCAD 完成旧图独立复开比对、授权一次另存与前后快照核对、新副本映射和连续性核对。私有证据见 native-readonly-pause144-pass2-renewal/report.json、save-report.json、reviewed-normal-close145/receipt.json、restore-result.json、retained145-before-paid-proof.json 和 reviewed-visit-migration145.json。旧视觉通过均已撤销。整图未通过。
