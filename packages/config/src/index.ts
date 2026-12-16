@@ -10,7 +10,11 @@ const Profile = z.object({
   role: z.enum(['main', 'subagent', 'vision']), provider: z.literal('openai-compatible'),
   base_url: z.url().refine(value => {
     const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash;
+    const secure = url.protocol === 'https:';
+    const localHttp = url.protocol === 'http:' &&
+      ['127.0.0.1', 'localhost', '[::1]', '::1'].includes(url.hostname);
+    return (secure || localHttp) &&
+      !url.username && !url.password && !url.search && !url.hash;
   }),
   api_key_env: z.string().regex(/^[A-Z][A-Z0-9_]*$/), model: z.string().min(1),
   input: z.array(z.enum(['text', 'image'])).min(1),

@@ -161,7 +161,9 @@ export async function createLiveRuntime(options: LiveOptions) {
             origin: 'subagent' as const, delegationDepth: 1 } : {}) },
           agentOptions: { provider: routeFor(profile), model: profile.model,
             maxTokens: profile.generation.max_output_tokens,
-            reasoningEffort: brandString<ReasoningEffortId>(profile.generation.reasoning_effort) },
+            ...(profile.generation.reasoning_effort !== 'off'
+              ? { reasoningEffort: brandString<ReasoningEffortId>(profile.generation.reasoning_effort) }
+              : {}) },
           async setup(agentCtx, agent) {
             roles.set(agent, profile.role);
             const roleSkills = skills.list(profile.role);
