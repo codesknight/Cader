@@ -74,3 +74,34 @@ test('image path resolution rejects symlinks that escape the workspace', async (
     await rmdir(workspace); await rmdir(outside); await rmdir(root);
   }
 });
+
+test('allows HTTPS and loopback HTTP but rejects remote HTTP', () => {
+  const profile = (url: string) => `
+version: 1
+id: SubAgent
+role: subagent
+provider: openai-compatible
+base_url: ${url}
+api_key_env: LOCAL_LLM_TOKEN
+model: qwen35-persian
+input: [text]
+generation:
+  max_output_tokens: 512
+  reasoning_effort: off
+timeout_ms: 120000
+can_delegate: false
+`;
+  for (const url of [
+    'https://example.com',
+    'http://127.0.0.1:8080',
+    'http://localhost:8080',
+    'http://[::1]:8080'
+  ]) assert.doesNotThrow(() => parseProfile(profile(url)), url);
+
+  for (const url of [
+    'http://example.com',
+    'http://192.168.1.10:8080',
+    'http://user:pass@127.0.0.1:8080',
+    'http://127.0.0.1:8080/?token=x'
+  ]) assert.throws(() => parseProfile(profile(url)), url);
+});
