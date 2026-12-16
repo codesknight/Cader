@@ -1384,3 +1384,7 @@ BUG295候选完整检查实际通过：pnpm typecheck；pnpm test 2075/2075、0f
 ### 2026-12-16 第 145 轮受控恢复（#20）
 
 d719c6e 的 CI [49641278022](https://github.com/codesknight/Cader/actions/runs/49641278022) 五项成功。主工作区 pnpm typecheck 首次在沙箱内因 pnpm 缓存 EPERM 未启动编译，使用本机 Node 24.9.0 与 pnpm 11.28.5 重试退出 0。真实 AutoCAD 完成旧图独立复开比对、授权一次另存与前后快照核对、新副本映射和连续性核对。私有证据见 native-readonly-pause144-pass2-renewal/report.json、save-report.json、reviewed-normal-close145/receipt.json、restore-result.json、retained145-before-paid-proof.json 和 reviewed-visit-migration145.json。旧视觉通过均已撤销。整图未通过。
+
+### 2026-12-17 第 146 轮恢复核验（#20）
+
+真实 AutoCAD 只读核对、单次 SaveAs、保存前后完整快照比对、退出前复核、受控副本恢复及付费前核验均通过。恢复准备脚本首次生成方案时变量重名，在生成审核文件阶段失败，修正后验证既有文件哈希再生成方案，无重复保存或恢复。旧图完整快照和新映射覆盖 3,526 个实体，原 853 条细节均保留。私有记录见 interruption145-review、save-report.json、reviewed-normal-close146/receipt.json、continuity146.json、retained146-before-paid-proof.json、background146-*.jsonl。没有修改运行时代码。整图验收未完成。
