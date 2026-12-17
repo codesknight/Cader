@@ -1388,3 +1388,7 @@ d719c6e 的 CI [49641278022](https://github.com/codesknight/Cader/actions/runs/4
 ### 2026-12-17 第 146 轮恢复核验（#20）
 
 真实 AutoCAD 只读核对、单次 SaveAs、保存前后完整快照比对、退出前复核、受控副本恢复及付费前核验均通过。恢复准备脚本首次生成方案时变量重名，在生成审核文件阶段失败，修正后验证既有文件哈希再生成方案，无重复保存或恢复。旧图完整快照和新映射覆盖 3,526 个实体，原 853 条细节均保留。私有记录见 interruption145-review、save-report.json、reviewed-normal-close146/receipt.json、continuity146.json、retained146-before-paid-proof.json、background146-*.jsonl。没有修改运行时代码。整图验收未完成。
+
+### 2026-12-17 第 146 轮检查点 0（#20）
+
+真实轨迹中 12 次工具拒绝包含 cut_ink_diagnostic。私有 actual146-cut296-linked-evidence.json 核对两组完整链路，原组分别含 15 和 37 个对象。重选前后 IDs 相同、范围变化，后续提交参数与新预检一致，提交生成的源对象、局部视觉检查的实体和完整 Native 复核的新对象三方一致。另有 4 次同组两次源支持拒绝后交回 Scheduler。seal-paused146.py 0、observe-checkpoint146.py 146 --pause-pass=0、官方余额检查及 resume-audited146.py 0 均成功。完整报告在 native-readonly-pause146-pass0/report.json。此轮仅更新开发记录，未改运行时代码。
