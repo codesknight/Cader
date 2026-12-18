@@ -1392,3 +1392,5 @@ d719c6e 的 CI [49641278022](https://github.com/codesknight/Cader/actions/runs/4
 ### 2026-12-17 第 146 轮检查点 0（#20）
 
 真实轨迹中 12 次工具拒绝包含 cut_ink_diagnostic。私有 actual146-cut296-linked-evidence.json 核对两组完整链路，原组分别含 15 和 37 个对象。重选前后 IDs 相同、范围变化，后续提交参数与新预检一致，提交生成的源对象、局部视觉检查的实体和完整 Native 复核的新对象三方一致。另有 4 次同组两次源支持拒绝后交回 Scheduler。seal-paused146.py 0、observe-checkpoint146.py 146 --pause-pass=0、官方余额检查及 resume-audited146.py 0 均成功。完整报告在 native-readonly-pause146-pass0/report.json。此轮仅更新开发记录，未改运行时代码。
+
+2026-12-18 #20 第 146 轮检查点 1、2 在真实 AutoCAD 和独立只读副本完成 3,415 个实体逐字段复核。两次完整快照和保存稿哈希分别相同。官方接口确认可用，同连接恢复通过。[详细记录](2026-12-18.md)
