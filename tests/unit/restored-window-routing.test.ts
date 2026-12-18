@@ -147,3 +147,69 @@ test('reviewed migrated scheduling metadata visits unseen window first on new ow
  for(const r of p.regions){delete r.window_review;delete r.last_review;delete r.final_sha256;r.status='pending';r.failure=null;}p.regions[0].source_window_visit=marker;
  c.owner.facts=()=>({...facts,local_connection_id:target.connection,native_target:target.native_target,operations:facts.operations.map((op:any)=>({...op,execution_receipt:{...op.execution_receipt,result_document_id:'new-doc'}}))});c.runtime={...c.runtime};await runIndexedRegions(c);assert.equal(observed.questions[1].review_scope.region,'source_tile_1:pair:0');assert.ok(p.regions.every((r:any)=>r.status!=='verified'));assert.equal(p.regions[0].window_review,undefined);
 });
+
+function restoredOpening() {
+  const f = fixture();
+  f.c.observeRecentFull = async () => ({...await f.c.observe(), observed_at:new Date().toISOString()});
+  return f;
+}
+
+for (const mode of ['current','old','targeted','drift','write','switched','frozen']) {
+  test('recovery census opens only the first guarded full-window bracket: '+mode, async () => {
+    const {c,p,observed} = restoredOpening();
+    const census = c.observeRecentFull;
+    c.observeRecentFull = async () => {
+      const value = await census();
+      if (mode==='old') value.observed_at='2020-01-01T00:00:00Z';
+      if (mode==='targeted') value.scope='entity_set';
+      return value;
+    };
+    const read = c.observe;
+    c.observe = async () => {
+      const result = await read();
+      if (mode==='drift' && observed.questions.length) result.entities[0].constant_width=0;
+      return result;
+    };
+    if (['write','switched','frozen'].includes(mode)) {
+      const facts = c.owner.facts();
+      c.owner.facts=()=>facts;
+      c.persist=async()=>{
+        if (mode==='write') facts.operations.push({outcome:'committed'});
+        if (mode==='switched') facts.native_target.document_id='other';
+        if (mode==='frozen') facts.frozen=true;
+      };
+      if (mode==='frozen') await runIndexedRegions(c);
+      else await assert.rejects(runIndexedRegions(c),/SOURCE_READONLY_FRONTIER_CHANGED/);
+      assert.notEqual(p.regions[0].status,'verified');
+      assert.equal(observed.questions.length,0);
+    } else {
+      if (mode==='drift') await assert.rejects(runIndexedRegions(c),/SOURCE_RESTORED_NATIVE_MISMATCH/);
+      else await runIndexedRegions(c);
+      assert.equal(observed.reads,mode==='old'||mode==='targeted'?3:2);
+      assert.equal(observed.questions.length,1);
+      assert.equal(p.regions[0].status==='verified',mode!=='drift');
+    }
+  });
+}
+
+test('first repair inspection opens with the census and detects drift on independent post-read',async()=>{
+  const {c,p,observed}=restoredOpening();
+  c.onEvidenceError=()=>{};
+  c.requireCurrentRepairObservation=true;
+  c.owner.definitions=()=>[{name:'cad__delete_entity'}];
+  c.runtime.checkSourcePaths=c.runtime.reviewIndexedSource=()=>{throw Error('unexpected proposal');};
+  const region=p.regions[0];
+  region.source_path_repair_requested=true;
+  region.window_review={parts:[{scope:{view:{sourceView:{crop:{left:0,top:0,width:100,height:100}}}},
+    review:{review_valid:true,structured:{verdict:'fail',defects:[{source_bounds:[[0,0],[1,1]]}]}}}]};
+  const read=c.observe;
+  c.observe=async()=>{
+    const value=await read();
+    if(observed.questions.length)value.entities[0].constant_width=0;
+    return value;
+  };
+  await assert.rejects(runIndexedRegions(c),/SOURCE_REPAIR_INSPECTION_NATIVE_CHANGED/);
+  assert.equal(observed.questions.length,1);
+  assert.equal(observed.reads,2);
+  assert.equal(observed.models,0);
+});

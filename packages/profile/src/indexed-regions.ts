@@ -179,7 +179,23 @@ export async function runIndexedRegions(c: Context) {
     const restoredIds = new Set(restoredFork?.restored_entity_ids ?? []);
     const knownLayers=new Set<string>();
     let restoredObservation: { snapshot: Snapshot; guard: () => void } | undefined;
+    const openingStarted = Date.now();
     if(recovered&&c.observeRecentFull&&!Object.values(work.items).some(s=>s.pending_path_revision)){const guard=readOnlyGuard(),snapshot=await c.observeRecentFull();guard();if(!verifySourceCheckpoint(index,work,snapshot.entities).ok)throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');for(const entity of snapshot.entities)if(typeof entity.layer==='string')knownLayers.add(entity.layer);restoredObservation={snapshot,guard};}
+    // The recovery census can open exactly one read-only bracket in this
+    // invocation. Never promote a recent snapshot from a previous invocation,
+    // a targeted read, or a snapshot taken before a different region's work.
+    const opening = restoredObservation;
+    let available = Boolean(opening && opening.snapshot.scope === 'full_document' &&
+        opening.snapshot.document === p.document && Date.parse(opening.snapshot.observed_at) >= openingStarted);
+    const reserveOpening = () => {
+        if (!available || !opening) return;
+        available = false;
+        return () => {
+            opening.guard();
+            if (opening.snapshot.document !== p.document) throw Error('CONTINUATION_BINDING_CHANGED');
+            return opening.snapshot;
+        };
+    };
     const canAwaitWindow = (item: SourceItem) => {
         const state=work.items[item.id]!,revision=state.path_revision;
         // A completed revision retains historical create IDs. The new fork,
@@ -267,6 +283,9 @@ export async function runIndexedRegions(c: Context) {
             if (!unchanged) await c.persist();
             continue;
         }
+        // Entering any active unit consumes the opportunity, even if the
+        // unit never asks for an inspection or exits through a handoff.
+        const repairOpening = reserveOpening();
         region.status = 'drawing';
         region.failure = null;
         await c.persist();
@@ -834,13 +853,34 @@ export async function runIndexedRegions(c: Context) {
             let currentObservation:Review|undefined;let reassessmentRequested=false,observationRequestedByMain=false;
             const repairBox:[number,number,number,number]=[repair.crop.left,repair.crop.top,repair.crop.left+repair.crop.width,repair.crop.top+repair.crop.height];
             const scopePass=(review:Review|undefined)=>{const visible=(review?.evidence as any)?.review_scope?.view?.sourceView?.crop??repair.crop;return Boolean(review?.review_valid&&review.structured?.verdict==='pass'&&review.structured.checklist?.length&&review.structured.checklist.every(row=>row.status==='pass')&&sourceFrameClearance(index,work,repairBox,[visible.left,visible.top,visible.left+visible.width,visible.top+visible.height],review.structured.checklist)&&sourceFidelityRequirements(scopedSourceUserFacts(work,index.source.sha256,visible)).every(r=>review.structured!.checklist.some(row=>row.requirement_id===r.id&&row.status==='pass')));};
+            let initialOpening = repairOpening;
             const inspectRepair=async(question?:string,reviewSignal?:AbortSignal)=>{
                 try{
                     const pending=region.source_path_pending_review as SourceWindowPairBundle|undefined;
                     const reports=[...Array.isArray(pending?.parts)?pending.parts.flatMap(part=>[...part.local_reviews?.map(v=>v.review)??[],part.review]):[],...region.batches.slice().reverse().flatMap(b=>[...b.review_history??[],b.review]),...region.window_review?.parts.flatMap(part=>[...part.local_reviews?.map(v=>v.review)??[],part.review])??[]].filter((r):r is Review=>Boolean(r));
-                    const inspectionOptions={index,work,tile,crop:repair.crop,document:p.document!,sourcePath:c.sourcePath,task:c.task,signal:reviewSignal??c.signal,runtime,reports,history:region.source_path_inspection_history??=[],observe:async()=>{inspectionSnapshot=await c.observe();return inspectionSnapshot;},assertSource:c.assertSource,guard:readOnlyGuard,onReview:(review:Review,hash:string)=>c.onVisual(review,hash)};
+                    // Only the automatic first inspection can use the census.
+                    // A model question, reassessment and every post-read go live.
+                    let start = question === undefined ? initialOpening : undefined;
+                    initialOpening = undefined;
+                    const shared = Boolean(start);
+                    const inspectionOptions={index,work,tile,crop:repair.crop,document:p.document!,sourcePath:c.sourcePath,task:c.task,signal:reviewSignal??c.signal,runtime,reports,history:region.source_path_inspection_history??=[],observe:async()=>{
+                        const take = start;
+                        start = undefined;
+                        inspectionSnapshot = take ? take() : await c.observe();
+                        return inspectionSnapshot;
+                    },assertSource:c.assertSource,guard:readOnlyGuard,onReview:(review:Review,hash:string)=>c.onVisual(review,hash)};
                     const reconsider=question!==undefined&&Boolean(currentObservation);
                     const result=reconsider?await reassessSourceRepair({...inspectionOptions,question:question!,persist:c.persist}):await inspectSourceRepair(inspectionOptions);
+                    // A historical planning report normally returns after a
+                    // single read. Close the longer shared bracket explicitly.
+                    if (shared && result.reused) {
+                        const after = await c.observe();
+                        await c.assertSource();
+                        opening!.guard();
+                        if (sourceDigest(after.entities) !== result.before_sha256 || !verifySourceCheckpoint(index,work,after.entities).ok)
+                            throw Error('SOURCE_REPAIR_INSPECTION_NATIVE_CHANGED');
+                        inspectionSnapshot = after;
+                    }
                     if(question!==undefined){currentObservation=result.review;observationRequestedByMain=true;if(reconsider)reassessmentRequested=true;}
                     c.emit({type:'source.repair_inspection',region:region.id,reused:result.reused,source_sha256:index.source.sha256,snapshot_sha256:result.before_sha256,review_sha256:sourceDigest(result.review),quality_accepted:false});
                     return {...result.review,inspection_only:true,requested_source_crop:repair.crop,quality_accepted:false,reused_for_replanning:result.reused};
@@ -1072,7 +1112,8 @@ export async function runIndexedRegions(c: Context) {
     // No region is accepted until a fresh full post-query confirms the bracket.
     for (let offset = 0; offset < pendingRegions.length; offset += 8) {
         await c.assertSource();
-        const before = await readFull(), hash = sourceDigest(before.entities), assertReadOnly = readOnlyGuard();
+        const windowOpening = reserveOpening();
+        const before = windowOpening ? windowOpening() : await readFull(), hash = sourceDigest(before.entities), assertReadOnly = readOnlyGuard();
         if (completeNativeRequired && !verifySourceCheckpoint(index, work, before.entities).ok) throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');
         const observed: {region: ProgressiveRegion; bundle: SourceWindowPairBundle}[] = [];
         for (const region of pendingRegions.slice(offset, offset + 8)) {
@@ -1100,6 +1141,7 @@ export async function runIndexedRegions(c: Context) {
         }
         if(!observed.length)continue; // All were unchanged refusals, no new report to bracket.
         const after = await readFull(); assertReadOnly();
+        if (windowOpening && sourceDigest(after.entities) !== hash) throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');
         for (const {region, bundle} of observed) {
             const tile=Number(region.id.replace('source_tile_',''));
             const detailState=sourceDetailState(index,tile,sourceDetailHistory(region),region.source_detail_resolutions??[],before.entities,p.document!,region.source_detail_targets??[],work);
