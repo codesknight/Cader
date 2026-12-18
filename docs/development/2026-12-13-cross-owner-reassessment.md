@@ -1,0 +1,13 @@
+# #20 / BUG286：同一视觉证据跨修正窗口重复复验
+
+来源：新版135真实原图运行在CAD_REVIEW_REUSE_DENIED安全停止并正常保存。实际manifest/事件核对：第8区已完成的复验与随后第9区失败复验具有完全相同的image_ref、证据epoch、图像SHA256、Native快照及scope ID；原生变更仅fork/save，未知0。底层同一capture仅允许一次复验的守卫正确拒绝了第二次请求。
+
+根因：reassessSourceRepair仅在各窗口自己的history查找既有登记，同一运行共享的capture可能用于重叠修正框，跨窗口查找不到已经完成的同epoch登记。隔离候选增加按runtime对象隔离的WeakMap登记，保留原窗口持久化记录，在请求前同步登记；已有本地失败仍保留优先约束，跨窗口失败也不能重新投票。只返回已完成、usable且仍由isCadReviewCurrent确认的报告。不复制一笔新模型回执、不更改原报告/源事实/通过条件，不改live.ts的CAD_REVIEW_REUSE_DENIED守卫，不跨runtime或受控新连接借用凭证。预算拒绝沿用原deferred_budget正常续轮规则。
+
+新增5项回归：跨独立history复用pass/fail/uncertain且第二次真实入口守卫不会被调用；失败不能通过换history重试；不同runtime彼此隔离。现有Native/像素/无效报告/源事实变化等测试继续覆盖。组件fixture清楚标注，不是模型或CAD整图验收。
+
+实际本地检查：Node24.9.0/pnpm11.28.5，pnpm typecheck通过；node --test dist/tests/unit/source-repair-reassessment.test.js 19/19；pnpm test 2011/2011、0skip（163235.3059ms）。Harness smoke、CI和新版本真实冷加载仍待核对。当前135原窗口及失败、保存稿、执行账本保留，不重放Native写入，BUG286保持OPEN。
+
+后续pnpm smoke退出0，三项真实模型/CAD/full-app评估标志均false；实现727ff46普通push后15项同提交CI全success。实际135证据封存actual-cross-owner-reassessment-failure-proof.json：同一epoch在第8区completed、第9区failed，实际capture复用派发仅1次；原记录与错误不改写。独立完整Native只读核对609672ms通过，Saved=true、3611字段完全一致/0未知/无几何新增；DWG SHA256 b95ab1714bd021e4c7c43106041ca2c7a63a9c67f25a585ba5fbb7886634fc18，849307字节，Native edd871779e5e80fd199a846837bb24169a9a0cbde69625d0fa3b364910a95e3a。保存/核对不是整图通过。
+
+用户明确批准绑定方案136（SHA256 bdca37bf114e550ee7bae82e5dee34ed3a358da1d130f0c7cddc16a557a8c6b1）。再次完整Native核对一致后，旧专用writer40120/AutoCAD4092正常退出，operator SaveAs=0/force-kill=0，原DWG/manifest/账本哈希保持。按一次性MCP grant启动136，原累计334433346 tokens/8797步/153修正、原起点与全部上限及2026-12-14 06:00截止保留。当前新writer37208/AutoCAD24104，实际启动代码727ff46，固定MCP源码溯源保持；初始连续性门及真实共享复验回归待核对，不提前关闭BUG286。

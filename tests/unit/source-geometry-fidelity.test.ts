@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parseSourceGeometrySupport} from '@cader/dsh-adapter';
+import {sourceGeometrySupportInput} from '@cader/profile';
+import {geometryFixture} from './source-geometry-fixture.js';
+const mass=()=>({contract:'source-grayscale-ink-mass/1',source_mass:15,proposal_mass:15,ratio:1,interior_margin:0,supersampling:16,matched:true,not_source_approval:true});
+test('grayscale mass adds evidence without replacing topology or acceptance',()=>{const f=geometryFixture(),i=sourceGeometrySupportInput(f.index,f.group,f.candidate.inside),r={...f.support,ink_fidelity:mass()};assert.equal(parseSourceGeometrySupport(r,i).geometry_supported,true);assert.equal(parseSourceGeometrySupport(r,i).quality_accepted,false);r.missing_pixels=10;assert.throws(()=>parseSourceGeometrySupport(r,i),/FALSE_SUPPORT/);});
+for(const fault of ['contract','nan','negative','overflow','ratio','false-match','margin','scale','authority','blank','false-support']as const)test('ink evidence rejects '+fault,()=>{const f=geometryFixture(),i=sourceGeometrySupportInput(f.index,f.group,f.candidate.inside),m:any=mass();switch(fault){case'contract':m.contract='fake';break;case'nan':m.source_mass=NaN;break;case'negative':m.proposal_mass=-1;break;case'overflow':m.proposal_mass=1e9;break;case'ratio':m.ratio=2;break;case'false-match':m.matched=false;break;case'margin':m.interior_margin=21;break;case'scale':m.supersampling=1;break;case'authority':m.not_source_approval=false;break;case'blank':m.source_mass=0;break;case'false-support':m.proposal_mass=30;m.ratio=2;m.matched=false;break;}assert.throws(()=>parseSourceGeometrySupport({...f.support,ink_fidelity:m},i),/INK_FIDELITY_INVALID/);});

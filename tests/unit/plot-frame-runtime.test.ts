@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdir,mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';
+import {resolve,join} from 'node:path';
+import {createHash} from 'node:crypto';
+import {crc32,deflateSync} from 'node:zlib';
+import {loadConfig} from '@cader/config';
+import {createLiveRuntime} from '@cader/dsh-adapter';
+import type {StreamChunk,PublicEvent} from '@cader/dsh-adapter';
+
+function png(){const chunk=(name:string,data:Buffer)=>{const t=Buffer.from(name),size=Buffer.alloc(4),crc=Buffer.alloc(4);size.writeUInt32BE(data.length);crc.writeUInt32BE(crc32(Buffer.concat([t,data])));return Buffer.concat([size,t,data,crc]);},header=Buffer.alloc(13);header.writeUInt32BE(2048,0);header.writeUInt32BE(2048,4);header[8]=8;header[9]=2;const row=Buffer.alloc(6145,255);row[0]=0;return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',header),chunk('IDAT',deflateSync(Buffer.concat(Array.from({length:2048},()=>row)))),chunk('IEND',Buffer.alloc(0))]);}
+for(const mode of ['observed','missing','malformed']as const)test('DSH pairs original source with immutable CAD pixel frame: '+mode,async()=>{
+ const parent=resolve('.cader/tests');await mkdir(parent,{recursive:true});const dir=await mkdtemp(join(parent,'plot-frame-')),path=join(dir,'fixture.png'),bytes=png();await writeFile(path,bytes);const sha=createHash('sha256').update(bytes).digest('hex'),events:PublicEvent[]=[];
+ const config=await loadConfig(process.cwd());process.env.CADER_PLOT_FRAME_FIXTURE='offline-only';let models=0;
+ const paper:any={observed:true,verified_after_plot:true,paper_size:[2048,2048],paper_margins:[[0,0],[0,0]],paper_units:2,plot_origin:[0,512],configuration:{ConfigName:'PublishToWeb PNG.pc3',CanonicalMediaName:'fixture',PlotType:4,PlotRotation:0,UseStandardScale:true,StandardScale:0,CenterPlot:true,window:[[0,0],[2,1]],custom_scale:[1024,1]}};if(mode==='malformed')paper.paper_size=['guessed',2048];
+ const runtime=await createLiveRuntime({...config,root:process.cwd(),runDirectory:dir,profiles:config.profiles.map(p=>({...p,api_key_env:'CADER_PLOT_FRAME_FIXTURE'})),onEvent:e=>events.push(e),captureCadView:async()=>({path,evidence:{source:'Synthetic PNG fixture, not CAD',document:'fixture.dwg',sha256:sha,width:2048,height:2048,capture_receipt:{contract:'autocad-capture/1',stage:'complete',restoration_verified:true,cleanup_verified:true,mutation_uncertain:false,view_evidence:{world_window:[0,0,2,1],dcs_window:[[0,0],[2,1]],projection:'WCS_XY_TOP',configuration_verified:true,canonical_media:'fixture',expected_pixels:[2048,2048],...mode!=='missing'?{plot_paper:paper}:{}}}}})});
+ runtime.ctx.on('llm/stream',async function*(request):AsyncGenerator<StreamChunk>{models++;if(mode==='observed')assert.match(JSON.stringify(request.messages),/observed zero-margin native paper/);else assert.doesNotMatch(JSON.stringify(request.messages),/Image B is an unresampled pixel crop/);const args=JSON.stringify({scope_id:'paper-fixture',checked_entity_ids:[],verdict:'uncertain',defects:[],uncertainties:['Fixture intentionally pending'],checklist:[{requirement_id:'indexed_region_fidelity',status:'uncertain',evidence:'Synthetic fixture, not real visual acceptance'}]}),id='plot-frame-fixture' as Extract<StreamChunk,{type:'tool-call-delta'}>['id'];yield{type:'block-start',index:0,blockType:'tool-call'};yield{type:'tool-call-delta',index:0,id,name:'cader_submit_visual_report',argumentsDelta:args};yield{type:'block-end',index:0,block:{type:'tool-call',id,name:'cader_submit_visual_report',arguments:args}};yield{type:'finish',reason:{kind:'tool-calls'}};});
+ try{
+  const question=JSON.stringify({review_scope:{id:'paper-fixture',mode:'source-window',geometry_only:false,entity_ids:[]},entity_snapshot:[],requirements:[{id:'indexed_region_fidelity'}]}),view={world_window:[0,0,2,1]as[number,number,number,number],min_long_edge:2048,sourceView:{crop:{left:0,top:0,width:2048,height:1024}}};
+  if(mode==='malformed'){await assert.rejects(runtime.reviewCadView(question,undefined,path,undefined,view));assert.equal(models,0);return;}
+  const result=await runtime.reviewCadView(question,undefined,path,undefined,view);assert.equal(result.review_valid,true);assert.equal(result.structured!.verdict,'uncertain');const images=events.filter(e=>e.type==='image.attached');assert.equal(images.length,2);assert.deepEqual(images[1]!.crop,mode==='observed'?{left:0,top:512,width:2048,height:1024}:{left:0,top:0,width:2048,height:2048});assert.equal(createHash('sha256').update(await readFile(path)).digest('hex'),sha);
+ }finally{await runtime.dispose();await rm(dir,{recursive:true});}
+});

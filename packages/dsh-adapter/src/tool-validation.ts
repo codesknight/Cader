@@ -8,7 +8,24 @@ const options={
   coerceTypes: false,useDefaults: false,removeAdditional: false,addUsedSchema: false
 };
 const validators={ legacy: new Ajv(options),modern: new Ajv2020(options),transitional: new Ajv2019(options) };
+const diagnosticValidators={legacy:new Ajv({...options,discriminator:true}),modern:new Ajv2020({...options,discriminator:true}),transitional:new Ajv2019({...options,discriminator:true})};
 const cache=new WeakMap<object,ValidateFunction>();
+const diagnosticCache=new WeakMap<object,ValidateFunction|null>();
+/** Internal diagnostic compilation only. Required literal kind tags make the
+ * groups mutually exclusive; retain each group's original oneOf semantics.
+ * Never rewrite the public provider schema, literal data or tool arguments. */
+function diagnosticSchema(value:unknown):any{
+  if(!value||typeof value!=='object'||Array.isArray(value))return value;
+  const result:any={...value};
+  for(const key of ['properties','patternProperties','$defs','definitions','dependentSchemas'])if(result[key]&&typeof result[key]==='object')result[key]=Object.fromEntries(Object.entries(result[key]).map(([name,s])=>[name,diagnosticSchema(s)]));
+  for(const key of ['items','additionalProperties','unevaluatedProperties','contains','propertyNames','not','if','then','else'])if(key in result)result[key]=Array.isArray(result[key])?result[key].map(diagnosticSchema):diagnosticSchema(result[key]);
+  for(const key of ['oneOf','anyOf','allOf','prefixItems'])if(Array.isArray(result[key]))result[key]=result[key].map(diagnosticSchema);
+  if(!result.discriminator&&Array.isArray(result.oneOf)&&result.oneOf.length>1&&result.oneOf.every((s:any)=>s?.type==='object'&&s.required?.includes('kind')&&s.properties?.kind?.type==='string'&&typeof s.properties.kind.const==='string')){
+    const groups=new Map<string,any[]>();for(const branch of result.oneOf){const tag=branch.properties.kind.const;groups.set(tag,[...groups.get(tag)??[],branch]);}
+    if(groups.size>1){result.type??='object';result.oneOf=[...groups].map(([kind,branches])=>branches.length===1?branches[0]:{type:'object',properties:{kind:{type:'string',const:kind}},required:['kind'],oneOf:branches});result.discriminator={propertyName:'kind'};}
+  }
+  return result;
+}
 /** Only this local validator can prove that the MCP invocation was never sent.
  * A remote error message (including one containing "validation") is not such proof. */
 export class ToolArgumentsError extends Error {
@@ -46,11 +63,25 @@ export function assertToolArguments(tool: Pick<ToolDefinition,'name'|'parameters
       throw new ToolArgumentsError(tool.name,[{ path: '/',keyword: 'schema',message: 'Unsupported or invalid input schema; invocation refused' }]);
     }
   }
-  if(!validate(args))
-    throw new ToolArgumentsError(tool.name,(validate.errors??[]).slice(0,12).map(issue => ({
+  if(!validate(args)){
+    // The ORIGINAL validator alone decides refusal. The shadow validator only
+    // improves error locations after refusal; it can never authorize a call.
+    let issues=validate.errors??[],diagnostic=diagnosticCache.get(schema);
+    if(diagnostic===undefined){
+      try{
+        if(/"\$ref"\s*:\s*"[^"\n]*\/(?:oneOf|anyOf|allOf)\/\d/.test(JSON.stringify(schema)))throw Error('Indexed union reference requires original diagnostics');
+        const dialect=String(schema.$schema??''),compiler=dialect.includes('2020-12')?diagnosticValidators.modern:dialect.includes('2019-09')?diagnosticValidators.transitional:diagnosticValidators.legacy;
+        const canonical=dialect.includes('2020-12')?'https://json-schema.org/draft/2020-12/schema':dialect.includes('2019-09')?'https://json-schema.org/draft/2019-09/schema':'http://json-schema.org/draft-07/schema#';
+        diagnostic=compiler.compile(diagnosticSchema(dialect?{...schema,$schema:canonical}:schema));
+      }catch{diagnostic=null;}
+      diagnosticCache.set(schema,diagnostic);
+    }
+    if(diagnostic&&!diagnostic(args)&&diagnostic.errors?.length)issues=diagnostic.errors;
+    throw new ToolArgumentsError(tool.name,issues.slice(0,12).map(issue => ({
       path: issue.instancePath+(issue.keyword==='required'? '/'+String(issue.params.missingProperty):''),
       keyword: issue.keyword,message: issue.message??'Invalid argument'
     })));
+  }
 }
 /** Keep local references anchored to their original schema when embedded in a patch. */
 export function patchArgumentsSchema(tool: ToolDefinition,prefix: string): Record<string,unknown> {
