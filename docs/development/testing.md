@@ -1396,3 +1396,5 @@ d719c6e 的 CI [49641278022](https://github.com/codesknight/Cader/actions/runs/4
 2026-12-18 #20 第 146 轮检查点 1、2 在真实 AutoCAD 和独立只读副本完成 3,415 个实体逐字段复核。两次完整快照和保存稿哈希分别相同。官方接口确认可用，同连接恢复通过。[详细记录](2026-12-18.md)
 
 2026-12-18 #20 BUG297。pnpm typecheck、pnpm test（2,101 项）、pnpm smoke（离线 DSH 组件）及 node --test dist/tests/unit/restored-window-routing.test.js（42 项）通过。新增 8 项覆盖当前快照、旧快照、局部读、复读漂移、写入、换图、冻结与修正观察漂移。首次夹具遗漏错误回调且对冻结分支错误预期抛出，补齐并核对其提前返回且未通过。私有日志 readopt-{test,focus,smoke}.log。实机轨迹离线对照不授予视觉通过。[详细记录](2026-12-18.md)
+
+2026-12-18 #20 BUG298。pnpm typecheck、pnpm smoke、node --test dist/tests/unit/restored-window-routing.test.js 通过（46 项）。新增有效同图窗口、过期摘要、Native 漂移及新增提交四个用例。私有 readopt-probe.mjs 重放真实报告，当前摘要拒绝旧结论。完整 pnpm test 日志 peer-test.log，远端 CI 按提交另查。[记录](2026-12-18.md)

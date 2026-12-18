@@ -960,13 +960,27 @@ export async function runIndexedRegions(c: Context) {
             // also does not retire another window that STILL passes the exact
             // existing full-window validator against this fresh Native bracket.
             const inspectionHash = inspectionSnapshot && sourceDigest(inspectionSnapshot.entities);
-            const readonlySnapshot = !changed && observedScopePass && inspectionSnapshot && inspectionHash === (currentObservation?.evidence as any)?.review_scope?.snapshot_hash ? inspectionSnapshot : undefined;
+            let readonlySnapshot = !changed && observedScopePass && inspectionSnapshot && inspectionHash === (currentObservation?.evidence as any)?.review_scope?.snapshot_hash ? inspectionSnapshot : undefined;
+            // A prior slice may have changed Native before another window was
+            // verified. Historical group progress is not a write in this slice.
+            // Bring the mandatory checkpoint read forward; never promote the
+            // failing region or grant a local pass from historical progress.
+            if (!observedScopePass && !labelMigrated && group.native_progress && noRepairWrites() &&
+                owner.facts().operations.length === mark && p.regions.some(r=>r!==region && r.status==='verified')) {
+                const guard = readOnlyGuard();
+                const current = await c.observe();
+                await c.assertSource();
+                guard();
+                if (!verifySourceCheckpoint(index,work,current.entities).ok) throw Error('SOURCE_RESTORED_NATIVE_MISMATCH');
+                readonlySnapshot = current;
+            }
+            const retentionHash = readonlySnapshot && sourceDigest(readonlySnapshot.entities);
             let retained = 0;
             for(const other of p.regions){
                 const otherTile=Number(other.id.replace('source_tile_',''));
                 const otherDetails=readonlySnapshot&&other.status==='verified'?retainedSourceDetails(index,otherTile,sourceDetailHistory(other),other.source_detail_resolutions??[],readonlySnapshot.entities,p.document!,other.source_detail_targets??[],work):[];
-                const windowValid=readonlySnapshot&&other.window_review&&sourceWindowPairsAccepted(other.window_review,index,otherTile,readonlySnapshot.entities,p.document!,inspectionHash!,inspectionHash!,otherDetails,work);
-                if(readonlySnapshot&&(other.status!=='verified'||windowValid)){if(other.status==='verified')retained++;continue;}
+                const windowValid=readonlySnapshot&&other.window_review&&sourceWindowPairsAccepted(other.window_review,index,otherTile,readonlySnapshot.entities,p.document!,retentionHash!,retentionHash!,otherDetails,work);
+                if(readonlySnapshot&&(other.status==='verified' ? other!==region && windowValid : observedScopePass)){if(other.status==='verified')retained++;continue;}
                 (other.source_path_review_history??=[]).push({window:other.window_review,last_review:other.last_review,final_sha256:other.final_sha256,retired_batches:other.batches.filter(b=>b.entity_ids.some(id=>retiredIds.has(id))),reason:'native_path_revision_invalidates_whole_snapshot',quality_accepted:false});other.batches=other.batches.filter(b=>!b.entity_ids.some(id=>retiredIds.has(id)));other.status='awaiting_region_review';delete other.final_sha256;delete other.window_review;
             }
             if(readonlySnapshot)c.emit({type:'task.source_readonly_evidence_retained',region:region.id,verified_windows:retained,native_writes:0,quality_accepted:false});

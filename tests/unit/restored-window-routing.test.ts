@@ -213,3 +213,45 @@ test('first repair inspection opens with the census and detects drift on indepen
   assert.equal(observed.reads,2);
   assert.equal(observed.models,0);
 });
+
+for(const mode of ['valid','stale','native-drift','new-write'])test('historical group progress cannot retire a subsequently verified peer without checking it: '+mode, async()=>{
+  const {c,p}=fixture({twoRegions:true});
+  await runIndexedRegions(c);
+  const [region,peer]=p.regions;
+  assert.equal(peer.status,'verified');
+  const original=peer.window_review;
+  if(mode==='stale') original.parent_scope.snapshot_hash='f'.repeat(64);
+  region.status='blocked';
+  region.source_path_repair_requested=true;
+  region.source_path_pending_review={parts:[{scope:{view:{sourceView:{crop:{left:0,top:0,width:50,height:100}}}},
+    review:{review_valid:true,structured:{verdict:'fail',defects:[{source_bounds:[[0,0],[1,1]]}]}}}]};
+  c.owner.definitions=()=>[{name:'cad__delete_entity'}];
+  c.runtime.checkSourcePaths=c.runtime.reviewIndexedSource=()=>{throw Error('unexpected proposal');};
+  const facts=c.owner.facts();
+  c.owner.facts=()=>facts;
+  let current:any;
+  const observe=c.observe;
+  c.model=async()=>{
+    const group=region.source_path_group_state;
+    group.native_progress=1;
+    group.attempted=group.groups.map((_:unknown,i:number)=>i);
+    if(mode==='new-write')facts.operations.push({outcome:'committed'});
+    c.observe=async()=>{
+      current=await observe();
+      if(mode==='native-drift') current.entities[0].constant_width=0;
+      return current;
+    };
+    return {status:'succeeded',text:''};
+  };
+  c.checkpoint=async(reason:string,snapshot:any)=>{
+    assert.equal(reason,'source_path_refinement_observed');
+    assert.equal(snapshot,current);
+    throw Error('STOP_AT_CHECKPOINT');
+  };
+  await assert.rejects(runIndexedRegions(c),mode==='native-drift'?/SOURCE_RESTORED_NATIVE_MISMATCH/:/STOP_AT_CHECKPOINT/);
+  assert.notEqual(region.status,'verified');
+  if(mode==='native-drift')return;
+  assert.equal(peer.status==='verified',mode==='valid');
+  assert.equal(peer.window_review===original,mode==='valid');
+  assert.equal(Boolean(current),mode!=='new-write');
+});
