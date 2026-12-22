@@ -36,8 +36,14 @@ def geometry_fidelity(image_path, request):
     left, top, right, bottom = request["bounds"]
     density = np.clip((background - image[top:bottom, left:right].astype(float)) / background, 0, 1)
     if observations:
+        from .drawing_priors import Matcher, load_prior
         from .source_circle_observations import source_circle_observations
 
+        prior = load_prior()
+        if prior:
+            match = Matcher(prior[0]).match(density >= 0.35, (left, top))
+            if match:
+                report["symbol_hypothesis"] = {**match, "asset_sha256": prior[1]}
         report["source_circle_observations"] = source_circle_observations(density, left, top)
         for run in report["source_observations"]["runs"]:
             x0, y0 = run["start"]

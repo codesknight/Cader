@@ -1,5 +1,7 @@
 # Cader CLI User Guide
 
+**Local P2 hints (2026-12-22).** When the [private P2 asset](../development/2026-12-22-p3.md) is installed, `cader_source_geometry_group` may return `symbol_hypothesis` with a tentative category, bounds and up to 16 line or circle shapes in original pixels. Empty shapes mean classification only. For nearby wires, label searches may include `separated_ocr.alternatives` from an extra OCR pass on a copy. Use these to locate a detail, then verify it on the original. Main still selects the proposal. Source checks, permissions and visual review remain required. If absent, check the working directory and asset checksum. Missing or invalid assets leave the original tools available.
+
 Controlled `cader_source_geometry_group` queries may offer `measured_circle_hypotheses` beside line measurements. These are incomplete, unclassified source-pixel measurements, including measured grayscale widths; glyphs and false detections remain possible. Only complete in-bounds circles become optional shape hypotheses. Omitted extents and detection limits stay explicit, with no clamping, automatic scope expansion or selected drawing plan. Main chooses a complete proposal, including other strokes; retained Native members still undergo combined source support. Source roles, coverage/grayscale/topology, Native, permissions, budgets and actual visual acceptance remain required.
 
 

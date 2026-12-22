@@ -12,6 +12,17 @@ from cader_mcp import corpus_layers as layers  # noqa: E402
 from cader_mcp import corpus_symbols as symbols  # noqa: E402
 
 
+def test_p2_fit_keeps_overlapping_text_out_of_removal_votes():
+    from cader_mcp.compile_drawing_priors import fit_table
+    from cader_mcp.drawing_priors import features
+
+    line = np.zeros((32, 96), dtype=bool)
+    line[5, :] = True
+    idx = features(line)[5, 5]
+    assert fit_table([(line, line)] * 16)[idx] == 0
+    assert fit_table([(np.zeros_like(line), line)] * 16)[idx] >= 88
+
+
 def test_rebuild_holdout_including_aliases(tmp_path, monkeypatch):
     def row(key, group):
         return {"key": key, "group": group}

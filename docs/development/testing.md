@@ -1417,3 +1417,9 @@ d719c6e 的 CI [49641278022](https://github.com/codesknight/Cader/actions/runs/4
 - Node 24.9.0、pnpm 11.28.5、Python 3.11.15、uv 0.11.15。执行 pnpm typecheck 和 pnpm test，2,105 通过，0 失败/跳过。uv run --project cader-mcp ruff check cader-mcp 通过，uv run --project cader-mcp ruff format --check cader-mcp 共 54 文件通过。uv run --project cader-mcp pytest -q cader-mcp/tests 为 233 通过、2 个可选模块跳过。补充 OCR 索引测试后使用 --no-sync 复跑以上 Python 检查结果相同。
 - `uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_corpus_benchmark.py cader-mcp/tests/test_corpus_dataset.py` 先 12 通过，补充测试后 13 通过。覆盖保留族、嵌套变换、镜像、分层边界、复合破坏、文件改动、原文与渲染字串。
 - 私有记录在 .cader/runs/corpus-p2-20261222/。真实本地数据分段执行 prepare、build、library、corpus_dataset --review、verify_exports 和 catalog。重算保留组与清单一致，143 份 DXF 由 ezdxf 独立读回，2,972 组四层文件逐像素核对，两个目录页本地文件引用分别 439 和 14,862 条，均存在。未调用模型、真实 CAD 或完整 DSH；无 Harness 和协议变化。[详见 P2](2026-12-22-corpus-p2.md)。
+
+## 2026-12-22 / [#27](https://github.com/codesknight/Cader/issues/27) · P3
+
+- Node 24.9.0、pnpm 11.28.5。pnpm typecheck 通过，pnpm test 为 2,108 通过，pnpm smoke 的 DSH 组件检查通过。使用确定性模型与模拟 Native 测试从实际 DSH 查询消息选择形状，未运行完整应用、真实大模型或 AutoCAD。
+- Python 3.11.15、uv 0.11.15。uv run --project cader-mcp ruff check cader-mcp 及 uv run --project cader-mcp ruff format --check cader-mcp 通过，58 个文件。uv run --project cader-mcp pytest -q cader-mcp/tests 为 239 通过、2 个 corpus 模块跳过。uv run --project cader-mcp cader-mcp smoke 通过三项协议检查，仍有第三方 lifespan 注解警告。另用 .cader/corpus-env/Scripts/python.exe -m pytest -q cader-mcp/tests/test_corpus_benchmark.py cader-mcp/tests/test_corpus_dataset.py，14 通过。
+- compile_drawing_priors 重跑校验相同，prior_benchmark predict / evaluate 实测本地 RapidOCR。取 50 张共 100 个局部窗口，复用相同摘要的 OCR 结果，按实际运行时阈值复算几何。私有证据 .cader/runs/p3-20261222/report.json 及 replay/。详细[命令及局限](2026-12-22-p3.md)。

@@ -1,3 +1,4 @@
+import {validSymbol, type SymbolHypothesis} from './drawing-priors.js';
 import type { PixelBox, ReferenceIndex, SourceItem } from './reference-index.js';
 import type {SourceGeometryClassification} from './source-geometry-observation.js';
 export interface SourceFrameTargetInput {
@@ -106,6 +107,7 @@ export interface SourceGeometrySupportReport {
         unexplained: {count: number; allowed: number; samples: Point[]; truncated: boolean};
         not_source_approval: true;
     };
+    symbol_hypothesis?: SymbolHypothesis;
     source_observations?: {contract:'source-axis-observations/1';coordinate_system:'original-source-pixels';min_run_pixels:number;truncated:boolean;runs:{axis:'horizontal'|'vertical';start:Point;end:Point;thickness:number;pixels:number;effective_ink_width?:number}[];not_source_approval:true};
     source_circle_observations?: {
         contract:'source-circle-observations/1';coordinate_system:'original-source-pixels';sample_count:256;
@@ -183,6 +185,10 @@ export function parseSourceGeometrySupport(value: unknown, input: SourceGeometry
             !locations(d.unexplained, r.unexplained_pixels, Math.max(1, Math.floor(r.proposal_pixels * .01)))) {
             throw Error('SOURCE_GEOMETRY_COVERAGE_DIAGNOSTICS_INVALID');
         }
+    }
+    if (r.symbol_hypothesis!==undefined && (!input.observations_only || input.items.length ||
+        r.geometry_supported || !validSymbol(r.symbol_hypothesis,b))) {
+        throw Error('SOURCE_SYMBOL_HYPOTHESIS_INVALID');
     }
     if(r.source_observations!==undefined){
         const m=r.source_observations,point=(p:Point)=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&p[0]>=b[0]&&p[0]<b[2]&&p[1]>=b[1]&&p[1]<b[3];

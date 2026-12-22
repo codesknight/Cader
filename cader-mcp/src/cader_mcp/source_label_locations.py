@@ -105,13 +105,71 @@ def inspect_payload(payload, engine=None):
                     "source_approved": False,
                 }
             )
-    return {
+    report = {
         "contract": "cader-source-label-locations/1",
         "method": "bounded-rapidocr-orthogonal/1",
         "source_sha256": source,
         "crop": crop,
         "candidates": sorted(candidates, key=lambda c: -c["score_not_acceptance"])[:16],
         "quality_accepted": False,
+    }
+    from .drawing_priors import load_prior
+
+    prior = load_prior()
+    if prior:
+        extra = separated_readings(patch, engine, crop, candidates, prior)
+        if extra:
+            report["separated_ocr"] = extra
+    return report
+
+
+def separated_readings(patch, engine, crop, original, prior):
+    """One optional pass, outside the original candidate list and its isolation verdicts."""
+    from .drawing_priors import suppress
+
+    view = suppress(patch, prior[0])
+    if view is None:
+        return None
+    clean, count = view
+    try:
+        result = engine(clean)
+    except (RuntimeError, ValueError) as error:
+        if any(word in str(error).lower() for word in ("memory", "alloc", "paging file")):
+            raise
+        return None
+    if any(getattr(result, key, None) is None for key in ("boxes", "txts", "scores")):
+        return None
+    seen = {(item["text_hypothesis"], tuple(item["bounds"])) for item in original}
+    alternatives = []
+    for quad, text, score in zip(result.boxes, result.txts, result.scores, strict=False):
+        if (
+            not isinstance(text, str)
+            or not text.strip()
+            or len(text) > 128
+            or not text.isprintable()
+            or isinstance(score, bool)
+            or not isinstance(score, Real)
+            or not 0.85 <= score <= 1
+        ):
+            continue
+        try:
+            _, bounds = map_quad(quad, crop, 0)
+        except (TypeError, ValueError):
+            continue
+        key = (text.strip(), tuple(bounds))
+        if key in seen:
+            continue
+        seen.add(key)
+        alternatives.append(
+            {"text_hypothesis": key[0], "bounds": bounds, "score_not_acceptance": float(score)}
+        )
+    if not alternatives:
+        return None
+    return {
+        "asset_sha256": prior[1],
+        "removed_pixels": count,
+        "not_source_approval": True,
+        "alternatives": sorted(alternatives, key=lambda a: -a["score_not_acceptance"])[:4],
     }
 
 
