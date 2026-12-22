@@ -58,8 +58,10 @@ vision = [
 [package.dev-dependencies]
 corpus = [
     { name = "ezdxf" },
+    { name = "fonttools" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pillow" },
 ]
 dev = [
     { name = "pillow" },
@@ -81,7 +83,9 @@ provides-extras = ["vision"]
 [package.metadata.requires-dev]
 corpus = [
     { name = "ezdxf", specifier = "==1.4.4" },
+    { name = "fonttools", specifier = ">=4,<5" },
     { name = "numpy", specifier = ">=2,<3" },
+    { name = "pillow", specifier = ">=13,<14" },
 ]
 dev = [
     { name = "pillow", specifier = ">=13,<14" },

@@ -1411,3 +1411,9 @@ d719c6e 的 CI [49641278022](https://github.com/codesknight/Cader/actions/runs/4
 - Windows，Node 24.9.0 与 pnpm 11.28.5。沙箱外 `pnpm typecheck` 通过，`pnpm test` 2,105 通过，0 失败或跳过。
 - Python 3.11.15、uv 0.11.15。独立 corpus 环境 `uv run --project cader-mcp ruff check cader-mcp` 通过，`uv run --project cader-mcp ruff format --check cader-mcp` 49 个文件通过。默认项目环境 `uv run --project cader-mcp pytest -q cader-mcp/tests` 初次受 hatchling 网络超时阻塞，主机复跑 233 通过、1 个可选模块跳过。`uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_corpus_benchmark.py` 5 通过。单独 corpus 环境全套 pytest 为 68 通过、29 跳过，未安装完整 vision 组。
 - 真实数据按[构建流程](2026-12-22-corpus-benchmark.md)分段调用 fingerprints、select、verify、catalog。原始记录在 `.cader/runs/corpus-p1-20261222/`，候选目录 candidates.html，基准 benchmark/index.html。50 张跨组，回读输入与参考，250 条管理员链接。参考投影回放命中所有参考项，无额外预测；空预测以 `uv run --project cader-mcp --locked --group corpus python -m cader_mcp.corpus_score $benchmark $predictions` 复验，50 张缺失且三个命中数为 0。仅验证评分器，未测试真实绘制。未修改 Harness、MCP 协议或应用 CLI。
+
+## 2026-12-22 / [#26](https://github.com/codesknight/Cader/issues/26) · P2
+
+- Node 24.9.0、pnpm 11.28.5、Python 3.11.15、uv 0.11.15。执行 pnpm typecheck 和 pnpm test，2,105 通过，0 失败/跳过。uv run --project cader-mcp ruff check cader-mcp 通过，uv run --project cader-mcp ruff format --check cader-mcp 共 54 文件通过。uv run --project cader-mcp pytest -q cader-mcp/tests 为 233 通过、2 个可选模块跳过。补充 OCR 索引测试后使用 --no-sync 复跑以上 Python 检查结果相同。
+- `uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_corpus_benchmark.py cader-mcp/tests/test_corpus_dataset.py` 先 12 通过，补充测试后 13 通过。覆盖保留族、嵌套变换、镜像、分层边界、复合破坏、文件改动、原文与渲染字串。
+- 私有记录在 .cader/runs/corpus-p2-20261222/。真实本地数据分段执行 prepare、build、library、corpus_dataset --review、verify_exports 和 catalog。重算保留组与清单一致，143 份 DXF 由 ezdxf 独立读回，2,972 组四层文件逐像素核对，两个目录页本地文件引用分别 439 和 14,862 条，均存在。未调用模型、真实 CAD 或完整 DSH；无 Harness 和协议变化。[详见 P2](2026-12-22-corpus-p2.md)。

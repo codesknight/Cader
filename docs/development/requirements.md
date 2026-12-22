@@ -579,3 +579,5 @@ BUG180 / #20（2026-11-30）：真实Main因自身看图额度耗尽且不确定
 2026-12-22 / [#24](https://github.com/codesknight/Cader/issues/24) / Milestone 3。用户要求据现有工程图纸制定分期方案、启动 P0。只读盘点源 DWG/DXF，回溯暂存 DWG，核对批次及 PNG 关联，隔离不完整样本，分组去重并核对数目守恒。保留私有清单、脱敏结论与可复现测试。无需变更 Agent、CAD 或 #20 的验收标准。[方案](2026-12-22-corpus-plan.md)
 
 2026-12-22 / [#25](https://github.com/codesknight/Cader/issues/25) / Milestone 3。用户要求定位 P0 的 1,887 份候选，并建立 50 张独立基准，覆盖文字密集、复杂接线、重复符号及综合工程。验收含按族隔离、配准筛查、输入与参考分开、评分及已知边界。见[实施及使用说明](2026-12-22-corpus-benchmark.md)。
+
+2026-12-22 / [#26](https://github.com/codesknight/Cader/issues/26) / Milestone 3。用户要求进入 P2，优先建设电气符号库与文字分层数据集。验收含 P1 同组排除、图块变换和几何原型、可复开的向量样本、可分离文字和邻线的混合样本、逐像素复合检查及局限说明。见[实施记录](2026-12-22-corpus-p2.md)。

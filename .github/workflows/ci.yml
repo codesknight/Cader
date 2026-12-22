@@ -18,7 +18,7 @@ jobs:
       - run: uv run --project cader-mcp ruff format --check cader-mcp
       - run: uv run --project cader-mcp pytest -q cader-mcp/tests
       - run: uv run --project cader-mcp cader-mcp smoke
-      - run: uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_corpus_benchmark.py
+      - run: uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_corpus_benchmark.py cader-mcp/tests/test_corpus_dataset.py
   dsh-components:
     strategy:
       matrix:
