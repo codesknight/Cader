@@ -29,7 +29,7 @@ def checked_model(data):
         not isinstance(data, dict)
         or set(data) != {"version", "lines", "templates"}
         or type(data["version"]) is not int
-        or data["version"] != 1
+        or data["version"] not in (1, 2)
         or not isinstance(data["lines"], list)
         or not isinstance(data["templates"], list)
     ):
@@ -42,7 +42,12 @@ def checked_model(data):
         raise ValueError("invalid templates")
     seen = set()
     for t in data["templates"]:
-        if set(t) != {"category", "edges"} or t["category"] not in CATEGORIES.values():
+        fields = {"category", "edges"}
+        if data["version"] == 2:
+            fields.add("basis")
+            if not isinstance(t, dict) or t.get("basis") not in ("registered", "vector"):
+                raise ValueError("invalid evidence")
+        if set(t) != fields or t["category"] not in CATEGORIES.values():
             raise ValueError("invalid category")
         a = np.asarray(t["edges"])
         if (
@@ -51,6 +56,7 @@ def checked_model(data):
             or a.dtype.kind not in "iu"
             or a.min() < -500
             or a.max() > 500
+            or np.any(np.all(a[:, 0] == a[:, 1], axis=1))
             or np.ptp(a.reshape(-1, 2), axis=0).min() < 80
         ):
             raise ValueError("invalid shape")
@@ -64,14 +70,19 @@ def checked_model(data):
 def load_prior():
     """Fixed private asset. Never interpolate model-supplied paths or load executable weights."""
     try:
-        with ASSET.open("rb") as f:
+        expanded = ASSET.with_name("v2.json")
+        path = expanded if expanded.exists() else ASSET
+        with path.open("rb") as f:
             raw = f.read(1_000_001)
         if len(raw) > 1_000_000:
             return None
         checksum, body = raw.split(b"\n", 1)
         if checksum != hashlib.sha256(body).hexdigest().encode():
             return None
-        return checked_model(json.loads(body)), checksum.decode()
+        model = checked_model(json.loads(body))
+        if model["version"] != (2 if path == expanded else 1):
+            return None
+        return model, checksum.decode()
     except (OSError, ValueError, TypeError, KeyError, OverflowError, RecursionError):
         return None
 
@@ -210,6 +221,13 @@ class Matcher:
     def __init__(self, model):
         import cv2
 
+        self.bank = None
+        if model["version"] == 2:
+            from .symbol_search import Bank
+
+            self.bank = Bank(model["templates"])
+            return
+
         self.variants = []
         masks = []
         for template in model["templates"]:
@@ -232,6 +250,8 @@ class Matcher:
         if not 16 <= min(ink.shape) or max(ink.shape) > 480 or not ink.any():
             return None
         ink = (ink != 0).astype(np.uint8)
+        if self.bank is not None:
+            return self.bank.find(ink, origin)
         _, _, stats, _ = cv2.connectedComponentsWithStats(ink)
         boxes = [cv2.boundingRect(ink)]
         if ink[[0, -1]].any() or ink[:, [0, -1]].any():

@@ -8,12 +8,17 @@ interface Prior {
     asset_sha256: string;
     not_source_approval: true;
 }
-export interface SymbolHypothesis extends Prior {
-    category: typeof categories[number];
+interface Placement {
     similarity: number;
     bounds: PixelBox;
     shapes: ({kind:'line';start:Point;end:Point;width:number} |
         {kind:'circle';center:Point;radius:number;width:number})[];
+}
+export interface SymbolHypothesis extends Prior, Placement {
+    category: typeof categories[number];
+    basis?: 'registered'|'vector';
+    copies?: Placement[];
+    lead_shapes?: Placement['shapes'];
 }
 export interface SeparatedOCR extends Prior {
     removed_pixels: number;
@@ -34,12 +39,11 @@ function inside(box:PixelBox, outer:PixelBox){
         box[2]>box[0] && box[3]>box[1];
 }
 
-export function validSymbol(value:SymbolHypothesis, outer:PixelBox){
+function placement(value:Placement, outer:PixelBox, threshold:number){
     const point=(p:Point)=>Array.isArray(p) && p.length===2 && p.every(Number.isFinite) &&
         p[0]>=value.bounds[0] && p[0]<value.bounds[2] && p[1]>=value.bounds[1] && p[1]<value.bounds[3];
-    return fields(value,['asset_sha256','not_source_approval','category','similarity','bounds','shapes']) &&
-        prior(value) && categories.includes(value.category) && Number.isFinite(value.similarity) &&
-        value.similarity>=0.91 && value.similarity<=1 && inside(value.bounds,outer) &&
+    return Number.isFinite(value.similarity) &&
+        value.similarity>=threshold && value.similarity<=1 && inside(value.bounds,outer) &&
         Array.isArray(value.shapes) && value.shapes.length<=16 &&
         value.shapes.every(s=>s && Number.isFinite(s.width) && s.width>=0.25 && s.width<=20 &&
             (s.kind==='circle' ? fields(s,['kind','center','radius','width']) &&
@@ -48,6 +52,36 @@ export function validSymbol(value:SymbolHypothesis, outer:PixelBox){
                 point([s.center[0]+s.radius,s.center[1]+s.radius]) :
                 fields(s,['kind','start','end','width']) && s.kind==='line' &&
                 point(s.start) && point(s.end) && (s.start[0]!==s.end[0] || s.start[1]!==s.end[1])));
+}
+
+export function validSymbol(value:SymbolHypothesis, outer:PixelBox){
+    const keys=['asset_sha256','not_source_approval','category','similarity','bounds','shapes'];
+    const legacy=fields(value,keys);
+    if(!legacy && (!fields(value,[...keys,'basis','copies','lead_shapes']) ||
+        (value.basis!=='registered' && value.basis!=='vector')))return false;
+    if(!prior(value) || !categories.includes(value.category) ||
+        !placement(value,outer,value.basis==='vector' ? .97 : .91))return false;
+    if(legacy)return true;
+    const {copies,shapes,lead_shapes:leads,bounds:[x,y,r,b]}=value;
+    if(!Array.isArray(copies)||copies.length>7||!Array.isArray(leads)||leads.length>8||
+        (copies.length+1)*shapes.length+leads.length>16||((copies.length||leads.length) && !shapes.length)||
+        !placement({shapes:leads,bounds:outer,similarity:1},outer,1))return false;
+    const occupied=[value.bounds];
+    for(const copy of copies){
+        if(!fields(copy,['similarity','bounds','shapes']) || !placement(copy,outer,.96) ||
+            copy.shapes.length!==shapes.length)return false;
+        const [u,v,d,e]=copy.bounds;
+        if(d-u!==r-x || e-v!==b-y || occupied.some(([l,t,a,h])=>u<a&&v<h&&d>l&&e>t))return false;
+        occupied.push(copy.bounds);
+        const moved=(p:Point,q:Point)=>Math.abs(q[0]-p[0]-u+x)<1e-6 && Math.abs(q[1]-p[1]-v+y)<1e-6;
+        if(!shapes.every((s,i)=>{
+            const other=copy.shapes[i]!;
+            return s.kind==='line' ? other.kind==='line' && moved(s.start,other.start) && moved(s.end,other.end)
+                : other.kind==='circle' && other.radius===s.radius && moved(s.center,other.center);
+        }))return false;
+    }
+    return leads.every(s=>s.kind==='line' && [s.start,s.end].some(([px,py])=>
+        occupied.some(([l,t,a,h])=>px>=l && px<a && py>=t && py<h)));
 }
 
 export function validSeparatedOCR(value:SeparatedOCR, crop:PixelBox){

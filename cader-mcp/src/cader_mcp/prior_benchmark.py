@@ -58,11 +58,18 @@ def predict(inputs, output, reuse=None):
         dark = background < 128
         if dark:
             background = 255 - background
-        result = {"tiles": [], "queries": [], "asset": prior[1], "input": item["sha256"]}
+        result = {
+            "tiles": [],
+            "queries": [],
+            "asset": prior[1],
+            "input": item["sha256"],
+            "ocr_gate": "near-component-v1",
+        }
         if reuse:
             previous = json.loads((reuse / (item["id"] + ".json")).read_bytes())
             if (
                 previous["asset"] != prior[1]
+                or previous.get("ocr_gate") != result["ocr_gate"]
                 or previous["input"] != item["sha256"]
                 or ([tuple(t["xy"]) for t in previous["tiles"]] != windows(ink))
             ):
@@ -103,6 +110,7 @@ def predict(inputs, output, reuse=None):
                         "extra": r.get("separated_ocr", {}).get("alternatives", []),
                     }
                 )
+            result["tiles"][-1]["region_symbol"] = matcher.match(roi, (x, y))
             _, _, stats, _ = cv2.connectedComponentsWithStats(roi)
             boxes = sorted(
                 [tuple(map(int, b)) for b in stats[1:] if min(b[2:4]) >= 12 and max(b[2:4]) <= 220],
@@ -128,7 +136,7 @@ def evaluate(bench, output):
     from .corpus_benchmark import projected, verify
     from .corpus_score import match
 
-    total = Counter(symbol_hints=0, extra_hit=0)
+    total = Counter(symbol_hints=0, extra_hit=0, region_hints=0, region_copies=0, copies=0)
     errors = {"raw": [], "extra": []}
     assets = set()
     for c in verify(bench):
@@ -146,6 +154,9 @@ def evaluate(bench, output):
         ]
         before = total["extra_hit"]
         for tile in result["tiles"]:
+            if tile.get("region_symbol"):
+                total["region_hints"] += 1
+                total["region_copies"] += len(tile["region_symbol"].get("copies", []))
             x, y = tile["xy"]
             relevant = [
                 (s, u - x, v - y) for s, (u, v) in labels if x <= u < x + 448 and y <= v < y + 448
@@ -180,11 +191,17 @@ def evaluate(bench, output):
             axis.extend((None, s) for s in q["axis"])
             if q["symbol"]:
                 total["symbol_hints"] += 1
-                for s in q["symbol"]["shapes"]:
-                    if s["kind"] == "line":
-                        extra.append((None, [s["start"], s["end"]]))
-                    else:
-                        total["unscored_circles"] += 1
+                copies = q["symbol"].get("copies", [])
+                total["copies"] += len(copies)
+                for line in q["symbol"].get("lead_shapes", []):
+                    extra.append((None, [line["start"], line["end"]]))
+                    total["lead_lines"] += 1
+                for prediction in [q["symbol"], *copies]:
+                    for s in prediction["shapes"]:
+                        if s["kind"] == "line":
+                            extra.append((None, [s["start"], s["end"]]))
+                        else:
+                            total["unscored_circles"] += 1
         total["axis_lines"] += len(axis)
         total["extra_lines"] += len(extra)
         hits = match(segments, axis)

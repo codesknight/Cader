@@ -14,6 +14,19 @@ test('P2 hypotheses stay in the read-only group and cannot certify proposals',()
     const report={...f.support,geometry_supported:false,path_checks:[],proposed_item_ids:[],
         symbol_hypothesis:symbol};
     assert.equal(parseSourceGeometrySupport(report,input).symbol_hypothesis?.category,'contact');
+    const repeated={...symbol,basis:'registered',bounds:[60,59,81,63],lead_shapes:[
+        {kind:'line',start:[60,60],end:[60,67],width:1}],copies:[
+        {bounds:[60,66,81,70],similarity:.99,shapes:[{...line,start:[60,67],end:[80,67],width:1.2}]}
+    ]};
+    const parse=(s:unknown)=>parseSourceGeometrySupport({...report,symbol_hypothesis:s},input);
+    assert.equal(parse(repeated).symbol_hypothesis?.copies?.length,1);
+    for(const bad of [{...repeated,basis:'vector',similarity:.96}, {...repeated,copies:[...repeated.copies,...repeated.copies]},
+        {...repeated,lead_shapes:[{...line,end:[120,50]}]},
+        {...repeated,copies:[{...repeated.copies[0],shapes:[{...line,start:[60,67],end:[79,67]}]}]},
+        {...repeated,copies:[{...repeated.copies[0],similarity:.8}]},
+        {...repeated,copies:[{...repeated.copies[0],bounds:[60,66,81,120]}]}]){
+        assert.throws(()=>parse(bad),/SYMBOL_HYPOTHESIS/);
+    }
     const circle={kind:'circle',center:[66,65],radius:4,width:1};
     assert.equal(parseSourceGeometrySupport({...report,symbol_hypothesis:{...symbol,shapes:[circle]}},
         input).symbol_hypothesis?.shapes[0]?.kind,'circle');

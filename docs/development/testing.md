@@ -1423,3 +1423,8 @@ d719c6e 的 CI [49641278022](https://github.com/codesknight/Cader/actions/runs/4
 - Node 24.9.0、pnpm 11.28.5。pnpm typecheck 通过，pnpm test 为 2,108 通过，pnpm smoke 的 DSH 组件检查通过。使用确定性模型与模拟 Native 测试从实际 DSH 查询消息选择形状，未运行完整应用、真实大模型或 AutoCAD。
 - Python 3.11.15、uv 0.11.15。uv run --project cader-mcp ruff check cader-mcp 及 uv run --project cader-mcp ruff format --check cader-mcp 通过，58 个文件。uv run --project cader-mcp pytest -q cader-mcp/tests 为 239 通过、2 个 corpus 模块跳过。uv run --project cader-mcp cader-mcp smoke 通过三项协议检查，仍有第三方 lifespan 注解警告。另用 .cader/corpus-env/Scripts/python.exe -m pytest -q cader-mcp/tests/test_corpus_benchmark.py cader-mcp/tests/test_corpus_dataset.py，14 通过。
 - compile_drawing_priors 重跑校验相同，prior_benchmark predict / evaluate 实测本地 RapidOCR。取 50 张共 100 个局部窗口，复用相同摘要的 OCR 结果，按实际运行时阈值复算几何。私有证据 .cader/runs/p3-20261222/report.json 及 replay/。详细[命令及局限](2026-12-22-p3.md)。
+
+## 2026-12-22 / [#28](https://github.com/codesknight/Cader/issues/28) · P3.1
+
+- Node 24.9.0、pnpm 11.28.5。pnpm typecheck、pnpm test（2,108 通过）、pnpm smoke（DSH 组件 fixture）通过。Python 3.11.15，uv 0.11.15。uv run --project cader-mcp ruff check cader-mcp、uv run --project cader-mcp ruff format --check cader-mcp（60 文件）、uv run --project cader-mcp pytest -q cader-mcp/tests（243 通过、2 个可选模块跳过）、uv run --project cader-mcp cader-mcp smoke 通过。第三方 lifespan 注解警告仍有，增加零长度边拒绝后使用 --no-sync 复测。独立 .cader/corpus-env/Scripts/python.exe -m pytest -q cader-mcp/tests/test_corpus_benchmark.py cader-mcp/tests/test_corpus_dataset.py 另 14 通过。
+- 本机 .cader/runs/p31-20261222/。执行 compile_drawing_priors --expanded、symbol_transfer --prepare、逐族回放、--preflight（191/4/18）、prior_benchmark predict 与 evaluate。全量 OCR 对照将 separation_view 临时替换为原 suppress，确认原始识别逐窗一致。复开两份离线 DXF。无付费推理、实机 CAD 或完整应用验证。[指标解释和命令](2026-12-22-p31.md)

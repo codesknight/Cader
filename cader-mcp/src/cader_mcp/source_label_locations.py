@@ -123,11 +123,37 @@ def inspect_payload(payload, engine=None):
     return report
 
 
-def separated_readings(patch, engine, crop, original, prior):
-    """One optional pass, outside the original candidate list and its isolation verdicts."""
+def separation_view(patch, model):
+    """Spend a third OCR pass only where a removed line is close to possible glyph ink."""
+    import cv2
+    import numpy as np
+
     from .drawing_priors import suppress
 
-    view = suppress(patch, prior[0])
+    view = suppress(patch, model)
+    if view is None:
+        return None
+    clean, _ = view
+    gray = cv2.cvtColor(clean, cv2.COLOR_BGR2GRAY)
+    ink = gray < 160 if np.median(gray) >= 128 else gray > 95
+    changed = np.any(clean != patch, axis=2).astype(np.uint8)
+    near = cv2.dilate(changed, np.ones((7, 7), np.uint8)).astype(bool)
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8))
+    for index in np.unique(labels[near & ink]):
+        _, _, w, h, area = stats[index]
+        if (
+            3 <= w <= 120
+            and 5 <= h <= 96
+            and 12 <= area <= 0.85 * w * h
+            and max(w, h) <= 5 * min(w, h)
+        ):
+            return view
+    return None
+
+
+def separated_readings(patch, engine, crop, original, prior):
+    """One optional pass, outside the original candidate list and its isolation verdicts."""
+    view = separation_view(patch, prior[0])
     if view is None:
         return None
     clean, count = view
