@@ -1433,3 +1433,9 @@ d719c6e 的 CI [49641278022](https://github.com/codesknight/Cader/actions/runs/4
 
 - Node 24.9.0、pnpm 11.28.5。pnpm typecheck、pnpm test（2,109 项通过）、pnpm smoke（DSH 组件 fixture）通过。Python 3.11.15，uv 0.11.15。uv run --project cader-mcp ruff check cader-mcp 及 uv run --project cader-mcp ruff format --check cader-mcp 通过（64 文件）。uv run --project cader-mcp pytest -q cader-mcp/tests 为 247 通过、2 个可选模块跳过。uv run --project cader-mcp cader-mcp smoke 的三项协议检查通过，仍有第三方 lifespan 注解警告。另执行 .cader/corpus-env/Scripts/python.exe -m pytest -q cader-mcp/tests/test_corpus_benchmark.py cader-mcp/tests/test_corpus_dataset.py，14 通过。
 - symbol_transfer --preflight、structure_benchmark、structure_windows 经过真实 TypeScript 路径编译及 Python 几何支持检查，复跑 1,451 项的逐例结果摘要一致。324 个字形及 84 个接线负例最终均拒绝。ezdxf 复开 3 份文件并逐条比对 1,199 / 1,263 / 18 条多段线。核对本地对照页 300 个引用均存在。未进行付费模型、完整 DSH 应用、真实 CAD 或整图验收。[复现和解读](2026-12-22-p32.md)
+
+## 2026-12-22 / [#30](https://github.com/codesknight/Cader/issues/30) · P3.3
+
+- Node 24.9.0、pnpm 11.28.5。pnpm typecheck、pnpm test（2110 通过）、pnpm smoke（DSH 组件 fixture）通过。初次沙箱内 84 项失败含硬链接 EPERM，主机复跑剩 1 项，处理旧夹具后完整复验。Python build_index 生成两个分块、三个提示，由实际 parseReferenceIndex 解析通过。
+- Python 3.11.15、uv 0.11.15。在已有 vision 环境通过 uv run --project cader-mcp --no-sync 执行 ruff check cader-mcp、ruff format --check cader-mcp（67 个文件）、pytest -q cader-mcp/tests（251 通过，2 个语料模块和 1 项 DXF 可选测试跳过）、cader-mcp smoke（三项协议测试通过，第三方 lifespan 注解警告仍有）。另用 .cader/corpus-env/Scripts/python.exe -m pytest -q cader-mcp/tests/test_corpus_benchmark.py cader-mcp/tests/test_corpus_dataset.py，14 通过。合并本地依赖后 python -m pytest -q cader-mcp/tests/test_source_structure.py 为 9 通过，含 DXF 读回。
+- 运行 structure_benchmark 及 sheet_benchmark 的 predict、score、redraw 和 verify。50 份 DXF 复开通过。对照索引检查全部预览、DXF 和提案文件存在。未执行真实模型、真实 AutoCAD 或完整 DSH 应用。详见[方法和命令](2026-12-22-p33.md)及本机 .cader/runs/p33-20261222/。

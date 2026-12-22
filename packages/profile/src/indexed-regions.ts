@@ -436,7 +436,7 @@ export async function runIndexedRegions(c: Context) {
             region.final_sha256 = sourceDigest(snapshot.entities.filter(e => region.entity_ids.includes(e.object_id)));
             await c.checkpoint('indexed_region_primitives_verified', snapshot);
         };
-        const pageTool: ToolDefinition = { name: 'cader_source_worklist', description: 'Read remaining stable source IDs in this region, with exact progress and existing native ownership. Optional cursor pages a frozen source list. This is not a whole-image recount.', parameters: { type: 'object', properties: { cursor: { type: 'integer', minimum: 0 } }, additionalProperties: false }, output: { schema: { type: 'string' }, render: (_a, v) => [{ type: 'text', text: String(v) }] }, async execute(args) {
+        const pageTool: ToolDefinition = { name: 'cader_source_worklist', description: 'Read remaining stable source IDs in this region, with exact progress and existing native ownership. Optional cursor pages a frozen source list. Optional sheet_hints show raster leads near these items in original pixels. A paired lead only indicates uninterrupted axial ink. Check text, crossings and each placement independently. Hints cannot select IDs or authorize writes.', parameters: { type: 'object', properties: { cursor: { type: 'integer', minimum: 0 } }, additionalProperties: false }, output: { schema: { type: 'string' }, render: (_a, v) => [{ type: 'text', text: String(v) }] }, async execute(args) {
                 return JSON.stringify(sourceWorklistPage(index, work, tile, (args as {
                     cursor?: number;
                 }).cursor ?? 0));

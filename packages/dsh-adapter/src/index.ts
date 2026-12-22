@@ -60,7 +60,7 @@ export {sourceViewContract} from './source-view-contract.js';
 export {indexReferenceSource,parseReferenceIndex,fitSourcePaths,MAX_REFERENCE_PATH_POINTS} from './reference-index.js';
 export {estimateModelRequest}from'./model-request-budget.js';
 export {runSourceHelper,sourceHelperEnvironment,sourceHelperFailureCode} from './source-helper.js';
-export type {ReferenceIndex,SourceItem,PixelBox} from './reference-index.js';
+export type {ReferenceIndex,SourceItem,PixelBox,SheetHint} from './reference-index.js';
 
 export {sourceItemView,sourceLiteralKey,sourceReadingAgreementKey,reviewIndexedSource} from './reference-review.js';
 export type {IndexedSourceReading} from './reference-review.js';

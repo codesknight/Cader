@@ -1,0 +1,177 @@
+"""Offline full-page vector regression. Pixel units. No CAD dispatch or approval."""
+
+import gc
+import json
+from collections import Counter
+
+import cv2
+import numpy as np
+from skimage.morphology import skeletonize
+
+from .sheet_structure import text_rows
+from .source_structure import vertices
+
+
+def walks(mask):
+    """Traverse thin undirected edges once, keeping junctions as explicit endpoints."""
+    core = np.pad(skeletonize(mask > 0), 1)
+    stride = core.shape[1]
+    flat = core.ravel()
+    ids = np.flatnonzero(flat)
+    adjacency = {}
+    for delta in (1, stride, stride + 1, stride - 1):
+        ok = flat[ids + delta]
+        if delta > 1 and delta != stride:
+            ok &= ~(flat[ids + stride] | flat[ids + delta - stride])
+        for u in ids[ok].tolist():
+            v = u + delta
+            adjacency.setdefault(u, []).append(v)
+            adjacency.setdefault(v, []).append(u)
+    for v in ids.tolist():
+        if v not in adjacency:
+            yield np.array([[v % stride - 1, v // stride - 1]], np.float32)
+    junctions = {v for v, edges in adjacency.items() if len(edges) != 2}
+    for starts in (sorted(junctions), adjacency):
+        for u in starts:
+            while adjacency[u]:
+                chain = [u]
+                while True:
+                    a = chain[-1]
+                    b = adjacency[a].pop()
+                    adjacency[b].remove(a)
+                    chain.append(b)
+                    if b == u or b in junctions:
+                        break
+                ids = np.asarray(chain)
+                yield np.column_stack((ids % stride - 1, ids // stride - 1)).astype(np.float32)
+
+
+def residual_paths(mask):
+    distance = cv2.distanceTransform(mask, cv2.DIST_L2, 3)
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
+    text = {i + 1 for i in text_rows(stats[1:])}
+    for chain in walks(mask):
+        x, y = chain[0].astype(int)
+        width = max(
+            1,
+            round(
+                float(np.median(distance[chain[:, 1].astype(int), chain[:, 0].astype(int)])) * 2 - 1
+            ),
+        )
+        closed = len(chain) > 2 and np.array_equal(chain[0], chain[-1])
+        if len(chain) == 1:
+            points = chain + [[0, 0], [0.25, 0]]
+        else:
+            points = cv2.approxPolyDP(chain, 0.6, closed).reshape(-1, 2)
+            if len(points) < (3 if closed else 2):
+                points = chain[:-1] if closed else chain
+        layer = "OUTLINES"
+        if labels[y, x] in text:
+            layer = "TEXT_HINT"
+        elif len(points) == 2 and np.max(np.abs(points[0] - points[1])) >= 32:
+            layer = "LINES"
+        yield layer, points, closed, width
+
+
+def redraw(job):
+    import ezdxf
+
+    from .sheet_benchmark import load_sheet
+
+    inputs, item, out = job
+    cv2.setNumThreads(1)
+    key = item["id"]
+    ink = load_sheet(inputs, item)
+    data = json.loads((out / (key + ".json")).read_bytes())
+    if data["source"] != item:
+        raise ValueError("wrong source")
+    path = out / (key + ".dxf")
+    doc = ezdxf.new("R2010", units=0)
+    model = doc.modelspace()
+    for layer in ("SYMBOL_HINT", "REUSE_HINT", "TEXT_HINT", "OUTLINES", "LINES", "LEADS"):
+        doc.layers.add(layer)
+    counts = Counter()
+    drawn = np.zeros_like(ink)
+
+    def emit(layer, points, closed, width):
+        cv2.polylines(drawn, [np.rint(points).astype(np.int32)], closed, 1, max(1, round(width)))
+        model.add_lwpolyline(
+            points * [1, -1],
+            format="xy",
+            close=closed,
+            dxfattribs=dict(layer=layer, const_width=width),
+        )
+        counts[layer] += 1
+
+    residual = ink.copy()
+    leads = []
+    for rec in data["records"]:
+        if "shapes" not in rec:
+            continue
+        x, y, r, b = rec["bounds"]
+        residual[y:b, x:r] = 0
+        for s in rec["shapes"]:
+            pts, closed = vertices(s)
+            emit(
+                "REUSE_HINT" if "prototype" in rec else "SYMBOL_HINT",
+                pts + [x, y],
+                closed,
+                s["width"],
+            )
+        leads.extend(rec["ports"])
+    for args in residual_paths(residual):
+        emit(*args)
+    # Thinning can retract tips where a crop meets a conductor. Fill only missing
+    # intervals on a measured uninterrupted run, never extrapolate beyond the stop.
+    for p in leads:
+        x, y = p["start"]
+        u, v = p["end"]
+        n = max(abs(u - x), abs(v - y)) + 1
+        line = np.rint(np.linspace([x, y], [u, v], n)).astype(int)
+        if not ink[line[:, 1], line[:, 0]].all():
+            raise ValueError("lead crosses source gap")
+        missing = drawn[line[:, 1], line[:, 0]] == 0
+        for a, b in np.flatnonzero(np.diff(np.r_[False, missing, False])).reshape(-1, 2):
+            emit("LEADS", line[[max(0, a - 1), min(n - 1, b)]], False, 1)
+    doc.saveas(path)
+    model = doc = residual = drawn = None
+    gc.collect()
+    doc = ezdxf.readfile(path)
+    audit = doc.audit()
+    if audit.errors or audit.fixes or len(doc.modelspace()) != sum(counts.values()):
+        raise ValueError("DXF audit failed")
+    readback = np.zeros_like(ink)
+    for entity in doc.modelspace():
+        points = np.asarray(entity.get_points("xy")) * [1, -1]
+        pen = max(1, round(entity.dxf.const_width))
+        cv2.polylines(readback, [np.rint(points).astype(np.int32)], entity.closed, 1, pen)
+    kernel = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
+    recalled = int((cv2.dilate(readback, kernel) & ink).sum())
+    supported = int((cv2.dilate(ink, kernel) & readback).sum())
+    # Exact axis continuity at the crop seam, before any tolerance or dilation.
+    continuous = 0
+    for p in leads:
+        x, y = p["start"]
+        u, v = p["end"]
+        continuous += int(readback[min(y, v) : max(y, v) + 1, min(x, u) : max(x, u) + 1].all())
+    metrics = dict(
+        id=key,
+        layers=counts,
+        reference_ink=int(ink.sum()),
+        output_ink=int(readback.sum()),
+        recalled=recalled,
+        supported=supported,
+        leads=len(leads),
+        continuous=continuous,
+    )
+    (out / (key + ".metrics.json")).write_text(json.dumps(metrics))
+    preview = np.hstack(
+        [
+            cv2.resize(
+                255 - a * 255, (ink.shape[1] // 5, ink.shape[0] // 5), interpolation=cv2.INTER_AREA
+            )
+            for a in (ink, readback)
+        ]
+    )
+    (out / (key + ".png")).write_bytes(cv2.imencode(".png", preview)[1].tobytes())
+    return metrics

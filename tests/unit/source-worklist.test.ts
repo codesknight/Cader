@@ -54,6 +54,21 @@ test('trusted source groups larger than 32 stay whole within 64-leaf round capac
 });
 function index(): ReferenceIndex { return { version: 1, source: { sha256: 'a'.repeat(64), width: 100, height: 100 }, engine: { coordinate_system: 'original-pixels-top-left-y-down' }, tiles: [{ owner: [0, 0, 50, 100], view: [0, 0, 60, 100] }, { owner: [50, 0, 100, 100], view: [40, 0, 100, 100] }], items: [structuredClone(path), structuredClone(text)], coverage: { status: 'not_verified' }, semantics: 'not_verified', quality_accepted: false }; }
 
+test('sheet leads are bounded observations and cannot expand worklist authority',()=>{
+ const v=index(),work=createSourceWorklist(v,'fixture');
+ const ids=sourceWorklistPage(v,work,0).recommended_ids;
+ v.engine.sheet_hints=[{bounds:[12,15,36,42],reused:true,rotated:90,
+   ports:[{start:[12,26],end:[0,26],branch:false,paired:true}]}];
+ const page=sourceWorklistPage(parseReferenceIndex(v,v.source),work,0);
+ assert.deepEqual(page.sheet_hints,v.engine.sheet_hints);
+ assert.deepEqual(page.recommended_ids,ids);
+ assert.equal(sourceWorklistPage(v,work,1).sheet_hints,undefined);
+ for(const end of [[12,26],[-1,26],[1,27],[25,26]] as [number,number][]){
+   v.engine.sheet_hints[0]!.ports[0]!.end=end;
+   assert.throws(()=>parseReferenceIndex(v,v.source),/SHEET_HINT_INVALID/);
+ }
+});
+
 test('tiny source strokes retain original-pixel context in both batch and group detail without changing native geometry',()=>{
  const v=index();v.source={...v.source,width:5000,height:3500};
  const item:SourceItem={...path,id:'tiny',group_id:'mark',bounds:[3000,1200,3001,1200],points:[[3000,1200],[3001,1200]],pixel_length:1,stroke_width:1};

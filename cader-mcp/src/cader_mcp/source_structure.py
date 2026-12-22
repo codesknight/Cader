@@ -190,6 +190,91 @@ def compatible(mask, topology, shapes):
     return (missing + extra, int(np.count_nonzero(mask != drawn)))
 
 
+def fine_graph(mask, topology, centerline=None):
+    """Keep single-pixel voids and the last pixels of retracted leads on thin strokes."""
+    paths, sk = skeleton_paths(mask, tolerance=0.15, centerline=centerline)
+    if not 2 <= len(paths) <= 28 or any(p["stroke_width"] > 1.5 for p in paths):
+        return
+    # Compact only equal-pen paths meeting at an exact vertex. No invented connector.
+    while len(paths) > 16:
+        for i, p in enumerate(paths):
+            if p["closed"]:
+                continue
+            for j in range(i + 1, len(paths)):
+                q = paths[j]
+                if q["closed"] or q["stroke_width"] != p["stroke_width"]:
+                    continue
+                a, b = p["points"], q["points"]
+                if a[0] in (b[0], b[-1]):
+                    a = a[::-1]
+                if a[-1] == b[-1]:
+                    b = b[::-1]
+                if a[-1] != b[0] or a[0] == b[-1]:
+                    continue
+                p["points"] = a + b[1:]
+                paths.pop(j)
+                break
+            else:
+                continue
+            break
+        else:
+            return
+    if sum(len(p["points"]) for p in paths) > 160 or any(len(p["points"]) > 128 for p in paths):
+        return
+    shapes = primitives(paths, False, False)
+    # Connect each lost boundary point to the nearest visible skeleton through raw ink.
+    h, w = mask.shape
+    for side, c in topology[1]:
+        tip = np.array(([c, 0], [c, h - 1], [0, c], [w - 1, c])[side])
+        x, y = tip.round().astype(int)
+        if sk[y, x]:
+            continue
+        left, top = max(0, x - 8), max(0, y - 8)
+        near = np.argwhere(sk[top : y + 9, left : x + 9])[:, ::-1] + [left, top]
+        for pt in sorted(near.tolist(), key=lambda p: math.dist(p, tip)):
+            if math.dist(tip, pt) > 8:
+                break
+            line = np.rint(np.linspace(tip, pt, 24)).astype(int)
+            if mask[line[:, 1], line[:, 0]].all():
+                shapes.append(dict(kind="line", start=tip.tolist(), end=pt, width=1))
+                break
+    if len(shapes) <= 16 and compatible(mask, topology, shapes) is not None:
+        return shapes
+
+
+def thin_alternatives(mask, topology):
+    """Avoid AA closing a one-pixel void by taking a supported outer route."""
+    from itertools import product
+
+    shapes = fine_graph(mask, topology)
+    if shapes or mask.sum() > 160:
+        return shapes
+    _, _, stats, _ = cv2.connectedComponentsWithStats(1 - mask, connectivity=4)
+    h, w = mask.shape
+    choices = []
+    for x, y, _, _, area in stats[1:].tolist():
+        if area != 1 or not 0 < x < w - 1 or not 0 < y < h - 1:
+            continue
+        options = []
+        for u, v in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            a, b = x + 2 * u, y + 2 * v
+            if 0 <= a < w and 0 <= b < h and mask[b, a]:
+                options.append((y + v, x + u))
+        if options:
+            choices.append(options)
+    if len(choices) > 2:
+        return
+    for removed in product(*choices):
+        route = mask > 0
+        for p in removed:
+            route[p] = False
+        if signature(route.astype(np.uint8)) != topology:
+            continue
+        shapes = fine_graph(mask, topology, route)
+        if shapes:
+            return shapes
+
+
 def reconstruct(contrast, known=(), background=255):
     """Return local coordinates. Key the tight ink, scale and boundary contact sides."""
     h, w = contrast.shape
@@ -200,7 +285,9 @@ def reconstruct(contrast, known=(), background=255):
         return
     topology = signature(mask)
     (components, holes, _), ports = topology
-    if not 1 <= len(ports) <= 8 or components > 6 or holes > 8:
+    if not ports:
+        return
+    if len(ports) > 8 or components > 6 or holes > 8:
         return
     if not holes and components == 1:
         # A thick T or cross can acquire short diagonal skeleton spurs.
@@ -218,16 +305,15 @@ def reconstruct(contrast, known=(), background=255):
     if key in known:
         return dict(meta, reused=True, shapes=[])
     paths, _ = skeleton_paths(mask)
-    if not 2 <= len(paths) <= 16 or sum(len(p["points"]) for p in paths) > 160:
+    if not 2 <= len(paths) <= 28 or sum(len(p["points"]) for p in paths) > 160:
         return
-    if any(
+    restricted = len(paths) > 16 or any(
         "representation" in p or p["stroke_width"] > 20 or len(p["points"]) > 128 for p in paths
-    ):
-        return
+    )
     anchor(paths, ports, mask.shape)
     additions = stubs(mask, paths, ports)
     best = None
-    for curves in (True, False):
+    for curves in () if restricted else (True, False):
         for adjust in (False, True):
             shapes = primitives(paths, curves, adjust)
             if len(shapes) <= 4 and not holes and all(s["kind"] == "line" for s in shapes):
@@ -243,9 +329,12 @@ def reconstruct(contrast, known=(), background=255):
                 rank = (len(candidate), sum(s["kind"] == "polyline" for s in candidate), *score)
                 if best is None or rank < best[0]:
                     best = rank, candidate
-    if best:
-        measure_mass(best[1], np.where(mask, contrast, 0) * (255.0 / background))
-        return dict(meta, reused=False, shapes=best[1])
+    result = best[1] if best else None
+    if not result and holes >= 2 and mask.sum() <= 800:
+        result = thin_alternatives(mask, topology)
+    if result:
+        measure_mass(result, np.where(mask, contrast, 0) * (255.0 / background))
+        return dict(meta, reused=False, shapes=result)
 
 
 def discover(contrast, origin, background=255):

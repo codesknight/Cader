@@ -44,6 +44,12 @@ export type SourceItem = {
         score: number;
     }[];
 });
+export interface SheetHint {
+    bounds: PixelBox;
+    ports: {start:[number,number];end:[number,number];branch:boolean;paired:boolean}[];
+    rotated: number;
+    reused: boolean;
+}
 export interface ReferenceIndex {
     version: 1;
     source: {
@@ -51,7 +57,7 @@ export interface ReferenceIndex {
         width: number;
         height: number;
     };
-    engine: Record<string, unknown>;
+    engine: Record<string, unknown> & {sheet_hints?:SheetHint[]};
     tiles: {
         owner: PixelBox;
         view: PixelBox;
@@ -152,6 +158,23 @@ export function parseReferenceIndex(value: unknown, source: {
     let area = 0;
     const box = (b: number[]) => Array.isArray(b) && b.length === 4 && b.every(Number.isFinite) && b[0]! >= 0 && b[1]! >= 0 && b[2]! <= source.width && b[3]! <= source.height && b[0]! < b[2]! && b[1]! < b[3]!;
     if(v.engine.annotation_blocks!==undefined&&(!Array.isArray(v.engine.annotation_blocks)||v.engine.annotation_blocks.some((b:any)=>!box(b?.bounds))))throw new Error('SOURCE_INDEX_ANNOTATION_BOUNDS_INVALID');
+    const hints=v.engine.sheet_hints;
+    const pixel=(p:[number,number])=>Array.isArray(p)&&p.length===2&&p.every(Number.isSafeInteger)&&
+        p[0]>=0&&p[0]<source.width&&p[1]>=0&&p[1]<source.height;
+    if(hints!==undefined&&(!Array.isArray(hints)||hints.length>1024||hints.some(h=>{
+        if(!box(h?.bounds)||!h.bounds.every(Number.isSafeInteger)||typeof h.reused!=='boolean'||
+            ![0,90,180,270].includes(h.rotated)||(!h.reused&&h.rotated!==0)||
+            !Array.isArray(h.ports)||!h.ports.length||h.ports.length>8)return true;
+        const [l,t,r,b]=h.bounds;
+        return h.ports.some(p=>{
+            if(!pixel(p?.start)||!pixel(p.end)||typeof p.branch!=='boolean'||typeof p.paired!=='boolean'||
+                (p.branch&&p.paired))return true;
+            const [x,y]=p.start,[u,w]=p.end;
+            return !(x>=l&&x<r&&y>=t&&y<b&&(
+                (x===u&&((y===t&&w<y)||(y===b-1&&w>y)))||
+                (y===w&&((x===l&&u<x)||(x===r-1&&u>x)))));
+        });
+    })))throw new Error('SOURCE_INDEX_SHEET_HINT_INVALID');
     for (const [i, t] of v.tiles.entries()) {
         if (!box(t.owner) || !box(t.view) || t.view[0] > t.owner[0] || t.view[1] > t.owner[1] || t.view[2] < t.owner[2] || t.view[3] < t.owner[3] || v.tiles.slice(0, i).some(p => Math.min(p.owner[2], t.owner[2]) > Math.max(p.owner[0], t.owner[0]) && Math.min(p.owner[3], t.owner[3]) > Math.max(p.owner[1], t.owner[1])))
             throw new Error('SOURCE_INDEX_TILE_OWNERSHIP_INVALID');
@@ -190,7 +213,7 @@ export async function indexReferenceSource(root: string, workspace: string, path
     const python = resolve(root, 'cader-mcp/.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
     if (!await stat(python).catch(() => null))
         return { available: false as const, reason: 'SOURCE_INDEX_ENVIRONMENT_UNAVAILABLE' };
-    const directory = resolve(root, '.cader/cache/source-index/v11', fingerprint.sha256), cached = join(directory, 'index.json');
+    const directory = resolve(root, '.cader/cache/source-index/v12', fingerprint.sha256), cached = join(directory, 'index.json');
     try {
         const value = parseReferenceIndex(JSON.parse(await readFile(cached, 'utf8')), fingerprint);
         emit({ type: 'source.index_loaded', cached: true, source_sha256: fingerprint.sha256, items: value.items.length });

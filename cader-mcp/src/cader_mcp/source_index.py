@@ -234,13 +234,13 @@ def annotation_blocks(labels, long_lines):
     ]
 
 
-def skeleton_paths(mask):
+def skeleton_paths(mask, *, tolerance=0.65, centerline=None):
     """Trace every graph edge once, including loops. Junctions are geometric only."""
     import cv2
     import numpy as np
     from skimage.morphology import skeletonize
 
-    skeleton = skeletonize(mask > 0)
+    skeleton = skeletonize(mask > 0) if centerline is None else centerline
     pixels = set(zip(*np.nonzero(skeleton), strict=True))
 
     def neighbors(p):
@@ -305,7 +305,7 @@ def skeleton_paths(mask):
             subset = points[a : b + 1]
             closed = len(cuts) == 2 and subset[-1] == subset[0]
             xy = np.array([[int(x), int(y)] for y, x in subset], dtype=np.float32)
-            approx = cv2.approxPolyDP(xy, 0.65, closed).reshape(-1, 2).tolist()
+            approx = cv2.approxPolyDP(xy, tolerance, closed).reshape(-1, 2).tolist()
             if len(approx) < (3 if closed else 2):
                 continue
             length = sum(math.dist(x, y) for x, y in zip(approx, approx[1:], strict=False))
@@ -425,6 +425,8 @@ def build_index(path, *, use_ocr=True, edge=800):
     import cv2
     import numpy as np
 
+    from .sheet_structure import sheet_hints
+
     data = Path(path).read_bytes()
     image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
     if image is None:
@@ -530,7 +532,8 @@ def build_index(path, *, use_ocr=True, edge=800):
         "engine": {
             "method": "local-ocr-skeleton-graph",
             "coordinate_system": "original-pixels-top-left-y-down",
-            "engine_version": 11,
+            "engine_version": 12,
+            "sheet_hints": sheet_hints((gray < 224).astype(np.uint8), ocr_proposals),
             "source_ink": ink_evidence,
             "annotation_blocks": blocks,
             "outlined_ocr_ids": [
