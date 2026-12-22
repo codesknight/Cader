@@ -1398,3 +1398,10 @@ d719c6e 的 CI [49641278022](https://github.com/codesknight/Cader/actions/runs/4
 2026-12-18 #20 BUG297。pnpm typecheck、pnpm test（2,101 项）、pnpm smoke（离线 DSH 组件）及 node --test dist/tests/unit/restored-window-routing.test.js（42 项）通过。新增 8 项覆盖当前快照、旧快照、局部读、复读漂移、写入、换图、冻结与修正观察漂移。首次夹具遗漏错误回调且对冻结分支错误预期抛出，补齐并核对其提前返回且未通过。私有日志 readopt-{test,focus,smoke}.log。实机轨迹离线对照不授予视觉通过。[详细记录](2026-12-18.md)
 
 2026-12-18 #20 BUG298。pnpm typecheck、pnpm smoke、node --test dist/tests/unit/restored-window-routing.test.js 通过（46 项）。新增有效同图窗口、过期摘要、Native 漂移及新增提交四个用例。私有 readopt-probe.mjs 重放真实报告，当前摘要拒绝旧结论。完整 pnpm test 日志 peer-test.log，远端 CI 按提交另查。[记录](2026-12-18.md)
+
+## 2026-12-22 / #24 · 离线图纸 P0
+
+- Windows，Node 24.9.0，pnpm 11.28.5，Python 3.11.15，uv 0.11.15。默认 Node 22 及沙箱工具缓存不可用，改用项目指定版本及可写本地 uv 缓存。
+- `uv run --project cader-mcp ruff check cader-mcp` 通过，`uv run --project cader-mcp ruff format --check cader-mcp` 46 个文件通过。`uv run --project cader-mcp pytest -q cader-mcp/tests/test_corpus_audit.py` 8 项通过，`uv run --project cader-mcp pytest -q cader-mcp/tests` 233 项通过。
+- `pnpm typecheck` 通过。`pnpm test` 沙箱首次 2,022 通过、83 失败，含附件硬链接 EPERM。未改代码用同版本在沙箱外复跑 2,105 通过、0 失败、0 跳过。日志在 `.cader/runs/corpus-p0-20261222/`。
+- `uv run --project cader-mcp python -m cader_mcp.corpus_audit $datasetRoot` 真实离线数据 exit 0。与先行 inventory 对照 sources.jsonl 文件摘要一致。私有清单在 `.cader/runs/corpus-p0-20261222T073446304712Z/`。独立回读检查见[汇总](2026-12-22.md)。无 Harness 或协议变更，未在本地跑 smoke、模型、真实 AutoCAD 或完整 DSH app profile。CI 状态跟踪于 [#24](https://github.com/codesknight/Cader/issues/24)。
