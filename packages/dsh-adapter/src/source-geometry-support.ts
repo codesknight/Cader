@@ -1,4 +1,5 @@
 import {validSymbol, type SymbolHypothesis} from './drawing-priors.js';
+import {validStructure, type StructureObservation} from './source-structure.js';
 import type { PixelBox, ReferenceIndex, SourceItem } from './reference-index.js';
 import type {SourceGeometryClassification} from './source-geometry-observation.js';
 export interface SourceFrameTargetInput {
@@ -108,6 +109,8 @@ export interface SourceGeometrySupportReport {
         not_source_approval: true;
     };
     symbol_hypothesis?: SymbolHypothesis;
+    structure_hypothesis?: StructureObservation;
+    structure_regions?: PixelBox[][];
     source_observations?: {contract:'source-axis-observations/1';coordinate_system:'original-source-pixels';min_run_pixels:number;truncated:boolean;runs:{axis:'horizontal'|'vertical';start:Point;end:Point;thickness:number;pixels:number;effective_ink_width?:number}[];not_source_approval:true};
     source_circle_observations?: {
         contract:'source-circle-observations/1';coordinate_system:'original-source-pixels';sample_count:256;
@@ -129,6 +132,7 @@ export interface SourceGeometrySupportReport {
     semantics: 'not_verified';
 }
 export interface SourceGeometrySupportInput {
+    known_structure_keys?: string[];
     frame_completion?:SourceFrameTargetInput;
     observations_only?:true;
     source: ReferenceIndex['source'];
@@ -185,6 +189,27 @@ export function parseSourceGeometrySupport(value: unknown, input: SourceGeometry
             !locations(d.unexplained, r.unexplained_pixels, Math.max(1, Math.floor(r.proposal_pixels * .01)))) {
             throw Error('SOURCE_GEOMETRY_COVERAGE_DIAGNOSTICS_INVALID');
         }
+    }
+    if(r.structure_regions!==undefined){
+        const groups=r.structure_regions, occupied:PixelBox[]=[];
+        const invalid=()=>Error('SOURCE_STRUCTURE_REGIONS_INVALID');
+        if(!input.observations_only || input.items.length || r.geometry_supported || !Array.isArray(groups) ||
+            !groups.length || groups.length>8)throw invalid();
+        for(const group of groups){
+            if(!Array.isArray(group) || !group.length || group.length+occupied.length>8)throw invalid();
+            for(const box of group){
+                if(!Array.isArray(box)||box.length!==4||!box.every(Number.isSafeInteger))throw invalid();
+                const [x,y,u,v]=box;
+                if(x<b[0] || y<b[1] || u>b[2] || v>b[3] || u-x<12 || v-y<12 ||
+                    occupied.some(([l,t,a,d])=>x<a && y<d && u>l && v>t))throw invalid();
+                occupied.push(box);
+            }
+        }
+    }
+    if (r.structure_hypothesis!==undefined && (!input.observations_only || input.items.length ||
+        r.geometry_supported || !r.source_topology.ports.length ||
+        !validStructure(r.structure_hypothesis,input))) {
+        throw Error('SOURCE_STRUCTURE_HYPOTHESIS_INVALID');
     }
     if (r.symbol_hypothesis!==undefined && (!input.observations_only || input.items.length ||
         r.geometry_supported || !validSymbol(r.symbol_hypothesis,b))) {

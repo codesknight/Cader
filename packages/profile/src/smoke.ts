@@ -112,6 +112,7 @@ export {isProgressiveStageSubmission,progressiveStageTools,progressiveResponseCo
 export {sourceGeometryPortReferences,sourceGeometryConnectionFeedback,sourceGeometryResolvedPixelShapes} from './source-geometry-port-references.js';
 export {sourceGeometryGroup} from './source-geometry-group.js';
 export {sourceGeometryLineHypotheses} from './source-geometry-line-hypotheses.js';
+export {SourceStructureCatalog} from './source-structure.js';
 export {sourceGeometryCircleHypotheses} from './source-geometry-circle-hypotheses.js';
 export {sourceGeometryBoundaryContext,sourceGeometryQueryAlternatives,SOURCE_GEOMETRY_WIDTH_CAPABILITY} from './source-geometry-query-alternatives.js';
 

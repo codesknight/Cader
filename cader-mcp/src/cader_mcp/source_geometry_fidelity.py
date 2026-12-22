@@ -38,7 +38,22 @@ def geometry_fidelity(image_path, request):
     if observations:
         from .drawing_priors import Matcher, load_prior
         from .source_circle_observations import source_circle_observations
+        from .source_structure import discover, reconstruct
 
+        known = request.get("known_structure_keys", [])
+        if (
+            not isinstance(known, list)
+            or len(known) > 64
+            or any(not isinstance(k, str) or len(k) != 64 for k in known)
+        ):
+            raise ValueError("SOURCE_STRUCTURE_KEYS_INVALID")
+        contrast = np.maximum(background - image[top:bottom, left:right].astype(np.float32), 0)
+        structure = reconstruct(contrast, known, background)
+        if structure:
+            report["structure_hypothesis"] = structure
+        regions = discover(contrast, (left, top), background)
+        if regions:
+            report["structure_regions"] = regions
         prior = load_prior()
         if prior:
             match = Matcher(prior[0]).match(density >= 0.35, (left, top))

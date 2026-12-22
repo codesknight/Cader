@@ -231,8 +231,19 @@ def preflight(folder, output):
         check=True,
     )
     totals = Counter(cases=len(jobs))
+    compiled = json.loads(process.stdout)
+    combined = [
+        dict(
+            req=dict(
+                source=j["source"], bounds=j["bounds"], items=p["combined"], ports=[], outside=[]
+            ),
+            hint=j["hint"],
+        )
+        for j, p in zip(jobs, compiled, strict=True)
+    ]
+    (output / "paths.json").write_text(json.dumps(combined), encoding="utf-8")
     supported = []
-    for i, (job, paths) in enumerate(zip(jobs, json.loads(process.stdout), strict=True)):
+    for i, (job, paths) in enumerate(zip(jobs, compiled, strict=True)):
         for mode in ("body", "combined"):
             req = dict(
                 source=job["source"], bounds=job["bounds"], items=paths[mode], ports=[], outside=[]
