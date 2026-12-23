@@ -13,11 +13,12 @@ from .sheet_calibration import separate
 from .sheet_specialist import recognize
 
 LIMIT = 120
+SUPPLEMENT = 160
 
 
 def excluded(shape, prior):
     covered = np.zeros(shape, np.uint8)
-    for group in ("labels", "local"):
+    for group in ("labels", "local", "discovery"):
         for t in prior.get(group, []):
             cv2.fillConvexPoly(covered, np.asarray(t["quad"], dtype=np.int32), 1)
     return covered
@@ -94,13 +95,7 @@ def windows(clean, grid, covered):
     return selected
 
 
-def discover(inputs, item, prior):
-    if prior["source"] != item:
-        raise ValueError("wrong OCR source")
-    cv2.setNumThreads(1)
-    ink = load_sheet(inputs, item)
-    clean = separate(ink, 61)
-    candidates = windows(clean, ink - clean, excluded(ink.shape, prior))
+def read_candidates(clean, candidates):
     result = []
     if not candidates:
         return result
@@ -125,6 +120,100 @@ def discover(inputs, item, prior):
             )
         )
     return result
+
+
+def supplement(ink, covered):
+    """Cluster strokes between rules after removing the already-read text areas."""
+    # Separate short table edges, then stop the dilation at each edge. A narrow
+    # kernel along the cap axis keeps rows apart even with a one-pixel gap.
+    clean = separate(ink, 39)
+    rules = ink - clean
+    mask = clean.copy()
+    mask[covered > 0] = 0
+    pool = {}
+    for angle in (0, 90):
+        for height, width in ((1, 7), (5, 23)):
+            kernel = np.ones((height, width), np.uint8)
+            joined = cv2.dilate(mask, kernel.T if angle else kernel)
+            joined[rules > 0] = 0
+            contours, _ = cv2.findContours(joined, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+            for contour in contours:
+                x, y, w, h = cv2.boundingRect(contour)
+                if min(w, h) < 7 or max(w, h) > 460:
+                    continue
+                a, c, d, e = cv2.boundingRect(mask[y : y + h, x : x + w])
+                x += a
+                y += c
+                r, b = x + d, y + e
+                length, cap = (e, d) if angle else (d, e)
+                if min(d, e) < 7 or cap > 70 or not 0.5 * cap < length <= 12 * cap:
+                    continue
+                if min(x, y, ink.shape[1] - r, ink.shape[0] - b) < 3:
+                    continue
+                if covered[y:b, x:r].any() or rules[y:b, x:r].any():
+                    continue
+                sample = mask[y:b, x:r]
+                if angle:
+                    sample = sample.T
+                density = sample.mean()
+                if not 0.075 < density < 0.62:
+                    continue
+                lengths = sample.sum(1)
+                if lengths.max() > 0.90 * length and length > 1.5 * cap:
+                    continue
+                trace = sample.sum(0)
+                runs = np.flatnonzero(np.diff(np.r_[0, trace > 0, 0])).reshape(-1, 2)
+                # Keep connected script and single glyphs as candidates. Avoid
+                # promoting isolated thin lines on either axis to a reading.
+                single = length <= 1.20 * cap
+                if single and angle:
+                    continue
+                if len(runs) > 20 or not np.any(trace >= 0.40 * cap):
+                    continue
+                tall = sum(cv2.boundingRect(sample[:, i:j])[3] > 0.55 * cap for i, j in runs)
+                if tall < 0.45 * len(runs):
+                    continue
+                rank = (
+                    tall / len(runs)
+                    + min(0.32, len(runs) * 0.08)
+                    + 0.18 * (cap <= 20)
+                    - abs(float(density) - 0.25)
+                )
+                key = (x, y, r, b)
+                pool[key] = max((rank, angle, single), pool.get(key, (-1, 0, False)))
+    candidates = []
+    ranked = sorted(pool, key=pool.get, reverse=True)
+    counts = {0: 0, 90: 0, "single": 0}
+    for fill in (False, True):
+        for box in ranked:
+            x, y, r, b = box
+            _, angle, single = pool[box]
+            key = "single" if single else angle
+            if not fill and counts[key] >= (32 if single else 64):
+                continue
+            if covered[y:b, x:r].any():
+                continue
+            covered[y:b, x:r] = 1
+            candidates.append((list(box), angle))
+            counts[key] += 1
+            if len(candidates) >= SUPPLEMENT:
+                return read_candidates(clean, candidates)
+    return read_candidates(clean, candidates)
+
+
+def discover(inputs, item, prior):
+    if prior["source"] != item:
+        raise ValueError("wrong OCR source")
+    cv2.setNumThreads(1)
+    ink = load_sheet(inputs, item)
+    if "discovery" in prior:
+        original = prior["discovery"]
+    else:
+        clean = separate(ink, 61)
+        candidates = windows(clean, ink - clean, excluded(ink.shape, prior))
+        original = read_candidates(clean, candidates)
+    covered = excluded(ink.shape, dict(prior, discovery=original))
+    return original + supplement(ink, covered)
 
 
 def work(job):

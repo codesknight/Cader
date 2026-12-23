@@ -67,7 +67,7 @@ def entity(row):
         if float(height) <= 0:
             raise ValueError("invalid height")
         style = row.get("style", "CADER")
-        if style not in ("CADER", "CADER_ISO", "CADER_SIMPLEX", "CADER_SONG"):
+        if style not in ("CADER", "CADER_ISO", "CADER_SIMPLEX", "CADER_SONG", "CADER_HZ"):
             raise ValueError("unapproved text style")
         common = f'{point(row["at"])}(40 . {height})(7 . "{style}")(1 . "{value}")'
         if kind == "TEXT":
@@ -154,6 +154,7 @@ def run(script, folder, console, mode, expected=None, on_plot=None):
         "counts.txt",
         "created.ids",
         "readback.txt",
+        "font-check.txt",
     ):
         commands = commands.replace('"' + name + '"', '"' + (folder / name).as_posix() + '"')
     path.write_text(commands + "\n_.QUIT\n_Y\n", encoding="ascii")
@@ -335,11 +336,14 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
         for row in rows:
             stream.write(entity(row) + "\n")
     drawing = drawing_script(counts)
+    from .font_delivery import check_native, native_style
+
+    font_checks = native_style(folder, rows, data.get("fonts", {}), drawing)
     styles = {row["style"] for row in rows if "style" in row}
     if styles:
         from .sheet_fonts import STYLES
 
-        for name in sorted(styles - {"CADER"}):
+        for name in sorted(styles - {"CADER", "CADER_HZ"}):
             drawing.insert(
                 2, drawing[1].replace('"CADER"', f'"{name}"').replace("simhei.ttf", STYLES[name])
             )
@@ -398,7 +402,9 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
     )
     if page:
         script.extend(plot_page(*page))
+    script.extend(font_checks)
     run(script, folder, console, "verify", True)
+    check_native(folder, data.get("fonts", {}))
     name, *actual = (folder / "counts.txt").read_text().splitlines()
     if name.lower() != dwg.name or list(map(int, actual)) != list(counts.values()):
         raise RuntimeError("native readback failed")

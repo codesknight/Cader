@@ -3,6 +3,66 @@
 import numpy as np
 
 
+def enclosing_cell(ink, box, turn):
+    """Read all four sides of a closed cell in local baseline/normal coordinates."""
+    x, y, r, b = box
+    if turn:
+        x, y, r, b = y, x, b, r
+        ink = ink.T
+    cap = b - y
+    if cap < 8 or r - x < 0.8 * cap:
+        return
+    # A long stroke in a neighbouring label does not suffice. Require each
+    # side to continue to both corners, beyond the ink of the current text.
+    span = min(480, cap * 7)
+    lft, top = max(0, x - span), max(0, y - span)
+    band = ink[top : b + span, lft : r + span]
+    x, r, y, b = x - lft, r - lft, y - top, b - top
+    along = band[y:b, :].mean(0) >= 0.95
+    across = band[:, x:r].mean(1) >= 0.95
+    edges = []
+    for line, a, c in ((along, x, r), (across, y, b)):
+        before = np.flatnonzero(line[:a])
+        after = np.flatnonzero(line[c:])
+        if not len(before) or not len(after):
+            return
+        u, v = int(before[-1]), c + int(after[0])
+        if min(a - u - 1, v - c) < 2 or abs((a + c - 1) - (u + v)) > max(3, cap * 0.17):
+            return
+        edges.extend([u, v])
+    start, end, upper, lower = edges
+    cell = band[upper : lower + 1, start : end + 1]
+    if any(side.mean() < 0.95 for side in (cell[0], cell[-1], cell[:, 0], cell[:, -1])):
+        return
+    return start + lft, end + lft, upper + top, lower + top, r - x, cap
+
+
+def grid_centers(ink, rows, boxes, existing):
+    """Sibling cells of unequal label lengths can disambiguate isolated centered text."""
+    if not existing:
+        return set()
+    supported = set()
+    seen = {}
+    for i, (row, box) in enumerate(zip(rows, boxes, strict=True)):
+        turn = row.get("rotation", 0)
+        if row["type"] != "TEXT" or turn not in (0, 90, 270):
+            continue
+        cell = enclosing_cell(ink, box, turn)
+        if not cell:
+            continue
+        start, end, upper, lower, length, cap = cell
+        # A shared rule and the same two perpendicular boundaries. Grid lines
+        # can be several pixels thick. Do not vote across open whitespace.
+        for j, (_, c, t, v, size, h) in seen.get((turn, start), []):
+            if abs(end - c) > 1 or min(abs(upper - v), abs(lower - t)) > 3:
+                continue
+            if abs(size - length) < 0.6 * min(cap, h) or abs(cap - h) > 0.3 * max(cap, h):
+                continue
+            supported.update((i, j))
+        seen.setdefault((turn, start), []).append((i, cell))
+    return supported
+
+
 def symmetric(line, start, end, scale):
     # A pair of long rules on opposite sides gives a measured center, not an OCR hint.
     before = np.flatnonzero(line[:start])
@@ -17,6 +77,7 @@ def symmetric(line, start, end, scale):
 def align(ink, rows, boxes, *, existing=0):
     if len(rows) != len(boxes):
         raise ValueError("unbound targets")
+    repeated = grid_centers(ink, rows, boxes, existing)
     log = []
     for i, (row, box) in enumerate(zip(rows, boxes, strict=True)):
         x, y, r, b = box
@@ -60,9 +121,13 @@ def align(ink, rows, boxes, *, existing=0):
                     stack += 1
             # A symmetric cell alone cannot identify the original CAD anchor.
             # Require a consistent stack before replacing an existing baseline.
-            if left_aligned or stack < 2:
+            if left_aligned:
                 continue
-            if i < existing and not angle:
+            if stack < 2:
+                if i not in repeated:
+                    continue
+                across = True
+            elif i < existing and not angle:
                 across = False  # A horizontal stack only constrains the x coordinate.
         kind = "MIDDLE_CENTER" if across else "CENTER"
         if kind == "MIDDLE_CENTER":
@@ -72,7 +137,17 @@ def align(ink, rows, boxes, *, existing=0):
         else:
             at = [center, 1 - b]
         log.append(
-            dict(index=i, prior=row["at"], at=at, align=kind, reason="cell" if along else "column")
+            dict(
+                index=i,
+                prior=row["at"],
+                at=at,
+                align=kind,
+                reason="adjacent_cells"
+                if i < existing and stack < 2
+                else "cell"
+                if along
+                else "column",
+            )
         )
         row.update(align=kind, at=at)
     return log

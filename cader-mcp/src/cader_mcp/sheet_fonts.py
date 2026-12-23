@@ -45,6 +45,15 @@ def face_for(style):
 
 @lru_cache(maxsize=384)
 def shape(style, value):
+    if style == "CADER_HZ":
+        from .font_pack import current
+
+        pack = current()
+        if pack:
+            mask = pack.mask(pack.fallback, value)
+            if mask is not None:
+                return mask, 100, 0
+        return None
     if style == "CADER_SIMPLEX":
         font = shx()
         if not font:
@@ -95,12 +104,12 @@ def similarity(glyph, sample):
     return round((exact + relaxed) / 2, 5)
 
 
-def fit(glyph, value):
+def fit(glyph, value, *, styles=None):
     h, w = glyph.shape
     if not w or not h or not glyph.any():
         return []
     result = []
-    for style in STYLES:
+    for style in STYLES if styles is None else styles:
         if style in ("CADER_ISO", "CADER_SIMPLEX") and not (
             value.isascii() and value.isprintable()
         ):
@@ -125,6 +134,36 @@ def fit(glyph, value):
             )
         )
     return sorted(result, key=lambda t: -t["score"])
+
+
+def fit_hz(glyph, value):
+    if not value or any(not "\u4e00" <= c <= "\u9fff" for c in value):
+        return None
+    choices = fit(glyph, value, styles=("CADER_HZ",))
+    return choices[0] if choices else None
+
+
+def apply_bigfont(ink, rows, targets):
+    """Promote only the user-selected Chinese SHX when the original ink supports it."""
+    from .font_pack import current
+
+    if current() is None:
+        return []
+    evidence = []
+    for i, (row, box) in enumerate(zip(rows, targets, strict=True)):
+        if row["type"] != "TEXT" or len(row["value"]) > 40 or row.get("style") == "CADER_HZ":
+            continue
+        x, y, r, b = box
+        glyph = np.rot90(ink[y:b, x:r], -(row.get("rotation", 0) // 90))
+        best = fit_hz(glyph, row["value"])
+        if not best or not 0.65 < best["ink_ratio"] < 1.5:
+            continue
+        baseline = fit(glyph, row["value"])
+        if not baseline or best["score"] < max(0.72, baseline[0]["score"] + 0.045):
+            continue
+        row.update({k: best[k] for k in ("style", "factor", "height")})
+        evidence.append(dict(index=i, **best, base=baseline[0]["score"]))
+    return evidence
 
 
 def choose(glyph, value):

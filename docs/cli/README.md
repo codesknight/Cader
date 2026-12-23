@@ -1,5 +1,21 @@
 # Cader CLI User Guide
 
+## P3.11 (2026-12-23) · CAD fonts
+
+`pnpm cader skills show cad-fonts` displays the guidance available to main and vision roles. It grants no write, installation or network permission. Local commands use the project Python environment prepared with `uv sync --project cader-mcp --locked --extra vision --group corpus`.
+
+```powershell
+pnpm cader fonts status
+pnpm cader fonts search "电气回路"
+pnpm cader fonts lookup missing.shx "电气QF-12"
+pnpm cader fonts prepare "D:\work\example.dxf"
+```
+
+- For first use, run `pnpm cader fonts build <directory> <Chinese-bigfont.shx>` followed by `pnpm cader fonts scan`. Existing bundles are never overwritten. The builder skips scripts. To move a bundle, place it at `.cader/skills/cad-fonts/cad-fonts.zip` and rescan in the new workspace.
+- `search` returns up to 20 candidate faces. `lookup` checks glyphs and accepts `--sha256 <full-digest>` to pin a version. Chinese substitutions use the selected BIGFONT with a primary Latin font. Check encoding and version warnings and any unresolved text.
+- `prepare` makes a private DXF copy under `.cader/runs/font-copy-*/drawing.dxf` with SHX companions and `fonts.json`. It checks text and style readback. Review inline overrides, existing encoding damage and substitutions on other hosts. It leaves existing DWGs and system fonts untouched.
+- PNG reconstruction tries the private pack automatically when present. The `CADER_HZ` style pairs `simplex.shx` with a digest-named `cf*.shx`. **Keep companion SHX files next to the DXF or DWG.** The original font path remains available without a bundle. [Results and limitations](../development/2026-12-23-p311.md).
+
 ## P3.10 (2026-12-23) · Editable text
 
 PNG redraw checks for unassigned words, small glyph clusters and table cells. It separates long rules from strokes and tests native TEXT placement. Inspect `recovery` and `alignment` in `engine/final/*.text.json` for accepted labels, skipped conflicts and anchor changes. The existing `--authorize-ocr` limit includes unassigned line crops. External font inventories are offline diagnostics only. [Evaluation and limits](../development/2026-12-23-p310.md).

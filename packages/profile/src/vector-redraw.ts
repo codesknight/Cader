@@ -18,6 +18,15 @@ function parameters(schema:z.ZodObject){
   return JSON.parse(JSON.stringify(z.toJSONSchema(schema)));
 }
 
+function fontFiles(batch:Buffer) {
+  const data=JSON.parse(batch.toString());
+  const fonts=z.record(z.string().regex(/^cf[0-9a-f]{16}\.shx$/),z.string().regex(/^[0-9a-f]{64}$/)).parse(data.fonts??{});
+  const entries=Object.entries(fonts);
+  if(entries.length!==(data.entities.some((row:{style?:string})=>row.style==='CADER_HZ')?1:0) ||
+    entries.some(([name,digest])=>name!=='cf'+digest.slice(0,16)+'.shx'))throw Error('FONT_BINDING');
+  return entries;
+}
+
 /** Take a private read-only snapshot of one local campaign result. No CAD dispatch. */
 async function existingBatch(workspace:string,existing:string,dir:string,digest:string){
   const root=await workspacePath(workspace,'.cader/runs');
@@ -34,6 +43,9 @@ async function existingBatch(workspace:string,existing:string,dir:string,digest:
     await copy(key+suffix,join('engine/final',key+suffix));
   for(const file of ['dispatch.json','native/report.json','native/result.dwg','native/proof.png'])
     await copy(join(completed,file),file);
+  const batch=await readFile(join(dir,'engine/final',key+'.cad.json'));
+  for(const [name] of fontFiles(batch))
+    await copy(join(completed,'native',name),join('native',name));
   return verifyBatch(dir,digest);
 }
 const textOutput:ToolDefinition['output']={schema:{type:'string'},render:(_a,v)=>[{type:'text',text:String(v)}]};
@@ -83,6 +95,8 @@ export async function verifyBatch(dir:string,digest:string){
   const report=receiptSchema.parse(JSON.parse((await get('native/report.json')).toString()));
   const batch=await get('engine/final/B'+digest.slice(0,12)+'.cad.json');
   const rows=JSON.parse(batch.toString());
+  for(const [name,identity] of fontFiles(batch))
+    if(hash(await get(join('native',name)))!==identity)throw Error('FONT_BINDING');
   const counts:Record<string,number>=Object.create(null);
   for(const row of rows.entities)counts[row.type]=(counts[row.type]??0)+1;
   const dwg=await get('native/result.dwg');
@@ -146,7 +160,8 @@ export async function runVectorRedraw(root:string,input:{image:string;authorizeW
     if(input.localOnly){stage='batch';await execute();}
     else {
       const config=await loadConfig(root);
-      const guidance=await (await loadSkills(root)).read('text-recovery','main');
+      const catalog=await loadSkills(root);
+      const guidance=[await catalog.read('text-recovery','main'),await catalog.read('cad-fonts','main')].join('\n');
       credentialNames=config.profiles.map(p=>p.api_key_env);
       const vision=config.profiles.find(p=>p.role==='vision'&&p.input.includes('image'));
       if(!vision)throw Error('VISION_REQUIRED');

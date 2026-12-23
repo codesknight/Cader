@@ -162,6 +162,7 @@ def redraw(job):
 
     residual = ink.copy()
     texts = []
+    companions = {}
     if ocr:
         from .sheet_text import select_text
 
@@ -194,8 +195,9 @@ def redraw(job):
         doc.layers.add("LABELS")
         doc.styles.add("CADER", font="simhei.ttf")
         if semantic and "specialist" in proposals:
+            from .font_delivery import dxf_style
             from .sheet_decision import repair_rows
-            from .sheet_fonts import STYLES, apply_fonts
+            from .sheet_fonts import STYLES, apply_bigfont, apply_fonts
 
             original = targets[: len(texts)]
             corrections = repair_rows(ink, texts, original, proposals["local"])
@@ -206,7 +208,9 @@ def redraw(job):
                 from .sheet_alignment import align
 
                 alignment = align(ink, texts, targets, existing=len(original))
-            for style in {s["style"] for s in texts if "style" in s}:
+                selections.extend(apply_bigfont(ink, texts, targets))
+                companions = dxf_style(doc, texts, out)
+            for style in {s["style"] for s in texts if "style" in s} - {"CADER_HZ"}:
                 doc.styles.add(style, font=STYLES[style])
             evidence = dict(
                 source=item,
@@ -397,6 +401,10 @@ def redraw(job):
         export = typed_export(doc, item) if semantic else dict(source=item, entities=native)
         if semantic:
             export["label_targets"] = targets
+            if companions:
+                export["fonts"] = companions
+                if doc.styles.get("CADER_HZ").dxf.bigfont != next(iter(companions)):
+                    raise ValueError("changed DXF BIGFONT")
         (out / (key + ".cad.json")).write_text(json.dumps(export))
     kernel = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
     recalled = int((cv2.dilate(readback, kernel) & ink).sum())

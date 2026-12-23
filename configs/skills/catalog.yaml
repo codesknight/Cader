@@ -1,5 +1,11 @@
 version: 1
 skills:
+  - name: cad-fonts
+    description: Resolve drawing fonts from the private catalog and verify native text, glyphs and substitution.
+    when_to_use: CAD text redraw, missing Chinese glyphs, SHX and BIGFONT pairing or checking substitutions.
+    roles: [main, vision]
+    mode: read-only
+    resources: {}
   - name: text-recovery
     description: Inspect difficult CAD text with bounded line and glyph OCR and independent visual checks.
     when_to_use: Small, rotated or touching labels, disputed electrical identifiers, tables and uncertain fonts.

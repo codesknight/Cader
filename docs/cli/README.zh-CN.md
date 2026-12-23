@@ -1,5 +1,21 @@
 # Cader CLI 使用手册
 
+## P3.11 (2026-12-23) · CAD 字体
+
+`pnpm cader skills show cad-fonts` 查看主 Agent 与视觉角色可读的字体技能。技能不授予写入、安装或联网权限。以下本机命令使用项目 Python 环境，依赖可用 `uv sync --project cader-mcp --locked --extra vision --group corpus` 准备。
+
+```powershell
+pnpm cader fonts status
+pnpm cader fonts search "电气回路"
+pnpm cader fonts lookup missing.shx "电气QF-12"
+pnpm cader fonts prepare "D:\work\example.dxf"
+```
+
+- 首次建包用 `pnpm cader fonts build <字体目录> <中文大字体.shx>`，再用 `pnpm cader fonts scan` 生成索引。已建包的工作区可直接使用。迁移时将私有包放在新工作区的 `.cader/skills/cad-fonts/cad-fonts.zip` 后重建索引。构建不覆盖已有包，不运行库中的脚本。
+- `search` 初筛最多 20 个字体面，`lookup` 核验所选文件的实际字形。可用 `--sha256 <完整摘要>` 钉住同名版本。缺少中文 SHX 时尝试用户指定的大字体，英文和数字使用主字体。检查 `encoding_review`、`conflict_review` 和 `unresolved`。无字形时不会编造字符。
+- `prepare` 仅对 DXF 生成新的私有副本 `.cader/runs/font-copy-*/drawing.dxf`，同时写出用到的 SHX 和 `fonts.json`。保留原始文件，核对文字串与样式。内联格式、已有错误编码和跨机器替换需要人工复核。该命令不改现有 DWG，也不安装系统字体。
+- PNG 重绘自动尝试本机包。采用 `CADER_HZ` 的输出使用 `simplex.shx` 与按内容摘要命名的 `cf*.shx` 配对。**移动或打开 DWG、DXF 时请把同目录的配套 SHX 一起保留。** 缺少本机包时继续使用原有字体流程。[评测与限制](../development/2026-12-23-p311.md)。
+
 ## P3.10 (2026-12-23) · 原生文字恢复
 
 PNG 重绘会检查未入图的读数、小字簇和表格单元格，分离长线与文字笔画，并拟合原生 TEXT 的插入点。在 `engine/final/*.text.json` 的 `recovery` 和 `alignment` 中查看新增文字计数、放弃的分歧和锚点变更。未入图的复读窗口计入原有 `--authorize-ocr` 上限。外部字体库仅用于离线诊断。[实测与限制](../development/2026-12-23-p310.md)。

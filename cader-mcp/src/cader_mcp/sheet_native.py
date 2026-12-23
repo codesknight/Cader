@@ -5,7 +5,8 @@ from collections import Counter
 import cv2
 import numpy as np
 
-from .sheet_fonts import fit
+from .sheet_fonts import fit, fit_hz
+from .sheet_glyph_verify import verify
 from .source_index import overlap
 
 
@@ -170,22 +171,28 @@ def restore(ink, used, records, labels, targets, *, discovered=(), second=()):
         left, top, right, bottom = box
         vertical = t.get("angle") == 90 or (not single and h > 1.32 * w)
         decision = None
+        verified = None
         if opinion:
             if value == opinion["text"]:
                 decision = "confirmed"
-            elif adjudicate(glyph, opinion["angle"], value, opinion["text"], labels, box):
+            else:
+                if not adjudicate(glyph, opinion["angle"], value, opinion["text"], labels, box):
+                    verified = verify(glyph, opinion["angle"], value, opinion["text"])
+                    if not verified:
+                        audit["abstained"] += 1
+                        continue
                 value = opinion["text"]
                 decision = "revised"
-            else:
-                audit["abstained"] += 1
-                continue
         angles = (90, 270) if vertical else ((0, 90, 270) if single and value.isascii() else (0,))
         fits = []
         for angle in angles:
             oriented = np.rot90(glyph, -(angle // 90))
-            options = fit(oriented, value)
-            if options:
-                best = options[0]
+            if verified:
+                best = verified if angle == opinion["angle"] else fit_hz(oriented, value)
+            else:
+                options = fit(oriented, value)
+                best = options[0] if options else None
+            if best:
                 fits.append((best["score"], angle, best))
         if not fits:
             continue
@@ -223,6 +230,8 @@ def restore(ink, used, records, labels, targets, *, discovered=(), second=()):
         rows.append(row)
         if decision:
             audit[decision] += 1
+        if verified:
+            audit["glyph_verified"] += 1
         audit["discovered" if id(t) in new_ids else "previous"] += 1
         audit["single"] += int(single)
         audit["near_rule"] += int(separated)
