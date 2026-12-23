@@ -1,5 +1,23 @@
 # Cader CLI 使用手册
 
+## P3.6 (2026-12-23) · 从一张 PNG 自动重绘可编辑 DWG
+
+在仓库根目录运行。此命令需要 Windows、简体中文版 AutoCAD 2026 Core Console、DWG To PDF.pc3 的 A3 全出血纸张、黑体、PATH 下的 pdftoppm 和可用的 RapidOCR 权重。输入使用本地 PNG，最长边不超过 32000 像素，最短边至少 32 像素，总计不超过 6400 万像素。图纸坐标按像素生成，实际工程比例需要校核。
+
+~~~powershell
+uv sync --project cader-mcp --locked --extra vision --group corpus
+pnpm cader redraw --image "D:\drawings\sheet.png" --permissions workspace-write
+~~~
+
+默认调用配置的主 Agent 和视觉模型，向模型发送版式缩略图、原图和复开后的打印图，可能产生费用。仅限已获授权的图片。加 `--local-only` 可只做本机重建、AutoCAD 绘制、局部纠错和复开，不请求模型。预先备齐 OCR 权重。非交互命令需要明确指定 `--permissions workspace-write` 或 `full-access`，两者都只在新建的私有工作图中写入。缺失、ask、read-only 或混用 --mcp 均拒绝。原先的 `exec --intent redraw` 仍使用 MCP 流程。
+
+等价的实机验收入口为 `pnpm live-smoke --vector-redraw <sheet.png> --authorize-write [--local-only]`，每次运行都创建新任务。复核既有私有批次可使用 `pnpm live-smoke --sheet-redraw <private.cad.json> --authorize-write [--plot-size WxH]`，指定原始宽高时另输出 proof.pdf，此入口不做自动排版修正。
+
+- 按输出的 runDirectory 查看 `.cader/runs/vector-*/`。最终交付为 `native/result.dwg`，对照 `native/draft.png` 与 `native/proof.png`，在 `native/changes.json` 查看修正与回退，在 `verification.json` 查看模型评语及核验。engine 中的 DXF 早于原生排版修正。
+- 一轮修正只调整符合条件的水平 MTEXT 字高和位置。退出 0 表示流程与本机检查成功，1 表示失败，参数错误为 2。视觉模型对任一项无法确认或发现差异时，仍可输出供复核的 DWG。应另看 `quality_accepted`，仅在四项视觉判断一致、局部核验通过且内部连接对照无差异时为真。本机模式该值为假。工程正确性需要独立原始网表、文字和比例校核，`engineering_verified` 始终为假。若写入状态不明，保留目录并核对 dispatch.json、原生文件和回读记录，避免盲目重复运行。
+
+## P3.5 交互式重绘
+
 **P3.5（2026-12-23）**　使用已授权的本地 PNG 或 JPG 对完整交互式重绘流程做一次实机测试。先确认图纸和截图允许发给配置的模型，调用可能计费。用自己的路径替换示例。
 
 ```powershell

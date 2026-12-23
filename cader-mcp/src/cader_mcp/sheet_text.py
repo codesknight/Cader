@@ -15,7 +15,7 @@ def face():
     return ImageFont.truetype("simhei.ttf", 100)
 
 
-def select_text(ink, records, labels, enhanced=False):
+def select_text(ink, records, labels, enhanced=False, targets=None):
     """Return typed primitives and a mask containing only assigned source pixels."""
     used = np.zeros_like(ink)
     protected = [
@@ -99,13 +99,15 @@ def select_text(ink, records, labels, enhanced=False):
             at=[left, -top if natural_width else -(top + h - 1)],
         )
         result.append(row)
+        if targets is not None:
+            targets.append([left, top, left + w, top + h])
         used[y - 3 : b + 3, x - 3 : r + 3] |= mask
     if enhanced:
-        result.extend(recover_labels(ink, used, protected, labels))
+        result.extend(recover_labels(ink, used, protected, labels, targets))
     return result, used
 
 
-def recover_labels(ink, used, protected, labels):
+def recover_labels(ink, used, protected, labels, targets=None):
     """Second pass for tightly bounded glyphs. Keep touching grid/wire components."""
     from .sheet_semantics import designator
 
@@ -198,6 +200,8 @@ def recover_labels(ink, used, protected, labels):
         else:
             row["at"] = [left, -top if row["type"] == "MTEXT" else -(top + e - 1)]
         used[y - 5 : b + 5, x - 5 : r + 5] |= mask
+        if targets is not None:
+            targets.append([left, top, left + d, top + e])
         yield row
 
 

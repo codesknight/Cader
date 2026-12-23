@@ -163,7 +163,8 @@ def redraw(job):
         proposals = json.loads((ocr / (key + ".json")).read_bytes())
         if proposals["source"] != item:
             raise ValueError("different OCR input")
-        texts, used = select_text(ink, data["records"], proposals["labels"], semantic)
+        targets = []
+        texts, used = select_text(ink, data["records"], proposals["labels"], semantic, targets)
         residual[used > 0] = 0
         del used
         doc.layers.add("LABELS")
@@ -326,6 +327,8 @@ def redraw(job):
         if text_index != len(texts):
             raise ValueError("missing text")
         export = typed_export(doc, item) if semantic else dict(source=item, entities=native)
+        if semantic:
+            export["label_targets"] = targets
         (out / (key + ".cad.json")).write_text(json.dumps(export))
     kernel = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
     recalled = int((cv2.dilate(readback, kernel) & ink).sum())

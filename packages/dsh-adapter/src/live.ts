@@ -81,7 +81,7 @@ export interface AgentResult {
   handoff?: { kind: 'budget' | 'verification'; code: string; renewable?: boolean };
 }
 type PendingCall = { original_call_id: string; tool: string; arguments: unknown };
-const cadWrite = (name: string) => /^mcp__.+__(?:new_drawing|draw_\w+|create_layer|set_layer_properties|refit_text|move_entity|rotate_entity|scale_entity|copy_entity|mirror_entity|delete_entity|save_drawing|add_dimension)$/.test(name);
+const cadWrite = (name: string) => name==='cader_rebuild_sheet'||/^mcp__.+__(?:new_drawing|draw_\w+|create_layer|set_layer_properties|refit_text|move_entity|rotate_entity|scale_entity|copy_entity|mirror_entity|delete_entity|save_drawing|add_dimension)$/.test(name);
 interface LiveOptions {
   root: string; runDirectory: string; profiles: ModelProfile[]; runtime: RuntimeConfig;
   mcp?: McpConfig; onEvent?: (event: PublicEvent) => void;
@@ -280,6 +280,7 @@ export async function createLiveRuntime(options: LiveOptions) {
       afterCadBatch?:()=>Promise<void>;
       maxImageViews?:number;
       maxModelSteps?:number;
+      reserveAfterTurnTokens?:number;
       schedulerStepSlice?:number;
       schedulerPlanningContinuation?:{maxRenewals:1;review:()=>Promise<{allowed:boolean;reason:string}>};
       cadReview?: boolean;
@@ -346,6 +347,9 @@ export async function createLiveRuntime(options: LiveOptions) {
         try { handle?.agent.cancel({ kind: 'hook', reason: errorCode }); }
         catch { errorCode = 'CANCELLATION_FAILED'; }
       };
+      // Hold a portion of the existing task allowance for a later independent review.
+      const hold=request.reserveAfterTurnTokens===undefined?undefined:budget.reserveModelTokens(request.reserveAfterTurnTokens);
+      if (hold && 'stop' in hold) throw Error(hold.stop);
       try {
         signal.throwIfAborted();
         const staticText = await readFile(resolve(options.root, 'configs/prompts/static',
@@ -948,6 +952,7 @@ export async function createLiveRuntime(options: LiveOptions) {
         completed.push(result);
         return result;
       } finally {
+        if(hold)budget.releaseModelTokens(hold.id);
         signal.removeEventListener('abort', abort);
         try{await handle?.dispose();}finally{displayViews.delete(id);}
       }

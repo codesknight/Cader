@@ -74,6 +74,7 @@ export { runReliabilitySmoke } from './reliability-smoke.js';
 export { runVisualSmoke } from './visual-smoke.js';
 export { runFaultSmoke } from './fault-smoke.js';
 export { runQualitySmoke } from './quality-smoke.js';
+export { runVectorRedraw } from './vector-redraw.js';
 export { verifyQuality, requiresQuality, runQualityTask, qualityTaskContext } from './quality.js';
 export {runProgressiveTask,verifyProgressiveBatch,progressiveFrame} from './progressive.js';
 export {verifyNetlist} from './netlist.js';

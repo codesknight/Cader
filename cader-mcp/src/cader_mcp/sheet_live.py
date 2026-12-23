@@ -1,11 +1,13 @@
 """Explicit, isolated AutoCAD 2026 Core Console smoke on a typed sheet export."""
 
 import argparse
+import hashlib
 import json
 import math
 import os
 import re
 import subprocess
+import time
 import uuid
 from collections import Counter
 from pathlib import Path
@@ -120,12 +122,19 @@ def drawing_script(counts):
     ]
 
 
-def run(script, folder, console, mode, expected=None):
+def run(script, folder, console, mode, expected=None, on_plot=None):
     target = folder / "result.dwg"
     path = folder / (mode + ".scr")
     commands = "\n".join(script)
     for name in (
         "result.dwg",
+        "proof.pdf",
+        "draft.pdf",
+        "draft.ready",
+        "trial.pdf",
+        "trial.ready",
+        "changes.dat",
+        "rollback.dat",
         "entities.dat",
         "blocks.dat",
         "names.dat",
@@ -141,14 +150,29 @@ def run(script, folder, console, mode, expected=None):
         args.extend(["/i", str(target)])
     args.extend(["/s", str(path)])
     with (folder / (mode + ".log")).open("xb") as log:
-        process = subprocess.run(
+        with subprocess.Popen(
             args,
             cwd=folder,
             stdout=log,
             stderr=subprocess.STDOUT,
-            timeout=240,
             creationflags=subprocess.CREATE_NO_WINDOW,
-        )
+        ) as process:
+            try:
+                if on_plot:
+
+                    def wait(name):
+                        deadline = time.monotonic() + 180
+                        while not (folder / (name + ".ready")).exists():
+                            if process.poll() is not None or time.monotonic() > deadline:
+                                raise RuntimeError("plot handshake failed")
+                            time.sleep(0.1)
+
+                    on_plot(wait)
+                process.wait(timeout=240)
+            except BaseException:
+                if process.poll() is None:
+                    process.kill()
+                raise
     if process.returncode != 0:
         raise RuntimeError("console failed; inspect private receipt")
 
@@ -189,7 +213,56 @@ def verify_entities(folder, rows, layout=False):
             raise ValueError("extra readback")
 
 
-def execute(source):
+def plot_page(width, height):
+    if (
+        type(width) is not int
+        or type(height) is not int
+        or min(width, height) < 32
+        or max(width, height) > 32000
+        or width * height > 64_000_000
+    ):
+        raise ValueError("invalid sheet dimensions")
+    return [
+        '(setvar "BACKGROUNDPLOT" 0)',
+        '(setvar "FILEDIA" 0)',
+        '(command "_.-PLOT" "_Yes" "" "DWG To PDF.pc3" '
+        '"ISO full bleed A3 (420.00 x 297.00 \\U+6BEB\\U+7C73)" "_Millimeters" '
+        f'"{"_Landscape" if width >= height else "_Portrait"}" "_No" "_Window" '
+        f'"0,-{height}" "{width},0" "_Fit" "_Center" "_No" "." "_No" '
+        '"" "proof.pdf" "_No" "_Yes")',
+    ]
+
+
+def correction_script(page):
+    # Resolve handles only from this session's created.ids. Numeric edits never
+    # supply AutoLISP, handles, filenames, commands, layers or replacement text.
+    script = [
+        "(defun adjust (file / f ids i next h d x y z p a) "
+        '(setq f (open file "r") ids (open "created.ids" "r") i 0 next (read-line f)) '
+        "(while (and ok next (setq h (read-line ids))) "
+        "(if (= i (atoi next)) (progn (setq d (entget (handent h)) "
+        "x (atof (read-line f)) y (atof (read-line f)) z (atof (read-line f)) "
+        "p (assoc 10 d) a (assoc 40 d)) "
+        '(if (not (and (= (cdr (assoc 0 d)) "MTEXT") '
+        "(< (distance (cdr p) (list x y 0.0)) 32) (< 0.8 (/ z (cdr a)) 1.25) "
+        "(entmod (subst (cons 40 z) a (subst (list 10 x y 0.0) p d))) "
+        "(entupd (handent h)))) (setq ok nil)) (setq next (read-line f)))) "
+        "(setq i (1+ i))) (close ids) (close f) (if next (setq ok nil)))",
+    ]
+    for name, reply in [("draft", "changes"), ("trial", "rollback")]:
+        script.extend(line.replace("proof.pdf", name + ".pdf") for line in plot_page(*page))
+        script.extend(
+            [
+                f'(if ok (progn (close (open "{name}.ready" "w")) (setq n 0)))',
+                f'(while (and ok (< n 1200) (not (findfile "{reply}.dat"))) '
+                '(command "_.DELAY" 100) (setq n (1+ n)))',
+                f'(if (and ok (findfile "{reply}.dat")) (adjust "{reply}.dat") (setq ok nil))',
+            ]
+        )
+    return script
+
+
+def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
     import winreg
 
     root = (Path.cwd() / ".cader/runs").resolve(strict=True)
@@ -205,7 +278,12 @@ def execute(source):
         winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Autodesk\AutoCAD\R25.1\ACAD-9101:804"
     ) as key:
         console = Path(winreg.QueryValueEx(key, "AcadLocation")[0]) / "accoreconsole.exe"
-    data = json.loads(file.read_bytes())
+    raw = file.read_bytes()
+    if expected_sha and hashlib.sha256(raw).hexdigest() != expected_sha:
+        raise ValueError("changed CAD batch")
+    if page:
+        plot_page(*page)
+    data = json.loads(raw)
     rows = data["entities"]
     blocks = data.get("blocks", {})
     if {row["name"] for row in rows if row["type"] == "INSERT"} != set(blocks):
@@ -213,7 +291,9 @@ def execute(source):
     if not rows or len(rows) + sum(map(len, blocks.values())) > 150000:
         raise ValueError("empty or oversized sheet")
     counts = Counter(row["type"] for row in rows)
-    folder = root / ("sheet-cad-" + uuid.uuid4().hex)
+    folder = target if target else root / ("sheet-cad-" + uuid.uuid4().hex)
+    if not folder.resolve().is_relative_to(root):
+        raise ValueError("private target required")
     folder.mkdir()
     print(json.dumps(dict(run=folder.name)), flush=True)
     with (folder / "blocks.dat").open("x", encoding="ascii") as stream:
@@ -230,7 +310,19 @@ def execute(source):
     with (folder / "entities.dat").open("x", encoding="ascii") as stream:
         for row in rows:
             stream.write(entity(row) + "\n")
-    run(drawing_script(counts), folder, console, "draw")
+    drawing = drawing_script(counts)
+    on_plot = None
+    if ink is not None:
+        from .sheet_feedback import feedback
+
+        if ink.shape[::-1] != page or not expected_sha or not target:
+            raise ValueError("source mismatch")
+        drawing[-2:-2] = correction_script(page)
+
+        def on_plot(wait):
+            feedback(folder, ink, rows, data["label_targets"], wait)
+
+    run(drawing, folder, console, "draw", on_plot=on_plot)
     dwg = folder / "result.dwg"
     if not dwg.exists() or (folder / "created.txt").read_text().strip().lower() != dwg.name:
         raise RuntimeError("new drawing not verified")
@@ -266,31 +358,59 @@ def execute(source):
             "(close out)",
         ]
     )
+    if page:
+        script.extend(plot_page(*page))
     run(script, folder, console, "verify", True)
     name, *actual = (folder / "counts.txt").read_text().splitlines()
     if name.lower() != dwg.name or list(map(int, actual)) != list(counts.values()):
         raise RuntimeError("native readback failed")
     verify_entities(folder, rows + [p for paths in blocks.values() for p in paths], layout=True)
+    if page and not (folder / "proof.pdf").read_bytes().startswith(b"%PDF-"):
+        raise ValueError("missing AutoCAD plot")
     report = dict(
         ok=True,
+        dwg_sha256=hashlib.sha256(dwg.read_bytes()).hexdigest(),
+        batch_sha256=hashlib.sha256(raw).hexdigest(),
         run=folder.name,
         counts=counts,
         verified_entities=len(rows),
         verified_blocks=len(blocks),
         edited_and_restored=list(counts),
         redraw_passes=1,
-        correction_passes=0,
+        correction_passes=int(ink is not None),
         quality_accepted=False,
     )
+    if ink is not None:
+        from .sheet_feedback import accepted, coverage, raster
+
+        final = raster(folder, "proof", page)
+        draft = raster(folder, "draft", page)
+        updates = json.loads((folder / "changes.json").read_bytes())
+        retained = accepted(ink, draft, final, updates["accepted"])
+        result = coverage(ink, final)
+        report.update(
+            before=updates["before"],
+            after=result,
+            proposed=len(updates["proposed"]),
+            corrected=len(updates["accepted"]),
+            retained=len(retained),
+            local_verified=len(retained) == len(updates["accepted"])
+            and result["f1"] >= updates["before"]["f1"] - 0.0001,
+        )
     (folder / "report.json").write_text(json.dumps(report))
     print(json.dumps(report))
+    return report
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sheet-redraw", type=Path, required=True)
     parser.add_argument("--authorize-write", action="store_true", required=True)
+    parser.add_argument("--plot-size")
     opts = parser.parse_args()
     if os.name != "nt":
         raise SystemExit("AutoCAD 2026 Windows required")
-    execute(opts.sheet_redraw)
+    execute(
+        opts.sheet_redraw,
+        page=tuple(map(int, opts.plot_size.split("x"))) if opts.plot_size else None,
+    )

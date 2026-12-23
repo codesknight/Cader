@@ -23,6 +23,12 @@ export async function inspectCadImageBorder(path:string){
   }
   return {foreground_border_pixels:hits,possible_clipping:hits>0,method:'corner-background contrast; conservative uncertainty, not geometric mapping'};
 }
+
+/** Low-bandwidth layout classification only. Geometry and review use the source. */
+export function sheetOverview(input:Buffer){
+  return sharp(input,{limitInputPixels:64_000_000})
+    .resize(896,896,{fit:'inside',withoutEnlargement:true}).png().toBuffer();
+}
 export async function prepareImageView(root: string, path: string, view: ImageView = {}) {
   const source = await readReferenceImage(root, path);
   const crop = view.crop ?? { left: 0, top: 0, width: source.width, height: source.height };

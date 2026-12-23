@@ -1,5 +1,23 @@
 # Cader CLI User Guide
 
+## P3.6 (2026-12-23) · Redraw one PNG as an editable DWG
+
+Run from the repository root. This mode needs Windows, Simplified Chinese AutoCAD 2026 Core Console with full-bleed A3 in DWG To PDF.pc3, SimHei, pdftoppm on PATH and available RapidOCR weights. Use a local PNG with both dimensions in 32–32000 pixels and at most 64 million pixels. Check physical scale separately. Coordinates use the input pixel grid.
+
+~~~powershell
+uv sync --project cader-mcp --locked --extra vision --group corpus
+pnpm cader redraw --image "D:\drawings\sheet.png" --permissions workspace-write
+~~~
+
+By default the configured agents receive a layout thumbnail, the reference image and the plot from the reopened DWG. Model fees may apply. Use authorized images only. With `--local-only`, local reconstruction, native correction and reopening run without a model request. Provision OCR weights first. This noninteractive command requires explicit `--permissions workspace-write` or `full-access`. Both restrict writes to a fresh private drawing. Omitted permissions, ask, read-only and --mcp are rejected. The existing `exec --intent redraw` uses its original MCP workflow.
+
+The equivalent acceptance command is `pnpm live-smoke --vector-redraw <sheet.png> --authorize-write [--local-only]`. Each invocation creates a new run. To verify an existing private batch, use `pnpm live-smoke --sheet-redraw <private.cad.json> --authorize-write [--plot-size WxH]`. Supplying the original dimensions adds proof.pdf. This batch-only command skips automatic layout correction.
+
+- Follow runDirectory under `.cader/runs/vector-*/`. Deliver `native/result.dwg`. Compare `native/draft.png` with `native/proof.png`. See `native/changes.json` for corrections and reversions and `verification.json` for review and checks. The intermediate DXF predates native corrections.
+- One correction pass adjusts the position and height of eligible horizontal MTEXT only. Exit 0 indicates workflow and local verification success, 1 failure and 2 usage error. A drawing can be available for inspection even after a negative or uncertain review. Check `quality_accepted` separately. It requires four consistent visual judgments, local checks and no differences in the internal connectivity comparison. It is false in local-only mode. Independent netlist, text and scale checks are still required, so `engineering_verified` stays false. If a write is unresolved, preserve the directory and reconcile dispatch.json, native files and readback before any further action.
+
+## P3.5 interactive redraw
+
 **P3.5 (2026-12-23)** Test the interactive redraw workflow with one authorized local PNG or JPG. This sends the input and review screenshots to the configured models and may incur charges. Substitute your input path.
 
 ```powershell
