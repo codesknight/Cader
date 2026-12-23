@@ -425,6 +425,7 @@ def build_index(path, *, use_ocr=True, edge=800):
     import cv2
     import numpy as np
 
+    from .sheet_parts import assemblies
     from .sheet_structure import sheet_hints
 
     data = Path(path).read_bytes()
@@ -524,6 +525,17 @@ def build_index(path, *, use_ocr=True, edge=800):
                 (label["bounds"][1] + label["bounds"][3]) / 2,
             ]
 
+    sheet = (gray < 224).astype(np.uint8)
+    leads = sheet_hints(sheet, ocr_proposals)
+    parts = []
+    for group in assemblies(sheet, leads):
+        box = group["bounds"]
+        if group["assembly"] != "frame" and not any(
+            overlap(box, v["bounds"]) > 0.15 for v in ocr_proposals
+        ):
+            parts.append(dict(bounds=box, kind=group["assembly"]))
+            if len(parts) >= 512:
+                break
     # Proposals never certify their own completeness. Unexplained pixels remain
     # explicit residuals, to be checked against independently rendered native CAD.
     return {
@@ -532,8 +544,9 @@ def build_index(path, *, use_ocr=True, edge=800):
         "engine": {
             "method": "local-ocr-skeleton-graph",
             "coordinate_system": "original-pixels-top-left-y-down",
-            "engine_version": 12,
-            "sheet_hints": sheet_hints((gray < 224).astype(np.uint8), ocr_proposals),
+            "engine_version": 13,
+            "sheet_hints": leads,
+            "assembly_hints": parts,
             "source_ink": ink_evidence,
             "annotation_blocks": blocks,
             "outlined_ocr_ids": [

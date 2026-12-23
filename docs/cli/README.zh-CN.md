@@ -1,5 +1,15 @@
 # Cader CLI 使用手册
 
+**P3.4（2026-12-23）**　新建 v13 索引可在 `cader_source_worklist` 用 `assembly_hints` 提示疑似开触点和被导线分开的符号。逐处核对，保留断口。这些框不新增可写 ID。
+
+在 Windows 中文版 AutoCAD 2026 上，可对[离线流程](../development/2026-12-23-p34.md)从已复开的 DXF 生成的私有实体清单做实机验收。先将示例中的文件名替换为本次导出的名称。
+
+```powershell
+pnpm live-smoke --sheet-redraw .cader/runs/p34-new/final/SHEET.cad.json --authorize-write
+```
+
+该独立模式只接受 `.cader/runs/` 下的 `.cad.json`，要求显式写授权。使用本仓库 Python 环境和本机 Core Console，固定新建空白工作图，输出到独立 `.cader/runs/sheet-cad-*/result.dwg`。分别抽查每种实体一次可逆编辑，复开逐实体比较，结果见同目录 report.json。无需 MCP 或付费模型，不能与其他 live-smoke 参数组合使用。参数错误退出 2，失败退出 1，先核对运行目录，勿自动重放。成功退出 0 仅代表本次序列化和编辑检查通过。
+
 **P3.3（2026-12-22）**　新建 v12 索引时扫描全图。渐进重绘的 `cader_source_worklist` 可显示当前页附近最多 8 条 `sheet_hints`。例如 `paired: true` 表示两个相向端口间有连续的水平或竖直墨迹，`branch` 表示遇到分支停止追踪。仍须逐处核对文字、交叉线和变换后的副本。提示不增加可选 ID 或写权限。无提示时检查 OCR 框重叠和引线长度。在线索引仍限 4000 万像素。[整图离线回放](../development/2026-12-22-p33.md)
 
 **P3.2（2026-12-22）**　受控 `cader_source_geometry_group` 查询可通过 `structure_regions` 按相同墨迹给出局部查询框。在当前授权区域逐处复查，`structure_hypothesis.shapes` 可在没有符号库时建议线段、折线、圆弧和圆。`reused` 表示本次重绘内从同张图的相同结构平移复用。仍须核对接点、字形和当前成员。像素接触不能证明电气导通。见[复现与局限](../development/2026-12-22-p32.md)。

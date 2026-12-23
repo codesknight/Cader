@@ -1,5 +1,15 @@
 # Cader CLI User Guide
 
+**P3.4 (2026-12-23).** New v13 indexes may show `assembly_hints` in `cader_source_worklist` for possible open contacts and bodies split by wires. Verify each location and preserve gaps. These hints add no writable IDs.
+
+On Windows with Simplified Chinese AutoCAD 2026, run a native check on the private entity list produced from a reopened DXF by the [offline workflow](../development/2026-12-23-p34.md). Substitute the name of your export.
+
+```powershell
+pnpm live-smoke --sheet-redraw .cader/runs/p34-new/final/SHEET.cad.json --authorize-write
+```
+
+This standalone mode requires explicit write authorization and a `.cad.json` under `.cader/runs/`. The repository Python environment starts Core Console with a new empty drawing and saves a unique `.cader/runs/sheet-cad-*/result.dwg`. It edits and restores one object per type, reopens the drawing and checks each entity. See report.json in the same directory. It uses no MCP or paid model and cannot be combined with other live-smoke options. Usage errors exit 2. On failure (exit 1), inspect the run before considering another attempt. Exit 0 covers the serialization and edit checks only.
+
 **P3.3 (2026-12-22).** New v12 indexes scan the sheet for candidate bodies and leads. In indexed redraw, `cader_source_worklist` may show up to eight `sheet_hints` near the current page. For example, `paired: true` means two facing ports share uninterrupted axial ink. `branch` stops a trace. Check labels, crossings and transformed copies against the source. These hints add no selectable IDs or permissions. An empty list can reflect OCR overlap or a lack of visible leads. The 40 MP index limit still applies. [Offline full-sheet replay](../development/2026-12-22-p33.md)
 
 **P3.2 (2026-12-22).** In a controlled `cader_source_geometry_group` observation, `structure_regions` groups suggested subqueries by matching local ink. Requery each location within the current owner scope. `structure_hypothesis.shapes` can suggest lines, polylines, arcs or circles without a symbol library. `reused` indicates a shape translated within the same drawing during this invocation. Check the visible contacts, glyphs and actual group membership again. Raster adjacency cannot establish electrical connectivity. [Replay and limitations](../development/2026-12-22-p32.md).

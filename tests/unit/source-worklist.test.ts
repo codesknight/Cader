@@ -62,6 +62,13 @@ test('sheet leads are bounded observations and cannot expand worklist authority'
  const page=sourceWorklistPage(parseReferenceIndex(v,v.source),work,0);
  assert.deepEqual(page.sheet_hints,v.engine.sheet_hints);
  assert.deepEqual(page.recommended_ids,ids);
+ v.engine.assembly_hints=[{bounds:[18,16,35,33],kind:'open_contact'}];
+ const updated=sourceWorklistPage(parseReferenceIndex(v,v.source),work,0);
+ assert.deepEqual(updated.assembly_hints,v.engine.assembly_hints);
+ assert.deepEqual(updated.recommended_ids,ids);
+ v.engine.assembly_hints[0]!.bounds[0]=-1;
+ assert.throws(()=>parseReferenceIndex(v,v.source),/ASSEMBLY_HINT_INVALID/);
+ delete v.engine.assembly_hints;
  assert.equal(sourceWorklistPage(v,work,1).sheet_hints,undefined);
  for(const end of [[12,26],[-1,26],[1,27],[25,26]] as [number,number][]){
    v.engine.sheet_hints[0]!.ports[0]!.end=end;

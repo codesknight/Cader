@@ -78,7 +78,8 @@ def redraw(job):
 
     from .sheet_benchmark import load_sheet
 
-    inputs, item, out = job
+    inputs, item, out = job[:3]
+    ocr = job[3] if len(job) > 3 else None
     cv2.setNumThreads(1)
     key = item["id"]
     ink = load_sheet(inputs, item)
@@ -104,6 +105,30 @@ def redraw(job):
         counts[layer] += 1
 
     residual = ink.copy()
+    texts = []
+    if ocr:
+        from .sheet_text import select_text
+
+        proposals = json.loads((ocr / (key + ".json")).read_bytes())
+        if proposals["source"] != item:
+            raise ValueError("different OCR input")
+        texts, used = select_text(ink, data["records"], proposals["labels"])
+        residual[used > 0] = 0
+        del used
+        doc.layers.add("LABELS")
+        doc.styles.add("CADER", font="simhei.ttf")
+        for row in texts:
+            attrs = dict(layer="LABELS", style="CADER", insert=row["at"])
+            if row["type"] == "TEXT":
+                model.add_text(
+                    row["value"], dxfattribs=dict(attrs, height=row["height"], width=row["factor"])
+                )
+            else:
+                model.add_mtext(
+                    row["value"],
+                    dxfattribs=dict(attrs, char_height=row["height"], attachment_point=1),
+                )
+            counts[row["type"]] += 1
     leads = []
     for rec in data["records"]:
         if "shapes" not in rec:
@@ -119,7 +144,13 @@ def redraw(job):
                 s["width"],
             )
         leads.extend(rec["ports"])
-    for args in residual_paths(residual):
+    paths = residual_paths(residual)
+    if ocr:
+        from .sheet_wires import restore
+
+        paths, graph = restore(ink, paths, data["records"], data.get("frames", []))
+        (out / (key + ".graph.json")).write_text(json.dumps(graph))
+    for args in paths:
         emit(*args)
     # Thinning can retract tips where a crop meets a conductor. Fill only missing
     # intervals on a measured uninterrupted run, never extrapolate beyond the stop.
@@ -133,6 +164,13 @@ def redraw(job):
         missing = drawn[line[:, 1], line[:, 0]] == 0
         for a, b in np.flatnonzero(np.diff(np.r_[False, missing, False])).reshape(-1, 2):
             emit("LEADS", line[[max(0, a - 1), min(n - 1, b)]], False, 1)
+    if ocr:
+        from .sheet_wires import restore_dots
+
+        for ring, width in restore_dots(ink, drawn, graph["nodes"]):
+            if "DOT" not in doc.layers:
+                doc.layers.add("DOT")
+            emit("DOT", ring, True, width)
     doc.saveas(path)
     model = doc = residual = drawn = None
     gc.collect()
@@ -141,10 +179,44 @@ def redraw(job):
     if audit.errors or audit.fixes or len(doc.modelspace()) != sum(counts.values()):
         raise ValueError("DXF audit failed")
     readback = np.zeros_like(ink)
+    native = []
+    text_index = 0
     for entity in doc.modelspace():
+        if entity.dxftype() in ("TEXT", "MTEXT"):
+            from .sheet_text import paint_text
+
+            attr = entity.dxf
+            row = dict(
+                type=entity.dxftype(),
+                layer=attr.layer,
+                value=attr.text,
+                height=attr.height if entity.dxftype() == "TEXT" else attr.char_height,
+                at=list(attr.insert)[:2],
+                factor=attr.width if entity.dxftype() == "TEXT" else 1,
+            )
+            if row != texts[text_index]:
+                raise ValueError("changed native label")
+            text_index += 1
+            native.append(row)
+            paint_text(readback, row)
+            continue
         points = np.asarray(entity.get_points("xy")) * [1, -1]
+        if ocr:
+            native.append(
+                dict(
+                    type="LWPOLYLINE",
+                    layer=entity.dxf.layer,
+                    points=(points * [1, -1]).tolist(),
+                    closed=entity.closed,
+                    width=entity.dxf.const_width,
+                )
+            )
         pen = max(1, round(entity.dxf.const_width))
         cv2.polylines(readback, [np.rint(points).astype(np.int32)], entity.closed, 1, pen)
+    if ocr:
+        if text_index != len(texts):
+            raise ValueError("missing text")
+        (out / (key + ".cad.json")).write_text(json.dumps(dict(source=item, entities=native)))
     kernel = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
     recalled = int((cv2.dilate(readback, kernel) & ink).sum())
     supported = int((cv2.dilate(ink, kernel) & readback).sum())

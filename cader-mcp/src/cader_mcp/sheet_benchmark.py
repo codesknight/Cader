@@ -53,6 +53,10 @@ def score(data, ref):
     out["links"] = sum("peer" in p for it in rows for p in it["ports"]) // 2
     for name, boxes in [
         ("selected", [it["bounds"] for it in rows]),
+        ("nonframe", [it["bounds"] for it in rows if it.get("assembly") != "frame"]),
+        ("frame", data.get("frames", [])),
+        ("contacts", [it["bounds"] for it in rows if it.get("assembly") == "open_contact"]),
+        ("split", [it["bounds"] for it in rows if it.get("assembly") == "split_body"]),
         ("fitted", [it["bounds"] for it in rows if "shapes" in it]),
         ("reused", [it["bounds"] for it in rows if "prototype" in it]),
         ("rejected", data["rejected"]),
@@ -92,18 +96,52 @@ def score(data, ref):
 def verify_vectors(job):
     import ezdxf
 
+    from .corpus_score import match
     from .corpus_score import score as score_vectors
+    from .sheet_wires import continuous, junction
 
     out, key, ref = job
     doc = ezdxf.readfile(out / (key + ".dxf"))
+    graph_file = out / (key + ".graph.json")
+    canvas = np.zeros(ref["pixels"][::-1], np.uint8) if graph_file.exists() else None
     segments = []
+    labels = []
     for entity in doc.modelspace():
+        if entity.dxftype() in ("TEXT", "MTEXT"):
+            x, y, _ = entity.dxf.insert
+            labels.append(dict(value=entity.dxf.text, anchor=[x, -y]))
+            continue
         points = [[float(x), -float(y)] for x, y in entity.get_points("xy")]
+        if canvas is not None:
+            cv2.polylines(
+                canvas,
+                [np.rint(points).astype(np.int32)],
+                entity.closed,
+                1,
+                max(1, round(entity.dxf.const_width)),
+            )
         if entity.closed:
             points.append(points[0])
         segments.extend(zip(points, points[1:], strict=False))
-    # Text outlines are not native labels. Do not credit them as OCR.
-    return key, score_vectors(ref, dict(segments=segments, labels=[]))
+    scores = score_vectors(ref, dict(segments=segments, labels=labels))
+    scale, x, y = ref["transform"]
+    lines = np.asarray(ref["segments"]) * [scale, -scale] + [x, y]
+    long = [
+        (None, s) for s in lines if np.max(abs(s[1] - s[0])) >= 100 and np.min(abs(s[1] - s[0])) < 1
+    ]
+    predicted = [(None, s) for s in segments if max(abs(s[1][i] - s[0][i]) for i in (0, 1)) >= 90]
+    scores.update(long_axes=len(long), long_hits=len(match(long, predicted)))
+    if canvas is not None:
+        graph = json.loads(graph_file.read_bytes())
+        for kind in ("tee", "dot", "crossing_unknown"):
+            points = [node["at"] for node in graph["nodes"] if node["kind"] == kind]
+            scores[kind] = len(points)
+            scores[kind + "_retained"] = sum(junction(canvas, *p) == kind for p in points)
+        scores["breaks"] = len(graph["breaks"])
+        scores["breaks_retained"] = sum(not continuous(canvas, a, b) for a, b in graph["breaks"])
+        for field in ("merged", "extended", "straightened"):
+            scores[field] = graph[field]
+    return key, scores
 
 
 def main():
@@ -113,6 +151,7 @@ def main():
     parser.add_argument("out", type=Path)
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--ids", nargs="+")
+    parser.add_argument("--ocr", type=Path)
     args = parser.parse_args()
     base, out = args.folder, args.out
     inputs = base / "inputs"
@@ -131,7 +170,7 @@ def main():
         from .sheet_dxf import redraw
 
         with ProcessPoolExecutor(max_workers=args.workers) as pool:
-            for value in pool.map(redraw, [(inputs, item, out) for item in items]):
+            for value in pool.map(redraw, [(inputs, item, out, args.ocr) for item in items]):
                 print(value, flush=True)
         return
     totals = Counter()

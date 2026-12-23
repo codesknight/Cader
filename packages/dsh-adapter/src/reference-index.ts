@@ -57,7 +57,8 @@ export interface ReferenceIndex {
         width: number;
         height: number;
     };
-    engine: Record<string, unknown> & {sheet_hints?:SheetHint[]};
+    engine: Record<string, unknown> & {sheet_hints?:SheetHint[];
+        assembly_hints?:{bounds:PixelBox;kind:'open_contact'|'split_body'}[]};
     tiles: {
         owner: PixelBox;
         view: PixelBox;
@@ -159,6 +160,11 @@ export function parseReferenceIndex(value: unknown, source: {
     const box = (b: number[]) => Array.isArray(b) && b.length === 4 && b.every(Number.isFinite) && b[0]! >= 0 && b[1]! >= 0 && b[2]! <= source.width && b[3]! <= source.height && b[0]! < b[2]! && b[1]! < b[3]!;
     if(v.engine.annotation_blocks!==undefined&&(!Array.isArray(v.engine.annotation_blocks)||v.engine.annotation_blocks.some((b:any)=>!box(b?.bounds))))throw new Error('SOURCE_INDEX_ANNOTATION_BOUNDS_INVALID');
     const hints=v.engine.sheet_hints;
+    const groups=v.engine.assembly_hints;
+    if(groups!==undefined&&(!Array.isArray(groups)||groups.length>512||groups.some(h=>
+        !box(h?.bounds)||!h.bounds.every(Number.isSafeInteger)||
+        (h.kind!=='open_contact'&&h.kind!=='split_body'))))
+        throw new Error('SOURCE_INDEX_ASSEMBLY_HINT_INVALID');
     const pixel=(p:[number,number])=>Array.isArray(p)&&p.length===2&&p.every(Number.isSafeInteger)&&
         p[0]>=0&&p[0]<source.width&&p[1]>=0&&p[1]<source.height;
     if(hints!==undefined&&(!Array.isArray(hints)||hints.length>1024||hints.some(h=>{
@@ -213,7 +219,7 @@ export async function indexReferenceSource(root: string, workspace: string, path
     const python = resolve(root, 'cader-mcp/.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
     if (!await stat(python).catch(() => null))
         return { available: false as const, reason: 'SOURCE_INDEX_ENVIRONMENT_UNAVAILABLE' };
-    const directory = resolve(root, '.cader/cache/source-index/v12', fingerprint.sha256), cached = join(directory, 'index.json');
+    const directory = resolve(root, '.cader/cache/source-index/v13', fingerprint.sha256), cached = join(directory, 'index.json');
     try {
         const value = parseReferenceIndex(JSON.parse(await readFile(cached, 'utf8')), fingerprint);
         emit({ type: 'source.index_loaded', cached: true, source_sha256: fingerprint.sha256, items: value.items.length });
