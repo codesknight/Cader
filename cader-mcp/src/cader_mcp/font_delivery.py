@@ -131,8 +131,6 @@ def installed_covers(name, chars):
 
 def prepare(source):
     """Work only on a new copy. Leave unavailable outlines and inline overrides explicit."""
-    import ezdxf
-
     pack = current()
     if (
         not pack
@@ -144,6 +142,8 @@ def prepare(source):
     dest = Path(".cader/runs") / ("font-copy-" + uuid.uuid4().hex)
     if not dest.resolve().is_relative_to(Path.cwd().resolve()):
         raise ValueError("invalid private output")
+    import ezdxf
+
     doc = ezdxf.readfile(source)
     before = strings(doc)
     dest.mkdir(parents=True)
