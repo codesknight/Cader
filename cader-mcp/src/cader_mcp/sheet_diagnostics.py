@@ -65,6 +65,7 @@ def diagnose(ref, rows, targets, proposals=None, *, assignments=None):
 
         # Measure the presence of upstream OCR evidence separately from native output.
         labels = proposals["labels"] + proposals.get("local", []) + proposals.get("discovery", [])
+        labels += proposals.get("rereads", [])
         q = np.asarray([label["quad"] for label in labels]).reshape(-1, 4, 2)
         lo, hi = q.min(axis=1), q.max(axis=1)
         for i, t in enumerate(ref["labels"]):

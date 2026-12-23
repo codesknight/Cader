@@ -237,6 +237,7 @@ def paint_text(canvas, row):
         h, w = pixels.shape
         if rotation == 90:
             left -= w - 1
+            top = -up - h + 1
         else:
             top = -up
         top = max(0, top)

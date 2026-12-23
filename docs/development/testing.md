@@ -1469,3 +1469,9 @@ d719c6e 的 CI [49641278022](https://github.com/codesknight/Cader/actions/runs/4
 ## P3.13 工程文字对齐与识别精度
 
 2026-12-23 / [#40](https://github.com/codesknight/Cader/issues/40) / Milestone 3。pnpm typecheck、pnpm test（2,123）、pnpm smoke 通过。uv run --project cader-mcp --no-sync 执行 ruff check cader-mcp、ruff format --check cader-mcp（137 文件）、pytest -q cader-mcp/tests（497）及 cader-mcp smoke 通过。50 张本地回归、7 张冻结双版盲测、20 张新版真实 AutoCAD 复开。未调用付费模型、未运行上游完整 app profile。[P3.13 评测](2026-12-23-p313.md)
+
+## P3.14 文字识别泛化与真实渲染校准
+
+2026-12-24 · [#41](https://github.com/codesknight/Cader/issues/41) · Milestone 3 · [P3.14 评测](2026-12-24-p314.md)
+
+本机 Node 24.9.0 与 pnpm 11.28.5。pnpm typecheck、pnpm test（2,123 项）、pnpm smoke 均通过。受限环境初测 83 项失败，日志含文件硬链接和符号链接 EPERM，改用本机正常权限原命令复测。使用已有 vision 与 corpus 环境及本地缓存，以 uv run --project cader-mcp --no-sync 执行 ruff check cader-mcp、ruff format --check cader-mcp（147 文件）、pytest -q cader-mcp/tests（543 项通过）、cader-mcp smoke。50 图固定回归、7 图旧盲集复测、两份新工程及其降质副本两版先冻结再评分。实机最终 23 份新版与 23 份校准对照复开，私有目录 .cader/runs/p314-20261224/。未调用付费模型及上游完整 DSH app profile。

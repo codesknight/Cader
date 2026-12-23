@@ -19,6 +19,7 @@ from PIL import Image
 from .corpus_benchmark import digest, load_rows, projected, raster, reference, save_line, vector
 
 RUN = Path(".cader/runs/p313-20261223/blind")
+NEW_RUN = Path(".cader/runs/p314-20261224/blind")
 P0 = Path(".cader/runs/corpus-p0-20261222T073446304712Z")
 P1 = Path(".cader/runs/corpus-p1-20261222")
 P2 = Path(".cader/runs/corpus-p2-20261222")
@@ -154,6 +155,8 @@ def render(doc, long=9362, short=6622, margin=64):
         elif isinstance(item, recorder.PathRecord):
             cv2.polylines(pixels, paths([item.path]), False, 255, 2, cv2.LINE_AA)
         elif isinstance(item, recorder.SolidLinesRecord):
+            if not len(item.lines.np_vertices()):
+                continue
             lines = xy(item.lines.np_vertices()).reshape((-1, 2, 2))
             cv2.polylines(pixels, list(lines), False, 255, 2, cv2.LINE_AA)
         elif isinstance(item, recorder.FilledPathsRecord):
@@ -166,7 +169,7 @@ def render(doc, long=9362, short=6622, margin=64):
     return png.tobytes(), [scale, *origin.tolist()]
 
 
-def profiles(model, png):
+def profiles(model, png, *, frame=None):
     thumb = raster(png).reduce(8).resize((48, 48), Image.Resampling.BOX)
     points = []
     for e in model:
@@ -180,6 +183,14 @@ def profiles(model, png):
             points.append(list(e.dxf.center)[:2])
     if not points:
         raise ValueError("missing_points")
+    if frame is not None:
+        # A cropped frame may contain visible blocks whose insertion base is off sheet.
+        xy = projected(points, frame["transform"])
+        keep = np.all((xy >= 0) & (xy < frame["pixels"]), axis=1)
+        if keep.mean() < 0.99:
+            raise ValueError("outside_frame")
+        points = np.asarray(points)[keep]
+        frame["off_sheet_points"] = int((~keep).sum())
     return vector(np.asarray(thumb)), vector(np.histogram2d(*np.asarray(points).T, bins=48)[0])
 
 
@@ -206,11 +217,13 @@ def inspect(path):
     return png, ref, profiles(model, png)
 
 
-def _local(path):
+def _local(path, run=RUN):
     from .sheet_font_inventory import direct
 
     base = Path.cwd().resolve()
-    expected = base / RUN
+    if run not in (RUN, NEW_RUN, NEW_RUN / "degraded"):
+        raise ValueError("unknown blind run")
+    expected = base / run
     path = path.absolute()
     if not path.is_relative_to(expected) or path.resolve() != path:
         raise ValueError("not a private blind path")
@@ -238,7 +251,7 @@ def _original(root, row):
     return path
 
 
-def _convert(source, row, console):
+def _convert(source, row, console, run=RUN):
     if not re.fullmatch(r"[0-9a-f]{64}", row["sha256"]):
         raise ValueError("invalid drawing hash")
     raw = source.read_bytes()
@@ -253,7 +266,7 @@ def _convert(source, row, console):
         b"AC1032",
     }:
         raise ValueError("unsupported source")
-    folder = _local(RUN / "converted" / sig)
+    folder = _local(run / "converted" / sig, run)
     if not str(folder).isascii() or any(c in str(folder) for c in '"\n\r'):
         raise ValueError("unsupported workspace")
     folder.mkdir(parents=True, exist_ok=False)
@@ -290,7 +303,8 @@ def _convert(source, row, console):
 def convert_batch(manifest, *, authorize=False):
     if not authorize:
         raise ValueError("explicit authorization required")
-    path = _local(manifest)
+    run = NEW_RUN if manifest.absolute().is_relative_to(NEW_RUN.absolute()) else RUN
+    path = _local(manifest, run)
     if not path.is_file() or path.suffix != ".json" or path.stat().st_size > 32768:
         raise ValueError("invalid manifest")
     specs = json.loads(path.read_bytes())
@@ -305,6 +319,11 @@ def convert_batch(manifest, *, authorize=False):
     ):
         raise ValueError("invalid batch")
     allowed = {r["sha256"]: r for r in queue() if Path(r["path"]).suffix.lower() == ".dwg"}
+    if run == NEW_RUN:
+        from .corpus_projects import _selected_sources
+
+        if (run / "benchmark").exists() or not set(signatures) <= _selected_sources().keys():
+            raise ValueError("old or frozen candidate")
     jobs = [(_original(root, allowed[sig]), allowed[sig]) for sig in signatures]
     from .dwg_fonts import console_path
 
@@ -312,7 +331,7 @@ def convert_batch(manifest, *, authorize=False):
     states = Counter()
     for source, row in jobs:
         try:
-            _convert(source, row, console)
+            _convert(source, row, console, run)
             states["converted"] += 1
         except (ValueError, OSError, subprocess.SubprocessError) as exc:
             states[type(exc).__name__] += 1
@@ -412,14 +431,15 @@ def stage(root):
     return summary
 
 
-def _admitted(rows, folder):
+def _admitted(rows, folder, *, project_key=None):
     groups = set()
     names = set()
     signatures = set()
     features = []
     for row in rows:
         target = folder / row["sha256"]
-        if not (target / "source.json").exists() or row["family"] in groups:
+        family = project_key(row) if project_key else row["family"]
+        if not (target / "source.json").exists() or family in groups:
             continue
         data = json.loads((target / "source.json").read_bytes())
         name = _series(Path(row["path"]))
@@ -441,7 +461,7 @@ def _admitted(rows, folder):
             pair = p["image"], p["geometry"]
         if any(_similar(pair, other) for other in features):
             continue
-        groups.add(row["family"])
+        groups.add(family)
         names.add(name)
         signatures.update([data["png_sha256"], data["dxf_sha256"]])
         features.append(pair)
@@ -508,17 +528,24 @@ def freeze(root):
     return report
 
 
-def baseline(version="p312", *, snapshot=None):
+def _versions(root):
+    return (
+        ("p313", "p314") if root.absolute().is_relative_to(NEW_RUN.absolute()) else ("p312", "p313")
+    )
+
+
+def baseline(version="p312", *, snapshot=None, run=RUN):
     """Run the selected image workflow using PNGs only, retaining geometry and OCR."""
     import os
     import sys
     from concurrent.futures import ThreadPoolExecutor
 
-    if version not in ("p312", "p313") or (version == "p312" and snapshot is not None):
+    versions = _versions(run)
+    if version not in versions or (version == versions[0] and snapshot is not None):
         raise ValueError("invalid benchmark version")
     snap = (
-        RUN.parent / "baseline" / "cader-mcp" / "src"
-        if version == "p312"
+        (NEW_RUN if version == "p313" else RUN).parent / "baseline" / "cader-mcp" / "src"
+        if version == versions[0]
         else (Path(snapshot) if snapshot else Path("cader-mcp/src"))
     )
     snap = snap.resolve(strict=True)
@@ -527,7 +554,7 @@ def baseline(version="p312", *, snapshot=None):
         or not (snap / "cader_mcp/sheet_workflow.py").is_file()
     ):
         raise ValueError("wrong baseline snapshot")
-    inputs = _local(RUN / "benchmark/inputs")
+    inputs = _local(run / "benchmark/inputs", run)
     report = json.loads((inputs.parent / "summary.json").read_bytes())
     manifest = inputs / "manifest.jsonl"
     items = load_rows(manifest)
@@ -536,7 +563,7 @@ def baseline(version="p312", *, snapshot=None):
         or not 1 <= len(items) == report["count"] <= LIMIT
     ):
         raise ValueError("changed frozen inputs")
-    output = _local(RUN / version)
+    output = _local(run / version, run)
     output.mkdir(exist_ok=False)
     for sub in ("final", "ocr", "work"):
         (output / sub).mkdir()
@@ -609,7 +636,7 @@ def baseline(version="p312", *, snapshot=None):
 
 def _verify_outputs(root, items, manifest_digest):
     """Do not open any answers until both inference runs are independently sealed."""
-    for version in ("p312", "p313"):
+    for version in _versions(root):
         folder = root / version
         seal = json.loads((folder / "freeze.json").read_bytes())
         if seal["manifest_sha256"] != manifest_digest:
@@ -693,7 +720,7 @@ def _verify_membership(root):
     return items
 
 
-def score(*, unseal=False):
+def score(*, unseal=False, run=RUN):
     """Use P1's scoring functions without changing its fixed 50-case membership guard."""
     if not unseal:
         raise ValueError("explicit unsealing required")
@@ -701,11 +728,11 @@ def score(*, unseal=False):
     from .sheet_diagnostics import diagnose
     from .sheet_review import labels
 
-    root = _local(RUN)
+    root = _local(run, run)
     items = _verify_membership(root)
     totals = {}
     reports = {}
-    for version in ("p312", "p313"):
+    for version in _versions(root):
         out = root / version / "final"
         details = {}
         counts = defaultdict(Counter)

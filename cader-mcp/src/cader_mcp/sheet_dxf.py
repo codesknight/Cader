@@ -189,6 +189,7 @@ def redraw(job):
                 targets,
                 discovered=proposals["discovery"],
                 second=proposals.get("second", []),
+                rereads=proposals.get("rereads", []),
             )
         residual[used > 0] = 0
         if not semantic:
@@ -209,7 +210,13 @@ def redraw(job):
                 from .sheet_alignment import align
                 from .sheet_metrics import calibrate
 
-                alignment = align(ink, texts, targets, existing=len(original))
+                alignment = align(
+                    ink,
+                    texts,
+                    targets,
+                    existing=len(original),
+                    supplementary=audit.get("local_recovered", 0),
+                )
                 selections.extend(apply_bigfont(ink, texts, targets))
                 measured = calibrate(texts, targets)
                 companions = dxf_style(doc, texts, out)

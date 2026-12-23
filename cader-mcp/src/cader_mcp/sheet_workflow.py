@@ -63,6 +63,7 @@ def finish(output, item, cache=None):
     from .sheet_benchmark import load_sheet
     from .sheet_decision import enrich
     from .sheet_discovery import discover
+    from .sheet_reread import additions, read_twice
     from .sheet_retry import combine
 
     inputs, ocr, final = [output / p for p in ("inputs", "ocr", "final")]
@@ -71,12 +72,15 @@ def finish(output, item, cache=None):
     if lines["source"] != item:
         raise ValueError("different OCR source")
     windows = json.loads((output / "windows.json").read_bytes()) if cache else []
-    fused = enrich(load_sheet(inputs, item), json.loads(dest.read_bytes()), lines)
+    ink = load_sheet(inputs, item)
+    fused = enrich(ink, json.loads(dest.read_bytes()), lines)
     discovery = discover(inputs, item, fused)
     fused = combine(
         fused, dict(source=item, local=discovery), dict(source=item, windows=windows), cache
     )
+    fused["rereads"] = additions(read_twice(ink, fused))
     dest.write_text(json.dumps(fused), encoding="utf8")
+    del ink
     return redraw((inputs, item, final, ocr, True))
 
 

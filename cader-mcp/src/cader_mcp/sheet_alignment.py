@@ -115,9 +115,24 @@ def rotated_centers(rows, boxes):
                 yield i
 
 
-def align(ink, rows, boxes, *, existing=0):
+def align(ink, rows, boxes, *, existing=0, supplementary=0):
+    """Infer anchors without letting the recovered suffix move earlier labels."""
     if len(rows) != len(boxes):
         raise ValueError("unbound targets")
+    if not 0 <= supplementary <= len(rows) - existing:
+        raise ValueError("invalid supplementary count")
+    if not supplementary:
+        return _align(ink, rows, boxes, existing)
+    split = len(rows) - supplementary
+    # Supplementary labels can use all the evidence. Protect both original
+    # and previously discovered rows against new votes and competing edges.
+    joined = [dict(row) for row in rows[:split]] + rows[split:]
+    added = _align(ink, joined, boxes, existing)
+    kept = _align(ink, rows[:split], boxes[:split], existing)
+    return kept + [edit for edit in added if edit["index"] >= split]
+
+
+def _align(ink, rows, boxes, existing):
     repeated = grid_centers(ink, rows, boxes, existing)
     log = []
     for i, (row, box) in enumerate(zip(rows, boxes, strict=True)):
@@ -214,6 +229,30 @@ def align(ink, rows, boxes, *, existing=0):
             log.append(changes[i])
         changes[i].update(at=at, align="MIDDLE_CENTER", reason="rotated_group")
         rows[i].update(at=at, align="MIDDLE_CENTER")
+    from .sheet_rotated import infer
+
+    # A bank of equal-sized numbers centered inside individual table cells
+    # says little about the justification of labels on an adjacent strip.
+    witnesses = {90: [], 270: []}
+    for i, edit in changes.items():
+        angle = rows[i].get("rotation")
+        if (
+            angle in witnesses
+            and edit["reason"] in ("rotated_group", "column")
+            and edit["align"] == "MIDDLE_CENTER"
+        ):
+            witnesses[angle].append(boxes[i][2] - boxes[i][0])
+    for i, kind, reason in infer(ink, rows, boxes):
+        x, y, r, b = boxes[i]
+        if kind == "MIDDLE_CENTER":
+            cap = r - x
+            peers = witnesses[rows[i]["rotation"]]
+            if sum(abs(h - cap) <= max(3, cap / 5) for h in peers) < 2:
+                continue
+        baseline = r - 1 if rows[i]["rotation"] == 90 else x
+        at = [baseline if kind == "CENTER" else (x + r - 1) / 2, -(y + b - 1) / 2]
+        log.append(dict(index=i, prior=rows[i]["at"], at=at, align=kind, reason=reason))
+        rows[i].update(at=at, align=kind)
     log.sort(key=lambda edit: edit["index"])
     return log
 

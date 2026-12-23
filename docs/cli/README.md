@@ -1,5 +1,13 @@
 # Cader CLI User Guide
 
+## P3.14 (2026-12-24) · Local OCR retries and plot calibration
+
+Local PNG redraw reads up to 128 uncertain narrow labels at two widths. Candidates must pass stroke isolation, font matching and another local read. The recovery pass protects through-lines, ports, occupied labels and disputed identifiers. Inspect `recovery.local_recovered` and its `width_recovered` subset in `engine/final/*.text.json`. See `alignment` for rotated placement decisions. Recognition can degrade on compressed images.
+
+For source-bound `live-smoke --sheet-series` and `--vector-redraw`, Cader masks text and estimates a uniform plot scale and offset from surrounding lines. Sparse controls preserve the original window. A fresh AutoCAD print must improve overall F1 by at least 0.002 and preserve or improve mean F1 across measurable text windows. This changes the proof window only. DWG coordinates and user plot defaults stay intact. Local trials, rollback and reopen checks follow. Inspect `native/calibration.json` for original and trial measurements. The `before` and `after` fields in `report.json` measure the selected baseline and the reopened proof. Verify text and connections separately.
+
+Maintainers with the required local source manifest can also use the format below under `.cader/runs/p314-20261224/blind/`. Existing conversions cannot be replayed. See [P3.14 measurements](../development/2026-12-24-p314.md).
+
 ## P3.13 (2026-12-23) · Horizontal labels and a held-out drawing set
 
 PNG redraw checks numeric grids, column centers, flanking strokes and individual rules. It measures the ink bounds, width and baseline for eligible TrueType text. Inspect `alignment`, `metrics` and `recovery` in `engine/final/*.text.json` for placement changes and disputed identifiers. Context checks only reconsider supplied readings. Conflicting characters may remain unchanged. Inspect anchor accuracy and plotted appearance separately. [Measurements and limits](../development/2026-12-23-p313.md).

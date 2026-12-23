@@ -218,11 +218,16 @@ def respond(folder, name, commands):
     staging.rename(folder / (name + ".dat"))
 
 
-def feedback(folder, source, rows, targets, wait):
+def feedback(folder, source, rows, targets, wait, *, calibrate_page=False):
     """One bounded proposal round, with actual replotted evidence before accepting."""
     size = source.shape[::-1]
     wait("draft")
     draft = raster(folder, "draft", size)
+    window = (0.0, 0.0, 0.0)
+    if calibrate_page:
+        from .sheet_plot_calibration import calibrate
+
+        draft, window = calibrate(folder, source, draft, targets, wait)
     changes = list(islice(proposals(source, draft, rows, targets), 256))
     respond(folder, "changes", changes)
     wait("trial")
@@ -252,3 +257,4 @@ def feedback(folder, source, rows, targets, wait):
         rolled_back=len(rollback),
     )
     (folder / "changes.json").write_text(json.dumps(evidence, indent=2))
+    return window

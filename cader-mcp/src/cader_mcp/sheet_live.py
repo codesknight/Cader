@@ -158,6 +158,10 @@ def run(script, folder, console, mode, expected=None, on_plot=None):
         "proof.pdf",
         "draft.pdf",
         "draft.ready",
+        "window.dat",
+        "confirm.dat",
+        "calibrated.pdf",
+        "calibrated.ready",
         "trial.pdf",
         "trial.ready",
         "changes.dat",
@@ -249,7 +253,7 @@ def verify_entities(folder, rows, layout=False):
             raise ValueError("extra readback")
 
 
-def plot_page(width, height):
+def plot_page(width, height, *, variable=False):
     if (
         type(width) is not int
         or type(height) is not int
@@ -258,6 +262,13 @@ def plot_page(width, height):
         or width * height > 64_000_000
     ):
         raise ValueError("invalid sheet dimensions")
+    corners = f'"0,-{height}" "{width},0"'
+    if variable:
+        # The window centre is expressed in pixels, with Y inverted in CAD.
+        corners = (
+            f"(list (- wx (* {width / 2} ws)) (- (+ wy (* {height / 2} ws) {height}))) "
+            f"(list (+ {width} wx (* {width / 2} ws)) (- (* {height / 2} ws) wy))"
+        )
     return [
         '(setvar "BACKGROUNDPLOT" 0)',
         # Reopening at zoom extents brings snap targets close to the paper window.
@@ -267,7 +278,7 @@ def plot_page(width, height):
         '(command "_.-PLOT" "_Yes" "" "DWG To PDF.pc3" '
         '"ISO full bleed A3 (420.00 x 297.00 \\U+6BEB\\U+7C73)" "_Millimeters" '
         f'"{"_Landscape" if width >= height else "_Portrait"}" "_No" "_Window" '
-        f'"0,-{height}" "{width},0" "_Fit" "_Center" "_No" "." "_No" '
+        f'{corners} "_Fit" "_Center" "_No" "." "_No" '
         '"" "proof.pdf" "_No" "_Yes")',
     ]
 
@@ -290,16 +301,38 @@ def correction_script(page):
         "(entupd (handent h)))) (setq ok nil)) (setq next (read-line f)))) "
         "(setq i (1+ i))) (close ids) (close f) (if next (setq ok nil)))",
     ]
-    for name, reply in [("draft", "changes"), ("trial", "rollback")]:
-        script.extend(line.replace("proof.pdf", name + ".pdf") for line in plot_page(*page))
+
+    def handshake(name, reply):
         script.extend(
             [
                 f'(if ok (progn (close (open "{name}.ready" "w")) (setq n 0)))',
                 f'(while (and ok (< n 3000) (not (findfile "{reply}.dat"))) '
                 '(command "_.DELAY" 100) (setq n (1+ n)))',
-                f'(if (and ok (findfile "{reply}.dat")) (adjust "{reply}.dat") (setq ok nil))',
+                f'(if (not (findfile "{reply}.dat")) (setq ok nil))',
             ]
         )
+
+    script.extend(line.replace("proof.pdf", "draft.pdf") for line in plot_page(*page))
+    handshake("draft", "window")
+    # Numeric response only. Keep the command, plot device and files fixed.
+    script.append(
+        '(if ok (progn (setq wc (open "window.dat" "r") wx (atof (read-line wc)) '
+        "wy (atof (read-line wc)) ws (atof (read-line wc))) (close wc) "
+        "(if (or (> (abs wx) 10) (> (abs wy) 10) (> (abs ws) 0.002)) (setq ok nil))))"
+    )
+    command = plot_page(*page, variable=True)[-1].replace("proof.pdf", "calibrated.pdf")
+    script.append(f"(if (and ok (or (/= wx 0) (/= wy 0) (/= ws 0))) {command})")
+    handshake("calibrated", "changes")
+    script.extend(
+        [
+            '(if ok (progn (setq wc (open "confirm.dat" "r")) '
+            "(if (/= 1 (atof (read-line wc))) (setq wx 0.0 wy 0.0 ws 0.0)) (close wc) "
+            '(adjust "changes.dat")))',
+            "(if ok " + plot_page(*page, variable=True)[-1].replace("proof.pdf", "trial.pdf") + ")",
+        ]
+    )
+    handshake("trial", "rollback")
+    script.append('(if ok (adjust "rollback.dat"))')
     return script
 
 
@@ -378,6 +411,7 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
             '(write-line (findfile "txt.shx") chk) (close chk)))'
         )
     on_plot = None
+    window = (0.0, 0.0, 0.0)
     if ink is not None:
         from .sheet_feedback import feedback
 
@@ -386,7 +420,8 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
         drawing[-2:-2] = correction_script(page)
 
         def on_plot(wait):
-            feedback(folder, ink, rows, data["label_targets"], wait)
+            nonlocal window
+            window = feedback(folder, ink, rows, data["label_targets"], wait, calibrate_page=True)
 
     run(drawing, folder, console, "draw", on_plot=on_plot)
     dwg = folder / "result.dwg"
@@ -431,7 +466,10 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
         ]
     )
     if page:
-        script.extend(plot_page(*page))
+        if ink is not None:
+            dx, dy, scale = window
+            script.append(f"(setq wx {number(dx)} wy {number(dy)} ws {scale:.8f})")
+        script.extend(plot_page(*page, variable=ink is not None))
     script.extend(font_checks)
     run(script, folder, console, "verify", True)
     check_native(folder, data.get("fonts", {}))
@@ -465,11 +503,13 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
         final = raster(folder, "proof", page)
         findings = rank(ink, final, data["label_targets"])
         (folder / "inspection.json").write_text(json.dumps(findings))
-        draft = raster(folder, "draft", page)
+        calibration = json.loads((folder / "calibration.json").read_bytes())
+        draft = raster(folder, "calibrated" if calibration["accepted"] else "draft", page)
         updates = json.loads((folder / "changes.json").read_bytes())
         retained = accepted(ink, draft, final, updates["accepted"])
         result = coverage(ink, final)
         report.update(
+            calibration=calibration,
             before=updates["before"],
             after=result,
             proposed=len(updates["proposed"]),

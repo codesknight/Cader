@@ -111,7 +111,7 @@ def adjudicate(glyph, turn, value, alternate, labels, box):
     return True
 
 
-def restore(ink, used, records, labels, targets, *, discovered=(), second=()):
+def restore(ink, used, records, labels, targets, *, discovered=(), second=(), rereads=()):
     blocked = [
         r["bounds"]
         for r in records
@@ -277,4 +277,12 @@ def restore(ink, used, records, labels, targets, *, discovered=(), second=()):
         audit["discovered" if id(t) in new_ids else "previous"] += 1
         audit["single"] += int(single)
         audit["near_rule"] += int(separated)
+    # Keep accepted masks and all disputed regions out of the local reread.
+    from .sheet_recovery import rescue
+
+    rows.extend(rescue(ink, used, protected, [*labels, *discovered], targets, second, audit))
+    if rereads:
+        new = rescue(ink, used, protected, rereads, targets, second, audit)
+        audit["width_recovered"] += len(new)
+        rows.extend(new)
     return rows, audit
