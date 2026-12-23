@@ -10,6 +10,7 @@ import numpy as np
 
 from .sheet_benchmark import load_sheet
 from .sheet_calibration import separate
+from .sheet_dense import dense_windows
 from .sheet_specialist import recognize
 
 LIMIT = 120
@@ -266,13 +267,13 @@ def fine_windows(ink, covered):
     return read_candidates(clean, candidates)
 
 
-def discover(inputs, item, prior):
-    if prior["source"] != item:
-        raise ValueError("wrong OCR source")
-    cv2.setNumThreads(1)
-    ink = load_sheet(inputs, item)
+def initial_passes(ink, prior):
     if "discovery" in prior:
         original = prior["discovery"]
+        # sheet_retry.combine always seals a complete discovery with "second",
+        # even when there were no external opinions to attach.
+        if "second" in prior:
+            return original
     else:
         clean = separate(ink, 61)
         candidates = windows(clean, ink - clean, excluded(ink.shape, prior))
@@ -284,12 +285,28 @@ def discover(inputs, item, prior):
     return original + additions
 
 
+def discover(inputs, item, prior):
+    if prior["source"] != item:
+        raise ValueError("wrong OCR source")
+    cv2.setNumThreads(1)
+    ink = load_sheet(inputs, item)
+    original = initial_passes(ink, prior)
+    covered = excluded(ink.shape, dict(prior, discovery=original))
+    clean, candidates = dense_windows(ink, covered)
+    return original + read_candidates(clean, candidates)
+
+
 def work(job):
-    inputs, prior, out, item = job
+    inputs, prior, out, item = job[:4]
+    merged = job[4] if len(job) == 5 else None
     name = item["id"] + ".json"
-    rows = discover(inputs, item, json.loads((prior / name).read_bytes()))
+    evidence = json.loads((prior / name).read_bytes())
+    rows = discover(inputs, item, evidence)
     with (out / name).open("x", encoding="utf8") as stream:
         json.dump(dict(source=item, local=rows), stream)
+    if merged:
+        with (merged / name).open("x", encoding="utf8") as stream:
+            json.dump(dict(evidence, discovery=rows), stream)
     return (
         item["id"],
         len(rows),
@@ -303,9 +320,16 @@ if __name__ == "__main__":
     for key in ("inputs", "prior", "out"):
         parser.add_argument(key, type=Path)
     parser.add_argument("--workers", type=int, choices=(1, 2), default=1)
+    parser.add_argument(
+        "--merged", type=Path, help="Also write original OCR fields with appended discovery"
+    )
     args = parser.parse_args()
     items = list(map(json.loads, (args.inputs / "manifest.jsonl").read_bytes().splitlines()))
     args.out.mkdir(parents=True, exist_ok=False)
+    if args.merged:
+        args.merged.mkdir(parents=True, exist_ok=False)
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
-        for result in pool.map(work, [(args.inputs, args.prior, args.out, t) for t in items]):
+        for result in pool.map(
+            work, [(args.inputs, args.prior, args.out, t, args.merged) for t in items]
+        ):
             print(*result, flush=True)

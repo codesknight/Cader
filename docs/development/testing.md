@@ -1465,3 +1465,7 @@ d719c6e 的 CI [49641278022](https://github.com/codesknight/Cader/actions/runs/4
 ## P3.12 工程文字定位与字体兼容性
 
 2026-12-23 / [#39](https://github.com/codesknight/Cader/issues/39) / Milestone 3。pnpm typecheck、pnpm test（2,123）、pnpm smoke 通过。uv run --project cader-mcp --no-sync 执行 ruff check cader-mcp、ruff format --check cader-mcp（130 文件）、pytest -q cader-mcp/tests（472）及 cader-mcp smoke 均通过。50 张离线、8 张本机、3 张旧图副本、独立 MTEXT、缺字体和齐全对照、真实单图 Agent 与局部模型复验分开记录。未跑上游完整 app profile。[P3.12 评测](2026-12-23-p312.md)
+
+## P3.13 工程文字对齐与识别精度
+
+2026-12-23 / [#40](https://github.com/codesknight/Cader/issues/40) / Milestone 3。pnpm typecheck、pnpm test（2,123）、pnpm smoke 通过。uv run --project cader-mcp --no-sync 执行 ruff check cader-mcp、ruff format --check cader-mcp（137 文件）、pytest -q cader-mcp/tests（497）及 cader-mcp smoke 通过。50 张本地回归、7 张冻结双版盲测、20 张新版真实 AutoCAD 复开。未调用付费模型、未运行上游完整 app profile。[P3.13 评测](2026-12-23-p313.md)

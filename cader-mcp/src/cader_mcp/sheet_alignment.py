@@ -193,6 +193,19 @@ def align(ink, rows, boxes, *, existing=0):
         row.update(align=kind, at=at)
     # Keep a single edit per entity, including upgrades from a baseline CENTER.
     changes = {edit["index"]: edit for edit in log}
+    from .sheet_horizontal import horizontal_centers
+
+    for i, kind, reason in horizontal_centers(ink, rows, boxes):
+        x, y, r, b = boxes[i]
+        if kind == "BOTTOM_CENTER":
+            anchor_y = b - 1 + round(rows[i]["height"] * 0.2, 4)
+        elif kind == "TOP_CENTER":
+            anchor_y = y
+        else:
+            anchor_y = (y + b - 1) / 2 if kind == "MIDDLE_CENTER" else b - 1
+        at = [(x + r - 1) / 2, -anchor_y]
+        log.append(dict(index=i, prior=rows[i]["at"], at=at, align=kind, reason=reason))
+        rows[i].update(at=at, align=kind)
     for i in rotated_centers(rows, boxes):
         x, y, r, b = boxes[i]
         at = [(x + r - 1) / 2, -(y + b - 1) / 2]
@@ -209,6 +222,9 @@ def origin(row, w, h):
     """Top-left preview coordinates for an upright rendered glyph subsequently rotated."""
     left, up = row["at"]
     turn = row.get("rotation", 0)
+    if row.get("align") in ("TOP_CENTER", "BOTTOM_CENTER") and not turn:
+        y = -up if row["align"] == "TOP_CENTER" else -up - h + 1 - row["height"] * 0.2
+        return round(left - (w - 1) / 2), round(y)
     if row.get("align") == "MIDDLE_CENTER":
         return round(left - ((h if turn else w) - 1) / 2), round(-up - ((w if turn else h) - 1) / 2)
     if row.get("align") == "CENTER":
@@ -220,6 +236,6 @@ def origin(row, w, h):
 
 def placement(entity):
     mode, anchor, _ = entity.get_placement()
-    if mode.name not in ("LEFT", "CENTER", "MIDDLE_CENTER"):
+    if mode.name not in ("LEFT", "CENTER", "MIDDLE_CENTER", "TOP_CENTER", "BOTTOM_CENTER"):
         raise ValueError("unsupported text placement")
     return list(anchor)[:2], ({} if mode.name == "LEFT" else {"align": mode.name})

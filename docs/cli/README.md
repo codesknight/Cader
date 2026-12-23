@@ -1,5 +1,17 @@
 # Cader CLI User Guide
 
+## P3.13 (2026-12-23) · Horizontal labels and a held-out drawing set
+
+PNG redraw checks numeric grids, column centers, flanking strokes and individual rules. It measures the ink bounds, width and baseline for eligible TrueType text. Inspect `alignment`, `metrics` and `recovery` in `engine/final/*.text.json` for placement changes and disputed identifiers. Context checks only reconsider supplied readings. Conflicting characters may remain unchanged. Inspect anchor accuracy and plotted appearance separately. [Measurements and limits](../development/2026-12-23-p313.md).
+
+The following maintainer command prepares inputs in the existing P0, P1 and P2 evaluation workspace on Windows. It needs Simplified Chinese AutoCAD 2026 and the Python environment described below.
+
+```powershell
+pnpm live-smoke --blind-dxf .cader/runs/p313-20261223/blind/batch.json --authorize-write
+```
+
+Place the JSON manifest under the private blind directory above. Set `root` to the trusted dataset's absolute local path and `drawings` to 1–40 unique DWG SHA-256 strings eligible under the source split. The command converts hash-checked private copies locally without model calls. Check `converted/<digest>/source.dxf` and its `converted.json` receipt. Existing directories are preserved. A missing write authorization, invalid input or any unconfirmed conversion produces a nonzero exit status.
+
 ## P3.12 (2026-12-23) · Audit a DWG and repair fonts in a copy
 
 Use the Python environment and private font bundle described below on Windows with Simplified Chinese AutoCAD 2026. Run `pnpm cader fonts scan` once to refresh legacy SHX and BIGFONT coverage. Use trusted local DWGs only. The offline commands support common revisions from AC1014 through AC1032 up to 128 MiB.

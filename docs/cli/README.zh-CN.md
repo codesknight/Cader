@@ -1,5 +1,17 @@
 # Cader CLI 使用手册
 
+## P3.13 (2026-12-23) · 水平文字与独立工程盲测
+
+PNG 重绘会自动检查水平数字表格、列中心、两侧笔画及单侧表线，对部分 TrueType 文字测量字形边距、字宽和基线。查看 `engine/final/*.text.json` 的 `alignment`、`metrics` 和 `recovery` 可追溯每次定位调整和编号分歧。上下文复核只检查已取得的候选，遇到数字或字母冲突可能保留原读法。位置匹配与打印效果须分开验收。[实测与限制](../development/2026-12-23-p313.md)。
+
+以下命令仅供维护者在已有 P0、P1、P2 数据的 Windows 评测工作区准备新盲测输入。需要简体中文 AutoCAD 2026 及下节 Python 环境。
+
+```powershell
+pnpm live-smoke --blind-dxf .cader/runs/p313-20261223/blind/batch.json --authorize-write
+```
+
+清单须位于上述私有盲测目录。`root` 为本机可信数据集的绝对路径，`drawings` 为 1 至 40 个不重复、可通过独立性初筛的 DWG SHA-256 字符串。仅转换已核对摘要的私有副本，不调用模型。输出存放在 `converted/<摘要>/source.dxf`，同时核对 `converted.json`。不覆盖已有目录。缺少写入授权、输入不合格或任一转换未确认时返回非零状态，请检查私有回执。
+
 ## P3.12 (2026-12-23) · 已有 DWG 的字体检查与副本修复
 
 在安装简体中文 AutoCAD 2026 的 Windows 上，使用下节的 Python 环境和私有字体包。旧包执行一次 `pnpm cader fonts scan` 可重建旧式 SHX 和 BIGFONT 索引。以下命令只在本机运行，适用于可信的本地 DWG，支持从 AC1014 至 AC1032 的常用版本，文件上限 128 MiB。

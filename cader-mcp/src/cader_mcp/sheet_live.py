@@ -12,6 +12,8 @@ import uuid
 from collections import Counter
 from pathlib import Path
 
+VERTICAL = {"CENTER": 0, "BOTTOM_CENTER": 1, "MIDDLE_CENTER": 2, "TOP_CENTER": 3}
+
 
 def number(value):
     if type(value) not in (int, float) or not math.isfinite(value) or abs(value) > 100000:
@@ -84,14 +86,16 @@ def entity(row):
         if kind == "TEXT":
             angle = math.radians(row.get("rotation", 0))
             align = row.get("align")
-            if align not in (None, "CENTER", "MIDDLE_CENTER"):
+            if align is not None and (
+                align not in VERTICAL or (VERTICAL[align] in (1, 3) and row.get("rotation", 0))
+            ):
                 raise ValueError("invalid justification")
             justify = ""
             vertical = ""
             if align:
                 x, y = row["at"]
                 justify = f"(72 . 1)(11 {number(x)} {number(y)} 0.0)"
-                vertical = f"(73 . {2 if align == 'MIDDLE_CENTER' else 0})"
+                vertical = f"(73 . {VERTICAL[align]})"
             attrs = (
                 f'(100 . "AcDbText"){common}(41 . {number(row["factor"])})'
                 f'(50 . {number(angle)}){justify}(100 . "AcDbText"){vertical}'
@@ -235,7 +239,7 @@ def verify_entities(folder, rows, layout=False):
                     close(row["factor"])
                     if aligned:
                         close(int("align" in row))
-                        close(2 if row.get("align") == "MIDDLE_CENTER" else 0)
+                        close(VERTICAL[row["align"]] if "align" in row else 0)
                 points = [row["at"]]
             for x, y in points:
                 close(x)

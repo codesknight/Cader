@@ -7,7 +7,7 @@ import numpy as np
 
 from .sheet_fonts import fit, fit_hz
 from .sheet_glyph_verify import verify
-from .sheet_identifier import verify_identifier
+from .sheet_identifier import verify_context, verify_identifier
 from .source_index import overlap
 
 
@@ -159,20 +159,32 @@ def restore(ink, used, records, labels, targets, *, discovered=(), second=()):
             and max(h, w) <= 940
         ):
             continue
+        disputed_id = (
+            opinion is not None
+            and opinion["text"] != value
+            and any(c.isdigit() for c in value + opinion["text"])
+        )
         if used[y:b, x:r].sum() > w * h * 0.015:
+            if disputed_id:
+                audit["id_context_occupied"] += 1
             continue
         item = isolate(ink, used, [x, y, r, b])
         if not item:
+            if disputed_id:
+                audit["id_context_isolation"] += 1
             audit["unsupported"] += 1
             continue
         box, glyph, separated = item
         if any(overlap(box, p) > 0 for p in protected):
+            if disputed_id:
+                audit["id_context_protected"] += 1
             audit["protected"] += 1
             continue
         left, top, right, bottom = box
         vertical = t.get("angle") == 90 or (not single and h > 1.32 * w)
         decision = None
         verified = None
+        context = None
         if opinion:
             if value == opinion["text"]:
                 decision = "confirmed"
@@ -183,6 +195,21 @@ def restore(ink, used, records, labels, targets, *, discovered=(), second=()):
                         verified = verify_identifier(
                             ink, box, glyph, opinion["angle"], value, opinion["text"], labels
                         )
+                    if not verified and disputed_id:
+                        if separated:
+                            context = "rule"
+                        else:
+                            context, verified = verify_context(
+                                ink,
+                                glyph,
+                                [x, y, r, b],
+                                opinion["angle"],
+                                value,
+                                opinion["text"],
+                                labels,
+                                audit,
+                            )
+                        audit["id_context_" + context] += 1
                     if not verified:
                         audit["abstained"] += 1
                         continue
@@ -198,7 +225,7 @@ def restore(ink, used, records, labels, targets, *, discovered=(), second=()):
                 best = fit_hz(oriented, value)
             else:
                 options = (
-                    fit(oriented, value, styles=("CADER_TXT",))
+                    fit(oriented, value, styles=(verified["style"],))
                     if verified
                     else fit(oriented, value)
                 )
@@ -243,6 +270,8 @@ def restore(ink, used, records, labels, targets, *, discovered=(), second=()):
             audit[decision] += 1
         if verified:
             audit["glyph_verified"] += 1
+            if context == "supported":
+                audit["id_context_emitted"] += 1
             if verified["style"] == "CADER_TXT":
                 audit["identifier_verified"] += 1
         audit["discovered" if id(t) in new_ids else "previous"] += 1

@@ -162,6 +162,7 @@ def redraw(job):
 
     residual = ink.copy()
     texts = []
+    measured = []
     companions = {}
     if ocr:
         from .sheet_text import select_text
@@ -206,9 +207,11 @@ def redraw(job):
             alignment = []
             if "discovery" in proposals:
                 from .sheet_alignment import align
+                from .sheet_metrics import calibrate
 
                 alignment = align(ink, texts, targets, existing=len(original))
                 selections.extend(apply_bigfont(ink, texts, targets))
+                measured = calibrate(texts, targets)
                 companions = dxf_style(doc, texts, out)
             for style in {s["style"] for s in texts if "style" in s} - {"CADER_HZ"}:
                 doc.styles.add(style, font=OUTPUT_STYLES[style])
@@ -219,6 +222,7 @@ def redraw(job):
                 corrections=corrections,
                 recovery=audit,
                 alignment=alignment,
+                metrics=measured,
             )
             (out / (key + ".text.json")).write_text(json.dumps(evidence), encoding="utf8")
         for row in texts:
@@ -393,7 +397,13 @@ def redraw(job):
             quality_accepted=False,
         )
         (out / (key + ".semantic.json")).write_text(json.dumps(report))
-        for label in texts:
+        calibrated = {edit["index"] for edit in measured}
+        for i, label in enumerate(texts):
+            if i in calibrated:
+                from .sheet_metrics import paint
+
+                if paint(readback, label):
+                    continue
             paint_text(readback, label)
     if ocr:
         if text_index != len(texts):
