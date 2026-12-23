@@ -12,6 +12,7 @@ export const Session = z.object({ version: z.literal(1), id: z.string().regex(/^
   qualityReview:z.object({version:z.literal(1),task_id:z.string(),manifest_sha256:z.string().regex(/^[a-f0-9]{64}$/),artifact:z.object({path:z.string(),sha256:z.string().regex(/^[a-f0-9]{64}$/)}).strict(),source_sha256:z.string().nullable(),image_sha256:z.string().nullable(),at:z.string(),comment:z.string().max(800),receipt_path:z.string(),scope:z.literal('delivered_DWG_only'),source:z.literal('interactive_user_confirmation')}).strict().nullable().default(null),
   visualPolicy:z.enum(['auto','always']).default('auto'),
   redrawTask:z.object({request:z.string().max(24000),image:z.object({path:z.string(),sha256:z.string().regex(/^[a-f0-9]{64}$/),width:z.int().positive(),height:z.int().positive()}).strict(),outputPath:z.string(),freshDrawing:z.literal(true),qualityRun:z.string().nullable().default(null)}).strict().nullable().default(null),
+  vectorRun:z.object({source:z.string().regex(/^[0-9a-f]{64}$/),summary:z.string().max(4000)}).strict().optional(),
   pendingRedrawRequest:z.string().max(24000).nullable().default(null),
   summary: z.string().max(12000), contextFrom: z.int().nonnegative(),
   messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(100000),

@@ -24,6 +24,8 @@ def raster(folder, name, size):
         [
             renderer,
             "-singlefile",
+            # Portrait A3 is encoded as a landscape page with /Rotate 270.
+            "-scale-dimension-before-rotation",
             "-scale-to-x",
             str(w),
             "-scale-to-y",

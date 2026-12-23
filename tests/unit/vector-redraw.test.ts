@@ -31,6 +31,30 @@ const synthetic:Batch=async(_root,dir)=>{
 test('vector redraw denies missing authorization before touching a path',async()=>{
   await assert.rejects(runVectorRedraw(root,{image:'absent.png',authorizeWrite:false}),/USAGE_ERROR/);
 });
+
+test('62 MP sheet remains outside ordinary image permissions',async()=>{
+  const {readPng}=await import('@cader/config');
+  const file=await input();
+  const header=Buffer.alloc(33);
+  Buffer.from('89504e470d0a1a0a','hex').copy(header);
+  header.write('IHDR',12);
+  header.writeUInt32BE(9362,16);
+  header.writeUInt32BE(6622,20);
+  await writeFile(file.image,header);
+  await assert.rejects(readPng(root,file.image),/oversized/);
+  assert.deepEqual(await readPng(root,file.image,'sheet'),header);
+  header.writeUInt32BE(9999,16);
+  await writeFile(file.image,header);
+  await assert.rejects(readPng(root,file.image,'sheet'),/oversized/);
+});
+
+test('late denial, changed source and mixed review/write are rejected',async()=>{
+  const image=await input();
+  const never=async()=>assert.fail('No external calls');
+  await assert.rejects(runVectorRedraw(root,{...image,canWrite:()=>false},never,never),/BATCH_DENIED/);
+  await assert.rejects(runVectorRedraw(root,{...image,sourceSha:'changed'},never,never),/VECTOR_IMAGE_INVALID/);
+  await assert.rejects(runVectorRedraw(root,{...image,existing:'batch'},never,never),/USAGE_ERROR/);
+});
 test('local-only mode cannot start a model or accept visual quality',async()=>{
   const result=await runVectorRedraw(root,{...await input(),localOnly:true},async()=>assert.fail(),synthetic);
   assert.equal(result.ok,true);

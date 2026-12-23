@@ -151,3 +151,81 @@ def repair(model, source, drawn, graph, emit):
                 emit("REPAIR", path, False, 1)
             log.append(dict(kind=kind, at=[x, y], added=len(paths)))
     return log
+
+
+def port_stubs(ink, drawn, record):
+    """Recover a retracted symbol tip from a measured port in its inward direction."""
+    left, top, right, bottom = record["bounds"]
+    for port in record["ports"]:
+        start = np.asarray(port["start"], np.int32)
+        delta = start - np.asarray(port["end"], np.int32)
+        if np.count_nonzero(delta) != 1:
+            continue
+        step = np.sign(delta)
+        # Require the first missing interval to terminate at actual body ink.
+        gap = []
+        for k in range(8):
+            x, y = (start + k * step).tolist()
+            if not (left <= x < right and top <= y < bottom and ink[y, x]):
+                break
+            if not drawn[y, x]:
+                gap.append([x, y])
+            elif gap:
+                path = np.array([start, [x, y]], np.int32)
+                cv2.polylines(drawn, [path], False, 1, 1)
+                yield path
+                break
+
+
+def restore_routes(source, drawn, records, graph, expected, emit, excluded):
+    """Trial each broken source network separately, keeping only verified improvements."""
+    from .sheet_semantics import compare, network
+
+    diff = compare(expected, network(drawn, records, graph))
+    log = []
+    for net in expected["nets"]:
+        affected = {p for pair in diff["missing"] for p in pair}
+        if not affected.intersection(net["ports"]):
+            continue
+        additions = []
+        for i in net["wires"]:
+            a, b = expected["wires"][i]
+            if continuous(drawn, a, b) or not continuous(source, a, b):
+                continue
+            x, y = a
+            u, v = b
+            # Wires in a source network run in increasing axial order, never across bodies.
+            if not (x <= u and y <= v and (x == u) != (y == v)):
+                continue
+            roi = np.s_[y : v + 1, x : u + 1]
+            missing = drawn[roi].ravel() == 0
+            for first, last in np.flatnonzero(np.diff(np.r_[False, missing, False])).reshape(-1, 2):
+                if last - first > 96 or excluded[roi].ravel()[first:last].any():
+                    continue
+                step = np.sign(np.subtract(b, a))
+                path = np.array([a + first * step, a + (last - 1) * step], np.int32)
+                additions.append((i, path))
+        if not additions or len(additions) > 512:
+            continue
+        # The candidate paths consist exclusively of absent source-supported pixels.
+        for _, path in additions:
+            cv2.polylines(drawn, [path], False, 1, 1)
+        after = compare(expected, network(drawn, records, graph))
+        if not (
+            set(after["missing"]) < set(diff["missing"])
+            and set(after["unexpected"]) <= set(diff["unexpected"])
+        ):
+            for _, path in additions:
+                cv2.polylines(drawn, [path], False, 0, 1)
+            continue
+        for i, path in additions:
+            # Avoid zero-length CAD entities by a subpixel span along the measured axis.
+            if np.array_equal(*path):
+                a, b = expected["wires"][i]
+                step = np.sign(np.subtract(b, a))
+                path = path.astype(float)
+                path[1] += 0.25 * (step if not np.array_equal(path[0], b) else -step)
+            emit("REPAIR", path, False, 1)
+            log.append(dict(kind="route", wire=i, path=path.tolist()))
+        diff = after
+    return log

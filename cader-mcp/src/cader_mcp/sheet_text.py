@@ -104,6 +104,7 @@ def select_text(ink, records, labels, enhanced=False, targets=None):
         used[y - 3 : b + 3, x - 3 : r + 3] |= mask
     if enhanced:
         result.extend(recover_labels(ink, used, protected, labels, targets))
+        result.extend(compact_labels(ink, used, protected, labels, targets))
     return result, used
 
 
@@ -232,3 +233,114 @@ def paint_text(canvas, row):
         left = max(0, left)
     view = canvas[top : top + h, left : left + w]
     view |= pixels[: view.shape[0], : view.shape[1]]
+
+
+def compact_labels(ink, used, protected, labels, targets):
+    """Rescue compressed annotations only when a measured glyph fit supports them."""
+    from .sheet_semantics import designator
+
+    for label in sorted(labels, key=lambda t: -t["score"]):
+        text = label["text"]
+        chinese = any("\u3400" <= ch <= "\u9fff" for ch in text)
+        tag = designator(text)
+        if (
+            not 1 <= len(text) <= 48
+            or not text.isprintable()
+            or any(ch in '{}\\%"' or ord(ch) > 65535 for ch in text)
+        ):
+            continue
+        single = len(text) == 1
+        if single and not chinese:
+            continue
+        if label["score"] < (0.99 if single else 0.92 if tag else 0.95 if chinese else 0.98):
+            continue
+        q = np.asarray(label["quad"])
+        x, y = q.min(0).tolist()
+        r, b = (q.max(0) + 1).tolist()
+        w, h = r - x, b - y
+        if not (
+            6 <= x < r < ink.shape[1] - 6
+            and 6 <= y < b < ink.shape[0] - 6
+            and 8 <= min(w, h) <= 112
+            and max(w, h) <= 1000
+        ):
+            continue
+        if not (tag or chinese or (text.isalnum() and min(w, h) <= 40)):
+            continue
+        if used[y:b, x:r].any() or any(overlap([x, y, r, b], p) > 0 for p in protected):
+            continue
+        roi = np.s_[y - 6 : b + 6, x - 6 : r + 6]
+        patch = ink[roi]
+        _, ids, stats, _ = cv2.connectedComponentsWithStats(patch)
+        keep = [
+            i
+            for i, (a, c, d, e, n) in enumerate(stats[1:].tolist(), 1)
+            if n >= 2
+            and a > 0
+            and c > 0
+            and a + d < w + 12
+            and c + e < h + 12
+            and 6 <= a + d / 2 < w + 6
+            and 6 <= c + e / 2 < h + 6
+            and max(d, e) < 2 * min(w, h)
+        ]
+        if len(keep) < max(1, len(text) * 0.45):
+            continue
+        mask = np.isin(ids, keep).astype(np.uint8)
+        a, c, d, e = cv2.boundingRect(mask)
+        if d < 0.54 * w or e < 0.52 * h or min(d, e) < 6 or not 0.05 < mask.sum() / (d * e) < 0.65:
+            continue
+        if np.any(mask & used[roi]) or np.any((patch - mask)[c : c + e, a : a + d]):
+            continue
+        # A single large ideograph is often part of a stacked heading. Keep its ink:
+        # without the rest of the line we cannot infer font bearings or baseline.
+        if single and max(d, e) > 0.02 * min(ink.shape):
+            continue
+        glyph = mask[c : c + e, a : a + d]
+        vertical = e > 1.35 * d and not single
+        if vertical:
+            glyph = np.rot90(glyph)
+        gh, gw = glyph.shape
+        font = face()
+        origin, t, u, v = font.getbbox(text)
+        cap = font.getbbox("H")
+        factor = gw * (v - t) / max(1, gh * (u - origin))
+        if not 0.32 <= factor <= 1.75:
+            continue
+        row = dict(
+            type="TEXT",
+            value=text,
+            layer="LABELS",
+            at=[0, 1 - gh],
+            height=round(gh * (cap[3] - cap[1]) / max(1, v - t), 3),
+            factor=round(factor, 4),
+        )
+        sample = np.zeros_like(glyph, order="C")
+        paint_text(sample, row)
+
+        # Independent pixel agreement in both directions rejects nearby wire strokes.
+        def support(view, sample=sample):
+            k = np.ones((3, 3), np.uint8)
+            return min(
+                float((sample & cv2.dilate(view, k)).sum() / max(1, sample.sum())),
+                float((view & cv2.dilate(sample, k)).sum() / max(1, view.sum())),
+            )
+
+        normal = support(glyph)
+        reverse = support(glyph[::-1, ::-1]) if vertical else 0
+        if max(normal, reverse) < (0.69 if single else 0.53 if tag else 0.6):
+            continue
+        left, top = x - 6 + a, y - 6 + c
+        if vertical:
+            if abs(normal - reverse) < 0.025:
+                continue
+            row.update(
+                rotation=270 if normal > reverse else 90,
+                at=[left, -top] if normal > reverse else [left + d - 1, -(top + e - 1)],
+            )
+        else:
+            row["at"] = [left, -(top + e - 1)]
+        used[roi] |= mask
+        if targets is not None:
+            targets.append([left, top, left + d, top + e])
+        yield row

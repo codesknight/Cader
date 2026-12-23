@@ -161,14 +161,14 @@ def run(script, folder, console, mode, expected=None, on_plot=None):
                 if on_plot:
 
                     def wait(name):
-                        deadline = time.monotonic() + 180
+                        deadline = time.monotonic() + 600
                         while not (folder / (name + ".ready")).exists():
                             if process.poll() is not None or time.monotonic() > deadline:
                                 raise RuntimeError("plot handshake failed")
                             time.sleep(0.1)
 
                     on_plot(wait)
-                process.wait(timeout=240)
+                process.wait(timeout=600)
             except BaseException:
                 if process.poll() is None:
                     process.kill()
@@ -224,6 +224,9 @@ def plot_page(width, height):
         raise ValueError("invalid sheet dimensions")
     return [
         '(setvar "BACKGROUNDPLOT" 0)',
+        # Reopening at zoom extents brings snap targets close to the paper window.
+        '(setvar "OSMODE" 0)',
+        '(setvar "OSNAPCOORD" 1)',
         '(setvar "FILEDIA" 0)',
         '(command "_.-PLOT" "_Yes" "" "DWG To PDF.pc3" '
         '"ISO full bleed A3 (420.00 x 297.00 \\U+6BEB\\U+7C73)" "_Millimeters" '
@@ -254,7 +257,7 @@ def correction_script(page):
         script.extend(
             [
                 f'(if ok (progn (close (open "{name}.ready" "w")) (setq n 0)))',
-                f'(while (and ok (< n 1200) (not (findfile "{reply}.dat"))) '
+                f'(while (and ok (< n 3000) (not (findfile "{reply}.dat"))) '
                 '(command "_.DELAY" 100) (setq n (1+ n)))',
                 f'(if (and ok (findfile "{reply}.dat")) (adjust "{reply}.dat") (setq ok nil))',
             ]

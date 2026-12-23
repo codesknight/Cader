@@ -199,7 +199,7 @@ export async function loadSkills(root: string) {
 }
 
 /** Current attachment contract: bounded PNG inside the workspace, no implicit URL/file reads. */
-export async function readPng(root: string, path: string) {
+export async function readPng(root: string, path: string, mode?: 'sheet') {
   const target = await workspacePath(root, path);
   const info = await stat(target);
   if (!info.isFile() || info.size < 33 || info.size > 10 * 1024 * 1024)
@@ -208,7 +208,7 @@ export async function readPng(root: string, path: string) {
   if (data.length < 33 || data.length > 10 * 1024 * 1024
     || !data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
     || data.toString('ascii', 12, 16) !== 'IHDR' || !data.readUInt32BE(16) || !data.readUInt32BE(20)
-    || data.readUInt32BE(16) * data.readUInt32BE(20) > 40_000_000)
+    || data.readUInt32BE(16) * data.readUInt32BE(20) > (mode==='sheet'?64_000_000:40_000_000))
     throw new ConfigError('Unsupported or oversized PNG header');
   return data;
 }

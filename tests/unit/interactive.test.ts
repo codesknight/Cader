@@ -45,6 +45,49 @@ test('interactive selections, references, paths, sessions and checkpoints never 
   } finally { await f.cleanup(); }
 });
 
+test('plain PNG redraw uses one authorized batch and never replays on continue',async()=>{
+  const f=await setup();
+  let calls=0,other=0;
+  const chat=await InteractiveSession.create(f.root,f.root,async()=>{other++;throw Error('normal route');},
+    (async(_root:string,input:{canWrite:()=>boolean;localOnly:boolean;sourceSha:string;workspace:string})=>{
+      assert.ok(input.canWrite());
+      assert.equal(input.workspace,chat.state.workspace);
+      assert.equal(input.sourceSha,chat.state.references[0]!.sha256);
+      assert.equal(input.localOnly,true);
+      calls++;
+      return {ok:true,receipt:{verified_entities:123,retained:2},artifact:'private/result.dwg',mode:'local',reported_tokens:0};
+    }) as never);
+  try{
+    await chat.execute('/open draft.png');
+    assert.equal((await chat.execute('完整重绘这张图',{confirm:async()=>false})).error,true);
+    await chat.execute('/permissions read-only');
+    assert.equal((await chat.execute('完整重绘这张图',{confirm:async()=>true})).error,true);
+    assert.equal(calls,0);
+    await chat.execute('/permissions ask');
+    const result=await chat.execute('仅本机完整重绘这张图',{confirm:async message=>message.includes('仅在本机')});
+    assert.match(result.text,/123 个实体/);
+    assert.equal(calls,1);
+    assert.match((await chat.execute('继续')).text,/未重复/);
+    assert.equal(calls,1);
+    assert.equal(other,0);
+    await assert.rejects(chat.execute('把这张图重绘并保存为 example.dwg'),/normal route/);
+    assert.equal(other,1);
+  }finally{await chat.dispose();await f.cleanup();}
+});
+
+test('PNG batch checks the existing write barrier before approval',async()=>{
+  const f=await setup();
+  let calls=0;
+  await mkdir(join(f.root,'.cader/locks'),{recursive:true});
+  await writeFile(join(f.root,'.cader/locks/managed-write.json'),'{"frozen":true}');
+  const chat=await InteractiveSession.create(f.root,f.root,async()=>assert.fail(),async()=>assert.fail());
+  try{
+    const reply=await chat.execute('请完整重绘 @"drawing with space.png"',{confirm:async()=>{calls++;return true;}});
+    assert.equal(calls,0);
+    assert.match(reply.text,/冻结/);
+  }finally{await chat.dispose();await f.cleanup();}
+});
+
 test('real DSH turns receive prior dialogue, scoped model and domain; compaction has no tools and keeps archive', async () => {
   const f = await setup(); const previous = process.env.CADER_TUI_FIXTURE;
   process.env.CADER_TUI_FIXTURE = 'sk-no-network-tui';

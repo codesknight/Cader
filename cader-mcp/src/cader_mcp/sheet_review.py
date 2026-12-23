@@ -32,6 +32,10 @@ def labels(reference, entities, frames):
     boxes = np.asarray(frames).reshape(-1, 4)
     for i, ((text, [(x, y)]), meta) in enumerate(zip(expected, reference["labels"], strict=True)):
         categories = ["oriented"]
+        if 0 < meta.get("height", 0) * abs(reference["transform"][0]) <= 20:
+            categories.append("small")
+        if len(text) == 1 and "\u3400" <= text <= "\u9fff":
+            categories.append("single_chinese")
         if re.search(r"[\u3400-\u9fff]", text):
             categories.append("chinese")
         if designator(text):

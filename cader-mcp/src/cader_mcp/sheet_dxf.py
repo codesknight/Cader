@@ -166,7 +166,8 @@ def redraw(job):
         targets = []
         texts, used = select_text(ink, data["records"], proposals["labels"], semantic, targets)
         residual[used > 0] = 0
-        del used
+        if not semantic:
+            del used
         doc.layers.add("LABELS")
         doc.styles.add("CADER", font="simhei.ttf")
         for row in texts:
@@ -185,7 +186,9 @@ def redraw(job):
             counts[row["type"]] += 1
     leads = []
     if semantic:
-        from .sheet_repair import repair, repair_nets
+        from .sheet_repair import port_stubs, repair, repair_nets, restore_routes
+
+        stubs = []
         from .sheet_semantics import compare, identify, insert_body, network
 
         doc.layers.add("DEVICES")
@@ -224,6 +227,10 @@ def redraw(job):
                 closed,
                 s["width"],
             )
+        if body and semantic:
+            for stub in port_stubs(ink, drawn, rec):
+                body.append((stub, False, 1))
+                stubs.append(dict(kind="symbol_port", device=i, path=stub.tolist()))
         if body:
             device.update(insert_body(doc, rec, tags.get(i, {}).get("kind", "unknown"), body))
             counts["INSERT"] += 1
@@ -258,8 +265,10 @@ def redraw(job):
     if semantic:
         expected = network(ink, data["records"], graph)
         before = network(drawn, data["records"], graph)
-        edits = repair(model, ink, drawn, graph, emit)
+        edits = stubs + repair(model, ink, drawn, graph, emit)
         edits.extend(repair_nets(ink, drawn, data["records"], graph, expected, emit))
+        edits.extend(restore_routes(ink, drawn, data["records"], graph, expected, emit, used))
+        del used
         planned = drawn
     doc.saveas(path)
     model = doc = residual = drawn = None

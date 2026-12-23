@@ -25,9 +25,9 @@ export async function inspectCadImageBorder(path:string){
 }
 
 /** Low-bandwidth layout classification only. Geometry and review use the source. */
-export function sheetOverview(input:Buffer){
+export function sheetOverview(input:Buffer,edge:896|2304=896){
   return sharp(input,{limitInputPixels:64_000_000})
-    .resize(896,896,{fit:'inside',withoutEnlargement:true}).png().toBuffer();
+    .resize(edge,edge,{fit:'inside',withoutEnlargement:true}).png().toBuffer();
 }
 export async function prepareImageView(root: string, path: string, view: ImageView = {}) {
   const source = await readReferenceImage(root, path);

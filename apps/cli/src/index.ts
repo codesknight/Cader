@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 import { runHarnessSmoke, runLiveSmoke, runExecutionEvidenceSmoke, runExecutionSmoke, runReliabilitySmoke, runVisualSmoke, runFaultSmoke, runQualitySmoke, runTask, failureFromError, runControlledCad,
-  reconcileControlledCad, contractSchemas, validateAssessment, assessmentSchemas, CAD_DRAFT_REVISION, runVectorRedraw } from '@cader/profile';
+  reconcileControlledCad, contractSchemas, validateAssessment, assessmentSchemas, CAD_DRAFT_REVISION, InteractiveSession, runVectorRedraw } from '@cader/profile';
 import { recordSmoke } from './record.js';
 import { loadConfig, loadSkills, redactSecrets, workspacePath } from '@cader/config';
-import { readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { runTerminal } from './terminal.js';
 
 const command = process.argv[2];
-const usage = 'Cader CLI (permission: ask by default)\nexec "<task>" [--permissions read-only|ask|workspace-write|full-access] [--intent assess|redraw] [--mcp <local.yaml>] [--skill <name>] [--image <local.png|jpg>] [--crop x,y,w,h] [--rotate 0|90|180|270]\nredraw --image <sheet.png> --permissions workspace-write|full-access [--local-only] (Windows AutoCAD 2026, sends source and native plot to model unless local-only)\nexec --intent redraw requires an image, connected MCP and write permission; quality and DWG file verification are reported separately.\nskills list | skills show <name> [--resource <id>] | doctor | models | harness-smoke\nlive-smoke --vector-redraw <sheet.png> --authorize-write [--local-only] (Windows, one new DWG and native plot review)\nlive-smoke --verify-agent-save <quality-session-id> (Windows, independent readback of a saved copy)\nlive-smoke --sheet-redraw <private.cad.json> --authorize-write [--plot-size WxH] (Windows AutoCAD 2026 Core Console)\nlive-smoke --mcp <local.yaml> [--execution-evidence | --execution | --reliability | --faults | --visual | --quality [--task <request> | --image <file> --authorize-write] [--round-cad-budget <1..64>] | --image <file> --expected-image <json>]\ncad-contract\ncad-test --backend http --mcp <local.yaml> --plan <plan.json> --output .cader/artifacts/<name>.dwg [--authorize-write]\ncad-reconcile --run <managed-run-directory> --mcp <local.yaml>\nassessment-check --assessment <json> --expect <independent.json>';
+const usage = 'Cader CLI (permission: ask by default)\nexec "<task>" [--permissions read-only|ask|workspace-write|full-access] [--intent assess|redraw] [--mcp <local.yaml>] [--skill <name>] [--image <local.png|jpg>] [--crop x,y,w,h] [--rotate 0|90|180|270]\nredraw --image <sheet.png> --permissions workspace-write|full-access [--local-only] (Windows AutoCAD 2026, sends source and native plot to model unless local-only)\nexec --intent redraw requires an image, connected MCP and write permission; quality and DWG file verification are reported separately.\nskills list | skills show <name> [--resource <id>] | doctor | models | harness-smoke\nlive-smoke --review-sheet <private export directory> --image <authorized.png> --authorize-model (existing native result only)\nlive-smoke --chat-redraw <authorized.png> --authorize-write [--local-only]\nlive-smoke --sheet-series <private export directory> --inputs <private PNG manifest directory> --authorize-write [--wait-for-exports] (Windows, 1..50 local drawings)\nlive-smoke --vector-redraw <sheet.png> --authorize-write [--local-only] (Windows, one new DWG and native plot review)\nlive-smoke --verify-agent-save <quality-session-id> (Windows, independent readback of a saved copy)\nlive-smoke --sheet-redraw <private.cad.json> --authorize-write [--plot-size WxH] (Windows AutoCAD 2026 Core Console)\nlive-smoke --mcp <local.yaml> [--execution-evidence | --execution | --reliability | --faults | --visual | --quality [--task <request> | --image <file> --authorize-write] [--round-cad-budget <1..64>] | --image <file> --expected-image <json>]\ncad-contract\ncad-test --backend http --mcp <local.yaml> --plan <plan.json> --output .cader/artifacts/<name>.dwg [--authorize-write]\ncad-reconcile --run <managed-run-directory> --mcp <local.yaml>\nassessment-check --assessment <json> --expect <independent.json>';
 function flags(keys: string[], booleans: string[] = []) {
   const result = new Map<string, string>();
   const args = process.argv.slice(3);
@@ -40,6 +40,37 @@ try {
       authorizeWrite,localOnly:options.has('--local-only')});
     console.log(JSON.stringify(result,(key,value)=>key==='detail'?undefined:value,2));
     process.exitCode=result.ok?0:1;
+  } else if(command==='live-smoke'&&process.argv[3]==='--review-sheet'){
+    const options=flags(['--review-sheet','--image'],['--authorize-model']);
+    if(!options.has('--authorize-model'))throw Error('USAGE_ERROR');
+    loadEnvironment();
+    const report=await runVectorRedraw(process.cwd(),{image:options.get('--image')!,
+      existing:options.get('--review-sheet')!,authorizeWrite:false});
+    console.log(JSON.stringify(report,(k,v)=>k==='detail'?undefined:v,2));
+    process.exitCode=report.ok?0:1;
+  } else if(command==='live-smoke'&&process.argv[3]==='--chat-redraw'){
+    const options=flags(['--chat-redraw'],['--authorize-write','--local-only']);
+    if(!options.has('--authorize-write')||process.platform!=='win32')throw Error('USAGE_ERROR');
+    if(!options.has('--local-only'))loadEnvironment();
+    const parent=resolve('.cader/runs');
+    await mkdir(parent,{recursive:true});
+    const workspace=await mkdtemp(resolve(await workspacePath(process.cwd(),parent),'chat-sheet-'));
+    const chat=await InteractiveSession.create(process.cwd(),workspace);
+    try{
+      await chat.reference(resolve(options.get('--chat-redraw')!));
+      const reply=await chat.execute((options.has('--local-only')?'仅本机':'')+'完整重绘这张图',
+         {confirm:async text=>text.startsWith('整图矢量重绘')});
+      console.log(reply.text);
+      process.exitCode=reply.error||!chat.state.vectorRun?1:0;
+    }finally{await chat.dispose();}
+  } else if (command === 'live-smoke' && process.argv[3] === '--sheet-series') {
+    const options=flags(['--sheet-series','--inputs'],['--authorize-write','--wait-for-exports']);
+    if(!options.has('--authorize-write')||process.platform!=='win32')throw Error('USAGE_ERROR');
+    const child=spawnSync(resolve('cader-mcp/.venv/Scripts/python.exe'),
+      ['-I','-u','-m','cader_mcp.sheet_series',options.get('--inputs')!,options.get('--sheet-series')!,
+        '--authorize-write',...(options.has('--wait-for-exports')?['--wait-for-exports']:[])],
+      {windowsHide:true,stdio:['ignore','inherit','pipe']});
+    if(child.status!==0)throw Error('SHEET_SERIES_CHECK_PRIVATE_RECEIPTS');
   } else if (command === 'live-smoke' && process.argv[3] === '--verify-agent-save') {
     const session = flags(['--verify-agent-save']).get('--verify-agent-save')!;
     if (process.platform !== 'win32' || !/^quality-[0-9a-f-]{36}$/.test(session)) throw new Error('USAGE_ERROR');

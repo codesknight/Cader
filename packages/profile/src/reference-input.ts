@@ -1,7 +1,7 @@
 import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, resolve } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { readReferenceImage, workspacePath, sourceBodyMarginOverlapMax } from '@cader/config';
+import { readPng,readReferenceImage, workspacePath, sourceBodyMarginOverlapMax } from '@cader/config';
 import type { ReferenceObservationData,QualityPlan } from '@cader/config';
 
 export interface ReferenceTask {
@@ -9,6 +9,17 @@ export interface ReferenceTask {
   image: { path:string; sha256:string; width:number; height:number };
   outputPath: string;
   freshDrawing: true;
+}
+
+/** A plain, whole-sheet copy only. Never collapse edits, explicit paths or analysis into a batch. */
+export function vectorIntent(request:string,paths:string[]){
+  if(paths.length>1||paths.some(p=>!p.toLowerCase().endsWith('.png')))return;
+  const words=paths.reduce((s,p)=>s.replaceAll(p,''),request).replace(/[@"“”\s，。:：！!]/g,'');
+  const localOnly=/仅本机|仅本地|本地离线|不调用模型|localonly/i.test(words);
+  const text=words.replace(/仅本机|仅本地|本地离线|不调用模型|localonly/gi,'');
+  if(!/^(?:请)?(?:帮我)?(?:用矢量引擎|自动)?(?:根据|按照|按|把|将)?(?:这张|该|这份)?(?:参考图|原图|图片|图纸|工程图|电气图|图)?(?:完整|整图|全图|原样|自动)?(?:重绘|复现|临摹|重新绘制)(?:这张|该|这份)?(?:参考图|原图|图片|图纸|工程图|电气图|图|整张图纸|整图)?(?:(?:并)?(?:保存|交付|生成|输出)?(?:成|为)?(?:可编辑的?)?(?:CAD|DWG)(?:文件)?)?$/i.test(text)
+     && !/^(?:please)?(?:redraw|reproduce|trace)(?:this|the)?(?:image|sheet|drawing|diagram)?(?:as(?:an)?(?:editable)?dwg)?$/i.test(text))return;
+  return {localOnly};
 }
 const imageExtension = /\.(?:png|jpe?g)$/i;
 
@@ -30,13 +41,16 @@ export function wantsRedraw(text:string) {
 
 /** An explicitly selected external image is copied as an immutable asset. This
  * does not widen the workspace, shell scope or agent file access. */
-export async function importReferenceImage(workspace:string, path:string) {
+export async function importReferenceImage(workspace:string, path:string, mode?:'sheet') {
   const source=resolve(workspace,path);
   if(!imageExtension.test(source)||source.startsWith('\\\\'))throw new Error('LOCAL_REFERENCE_IMAGE_REQUIRED');
   const info=await lstat(source);
   if(!info.isFile()||info.isSymbolicLink()||info.size===0||info.size>64*1024*1024)throw new Error('REFERENCE_SIZE_OR_TYPE');
   const canonical=await realpath(source);
-  const image=await readReferenceImage(dirname(canonical),basename(canonical));
+  const sheet=mode==='sheet'&&extname(canonical).toLowerCase()==='.png'
+    ?await readPng(dirname(canonical),basename(canonical),'sheet'):undefined;
+  const image=sheet?{data:sheet,width:sheet.readUInt32BE(16),height:sheet.readUInt32BE(20)}
+    :await readReferenceImage(dirname(canonical),basename(canonical));
   const sha256=createHash('sha256').update(image.data).digest('hex');
   await mkdir(resolve(workspace,'.cader'),{recursive:true});
   const base=await workspacePath(workspace,'.cader');

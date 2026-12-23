@@ -19,7 +19,8 @@ import type { QualityResume } from './quality.js';
 import { qualityTaskContext } from './quality.js';
 import { acceptQualityByUser,userReviewStatus,userReviewCandidate } from './quality-acceptance.js';
 import { taskIntent } from './task-intent.js';
-import { importReferenceImage, referencedPaths, referenceOutput, wantsRedraw } from './reference-input.js';
+import { runVectorRedraw } from './vector-redraw.js';
+import { vectorIntent,importReferenceImage, referencedPaths, referenceOutput, wantsRedraw } from './reference-input.js';
 
 export const SLASH_COMMANDS = [
   ['/help', '命令与快捷键'], ['/open', '选择图片或DWG引用；CAD打开需后端能力'], ['/cd', '切换工作目录'],
@@ -48,20 +49,20 @@ export class InteractiveSession {
   execution: ExecutionSession;
   startupStatus = 'MCP 未配置；使用 /mcp use <配置>。';
   private constructor(readonly configRoot: string, workspace: string, readonly config: Awaited<ReturnType<typeof loadConfig>>,
-    readonly domains: z.infer<typeof Domains>['domains'], private readonly runner: TaskRunner) {
+    readonly domains: z.infer<typeof Domains>['domains'], private readonly runner: TaskRunner, private readonly vectorRunner:typeof runVectorRedraw) {
     const redaction = environmentRedactor(); this.secrets = redaction.secrets;
     this.clean = text => terminalText(redaction.clean(text));
     this.state = newSession(workspace, config.runtime.main_profile);
     this.execution = new ExecutionSession(workspace, join(workspace, '.cader/runs', `execution-${randomUUID()}`), this.clean);
     this.store = new SessionStore(configRoot, this.clean);
   }
-  static async create(configRoot: string, workspace = configRoot, runner: TaskRunner = runTask) {
+  static async create(configRoot: string, workspace = configRoot, runner: TaskRunner = runTask, vectorRunner:typeof runVectorRedraw=runVectorRedraw) {
     configRoot = await realpath(configRoot); workspace = await realpath(workspace);
     const config = await loadConfig(configRoot);
     const domains = Domains.parse(parseYaml(await readFile(join(configRoot, 'configs/domains/catalog.yaml'), 'utf8'))).domains;
     if (new Set(domains.map(domain => domain.id)).size !== domains.length) throw new Error('DOMAIN_DUPLICATE');
     if (!domains.some(domain => domain.id === 'general')) throw new Error('GENERAL_DOMAIN_REQUIRED');
-    const session = new InteractiveSession(configRoot, workspace, config, domains, runner);
+    const session = new InteractiveSession(configRoot, workspace, config, domains, runner,vectorRunner);
     try{await session.execution.loadPersistedBarrier();}catch{session.startupStatus='工作区历史屏障无法读取，写入已阻断；请检查原始审计。';}
     const local = join(configRoot, 'configs/mcp/AutoCAD.local.yaml');
     try {
@@ -85,7 +86,8 @@ export class InteractiveSession {
   async reference(path: string) {
     const extension = extname(path).toLowerCase();
     if(['.png','.jpg','.jpeg'].includes(extension)){
-      const ref=await importReferenceImage(this.state.workspace,path);
+      const ref=await importReferenceImage(this.state.workspace,path,'sheet');
+      if(this.state.vectorRun?.source!==ref.sha256)delete this.state.vectorRun;
       this.state.references=this.state.references.filter(value=>value.kind!=='image');
       this.state.references.push(ref);await this.store.save(this.state);return ref;
     }
@@ -181,7 +183,7 @@ export class InteractiveSession {
           return this.converse(saved.original_request,callbacks,saved as QualityResume);
         }
         case '/help': return { text: SLASH_COMMANDS.map(([key, description]) => `${key.padEnd(15)} ${description}`).join('\n')
-          + '\n\n自然语言持续对话 · @"路径含空格.png" 引用 · !dir 用户Shell\n“每次绘图都做视觉检查”保存会话偏好；“是否使用了视觉验证？”读取历史证据；“继续”安全重验当前质量任务。\nEsc/Ctrl+C 中断当前任务 · Tab 补全 · 上下键历史 · Ctrl+D 或 /exit 退出\n/quality显示实际DWG路径与文件交付状态；新COM交付在artifact-*目录，验收只读图不授予写权。\n/open DWG仅引用元数据，后端尚无任意DWG受控打开接口；/undo同样按能力拒绝。' };
+          + '\n\nWindows PNG 参考图：输入“完整重绘这张图”自动新建 DWG 并请求模型验收；“仅本机重绘这张图”不请求模型。\n自然语言持续对话 · @"路径含空格.png" 引用 · !dir 用户Shell\n“每次绘图都做视觉检查”保存会话偏好；“是否使用了视觉验证？”读取历史证据；“继续”安全重验当前质量任务。\nEsc/Ctrl+C 中断当前任务 · Tab 补全 · 上下键历史 · Ctrl+D 或 /exit 退出\n/quality显示实际DWG路径与文件交付状态；新COM交付在artifact-*目录，验收只读图不授予写权。\n/open DWG仅引用元数据，后端尚无任意DWG受控打开接口；/undo同样按能力拒绝。' };
         case '/exit': await this.store.save(this.state); await this.dispose(); return { text: `会话已保存：${this.state.id}`, exit: true };
         case '/context': return { text: JSON.stringify(this.context(), null, 2) };
         case '/status': return { text: `工作目录 ${this.state.workspace}\n模型 ${this.model.model} (${this.state.model})\nCAD 权限 ${this.state.permission}\n${await this.mcpProbe()}` };
@@ -189,7 +191,7 @@ export class InteractiveSession {
           if (!arg) return { text: this.state.workspace };
           const next = await realpath(resolve(this.state.workspace, arg)); if (!(await stat(next)).isDirectory()) throw new Error('NOT_A_DIRECTORY');
           await this.dispose(); this.execution = new ExecutionSession(next, join(next, '.cader/runs', `execution-${randomUUID()}`), this.clean);
-          this.state.workspace = next; this.state.references = []; this.state.redrawTask=null; this.state.pendingRedrawRequest=null; await this.store.save(this.state);
+          this.state.workspace = next; this.state.references = [];delete this.state.vectorRun; this.state.redrawTask=null; this.state.pendingRedrawRequest=null; await this.store.save(this.state);
           return { text: `工作目录 ${next}\n附件授权已清空；父Shell目录不变。` };
         }
         case '/model': {
@@ -300,6 +302,8 @@ export class InteractiveSession {
       await this.store.event(this.state,{kind:'task-routing',intent,visual_policy:this.state.visualPolicy});
       await this.store.save(this.state);return {text};
     };
+    if(this.state.vectorRun&&!qualityResume&&(intent==='continue'||intent==='status')&&!this.state.pendingRedrawRequest)
+      return remember(this.state.vectorRun.summary+'\n以上为上次运行记录，未重复绘图。');
     if(intent==='preference'){
       const negative=/不要|不再|无需|关闭|停止|never|disable/i.test(line);
       const automatic=/按需|复杂任务|自动判断|必要时|\bauto\b/i.test(line)&&!/每次|始终|\balways\b/i.test(line);
@@ -332,6 +336,42 @@ export class InteractiveSession {
       return {text:'参考图已读入并注册为视觉输入。请描述绘图任务；例如“根据参考图新建空白图纸重绘并保存为 result.dwg”。'};
     const continuation=/^(?:继续|继续绘制|继续重绘|继续这个任务|开始|开始绘制|重试|continue|resume)[。！!？?]*$/i.test(line)||pathOnly;
     if(image&&this.state.pendingRedrawRequest&&continuation)line=this.state.pendingRedrawRequest;
+    const selected=vectorIntent(line,explicit);
+    if(image&&selected&&!qualityResume&&!this.state.redrawTask&&!priorQuality&&
+       this.state.model===this.config.runtime.main_profile&&!this.state.skill&&
+       this.state.references.length===1&&image.path.toLowerCase().endsWith('.png')&&
+       (process.platform==='win32'||this.vectorRunner!==runVectorRedraw)){
+      const {permission,workspace}=this.state;
+      const canWrite=()=>this.state.permission===permission&&permission!=='read-only'&&
+        this.state.workspace===workspace&&!this.execution.facts().frozen&&!callbacks.signal?.aborted;
+      const blocked={text:'矢量重绘未授权或写入已冻结。未启动绘制。',error:true};
+      if(!canWrite())return blocked;
+      if(permission==='ask'&&!await callbacks.confirm?.(
+        '整图矢量重绘，新建私有 AutoCAD 工作图并保存 DWG。'+(selected.localOnly?'仅在本机执行。':
+        '将原图视图和复开打印图发送给已配置的模型，可能计费。'),workspace))return blocked;
+      if(!canWrite())return blocked;
+      this.state.pendingRedrawRequest=null;
+      const pending='矢量任务已登记，结果待核对。请检查私有运行目录，不会自动重复绘制。';
+      this.state.vectorRun={source:image.sha256,summary:pending};
+      await this.store.save(this.state);
+      const report=await this.vectorRunner(this.configRoot,{
+        workspace,image:image.path,sourceSha:image.sha256,authorizeWrite:true,
+        signal:callbacks.signal,canWrite,localOnly:selected.localOnly});
+      const result=report.receipt;
+      const summary=this.clean([
+        '整图矢量重绘 · '+(report.ok?'流程通过':'待核对 '+(report.failure??'局部复核失败')),
+        result?'复开核验 '+result.verified_entities+' 个实体，保留 '+result.retained+' 处排版修正。':'未取得完整原生回执。',
+        report.artifact?'DWG '+report.artifact:'运行目录 '+report.runDirectory,
+        selected.localOnly?'本机模式未调用视觉模型。':report.quality_accepted?'视觉与内部检查通过。':'视觉或内部检查尚未通过。',
+        '工程文字、接线及比例仍需独立复核。'
+      ].join('\n'));
+      this.state.vectorRun={source:image.sha256,summary};
+      await this.store.event(this.state,{kind:'vector-redraw',ok:report.ok,mode:report.mode,reported_tokens:report.reported_tokens});
+      return {...await remember(summary),error:!report.ok};
+    }
+    if(image&&/仅本机|仅本地|本地离线|不调用模型|local\s*only/i.test(line))
+      return {text:'本机模式仅支持独立 PNG 整图重绘。请在新会话选择一张 PNG，输入“仅本机重绘这张图”。未调用模型。',error:true};
+    if(image&&this.state.vectorRun&&continuation)return remember(this.state.vectorRun.summary);
     let referenceTask=this.state.redrawTask;
     if(referenceTask&&continuation){
       if(image&&image.sha256!==referenceTask.image.sha256)return {text:'参考图已更换，旧重绘任务不会自动重放或修改。请明确发送新的重绘需求和DWG目标；新任务将新建工作图。',error:true};
@@ -353,7 +393,7 @@ export class InteractiveSession {
         referenceTask={request:line,image:{path:image.path,sha256:image.sha256,width:image.width!,height:image.height!},
           outputPath:referenceOutput(this.state.workspace,line,explicit[0]??image.path),freshDrawing:true,qualityRun:null};
       }
-      this.state.redrawTask=referenceTask;this.state.pendingRedrawRequest=null;
+      delete this.state.vectorRun;this.state.redrawTask=referenceTask;this.state.pendingRedrawRequest=null;
     }else referenceTask=null;
     const history = this.state.messages.slice(this.state.contextFrom).map(({ role, content, status }) => ({ role, content, status }));
     const content = this.clean(line), userIndex = this.state.messages.length;

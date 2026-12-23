@@ -1,5 +1,15 @@
 # Cader CLI User Guide
 
+## P3.7 (2026-12-23) · Automatic PNG redraw in chat
+
+From the Windows repository root run `pnpm cader chat --workspace "D:\drawings"` with an existing directory. Start a fresh session with the default main model. Use `/open "D:\drawings\sheet.png"` followed by **Redraw this drawing**, or submit `Please redraw @"D:\drawings\sheet.png"`. Selecting an image alone does not draw. The main agent can request one isolated batch. Chat reports the DWG path, readback count, corrections and review status. Continue shows the previous record without replaying the drawing.
+
+- Default ask requires confirmation. Read-only mode and a write barrier block execution. Workspace-write and full-access still write to a fresh drawing only. The configured models receive an overview, reference view and actual plot view. Charges may apply. Use **Local only redraw this drawing** to skip model calls. See prerequisites below.
+- Automatic selection is limited to a plain whole-sheet copy of one PNG. Explicit filenames, custom edits, selected skills and pending quality work keep their existing routes. The vector entry accepts PNG up to 10 MiB and 64 million pixels. Ordinary image limits are unchanged. Above 6 million pixels, independent review uses paired views up to 2,304 pixels on the long edge. Reconstruction and pixel checks keep the original resolution. Check small labels separately.
+- `pnpm live-smoke --chat-redraw <sheet.png> --authorize-write [--local-only]` exercises InteractiveSession in a new private test workspace. Existing barriers are preserved.
+- `pnpm live-smoke --sheet-series <exports> --inputs <inputs> --authorize-write [--wait-for-exports]` processes 1–50 unique PNGs. Use directories under .cader/runs containing manifest.jsonl and PNGs in inputs, with matching .cad.json, .semantic.json and .metrics.json in exports. Optionally wait up to one hour for the preview PNGs. Check exports/acceptance/summary.json and per-sheet native records. Existing output directories are refused. Reconcile failed runs before another attempt.
+- `pnpm live-smoke --review-sheet <exports> --image <authorized.png> --authorize-model` requests paid review of one existing batch. It verifies a private snapshot and leaves the original DWG intact. See review and quality_accepted in verification.json. For these three commands, exit 0 indicates workflow and local verification success, 1 failure and 2 usage error. Check visual and engineering quality separately.
+
 ## P3.6 (2026-12-23) · Redraw one PNG as an editable DWG
 
 Run from the repository root. This mode needs Windows, Simplified Chinese AutoCAD 2026 Core Console with full-bleed A3 in DWG To PDF.pc3, SimHei, pdftoppm on PATH and available RapidOCR weights. Use a local PNG with both dimensions in 32–32000 pixels and at most 64 million pixels. Check physical scale separately. Coordinates use the input pixel grid.

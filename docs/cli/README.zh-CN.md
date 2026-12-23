@@ -1,5 +1,15 @@
 # Cader CLI 使用手册
 
+## P3.7 (2026-12-23) · 在对话中上传 PNG 自动重绘
+
+在 Windows 仓库根目录启动 `pnpm cader chat --workspace "D:\drawings"`，工作区目录必须已存在。使用默认主模型和无待续任务的新会话。先用 `/open "D:\drawings\sheet.png"` 选图，再输入 **完整重绘这张图**。也可一次输入 `请完整重绘 @"D:\drawings\sheet.png"`。只选图不会画图。系统通过绑定的主 Agent 工具在新工作图中生成 DWG，回复给出文件路径、实体数、修正数和验收状态。输入“继续”只显示上次记录。需要新任务时明确提出新的重绘请求。
+
+- 默认 ask 需要确认。read-only 或已有写入屏障会拒绝绘制。workspace-write 与 full-access 仍只在新图写入。默认会向配置的模型发送版式概览、原图视图与实际打印视图，可能收费。输入 **仅本机重绘这张图** 可跳过模型。本机请求不符合条件时会提示。前置依赖同下节。
+- 自动选路处理单张 PNG 的整图复现。显式输出文件名、定制修改、选择了专用 Skill 或已有待续质量任务等仍由既有路径处理。通用模型图片限制不变。矢量入口接受不超过 10 MiB、6,400 万像素的 PNG。超过 600 万像素时独立评审使用最长边不超过 2,304 像素的成对视图，重建和像素检查仍用完整原图。小字需要单独复核。
+- 交互实测使用 `pnpm live-smoke --chat-redraw <sheet.png> --authorize-write [--local-only]`。它创建独立测试工作区，执行真实 InteractiveSession。不会替现有会话解除屏障。
+- 本机批量实测使用 `pnpm live-smoke --sheet-series <exports> --inputs <inputs> --authorize-write [--wait-for-exports]`。两个目录均在 .cader/runs 内。inputs 含 1–50 个不同原图的 manifest.jsonl 和 PNG。exports 含同源 .cad.json、.semantic.json 与 .metrics.json。可选等待模式最多等一小时让同名预览 PNG 发布。结果在 exports/acceptance 下，逐图复开并检查局部变化。目录已存在则拒绝重放。失败看 summary.json 和对应 native 记录，先核对原件。
+- 对单张已有批量结果做真实模型评审使用 `pnpm live-smoke --review-sheet <exports> --image <authorized.png> --authorize-model`。计费并生成独立审查快照，保留原 DWG。先核验批次，查看 verification.json 中的 review 和 quality_accepted。三种实测入口均使用退出码 0 表示流程与本机核验通过，1 表示失败，2 表示参数错误。视觉或工程质量另行判断。
+
 ## P3.6 (2026-12-23) · 从一张 PNG 自动重绘可编辑 DWG
 
 在仓库根目录运行。此命令需要 Windows、简体中文版 AutoCAD 2026 Core Console、DWG To PDF.pc3 的 A3 全出血纸张、黑体、PATH 下的 pdftoppm 和可用的 RapidOCR 权重。输入使用本地 PNG，最长边不超过 32000 像素，最短边至少 32 像素，总计不超过 6400 万像素。图纸坐标按像素生成，实际工程比例需要校核。
