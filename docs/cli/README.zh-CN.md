@@ -1,5 +1,21 @@
 # Cader CLI 使用手册
 
+**P3.5（2026-12-23）**　使用已授权的本地 PNG 或 JPG 对完整交互式重绘流程做一次实机测试。先确认图纸和截图允许发给配置的模型，调用可能计费。用自己的路径替换示例。
+
+```powershell
+pnpm live-smoke --mcp configs/mcp/AutoCAD.local.yaml --quality --image .cader/runs/sample.png --authorize-write
+```
+
+该组合使用固定的重绘请求和新会话，允许本次任务在绑定的新工作图中写入并尝试交付带随机后缀的 redraw-xxxxxxxx.dwg。不可同时传入 `--task` 或 `--expected-image`。查看 `.cader/runs/quality-*/verification.json` 的原图绑定、质量状态和文件校验，按 `redraw.runDirectory` 核对实际修正轮次及 DWG 路径。非零退出时先查执行凭据，禁止自动重放。实机流程通过也需要独立复核器件和接线。
+
+新建 v14 索引的 `sheet_hints` 可含 `device_hint`。分数只表示编号的 OCR 置信度，分类是待核对的假设，不增加权限。下方独立的 `--sheet-redraw` 还可复开检查受限块定义、INSERT 及旋转 TEXT。它不会启动 Agent。[离线语义重建、局部纠错与限制](../development/2026-12-23-p35.md)
+
+若已保存且最后一次复开在派发前被 `OTHER_EMPTY_DOCUMENT_OPEN` 拒绝，Windows 中文 AutoCAD 2026 可独立检查已保存副本。把下方占位符换成运行目录名。只接受当前工作区中可信的本机会话。检查文件路径、长度、摘要和保存凭据后，在独立目录复开副本，逐项对照保存前的 LINE、CIRCLE、TEXT 快照。其他类型或验证失败返回非零。不会重放 COM 写入、改变原图、解除屏障或改写原会话验收状态。
+
+```powershell
+pnpm live-smoke --verify-agent-save quality-<会话UUID>
+```
+
 **P3.4（2026-12-23）**　新建 v13 索引可在 `cader_source_worklist` 用 `assembly_hints` 提示疑似开触点和被导线分开的符号。逐处核对，保留断口。这些框不新增可写 ID。
 
 在 Windows 中文版 AutoCAD 2026 上，可对[离线流程](../development/2026-12-23-p34.md)从已复开的 DXF 生成的私有实体清单做实机验收。先将示例中的文件名替换为本次导出的名称。

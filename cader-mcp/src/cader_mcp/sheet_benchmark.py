@@ -106,7 +106,9 @@ def verify_vectors(job):
     canvas = np.zeros(ref["pixels"][::-1], np.uint8) if graph_file.exists() else None
     segments = []
     labels = []
-    for entity in doc.modelspace():
+    from .sheet_dxf import flattened
+
+    for entity in flattened(doc.modelspace()):
         if entity.dxftype() in ("TEXT", "MTEXT"):
             x, y, _ = entity.dxf.insert
             labels.append(dict(value=entity.dxf.text, anchor=[x, -y]))
@@ -152,6 +154,7 @@ def main():
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--ids", nargs="+")
     parser.add_argument("--ocr", type=Path)
+    parser.add_argument("--semantic", action="store_true")
     args = parser.parse_args()
     base, out = args.folder, args.out
     inputs = base / "inputs"
@@ -170,7 +173,9 @@ def main():
         from .sheet_dxf import redraw
 
         with ProcessPoolExecutor(max_workers=args.workers) as pool:
-            for value in pool.map(redraw, [(inputs, item, out, args.ocr) for item in items]):
+            for value in pool.map(
+                redraw, [(inputs, item, out, args.ocr, args.semantic) for item in items]
+            ):
                 print(value, flush=True)
         return
     totals = Counter()

@@ -45,6 +45,7 @@ export type SourceItem = {
     }[];
 });
 export interface SheetHint {
+    device_hint?:{kind:string;tag:string;label:PixelBox;score:number};
     bounds: PixelBox;
     ports: {start:[number,number];end:[number,number];branch:boolean;paired:boolean}[];
     rotated: number;
@@ -168,6 +169,10 @@ export function parseReferenceIndex(value: unknown, source: {
     const pixel=(p:[number,number])=>Array.isArray(p)&&p.length===2&&p.every(Number.isSafeInteger)&&
         p[0]>=0&&p[0]<source.width&&p[1]>=0&&p[1]<source.height;
     if(hints!==undefined&&(!Array.isArray(hints)||hints.length>1024||hints.some(h=>{
+        const d=h?.device_hint;
+        if(d!==undefined&&(!d||typeof d.tag!=='string'||!/^\d{0,3}(?:QF|KA|KM|XT|X|KT|FU|HL|SB)\d{1,5}(?:[.:-]\d{1,4})?$/.test(d.tag)||
+            !['breaker','relay','contactor','terminal','time_relay','fuse','indicator','button'].includes(d.kind)||
+            !box(d.label)||!Number.isFinite(d.score)||d.score<0.9||d.score>1))return true;
         if(!box(h?.bounds)||!h.bounds.every(Number.isSafeInteger)||typeof h.reused!=='boolean'||
             ![0,90,180,270].includes(h.rotated)||(!h.reused&&h.rotated!==0)||
             !Array.isArray(h.ports)||!h.ports.length||h.ports.length>8)return true;
@@ -219,7 +224,7 @@ export async function indexReferenceSource(root: string, workspace: string, path
     const python = resolve(root, 'cader-mcp/.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
     if (!await stat(python).catch(() => null))
         return { available: false as const, reason: 'SOURCE_INDEX_ENVIRONMENT_UNAVAILABLE' };
-    const directory = resolve(root, '.cader/cache/source-index/v13', fingerprint.sha256), cached = join(directory, 'index.json');
+    const directory = resolve(root, '.cader/cache/source-index/v14', fingerprint.sha256), cached = join(directory, 'index.json');
     try {
         const value = parseReferenceIndex(JSON.parse(await readFile(cached, 'utf8')), fingerprint);
         emit({ type: 'source.index_loaded', cached: true, source_sha256: fingerprint.sha256, items: value.items.length });

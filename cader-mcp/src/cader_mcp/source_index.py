@@ -527,6 +527,10 @@ def build_index(path, *, use_ocr=True, edge=800):
 
     sheet = (gray < 224).astype(np.uint8)
     leads = sheet_hints(sheet, ocr_proposals)
+    from .sheet_semantics import identify
+
+    for index, hypothesis in identify(leads, ocr_proposals).items():
+        leads[index]["device_hint"] = hypothesis
     parts = []
     for group in assemblies(sheet, leads):
         box = group["bounds"]
@@ -544,7 +548,7 @@ def build_index(path, *, use_ocr=True, edge=800):
         "engine": {
             "method": "local-ocr-skeleton-graph",
             "coordinate_system": "original-pixels-top-left-y-down",
-            "engine_version": 13,
+            "engine_version": 14,
             "sheet_hints": leads,
             "assembly_hints": parts,
             "source_ink": ink_evidence,

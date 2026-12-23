@@ -73,6 +73,54 @@ def residual_paths(mask):
         yield layer, points, closed, width
 
 
+def flattened(model):
+    for entity in model:
+        if entity.dxftype() == "INSERT":
+            yield from entity.virtual_entities()
+        else:
+            yield entity
+
+
+def typed_export(doc, source):
+    """Translate only our restricted unscaled, unrotated block references."""
+
+    def path(entity):
+        return dict(
+            type="LWPOLYLINE",
+            layer=entity.dxf.layer if entity.dxf.layer != "0" else "DEVICES",
+            points=np.asarray(entity.get_points("xy")).tolist(),
+            closed=entity.closed,
+            width=entity.dxf.const_width,
+        )
+
+    rows = []
+    blocks = {}
+    for e in doc.modelspace():
+        d = e.dxf
+        kind = e.dxftype()
+        if kind == "INSERT":
+            if d.rotation or (d.xscale, d.yscale, d.zscale) != (1, 1, 1):
+                raise ValueError("unexpected insert transform")
+            if d.name not in blocks:
+                blocks[d.name] = [path(m) for m in doc.blocks[d.name]]
+            rows.append(dict(type=kind, layer=d.layer, name=d.name, at=list(d.insert)[:2]))
+        elif kind in ("TEXT", "MTEXT"):
+            rows.append(
+                dict(
+                    type=kind,
+                    layer=d.layer,
+                    value=d.text,
+                    at=list(d.insert)[:2],
+                    height=d.height if kind == "TEXT" else d.char_height,
+                    factor=d.width if kind == "TEXT" else 1,
+                    rotation=d.get("rotation", 0),
+                )
+            )
+        else:
+            rows.append(path(e))
+    return dict(source=source, entities=rows, blocks=blocks)
+
+
 def redraw(job):
     import ezdxf
 
@@ -80,6 +128,9 @@ def redraw(job):
 
     inputs, item, out = job[:3]
     ocr = job[3] if len(job) > 3 else None
+    semantic = len(job) > 4 and job[4]
+    if semantic and not ocr:
+        raise ValueError("semantic redraw requires OCR")
     cv2.setNumThreads(1)
     key = item["id"]
     ink = load_sheet(inputs, item)
@@ -112,13 +163,15 @@ def redraw(job):
         proposals = json.loads((ocr / (key + ".json")).read_bytes())
         if proposals["source"] != item:
             raise ValueError("different OCR input")
-        texts, used = select_text(ink, data["records"], proposals["labels"])
+        texts, used = select_text(ink, data["records"], proposals["labels"], semantic)
         residual[used > 0] = 0
         del used
         doc.layers.add("LABELS")
         doc.styles.add("CADER", font="simhei.ttf")
         for row in texts:
             attrs = dict(layer="LABELS", style="CADER", insert=row["at"])
+            if "rotation" in row:
+                attrs["rotation"] = row["rotation"]
             if row["type"] == "TEXT":
                 model.add_text(
                     row["value"], dxfattribs=dict(attrs, height=row["height"], width=row["factor"])
@@ -130,19 +183,49 @@ def redraw(job):
                 )
             counts[row["type"]] += 1
     leads = []
-    for rec in data["records"]:
+    if semantic:
+        from .sheet_repair import repair, repair_nets
+        from .sheet_semantics import compare, identify, insert_body, network
+
+        doc.layers.add("DEVICES")
+        doc.layers.add("REPAIR")
+        tags = identify(data["records"], proposals["labels"])
+        devices = []
+    for i, rec in enumerate(data["records"]):
+        if semantic:
+            device = dict(
+                id=i,
+                bounds=rec["bounds"],
+                ports=[dict(id=f"{i}.{k}", at=p["start"]) for k, p in enumerate(rec["ports"])],
+                hypothesis=tags.get(i),
+            )
+            devices.append(device)
         if "shapes" not in rec:
             continue
         x, y, r, b = rec["bounds"]
         residual[y:b, x:r] = 0
+        body = []
         for s in rec["shapes"]:
             pts, closed = vertices(s)
+            if semantic:
+                body.append((pts + [x, y], closed, s["width"]))
+                cv2.polylines(
+                    drawn,
+                    [np.rint(pts + [x, y]).astype(np.int32)],
+                    closed,
+                    1,
+                    max(1, round(s["width"])),
+                )
+                continue
             emit(
                 "REUSE_HINT" if "prototype" in rec else "SYMBOL_HINT",
                 pts + [x, y],
                 closed,
                 s["width"],
             )
+        if body:
+            device.update(insert_body(doc, rec, tags.get(i, {}).get("kind", "unknown"), body))
+            counts["INSERT"] += 1
         leads.extend(rec["ports"])
     paths = residual_paths(residual)
     if ocr:
@@ -171,6 +254,12 @@ def redraw(job):
             if "DOT" not in doc.layers:
                 doc.layers.add("DOT")
             emit("DOT", ring, True, width)
+    if semantic:
+        expected = network(ink, data["records"], graph)
+        before = network(drawn, data["records"], graph)
+        edits = repair(model, ink, drawn, graph, emit)
+        edits.extend(repair_nets(ink, drawn, data["records"], graph, expected, emit))
+        planned = drawn
     doc.saveas(path)
     model = doc = residual = drawn = None
     gc.collect()
@@ -181,7 +270,7 @@ def redraw(job):
     readback = np.zeros_like(ink)
     native = []
     text_index = 0
-    for entity in doc.modelspace():
+    for entity in flattened(doc.modelspace()):
         if entity.dxftype() in ("TEXT", "MTEXT"):
             from .sheet_text import paint_text
 
@@ -194,11 +283,14 @@ def redraw(job):
                 at=list(attr.insert)[:2],
                 factor=attr.width if entity.dxftype() == "TEXT" else 1,
             )
+            if attr.get("rotation", 0):
+                row["rotation"] = int(attr.rotation)
             if row != texts[text_index]:
                 raise ValueError("changed native label")
             text_index += 1
             native.append(row)
-            paint_text(readback, row)
+            if not semantic:
+                paint_text(readback, row)
             continue
         points = np.asarray(entity.get_points("xy")) * [1, -1]
         if ocr:
@@ -213,10 +305,28 @@ def redraw(job):
             )
         pen = max(1, round(entity.dxf.const_width))
         cv2.polylines(readback, [np.rint(points).astype(np.int32)], entity.closed, 1, pen)
+    if semantic:
+        if not np.array_equal(readback, planned):
+            raise ValueError("changed vector pixels on DXF readback")
+        actual = network(readback, data["records"], graph)
+        report = dict(
+            source=item,
+            devices=devices,
+            source_network=expected,
+            output_network=actual,
+            before=compare(expected, before),
+            after=compare(expected, actual),
+            edits=edits,
+            quality_accepted=False,
+        )
+        (out / (key + ".semantic.json")).write_text(json.dumps(report))
+        for label in texts:
+            paint_text(readback, label)
     if ocr:
         if text_index != len(texts):
             raise ValueError("missing text")
-        (out / (key + ".cad.json")).write_text(json.dumps(dict(source=item, entities=native)))
+        export = typed_export(doc, item) if semantic else dict(source=item, entities=native)
+        (out / (key + ".cad.json")).write_text(json.dumps(export))
     kernel = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
     recalled = int((cv2.dilate(readback, kernel) & ink).sum())
     supported = int((cv2.dilate(ink, kernel) & readback).sum())

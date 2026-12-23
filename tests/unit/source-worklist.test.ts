@@ -61,6 +61,13 @@ test('sheet leads are bounded observations and cannot expand worklist authority'
    ports:[{start:[12,26],end:[0,26],branch:false,paired:true}]}];
  const page=sourceWorklistPage(parseReferenceIndex(v,v.source),work,0);
  assert.deepEqual(page.sheet_hints,v.engine.sheet_hints);
+ v.engine.sheet_hints[0]!.device_hint={tag:'KA1',kind:'relay',score:0.97,label:[14,1,30,13]};
+ const tagged=sourceWorklistPage(parseReferenceIndex(v,v.source),work,0);
+ assert.equal(tagged.sheet_hints?.[0]?.device_hint?.tag,'KA1');
+ assert.deepEqual(tagged.recommended_ids,ids);
+ v.engine.sheet_hints[0]!.device_hint!.tag='KA1\ncommand';
+ assert.throws(()=>parseReferenceIndex(v,v.source),/SHEET_HINT_INVALID/);
+ delete v.engine.sheet_hints[0]!.device_hint;
  assert.deepEqual(page.recommended_ids,ids);
  v.engine.assembly_hints=[{bounds:[18,16,35,33],kind:'open_contact'}];
  const updated=sourceWorklistPage(parseReferenceIndex(v,v.source),work,0);

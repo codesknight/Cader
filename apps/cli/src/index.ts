@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 import { runTerminal } from './terminal.js';
 
 const command = process.argv[2];
-const usage = 'Cader CLI (permission: ask by default)\nexec "<task>" [--permissions read-only|ask|workspace-write|full-access] [--intent assess|redraw] [--mcp <local.yaml>] [--skill <name>] [--image <local.png|jpg>] [--crop x,y,w,h] [--rotate 0|90|180|270]\nredraw requires an image, connected MCP and write permission; quality and DWG file verification are reported separately.\nskills list | skills show <name> [--resource <id>] | doctor | models | harness-smoke\nlive-smoke --sheet-redraw <private.cad.json> --authorize-write (Windows AutoCAD 2026 Core Console)\nlive-smoke --mcp <local.yaml> [--execution-evidence | --execution | --reliability | --faults | --visual | --quality [--task <request>] [--round-cad-budget <1..64>] [--round-cad-budget <1..64>] | --image <file> --expected-image <json>]\ncad-contract\ncad-test --backend http --mcp <local.yaml> --plan <plan.json> --output .cader/artifacts/<name>.dwg [--authorize-write]\ncad-reconcile --run <managed-run-directory> --mcp <local.yaml>\nassessment-check --assessment <json> --expect <independent.json>';
+const usage = 'Cader CLI (permission: ask by default)\nexec "<task>" [--permissions read-only|ask|workspace-write|full-access] [--intent assess|redraw] [--mcp <local.yaml>] [--skill <name>] [--image <local.png|jpg>] [--crop x,y,w,h] [--rotate 0|90|180|270]\nredraw requires an image, connected MCP and write permission; quality and DWG file verification are reported separately.\nskills list | skills show <name> [--resource <id>] | doctor | models | harness-smoke\nlive-smoke --verify-agent-save <quality-session-id> (Windows, independent readback of a saved copy)\nlive-smoke --sheet-redraw <private.cad.json> --authorize-write (Windows AutoCAD 2026 Core Console)\nlive-smoke --mcp <local.yaml> [--execution-evidence | --execution | --reliability | --faults | --visual | --quality [--task <request> | --image <file> --authorize-write] [--round-cad-budget <1..64>] | --image <file> --expected-image <json>]\ncad-contract\ncad-test --backend http --mcp <local.yaml> --plan <plan.json> --output .cader/artifacts/<name>.dwg [--authorize-write]\ncad-reconcile --run <managed-run-directory> --mcp <local.yaml>\nassessment-check --assessment <json> --expect <independent.json>';
 function flags(keys: string[], booleans: string[] = []) {
   const result = new Map<string, string>();
   const args = process.argv.slice(3);
@@ -24,7 +24,14 @@ function flags(keys: string[], booleans: string[] = []) {
   return result;
 }
 try {
-  if (command === 'live-smoke' && process.argv[3] === '--sheet-redraw') {
+  if (command === 'live-smoke' && process.argv[3] === '--verify-agent-save') {
+    const session = flags(['--verify-agent-save']).get('--verify-agent-save')!;
+    if (process.platform !== 'win32' || !/^quality-[0-9a-f-]{36}$/.test(session)) throw new Error('USAGE_ERROR');
+    const child = spawnSync(resolve('cader-mcp/.venv/Scripts/python.exe'),
+      ['-I', '-m', 'cader_mcp.sheet_audit', session],
+      {windowsHide:true, stdio:['ignore','inherit','pipe']});
+    if (child.status !== 0) throw new Error('AGENT_SAVE_COPY_UNVERIFIED');
+  } else if (command === 'live-smoke' && process.argv[3] === '--sheet-redraw') {
     const options = flags(['--sheet-redraw'], ['--authorize-write']);
     if (!options.has('--authorize-write') || process.platform !== 'win32') throw new Error('USAGE_ERROR');
     const child = spawnSync(resolve('cader-mcp/.venv/Scripts/python.exe'),
@@ -54,6 +61,7 @@ try {
   let visualSmoke = false;
   let faultSmoke = false;
   let qualitySmoke = false;
+  let authorizeRedraw = false;
   if (command === 'live-smoke') {
     const flags = new Map<string, string>();
     const args = process.argv.slice(3);
@@ -64,12 +72,15 @@ try {
       if (flag === '--reliability' && !reliabilitySmoke) { reliabilitySmoke = true; index--; continue; }
       if (flag === '--visual' && !visualSmoke) { visualSmoke = true; index--; continue; }
       if (flag === '--faults' && !faultSmoke) { faultSmoke = true; index--; continue; }
+      if (flag === '--authorize-write' && !authorizeRedraw) { authorizeRedraw = true; index--; continue; }
       if (flag === '--quality' && !qualitySmoke) { qualitySmoke = true; index--; continue; }
       if (!['--mcp', '--image', '--expected-image','--task','--round-cad-budget'].includes(flag) || flags.has(flag)
         || !value?.trim() || value.startsWith('--')) throw new Error('USAGE_ERROR');
       flags.set(flag, value);
     }
-    if (!flags.has('--mcp') || (flags.has('--expected-image') && !flags.has('--image')) || ((evidenceSmoke || executionSmoke || reliabilitySmoke || visualSmoke || faultSmoke || qualitySmoke) && flags.has('--image')) || [evidenceSmoke,executionSmoke,reliabilitySmoke,visualSmoke,faultSmoke,qualitySmoke].filter(Boolean).length > 1) throw new Error('USAGE_ERROR');
+    if (!flags.has('--mcp') || (flags.has('--expected-image') && !flags.has('--image')) || ((evidenceSmoke || executionSmoke || reliabilitySmoke || visualSmoke || faultSmoke) && flags.has('--image')) || [evidenceSmoke,executionSmoke,reliabilitySmoke,visualSmoke,faultSmoke,qualitySmoke].filter(Boolean).length > 1) throw new Error('USAGE_ERROR');
+    const redraw = qualitySmoke && flags.has('--image');
+    if (authorizeRedraw !== redraw || (redraw && (flags.has('--expected-image') || flags.has('--task')))) throw new Error('USAGE_ERROR');
     if(flags.has('--task')&&!qualitySmoke)throw new Error('USAGE_ERROR');
     const roundCadBudget=flags.has('--round-cad-budget')?Number(flags.get('--round-cad-budget')):undefined;
     if(roundCadBudget!==undefined&&(!qualitySmoke||!Number.isInteger(roundCadBudget)||roundCadBudget<1||roundCadBudget>64))throw new Error('USAGE_ERROR');
@@ -164,7 +175,7 @@ try {
       console.log(redactSecrets(JSON.stringify({ ok: true, runtime: config.runtime, profiles: config.profiles.map(profile =>
         ({ ...profile, credentialConfigured: Boolean(process.env[profile.api_key_env]?.trim()) })) }, null, 2), config.profiles));
     } else if (command === 'live-smoke') {
-      const result = evidenceSmoke ? await runExecutionEvidenceSmoke(process.cwd(), smokeInput!.mcpPath) : qualitySmoke ? await runQualitySmoke(process.cwd(), smokeInput!.mcpPath,smokeInput!.task,smokeInput!.roundCadBudget) : faultSmoke ? await runFaultSmoke(process.cwd(), smokeInput!.mcpPath) : visualSmoke ? await runVisualSmoke(process.cwd(), smokeInput!.mcpPath) : reliabilitySmoke ? await runReliabilitySmoke(process.cwd(), smokeInput!.mcpPath) : executionSmoke ? await runExecutionSmoke(process.cwd(), smokeInput!.mcpPath) : await runLiveSmoke(process.cwd(), smokeInput!);
+      const result = evidenceSmoke ? await runExecutionEvidenceSmoke(process.cwd(), smokeInput!.mcpPath) : qualitySmoke ? await runQualitySmoke(process.cwd(), smokeInput!.mcpPath,smokeInput!.task,smokeInput!.roundCadBudget,smokeInput!.image) : faultSmoke ? await runFaultSmoke(process.cwd(), smokeInput!.mcpPath) : visualSmoke ? await runVisualSmoke(process.cwd(), smokeInput!.mcpPath) : reliabilitySmoke ? await runReliabilitySmoke(process.cwd(), smokeInput!.mcpPath) : executionSmoke ? await runExecutionSmoke(process.cwd(), smokeInput!.mcpPath) : await runLiveSmoke(process.cwd(), smokeInput!);
       console.log(JSON.stringify(result, null, 2));
       process.exitCode = result.ok ? 0 : 1;
     } else {

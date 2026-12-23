@@ -15,7 +15,7 @@ def face():
     return ImageFont.truetype("simhei.ttf", 100)
 
 
-def select_text(ink, records, labels):
+def select_text(ink, records, labels, enhanced=False):
     """Return typed primitives and a mask containing only assigned source pixels."""
     used = np.zeros_like(ink)
     protected = [
@@ -100,7 +100,105 @@ def select_text(ink, records, labels):
         )
         result.append(row)
         used[y - 3 : b + 3, x - 3 : r + 3] |= mask
+    if enhanced:
+        result.extend(recover_labels(ink, used, protected, labels))
     return result, used
+
+
+def recover_labels(ink, used, protected, labels):
+    """Second pass for tightly bounded glyphs. Keep touching grid/wire components."""
+    from .sheet_semantics import designator
+
+    for label in sorted(labels, key=lambda item: -item["score"]):
+        text = label["text"]
+        if (
+            label["score"] < 0.92
+            or not 2 <= len(text) <= 80
+            or not text.isprintable()
+            or any(c in '{}\\%"' or ord(c) > 65535 for c in text)
+        ):
+            continue
+        q = np.asarray(label["quad"])
+        x, y = q.min(0).tolist()
+        r, b = (q.max(0) + 1).tolist()
+        w, h = r - x, b - y
+        vertical = h > 1.35 * w
+        if not (
+            5 <= x < r < ink.shape[1] - 5
+            and 5 <= y < b < ink.shape[0] - 5
+            and 9 <= min(w, h) <= 144
+            and max(w, h) <= 1100
+        ):
+            continue
+        if not (
+            vertical
+            or designator(text)
+            or any("\u3400" <= c <= "\u9fff" for c in text)
+            or (label["score"] >= 0.97 and text.isascii())
+        ):
+            continue
+        if any(overlap([x, y, r, b], p) > 0 for p in protected):
+            continue
+        if used[y:b, x:r].any() or abs(q[1, 1] - q[0, 1]) > 5 or abs(q[3, 0] - q[0, 0]) > 5:
+            continue
+        patch = ink[y - 5 : b + 5, x - 5 : r + 5]
+        _, ids, stats, _ = cv2.connectedComponentsWithStats(patch)
+        keep = []
+        for i, (a, c, d, e, area) in enumerate(stats[1:].tolist(), 1):
+            if min(a, c) < 1 or a + d >= w + 10 or c + e >= h + 10 or area < 2:
+                continue
+            if 5 <= a + d / 2 < w + 5 and 5 <= c + e / 2 < h + 5 and max(d, e) < 2.2 * min(w, h):
+                keep.append(i)
+        if len(keep) < max(2, 0.55 * sum(ch.isalnum() for ch in text)):
+            continue
+        mask = np.isin(ids, keep).astype(np.uint8)
+        a, c, d, e = cv2.boundingRect(mask)
+        if d < 0.65 * w or e < 0.55 * h or not 0.05 < mask.sum() / (d * e) < 0.68:
+            continue
+        if np.any((patch - mask)[c : c + e, a : a + d]) or np.any(
+            mask & used[y - 5 : b + 5, x - 5 : r + 5]
+        ):
+            continue
+        # Re-use horizontal glyph sizing after removing only exterior grid lines.
+        glyphs = mask[c : c + e, a : a + d]
+        if vertical:
+            glyphs = np.rot90(glyphs)
+        rows, _ = select_text(
+            np.pad(glyphs, 5),
+            [],
+            [
+                dict(
+                    text=text,
+                    score=1,
+                    quad=[
+                        [5, 5],
+                        [glyphs.shape[1] + 4, 5],
+                        [glyphs.shape[1] + 4, glyphs.shape[0] + 4],
+                        [5, glyphs.shape[0] + 4],
+                    ],
+                )
+            ],
+        )
+        if not rows:
+            continue
+        row = rows[0]
+        left, top = x - 5 + a, y - 5 + c
+        if vertical:
+            sample = np.zeros((glyphs.shape[0] + 10, glyphs.shape[1] + 10), np.uint8)
+            row.update(type="TEXT", at=[5, -(glyphs.shape[0] + 4)])
+            paint_text(sample, row)
+            predicted = sample[5:-5, 5:-5]
+            down, up = [int((predicted & view).sum()) for view in (glyphs, glyphs[::-1, ::-1])]
+            if abs(down - up) < 0.035 * glyphs.sum():
+                continue
+            row.update(
+                rotation=270 if down > up else 90,
+                at=[left, -top] if down > up else [left + d - 1, -(top + e - 1)],
+            )
+        else:
+            row["at"] = [left, -top if row["type"] == "MTEXT" else -(top + e - 1)]
+        used[y - 5 : b + 5, x - 5 : r + 5] |= mask
+        yield row
 
 
 def paint_text(canvas, row):
@@ -118,5 +216,15 @@ def paint_text(canvas, row):
     left, up = map(round, row["at"])
     top = -up if row["type"] == "MTEXT" else -up - h + 1
     pixels = cv2.resize(np.asarray(sample), (w, h), interpolation=cv2.INTER_AREA) > 100
+    rotation = row.get("rotation", 0)
+    if rotation:
+        pixels = np.rot90(pixels, rotation // 90)
+        h, w = pixels.shape
+        if rotation == 90:
+            left -= w - 1
+        else:
+            top = -up
+        top = max(0, top)
+        left = max(0, left)
     view = canvas[top : top + h, left : left + w]
     view |= pixels[: view.shape[0], : view.shape[1]]

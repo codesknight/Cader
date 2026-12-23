@@ -1,5 +1,21 @@
 # Cader CLI User Guide
 
+**P3.5 (2026-12-23)** Test the interactive redraw workflow with one authorized local PNG or JPG. This sends the input and review screenshots to the configured models and may incur charges. Substitute your input path.
+
+```powershell
+pnpm live-smoke --mcp configs/mcp/AutoCAD.local.yaml --quality --image .cader/runs/sample.png --authorize-write
+```
+
+This combination uses a fixed redraw request in a fresh session. It authorizes CAD writes in a newly bound working drawing and requests delivery of a uniquely named redraw-xxxxxxxx.dwg. Omit `--task` and `--expected-image`. Inspect source binding, quality checks and file verification in `.cader/runs/quality-*/verification.json`. Follow `redraw.runDirectory` for repair rounds and the actual DWG path. Reconcile any failure before retrying. Check device identities and connectivity independently.
+
+In new v14 indexes, `sheet_hints` may contain a read-only `device_hint`. The score measures OCR confidence for the tag alone. The standalone `--sheet-redraw` below also checks restricted block definitions, INSERT and rotated TEXT after reopening. This separate path runs without the Agent. See [offline semantic reconstruction and repair limits](../development/2026-12-23-p35.md).
+
+If the save succeeded and the final reopen was refused before dispatch with `OTHER_EMPTY_DOCUMENT_OPEN`, use this independent copy check on Windows with Simplified Chinese AutoCAD 2026. Substitute a trusted local session directory name. It checks the path, size, digest and save receipt, then compares a reopened copy against the pre-save LINE, CIRCLE and TEXT snapshot. Unsupported types and failures exit nonzero. The check leaves the original drawing, COM operations, barriers and session verdict unchanged.
+
+```powershell
+pnpm live-smoke --verify-agent-save quality-<session-uuid>
+```
+
 **P3.4 (2026-12-23).** New v13 indexes may show `assembly_hints` in `cader_source_worklist` for possible open contacts and bodies split by wires. Verify each location and preserve gaps. These hints add no writable IDs.
 
 On Windows with Simplified Chinese AutoCAD 2026, run a native check on the private entity list produced from a reopened DXF by the [offline workflow](../development/2026-12-23-p34.md). Substitute the name of your export.

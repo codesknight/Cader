@@ -5,18 +5,31 @@ import { InteractiveSession } from './interactive.js';
 import {createToolRuntime,invokeTool,createLiveRuntime} from '@cader/dsh-adapter';
 import {runTask} from './task.js';
 /** One original user request, real models and real AutoCAD. No operation sequence. */
-export async function runQualitySmoke(root: string, mcpPath: string, task = '画一个带有 5V 电源和一个灯泡的串联电路图。',roundCadBudget?:number) {
+export async function runQualitySmoke(root: string, mcpPath: string, task = '画一个带有 5V 电源和一个灯泡的串联电路图。',roundCadBudget?:number, image?:string) {
   if(roundCadBudget!==undefined&&(!Number.isInteger(roundCadBudget)||roundCadBudget<1||roundCadBudget>64))throw new Error('USAGE_ERROR');
   const workspace = resolve(root, '.cader/runs', `quality-${randomUUID()}`);
   await mkdir(workspace, { recursive: true });
-  const session = await InteractiveSession.create(root, workspace,roundCadBudget===undefined?undefined:
-    (root,input)=>runTask(root,input,options=>createLiveRuntime({...options,runtime:{...options.runtime,max_cad_operations_per_round:roundCadBudget}})));
+  let evidence: {sourceBound:boolean; repairRounds:number; dwgVerified:boolean; runDirectory:string} | undefined;
+  const session = await InteractiveSession.create(root, workspace, async (root,input)=>{
+    const report=await runTask(root,input,roundCadBudget===undefined?undefined:
+      options=>createLiveRuntime({...options,runtime:{...options.runtime,max_cad_operations_per_round:roundCadBudget}}));
+    evidence={
+      sourceBound:Boolean(input.referenceTask && report.quality?.reference_task?.image.sha256===input.referenceTask.image.sha256),
+      repairRounds:report.quality?.round??0, dwgVerified:Boolean(report.local_artifact), runDirectory:report.runDirectory
+    };
+    return report;
+  });
   const events: unknown[] = [];
   let approvals = 0;
   try {
     await session.execute(`/mcp use ${resolve(root, mcpPath)}`);
     await session.execution.connect(resolve(root,mcpPath));
     await session.execute('/model MainAgent');
+    if (image) {
+      await session.reference(resolve(root,image));
+      // A prior run may still be open in the same AutoCAD process.
+      task=`请根据参考图新建空白图纸重绘电气工程图，保留器件、文字和接线，检查原图与重绘图的差异并局部修正，保存为 redraw-${randomUUID().slice(0,8)}.dwg。`;
+    }
     // Deterministic negative input against the actually discovered MCP schema,
     // distinct from the autonomous real-model drawing below.
     const probe=await createToolRuntime();
@@ -48,6 +61,7 @@ export async function runQualitySmoke(root: string, mcpPath: string, task = '画
       structured?: unknown;
     }[];
     const checks = {
+      ...(image ? {sourceBound:evidence?.sourceBound===true, dwgVerified:evidence?.dwgVerified===true} : {}),
       completed: !reply.error && reports.some(e => e.type === 'task.phase' && e.phase === 'complete'),
       autonomousVision: reports.some(e => e.type === 'cad.review' && e.review_valid === true),
       realImageRequest: reports.some(e => e.type === 'image.request'), taskApproval: approvals >= 1,
@@ -55,6 +69,7 @@ export async function runQualitySmoke(root: string, mcpPath: string, task = '画
     };
     const report = {
       ok: Object.values(checks).every(Boolean), kind: 'real-model-real-CAD-autonomous-quality', request: task, checks, reply, approvals,schemaPreflight,roundCadBudget,
+      ...(image?{redraw:evidence}:{}),
       limits: ['Native COM revision and pixel-to-CAD transform are not available; entities are re-queried by ID, never edited from pixels alone.'], runDirectory: workspace
     };
     await writeFile(resolve(workspace, 'verification.json'), session.clean(JSON.stringify(report, null, 2)));

@@ -527,6 +527,8 @@ export function sourceWorklistPage(index: ReferenceIndex, work: SourceWorklist, 
         page.some(item=>item.kind==='path' && item.bounds[0]<r && item.bounds[2]>=l &&
             item.bounds[1]<b && item.bounds[3]>=t)).slice(0,8).map(h=>({
         bounds:h.bounds,reused:h.reused,rotated:h.rotated,
+        ...(h.device_hint?{device_hint:{kind:h.device_hint.kind,tag:h.device_hint.tag,label:h.device_hint.label,
+            ocr_score:h.device_hint.score,status:'unverified; confirm identity from geometry and label'}}:{}),
         ports:h.ports.map(p=>({start:p.start,end:p.end,branch:p.branch,paired:p.paired})),
     }));
     const assemblies=(index.engine?.assembly_hints??[]).filter(({bounds:[l,t,r,b]})=>

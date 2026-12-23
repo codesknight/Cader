@@ -35,6 +35,12 @@ def literal(value):
     return "".join(c if ord(c) < 128 else f"\\\\U+{ord(c):04X}" for c in value)
 
 
+def block_name(value):
+    if not isinstance(value, str) or not re.fullmatch(r"CADER_[A-Z_]{1,24}_[0-9a-f]{20}", value):
+        raise ValueError("invalid block name")
+    return value
+
+
 def entity(row):
     kind = row["type"]
     layer = row["layer"]
@@ -51,6 +57,8 @@ def entity(row):
             f'(100 . "AcDbPolyline")(90 . {len(pts)})(70 . {int(row["closed"])})'
             f"(43 . {width})" + "".join(map(point, pts))
         )
+    elif kind == "INSERT":
+        attrs = f'(100 . "AcDbBlockReference")(2 . "{block_name(row["name"])}"){point(row["at"])}'
     elif kind in ("MTEXT", "TEXT"):
         value = literal(row["value"])
         height = number(row["height"])
@@ -58,7 +66,11 @@ def entity(row):
             raise ValueError("invalid height")
         common = f'{point(row["at"])}(40 . {height})(7 . "CADER")(1 . "{value}")'
         if kind == "TEXT":
-            attrs = f'(100 . "AcDbText"){common}(41 . {number(row["factor"])})(100 . "AcDbText")'
+            angle = math.radians(row.get("rotation", 0))
+            attrs = (
+                f'(100 . "AcDbText"){common}(41 . {number(row["factor"])})'
+                f'(50 . {number(angle)})(100 . "AcDbText")'
+            )
         else:
             attrs = f'(100 . "AcDbMText"){common}(71 . 1)(41 . 0.0)'
     else:
@@ -70,7 +82,7 @@ def drawing_script(counts):
     # Fixed commands only. Never accept executable content from input.
     checks = []
     for kind, total in counts.items():
-        code = 43 if kind == "LWPOLYLINE" else 40
+        code = {"LWPOLYLINE": 43, "INSERT": 41}.get(kind, 40)
         checks.append(f'(if (not (probe "{kind}" {total} {code})) (setq ok nil))')
     return [
         '(setq ok (and (= 0 (getvar "DWGTITLED")) (not (ssget "_X" \'((410 . "Model"))))))',
@@ -78,6 +90,11 @@ def drawing_script(counts):
             '(if ok (entmake \'((0 . "STYLE")(100 . "AcDbSymbolTableRecord")(100 . '
             '"AcDbTextStyleTableRecord")(2 . "CADER")(70 . 0)(40 . 0.0)(41 . '
             '1.0)(50 . 0.0)(71 . 0)(42 . 1.0)(3 . "simhei.ttf")(4 . ""))))'
+        ),
+        '(setq src (open "blocks.dat" "r"))',
+        (
+            "(if src (progn (while (and ok (setq row (read-line src))) "
+            "(if (not (entmake (read row))) (setq ok nil))) (close src)) (setq ok nil))"
         ),
         '(setq src (open "entities.dat" "r"))',
         '(setq handles (open "created.ids" "w"))',
@@ -110,6 +127,8 @@ def run(script, folder, console, mode, expected=None):
     for name in (
         "result.dwg",
         "entities.dat",
+        "blocks.dat",
+        "names.dat",
         "created.txt",
         "counts.txt",
         "created.ids",
@@ -134,7 +153,7 @@ def run(script, folder, console, mode, expected=None):
         raise RuntimeError("console failed; inspect private receipt")
 
 
-def verify_entities(folder, rows):
+def verify_entities(folder, rows, layout=False):
     with (folder / "readback.txt").open(encoding="utf-8-sig") as stream:
         for row in rows:
 
@@ -152,9 +171,15 @@ def verify_entities(folder, rows):
                 close(row["width"])
                 close(int(row["closed"]))
                 points = row["points"]
+            elif row["type"] == "INSERT":
+                same(row["name"])
+                points = [row["at"]]
             else:
                 close(row["height"])
                 same(row["value"])
+                if layout and row["type"] == "TEXT":
+                    close(math.radians(row.get("rotation", 0)))
+                    close(row["factor"])
                 points = [row["at"]]
             for x, y in points:
                 close(x)
@@ -182,12 +207,26 @@ def execute(source):
         console = Path(winreg.QueryValueEx(key, "AcadLocation")[0]) / "accoreconsole.exe"
     data = json.loads(file.read_bytes())
     rows = data["entities"]
-    if not 1 <= len(rows) <= 150000:
+    blocks = data.get("blocks", {})
+    if {row["name"] for row in rows if row["type"] == "INSERT"} != set(blocks):
+        raise ValueError("mismatched block references")
+    if not rows or len(rows) + sum(map(len, blocks.values())) > 150000:
         raise ValueError("empty or oversized sheet")
     counts = Counter(row["type"] for row in rows)
     folder = root / ("sheet-cad-" + uuid.uuid4().hex)
     folder.mkdir()
     print(json.dumps(dict(run=folder.name)), flush=True)
+    with (folder / "blocks.dat").open("x", encoding="ascii") as stream:
+        for name, paths in blocks.items():
+            if not paths:
+                raise ValueError("empty block")
+            stream.write(f'((0 . "BLOCK")(2 . "{block_name(name)}")(70 . 0)(10 0.0 0.0 0.0))\n')
+            for path in paths:
+                if path["type"] != "LWPOLYLINE":
+                    raise ValueError("invalid block member")
+                stream.write(entity(path) + "\n")
+            stream.write('((0 . "ENDBLK"))\n')
+    (folder / "names.dat").write_text("".join(k + "\n" for k in blocks), encoding="ascii")
     with (folder / "entities.dat").open("x", encoding="ascii") as stream:
         for row in rows:
             stream.write(entity(row) + "\n")
@@ -207,13 +246,22 @@ def execute(source):
             "(defun num (x) (write-line (rtos x 2 8) out))",
             (
                 "(defun dump (d / k) (setq k (cdr (assoc 0 d))) (write-line k out) "
-                '(write-line (cdr (assoc 8 d)) out) (if (= k "LWPOLYLINE") (progn '
-                "(num (cdr (assoc 43 d))) (num (logand 1 (cdr (assoc 70 d))))) (progn "
-                "(num (cdr (assoc 40 d))) (write-line (cdr (assoc 1 d)) out))) "
+                '(write-line (cdr (assoc 8 d)) out) (cond ((= k "LWPOLYLINE") '
+                "(num (cdr (assoc 43 d))) (num (logand 1 (cdr (assoc 70 d))))) "
+                '((= k "INSERT") (write-line (cdr (assoc 2 d)) out)) '
+                "(T (num (cdr (assoc 40 d))) (write-line (cdr (assoc 1 d)) out) "
+                '(if (= k "TEXT") (progn (num (cdr (assoc 50 d))) (num (cdr (assoc 41 d))))))) '
                 "(foreach field d (if (= (car field) 10) (progn (num (cadr field)) "
                 '(num (caddr field))))) (write-line "END" out))'
             ),
             "(while (setq h (read-line ids)) (dump (entget (handent h))))",
+            "(close ids)",
+            '(setq ids (open "names.dat" "r"))',
+            (
+                "(while (setq name (read-line ids)) "
+                '(setq e (cdr (assoc -2 (tblsearch "BLOCK" name)))) '
+                "(while e (dump (entget e)) (setq e (entnext e))))"
+            ),
             "(close ids)",
             "(close out)",
         ]
@@ -222,12 +270,13 @@ def execute(source):
     name, *actual = (folder / "counts.txt").read_text().splitlines()
     if name.lower() != dwg.name or list(map(int, actual)) != list(counts.values()):
         raise RuntimeError("native readback failed")
-    verify_entities(folder, rows)
+    verify_entities(folder, rows + [p for paths in blocks.values() for p in paths], layout=True)
     report = dict(
         ok=True,
         run=folder.name,
         counts=counts,
         verified_entities=len(rows),
+        verified_blocks=len(blocks),
         edited_and_restored=list(counts),
         redraw_passes=1,
         correction_passes=0,
