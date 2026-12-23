@@ -113,9 +113,65 @@ def fit(source, plot, box):
         return answer
 
 
+def fit_text(source, plot, row, box):
+    """Fit a single isolated TEXT to native plot pixels, keeping the original baseline direction."""
+    x, y, r, b = box
+    rotation = row.get("rotation", 0)
+    if rotation not in (0, 90, 270) or "factor" not in row:
+        return
+    w, h = r - x, b - y
+    pad = min(16, max(5, min(w, h) // 3))
+    if (
+        min(w, h) < 9
+        or max(w, h) > 800
+        or min(x, y, source.shape[1] - r, source.shape[0] - b) <= pad
+    ):
+        return
+    roi = np.s_[y - pad : b + pad, x - pad : r + pad]
+    raw, truth = plot[roi], source[roi]
+    if not raw.any() or not truth.any() or truth.sum() != source[y:b, x:r].sum():
+        return
+    a, c, d, e = cv2.boundingRect(raw)
+    if min(a, c, raw.shape[1] - a - d, raw.shape[0] - c - e) < 1:
+        return
+    before = coverage(truth, raw)["f1"]
+    if before >= 0.955:
+        return
+    origin = np.array([row["at"][0] - x + pad, -row["at"][1] - y + pad])
+    best = before + 0.045
+    change = None
+    for sx in {1.0, round(w / d, 4)}:
+        for sy in {1.0, round(h / e, 4)}:
+            ratio = sy / sx if rotation else sx / sy
+            if not (0.86 < sx < 1.15 and 0.86 < sy < 1.15 and 0.85 < ratio < 1.17):
+                continue
+            scale = np.array([sx, sy])
+            # Matching ink centroids can move an already correct CAD insertion point.
+            # Scale about the fixed baseline anchor, even for vertical text.
+            matrix = np.column_stack((np.diag(scale), origin * (1 - scale)))
+            trial = cv2.warpAffine(raw, matrix, raw.shape[::-1], flags=cv2.INTER_NEAREST)
+            if not trial.any():
+                continue
+            score = coverage(truth, trial)["f1"]
+            if score > best:
+                best = score
+                change = dict(
+                    at=row["at"].copy(),
+                    height=round(row["height"] * (sx if rotation else sy), 5),
+                    factor=round(row["factor"] * ratio, 6),
+                    box=[x - pad, y - pad, r + pad, b + pad],
+                )
+    return change
+
+
 def proposals(source, plot, rows, targets):
     for index, box in enumerate(targets):
         row = rows[index]
+        if row["type"] == "TEXT":
+            edit = fit_text(source, plot, row, box)
+            if edit:
+                yield dict(index=index, **edit)
+            continue
         if row["type"] != "MTEXT" or row.get("rotation", 0) or row["at"] != [box[0], -box[1]]:
             continue
         result = fit(source, plot, box)
@@ -153,9 +209,12 @@ def respond(folder, name, commands):
             x, y = row["at"]
             if type(row["index"]) is not int or row["index"] < 0 or row["height"] <= 0:
                 raise ValueError("invalid edit")
-            if not all(math.isfinite(n) and abs(n) < 100000 for n in (x, y, row["height"])):
+            width = row.get("factor", 1)
+            if not 0 < width < 10 or not all(
+                math.isfinite(n) and abs(n) < 100000 for n in (x, y, row["height"])
+            ):
                 raise ValueError("invalid edit")
-            stream.write(f"{row['index']}\n{x:.7f}\n{y:.7f}\n{row['height']:.7f}\n")
+            stream.write(f"{row['index']}\n{x:.7f}\n{y:.7f}\n{row['height']:.7f}\n{width:.7f}\n")
     staging.rename(folder / (name + ".dat"))
 
 
@@ -171,13 +230,20 @@ def feedback(folder, source, rows, targets, wait):
     keep = accepted(source, draft, trial, changes)
     indices = {c["index"] for c in keep}
     rollback = [
-        dict(index=c["index"], at=rows[c["index"]]["at"], height=rows[c["index"]]["height"])
+        dict(
+            index=c["index"],
+            at=rows[c["index"]]["at"],
+            height=rows[c["index"]]["height"],
+            factor=rows[c["index"]].get("factor", 1),
+        )
         for c in changes
         if c["index"] not in indices
     ]
     respond(folder, "rollback", rollback)
     for c in keep:
         rows[c["index"]].update(at=c["at"], height=c["height"])
+        if "factor" in c:
+            rows[c["index"]]["factor"] = c["factor"]
     evidence = dict(
         before=coverage(source, draft),
         trial=coverage(source, trial),

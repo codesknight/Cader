@@ -31,7 +31,16 @@ def run(source, output):
     (inputs / "manifest.jsonl").write_text(json.dumps(item) + "\n")
     predict((inputs, item, prior))
     prepare((inputs, item, prior, final))
+    from .sheet_fusion import merge
+    from .sheet_regions import read_words
+
     read((inputs, item, ocr))
+    local = output / "local"
+    local.mkdir()
+    read_words((inputs, item, local, 180))
+    dest = ocr / (key + ".json")
+    fused = merge(json.loads(dest.read_bytes()), json.loads((local / dest.name).read_bytes()))
+    dest.write_text(json.dumps(fused), encoding="utf8")
     return redraw((inputs, item, final, ocr, True))
 
 

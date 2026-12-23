@@ -164,7 +164,9 @@ def redraw(job):
         if proposals["source"] != item:
             raise ValueError("different OCR input")
         targets = []
-        texts, used = select_text(ink, data["records"], proposals["labels"], semantic, targets)
+        texts, used = select_text(
+            ink, data["records"], proposals["labels"], semantic, targets, proposals.get("local", ())
+        )
         residual[used > 0] = 0
         if not semantic:
             del used
@@ -186,7 +188,7 @@ def redraw(job):
             counts[row["type"]] += 1
     leads = []
     if semantic:
-        from .sheet_repair import port_stubs, repair, repair_nets, restore_routes
+        from .sheet_repair import port_stubs, repair, repair_branches, repair_nets, restore_routes
 
         stubs = []
         from .sheet_semantics import compare, identify, insert_body, network
@@ -268,6 +270,7 @@ def redraw(job):
         edits = stubs + repair(model, ink, drawn, graph, emit)
         edits.extend(repair_nets(ink, drawn, data["records"], graph, expected, emit))
         edits.extend(restore_routes(ink, drawn, data["records"], graph, expected, emit, used))
+        edits.extend(repair_branches(ink, drawn, data["records"], graph, expected, emit, used))
         del used
         planned = drawn
     doc.saveas(path)

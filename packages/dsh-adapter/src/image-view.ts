@@ -24,6 +24,17 @@ export async function inspectCadImageBorder(path:string){
   return {foreground_border_pixels:hits,possible_clipping:hits>0,method:'corner-background contrast; conservative uncertainty, not geometric mapping'};
 }
 
+/** Crop source pixels before any display resize or provider-side conversion. */
+export async function sheetWindow(png:Buffer, box:[number,number,number,number],turn:0|90|270){
+  const [left,top,width,height]=box;
+  const image=sharp(png,{limitInputPixels:64_000_000});
+  const meta=await image.metadata();
+  if(meta.format!=='png'||![0,90,270].includes(turn)||box.some(v=>!Number.isSafeInteger(v)||v<0)||
+    Math.min(width,height)<16||Math.max(width,height)>2048||left+width>meta.width||top+height>meta.height)
+    throw Error('INVALID_OCR_WINDOW');
+  return image.extract({left,top,width,height}).rotate(turn).flatten({background:'white'}).png().toBuffer();
+}
+
 /** Low-bandwidth layout classification only. Geometry and review use the source. */
 export function sheetOverview(input:Buffer,edge:896|2304=896){
   return sharp(input,{limitInputPixels:64_000_000})

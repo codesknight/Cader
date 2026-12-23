@@ -1,5 +1,11 @@
 # Cader CLI 使用手册
 
+## P3.8 (2026-12-23) · 原分辨率 OCR 和局部验收
+
+- 单图 PNG 重绘会在本机额外识别原尺寸字行。现有重绘命令加 `--local-only` 关闭模型调用。原生结果目录的 inspection.json 提供按差异排序的复查窗口、墨量和对齐提醒。坐标均以原图左上角为原点。
+- `pnpm live-smoke --sheet-ocr .cader/runs/plan.json --authorize-model` 显式使用视觉配置中的凭据，向 DeepSeek OCR 发送计费 PNG 局部图。计划是包含 1–50 项的数组，每项形如 `{"path":"inputs/sheet.png","sha256":"<64位小写十六进制>","windows":[[10,20,640,512,0]]}`。路径相对 .cader/runs。每张 1–24 个窗口，顺序为左、上、宽、高、顺时针角度，宽高各 16–2048 像素，角度限 0、90、270。私有结果及请求标记位于 .cader/runs/ocr-layout-v1。失败或结果未知的请求不自动重发，累计四次失败后停止调度后续图纸。先核对摘要和请求标记，再决定如何处理。[本机融合与评分步骤](../development/2026-12-23-p38.md)。普通重绘不会调用该接口。
+- 在 `pnpm live-smoke --review-sheet <exports> --image <authorized.png> --authorize-model` 后加 `--window 10,20,640,512`，计费复核原图与复开打印图同位置的局部。规划仍发送全图概览。查看 verification.json 中的 review_window 和 review。局部评审不授予整图通过。退出码 0 表示流程成功，1 表示失败，2 表示用法错误。
+
 ## P3.7 (2026-12-23) · 在对话中上传 PNG 自动重绘
 
 在 Windows 仓库根目录启动 `pnpm cader chat --workspace "D:\drawings"`，工作区目录必须已存在。使用默认主模型和无待续任务的新会话。先用 `/open "D:\drawings\sheet.png"` 选图，再输入 **完整重绘这张图**。也可一次输入 `请完整重绘 @"D:\drawings\sheet.png"`。只选图不会画图。系统通过绑定的主 Agent 工具在新工作图中生成 DWG，回复给出文件路径、实体数、修正数和验收状态。输入“继续”只显示上次记录。需要新任务时明确提出新的重绘请求。

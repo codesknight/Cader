@@ -40,6 +40,7 @@ def check_native(folder, key, item, source, model):
     receipt = review["receipt"]
     if (
         review["mode"] != "agent-review"
+        or review.get("review_window") is not None
         or review["source"] != item["sha256"]
         or not review["ok"]
         or not review.get("review")
@@ -69,9 +70,11 @@ def check_native(folder, key, item, source, model):
         raise ValueError("receipt mismatch")
     for change in changes["accepted"]:
         row = rows[change["index"]]
-        if row["type"] != "MTEXT" or change["after"] < change["before"] + 0.02:
+        if row["type"] not in ("MTEXT", "TEXT") or change["after"] < change["before"] + 0.02:
             raise ValueError("unexpected correction")
         row.update(at=change["at"], height=change["height"])
+        if row["type"] == "TEXT":
+            row["factor"] = change["factor"]
     verify_entities(
         native, rows + [r for paths in data["blocks"].values() for r in paths], layout=True
     )

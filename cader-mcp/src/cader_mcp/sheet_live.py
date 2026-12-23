@@ -240,15 +240,17 @@ def correction_script(page):
     # Resolve handles only from this session's created.ids. Numeric edits never
     # supply AutoLISP, handles, filenames, commands, layers or replacement text.
     script = [
-        "(defun adjust (file / f ids i next h d x y z p a) "
+        "(defun adjust (file / f ids i next h d x y z p a w s txt) "
         '(setq f (open file "r") ids (open "created.ids" "r") i 0 next (read-line f)) '
         "(while (and ok next (setq h (read-line ids))) "
         "(if (= i (atoi next)) (progn (setq d (entget (handent h)) "
         "x (atof (read-line f)) y (atof (read-line f)) z (atof (read-line f)) "
+        'w (atof (read-line f)) s (assoc 41 d) txt (= (cdr (assoc 0 d)) "TEXT") '
         "p (assoc 10 d) a (assoc 40 d)) "
-        '(if (not (and (= (cdr (assoc 0 d)) "MTEXT") '
+        '(if (not (and (or (= (cdr (assoc 0 d)) "MTEXT") (and txt s (< 0.8 (/ w (cdr s)) 1.25))) '
         "(< (distance (cdr p) (list x y 0.0)) 32) (< 0.8 (/ z (cdr a)) 1.25) "
-        "(entmod (subst (cons 40 z) a (subst (list 10 x y 0.0) p d))) "
+        "(entmod (subst (cons 40 z) a (subst (list 10 x y 0.0) p "
+        "(if txt (subst (cons 41 w) s d) d)))) "
         "(entupd (handent h)))) (setq ok nil)) (setq next (read-line f)))) "
         "(setq i (1+ i))) (close ids) (close f) (if next (setq ok nil)))",
     ]
@@ -385,8 +387,11 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
     )
     if ink is not None:
         from .sheet_feedback import accepted, coverage, raster
+        from .sheet_inspection import rank
 
         final = raster(folder, "proof", page)
+        findings = rank(ink, final, data["label_targets"])
+        (folder / "inspection.json").write_text(json.dumps(findings))
         draft = raster(folder, "draft", page)
         updates = json.loads((folder / "changes.json").read_bytes())
         retained = accepted(ink, draft, final, updates["accepted"])

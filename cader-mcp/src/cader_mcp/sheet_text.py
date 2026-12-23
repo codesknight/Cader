@@ -15,7 +15,7 @@ def face():
     return ImageFont.truetype("simhei.ttf", 100)
 
 
-def select_text(ink, records, labels, enhanced=False, targets=None):
+def select_text(ink, records, labels, enhanced=False, targets=None, local=()):
     """Return typed primitives and a mask containing only assigned source pixels."""
     used = np.zeros_like(ink)
     protected = [
@@ -105,6 +105,7 @@ def select_text(ink, records, labels, enhanced=False, targets=None):
     if enhanced:
         result.extend(recover_labels(ink, used, protected, labels, targets))
         result.extend(compact_labels(ink, used, protected, labels, targets))
+        result.extend(compact_labels(ink, used, protected, local, targets, native=True))
     return result, used
 
 
@@ -235,7 +236,7 @@ def paint_text(canvas, row):
     view |= pixels[: view.shape[0], : view.shape[1]]
 
 
-def compact_labels(ink, used, protected, labels, targets):
+def compact_labels(ink, used, protected, labels, targets, native=False):
     """Rescue compressed annotations only when a measured glyph fit supports them."""
     from .sheet_semantics import designator
 
@@ -252,7 +253,14 @@ def compact_labels(ink, used, protected, labels, targets):
         single = len(text) == 1
         if single and not chinese:
             continue
-        if label["score"] < (0.99 if single else 0.92 if tag else 0.95 if chinese else 0.98):
+        if native:
+            if (
+                single
+                or not any(ch.isalnum() for ch in text)
+                or label["score"] < (0.84 if label["confirmed"] else 0.94)
+            ):
+                continue
+        elif label["score"] < (0.99 if single else 0.92 if tag else 0.95 if chinese else 0.98):
             continue
         q = np.asarray(label["quad"])
         x, y = q.min(0).tolist()
@@ -265,7 +273,7 @@ def compact_labels(ink, used, protected, labels, targets):
             and max(w, h) <= 1000
         ):
             continue
-        if not (tag or chinese or (text.isalnum() and min(w, h) <= 40)):
+        if not (native or tag or chinese or (text.isalnum() and min(w, h) <= 40)):
             continue
         if used[y:b, x:r].any() or any(overlap([x, y, r, b], p) > 0 for p in protected):
             continue
@@ -297,7 +305,7 @@ def compact_labels(ink, used, protected, labels, targets):
         if single and max(d, e) > 0.02 * min(ink.shape):
             continue
         glyph = mask[c : c + e, a : a + d]
-        vertical = e > 1.35 * d and not single
+        vertical = label["angle"] == 90 if native else e > 1.35 * d and not single
         if vertical:
             glyph = np.rot90(glyph)
         gh, gw = glyph.shape
@@ -328,11 +336,17 @@ def compact_labels(ink, used, protected, labels, targets):
 
         normal = support(glyph)
         reverse = support(glyph[::-1, ::-1]) if vertical else 0
+        if native and (reverse if vertical else normal) < (0.53 if label["confirmed"] else 0.6):
+            continue
         if max(normal, reverse) < (0.69 if single else 0.53 if tag else 0.6):
             continue
         left, top = x - 6 + a, y - 6 + c
         if vertical:
-            if abs(normal - reverse) < 0.025:
+            if native:
+                if normal > reverse + 0.04:
+                    continue
+                normal = 0
+            elif abs(normal - reverse) < 0.025:
                 continue
             row.update(
                 rotation=270 if normal > reverse else 90,

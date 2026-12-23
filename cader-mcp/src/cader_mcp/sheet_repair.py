@@ -177,6 +177,62 @@ def port_stubs(ink, drawn, record):
                 break
 
 
+def repair_branches(source, drawn, records, graph, expected, emit, excluded):
+    """Recover short axial arms at wire sites, including branches outside graph.nodes."""
+    from .sheet_semantics import compare, network
+
+    actual = network(drawn, records, graph)
+    diff = compare(expected, actual)
+    affected = {pid for pairs in diff.values() for pair in pairs for pid in pair}
+    if not affected:
+        return []
+    trial = drawn.copy()
+    paths = []
+    sites = set()
+
+    def fill(a, b):
+        step = np.sign(np.subtract(b, a))
+        n = max(abs(np.subtract(b, a))) + 1
+        pts = a + np.arange(n)[:, None] * step
+        roi = (pts[:, 1], pts[:, 0])
+        if not source[roi].all():
+            return
+        for start, end in np.flatnonzero(np.diff(np.r_[False, trial[roi] == 0, False])).reshape(
+            -1, 2
+        ):
+            if end - start > 96 or excluded[roi][start:end].any():
+                continue
+            path = pts[[start, end - 1]].astype(float)
+            if end == start + 1:
+                path[1] += 0.25 * (step if end < n else -step)
+            paths.append(path)
+            cv2.polylines(trial, [np.rint(path).astype(np.int32)], False, 1, 1)
+
+    for model in (expected, actual):
+        for net in model["nets"]:
+            if not affected.intersection(net["ports"]):
+                continue
+            for i in net["wires"]:
+                a, b = model["wires"][i]
+                sites.update((tuple(a), tuple(b)))
+                if model is expected and not continuous(trial, a, b):
+                    fill(a, b)
+    for x, y in sorted(sites):
+        kind = junction(source, x, y)
+        if kind not in ("tee", "crossing_unknown", "dot") or kind == junction(trial, x, y):
+            continue
+        for dx, dy in ((0, 6), (0, -6), (6, 0), (-6, 0)):
+            fill([x, y], [x + dx, y + dy])
+    if not paths or len(paths) > 512:
+        return []
+    after = compare(expected, network(trial, records, graph))
+    if diff == after or not all(set(after[k]) <= set(diff[k]) for k in diff):
+        return []
+    for path in paths:
+        emit("REPAIR", path, False, 1)
+    return [dict(kind="branch", path=p.tolist()) for p in paths]
+
+
 def restore_routes(source, drawn, records, graph, expected, emit, excluded):
     """Trial each broken source network separately, keeping only verified improvements."""
     from .sheet_semantics import compare, network

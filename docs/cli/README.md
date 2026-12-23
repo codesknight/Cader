@@ -1,5 +1,11 @@
 # Cader CLI User Guide
 
+## P3.8 (2026-12-23) · Native OCR and regional verification
+
+- The single-sheet PNG engine now also reads original-size word crops locally. Use `--local-only` on the existing redraw command to keep model calls off. The native folder contains inspection.json with ranked pixel windows, density and alignment warnings. Rotate or resize the view only after selecting the source rectangle.
+- `pnpm live-smoke --sheet-ocr .cader/runs/plan.json --authorize-model` explicitly sends paid PNG crops to DeepSeek OCR using the configured vision credential. The plan is an array of 1–50 objects shaped like `{"path":"inputs/sheet.png","sha256":"<64 lowercase hex>","windows":[[10,20,640,512,0]]}`. Paths start at .cader/runs. Use 1–24 rectangles per sheet in left, top, width, height, clockwise degrees order. Each side spans 16–2048 native pixels and rotation is 0, 90 or 270. Private results and request markers stay under .cader/runs/ocr-layout-v1. A failed or outstanding claim is never automatically resent. Check the summary and claims before continuing. Four failures stop scheduling further sheets. See the [local fusion and evaluation workflow](../development/2026-12-23-p38.md). Ordinary redraw never calls this endpoint.
+- Add `--window 10,20,640,512` to `pnpm live-smoke --review-sheet <exports> --image <authorized.png> --authorize-model` for a paid check of aligned original and reopened plot crops. Planning still receives a sheet overview. Read review_window and review in verification.json. A window cannot approve a sheet. Exit 0 means the procedure succeeded, 1 signals failure and 2 indicates incorrect usage.
+
 ## P3.7 (2026-12-23) · Automatic PNG redraw in chat
 
 From the Windows repository root run `pnpm cader chat --workspace "D:\drawings"` with an existing directory. Start a fresh session with the default main model. Use `/open "D:\drawings\sheet.png"` followed by **Redraw this drawing**, or submit `Please redraw @"D:\drawings\sheet.png"`. Selecting an image alone does not draw. The main agent can request one isolated batch. Chat reports the DWG path, readback count, corrections and review status. Continue shows the previous record without replaying the drawing.
