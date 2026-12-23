@@ -36,3 +36,20 @@ test('single native rotated PNG is sent as multipart without document storage',a
   assert.equal(text,page.text);
   await assert.rejects(recognizeWindow(patch,'fixture',async()=>new Response(null,{status:429})),/OCR_HTTP_429/);
 });
+
+test('rotated line extraction keeps the exact source corner through 3x display scaling',async()=>{
+  const pixels=Buffer.alloc(120*50,255);
+  pixels[10*120+80]=0;
+  const image=await sharp(pixels,{raw:{width:120,height:50,channels:1}}).png().toBuffer();
+  const patch=await sheetWindow(image,[80,10,30,20],90,3);
+  const {info,data}=await sharp(patch).greyscale().raw().toBuffer({resolveWithObject:true});
+  assert.deepEqual([info.width,info.height],[60,90]);
+  assert.equal(data[59],0);
+  assert.equal(data[0],255);
+  const result=await recognizeWindow(patch,'fixture',async(_url,init)=>{
+    assert.equal((init!.body as FormData).get('purpose'),'text_recognition');
+    return Response.json({...response,purpose:'text_recognition',pages:[{...page,text:'QF2'}]});
+  },true);
+  assert.equal(result,'QF2');
+  await assert.rejects(runVectorRedraw(process.cwd(),{image:'absent.png',authorizeWrite:true,localOnly:true,authorizeOcr:true}),/USAGE_ERROR/);
+});

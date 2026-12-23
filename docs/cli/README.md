@@ -1,5 +1,11 @@
 # Cader CLI User Guide
 
+## P3.9 (2026-12-23) · Text recovery
+
+- `pnpm cader skills show text-recovery` describes the read-only skill for main and vision roles. The PNG redraw engine runs the local specialist automatically. It examines additional native lines, rereads difficult characters with clear gaps, fits installed fonts, and checks proposed content changes against the same region at two scales. Reading this skill grants no tools. Chat keeps the usual CAD approval and does not enable the paid OCR endpoint.
+- `pnpm live-smoke --vector-redraw <sheet.png> --authorize-write --authorize-ocr` also permits up to three paid DeepSeek line crops selected for this source. Normal model planning and visual review still apply. Omit --authorize-ocr for local OCR only. Use --local-only instead to disable all model calls. Combining those switches is rejected. Inspect engine/final/*.text.json and, if crops were selected, line-receipt.json in the private run directory.
+- For an explicit plan, `pnpm live-smoke --sheet-ocr .cader/runs/plan.json --line --authorize-model` requests text_recognition for each crop, up to 680 pixels per side before 3× enlargement. The P3.8 plan schema and per-plan limits apply. Line caches and pending claims live in .cader/runs/ocr-line-v2. Conflicting, incomplete and unverified readings do not authorize a CAD edit. [Evaluation and known limits](../development/2026-12-23-p39.md).
+
 ## P3.8 (2026-12-23) · Native OCR and regional verification
 
 - The single-sheet PNG engine now also reads original-size word crops locally. Use `--local-only` on the existing redraw command to keep model calls off. The native folder contains inspection.json with ranked pixel windows, density and alignment warnings. Rotate or resize the view only after selecting the source rectangle.

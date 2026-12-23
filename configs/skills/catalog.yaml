@@ -1,5 +1,11 @@
 version: 1
 skills:
+  - name: text-recovery
+    description: Inspect difficult CAD text with bounded line and glyph OCR and independent visual checks.
+    when_to_use: Small, rotated or touching labels, disputed electrical identifiers, tables and uncertain fonts.
+    roles: [main, vision]
+    mode: read-only
+    resources: {}
   - name: progressive-drawing
     description: Decompose complex CAD tasks into bounded regions, draw incrementally, verify, repair and resume; grants no execution authority.
     when_to_use: Complex or dense reference redraws, multi-part drawings, explicit staged drawing, or repeated whole-image analysis failure; not simple primitives.

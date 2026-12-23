@@ -114,6 +114,7 @@ def typed_export(doc, source):
                     height=d.height if kind == "TEXT" else d.char_height,
                     factor=d.width if kind == "TEXT" else 1,
                     rotation=d.get("rotation", 0),
+                    **({"style": d.style} if d.style != "CADER" else {}),
                 )
             )
         else:
@@ -172,8 +173,20 @@ def redraw(job):
             del used
         doc.layers.add("LABELS")
         doc.styles.add("CADER", font="simhei.ttf")
+        if semantic and "specialist" in proposals:
+            from .sheet_decision import repair_rows
+            from .sheet_fonts import STYLES, apply_fonts
+
+            corrections = repair_rows(ink, texts, targets, proposals["local"])
+            selections = apply_fonts(ink, texts, targets)
+            for style in {s["style"] for s in texts if "style" in s}:
+                doc.styles.add(style, font=STYLES[style])
+            evidence = dict(
+                source=item, fonts=selections, ocr=proposals["specialist"], corrections=corrections
+            )
+            (out / (key + ".text.json")).write_text(json.dumps(evidence), encoding="utf8")
         for row in texts:
-            attrs = dict(layer="LABELS", style="CADER", insert=row["at"])
+            attrs = dict(layer="LABELS", style=row.get("style", "CADER"), insert=row["at"])
             if "rotation" in row:
                 attrs["rotation"] = row["rotation"]
             if row["type"] == "TEXT":
@@ -298,6 +311,8 @@ def redraw(job):
             )
             if attr.get("rotation", 0):
                 row["rotation"] = int(attr.rotation)
+            if attr.style != "CADER":
+                row["style"] = attr.style
             if row != texts[text_index]:
                 raise ValueError("changed native label")
             text_index += 1

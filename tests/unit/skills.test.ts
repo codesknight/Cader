@@ -25,7 +25,9 @@ test('catalog registers role-scoped data and resources without discovering arbit
     await mkdir(resolve(f.root, 'configs/skills/unregistered'));
     await writeFile(resolve(f.root, 'configs/skills/unregistered/SKILL.md'), 'not registered');
     const skills = await loadSkills(f.root);
-    assert.equal(skills.list('main').length, 5);
+    assert.equal(skills.list('main').length, 6);
+    assert.match(await skills.read('text-recovery','vision'), /不得以编号连续性补字/);
+    await assert.rejects(skills.read('text-recovery','subagent'));
     assert.deepEqual(skills.list('subagent').map(skill => skill.name), ['cad-inspection']);
     await assert.rejects(skills.read('cad-redraw-review', 'subagent'));
     await assert.rejects(skills.read('unregistered', 'main'));

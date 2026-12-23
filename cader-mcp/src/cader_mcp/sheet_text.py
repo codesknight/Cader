@@ -221,7 +221,16 @@ def paint_text(canvas, row):
     h = max(1, round((b - y) * scale))
     left, up = map(round, row["at"])
     top = -up if row["type"] == "MTEXT" else -up - h + 1
-    pixels = cv2.resize(np.asarray(sample), (w, h), interpolation=cv2.INTER_AREA) > 100
+    if "style" in row:
+        from .sheet_fonts import raster, shape
+
+        glyph, cap_height, _ = shape(row["style"], row["value"])
+        h = max(1, round(glyph.shape[0] * row["height"] / cap_height))
+        w = max(1, round(glyph.shape[1] * row["height"] * row["factor"] / cap_height))
+        top = -up - h + 1
+        pixels = raster(row["style"], row["value"], w, h)
+    else:
+        pixels = cv2.resize(np.asarray(sample), (w, h), interpolation=cv2.INTER_AREA) > 100
     rotation = row.get("rotation", 0)
     if rotation:
         pixels = np.rot90(pixels, rotation // 90)

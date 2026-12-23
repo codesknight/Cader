@@ -66,7 +66,10 @@ def entity(row):
         height = number(row["height"])
         if float(height) <= 0:
             raise ValueError("invalid height")
-        common = f'{point(row["at"])}(40 . {height})(7 . "CADER")(1 . "{value}")'
+        style = row.get("style", "CADER")
+        if style not in ("CADER", "CADER_ISO", "CADER_SIMPLEX", "CADER_SONG"):
+            raise ValueError("unapproved text style")
+        common = f'{point(row["at"])}(40 . {height})(7 . "{style}")(1 . "{value}")'
         if kind == "TEXT":
             angle = math.radians(row.get("rotation", 0))
             attrs = (
@@ -178,6 +181,7 @@ def run(script, folder, console, mode, expected=None, on_plot=None):
 
 
 def verify_entities(folder, rows, layout=False):
+    styled = any("style" in row for row in rows)
     with (folder / "readback.txt").open(encoding="utf-8-sig") as stream:
         for row in rows:
 
@@ -201,6 +205,8 @@ def verify_entities(folder, rows, layout=False):
             else:
                 close(row["height"])
                 same(row["value"])
+                if styled:
+                    same(row.get("style", "CADER"))
                 if layout and row["type"] == "TEXT":
                     close(math.radians(row.get("rotation", 0)))
                     close(row["factor"])
@@ -316,6 +322,14 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
         for row in rows:
             stream.write(entity(row) + "\n")
     drawing = drawing_script(counts)
+    styles = {row["style"] for row in rows if "style" in row}
+    if styles:
+        from .sheet_fonts import STYLES
+
+        for name in sorted(styles - {"CADER"}):
+            drawing.insert(
+                2, drawing[1].replace('"CADER"', f'"{name}"').replace("simhei.ttf", STYLES[name])
+            )
     on_plot = None
     if ink is not None:
         from .sheet_feedback import feedback
@@ -347,7 +361,8 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
                 "(num (cdr (assoc 43 d))) (num (logand 1 (cdr (assoc 70 d))))) "
                 '((= k "INSERT") (write-line (cdr (assoc 2 d)) out)) '
                 "(T (num (cdr (assoc 40 d))) (write-line (cdr (assoc 1 d)) out) "
-                '(if (= k "TEXT") (progn (num (cdr (assoc 50 d))) (num (cdr (assoc 41 d))))))) '
+                + ("(write-line (cdr (assoc 7 d)) out) " if styles else "")
+                + '(if (= k "TEXT") (progn (num (cdr (assoc 50 d))) (num (cdr (assoc 41 d))))))) '
                 "(foreach field d (if (= (car field) 10) (progn (num (cadr field)) "
                 '(num (caddr field))))) (write-line "END" out))'
             ),

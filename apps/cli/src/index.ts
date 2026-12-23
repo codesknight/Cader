@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 import { runTerminal } from './terminal.js';
 
 const command = process.argv[2];
-const usage = 'Cader CLI (permission: ask by default)\nexec "<task>" [--permissions read-only|ask|workspace-write|full-access] [--intent assess|redraw] [--mcp <local.yaml>] [--skill <name>] [--image <local.png|jpg>] [--crop x,y,w,h] [--rotate 0|90|180|270]\nredraw --image <sheet.png> --permissions workspace-write|full-access [--local-only] (Windows AutoCAD 2026, sends source and native plot to model unless local-only)\nexec --intent redraw requires an image, connected MCP and write permission; quality and DWG file verification are reported separately.\nskills list | skills show <name> [--resource <id>] | doctor | models | harness-smoke\nlive-smoke --sheet-ocr <private-plan.json> --authorize-model (paid DeepSeek OCR on bound PNG windows)\nlive-smoke --review-sheet <private export directory> --image <authorized.png> --authorize-model [--window x,y,w,h] (existing native result only)\nlive-smoke --chat-redraw <authorized.png> --authorize-write [--local-only]\nlive-smoke --sheet-series <private export directory> --inputs <private PNG manifest directory> --authorize-write [--wait-for-exports] (Windows, 1..50 local drawings)\nlive-smoke --vector-redraw <sheet.png> --authorize-write [--local-only] (Windows, one new DWG and native plot review)\nlive-smoke --verify-agent-save <quality-session-id> (Windows, independent readback of a saved copy)\nlive-smoke --sheet-redraw <private.cad.json> --authorize-write [--plot-size WxH] (Windows AutoCAD 2026 Core Console)\nlive-smoke --mcp <local.yaml> [--execution-evidence | --execution | --reliability | --faults | --visual | --quality [--task <request> | --image <file> --authorize-write] [--round-cad-budget <1..64>] | --image <file> --expected-image <json>]\ncad-contract\ncad-test --backend http --mcp <local.yaml> --plan <plan.json> --output .cader/artifacts/<name>.dwg [--authorize-write]\ncad-reconcile --run <managed-run-directory> --mcp <local.yaml>\nassessment-check --assessment <json> --expect <independent.json>';
+const usage = 'Cader CLI (permission: ask by default)\nexec "<task>" [--permissions read-only|ask|workspace-write|full-access] [--intent assess|redraw] [--mcp <local.yaml>] [--skill <name>] [--image <local.png|jpg>] [--crop x,y,w,h] [--rotate 0|90|180|270]\nredraw --image <sheet.png> --permissions workspace-write|full-access [--local-only] (Windows AutoCAD 2026, sends source and native plot to model unless local-only)\nexec --intent redraw requires an image, connected MCP and write permission; quality and DWG file verification are reported separately.\nskills list | skills show <name> [--resource <id>] | doctor | models | harness-smoke\nlive-smoke --sheet-ocr <private-plan.json> --authorize-model [--line] (paid DeepSeek OCR on bound PNG windows)\nlive-smoke --review-sheet <private export directory> --image <authorized.png> --authorize-model [--window x,y,w,h] (existing native result only)\nlive-smoke --chat-redraw <authorized.png> --authorize-write [--local-only]\nlive-smoke --sheet-series <private export directory> --inputs <private PNG manifest directory> --authorize-write [--wait-for-exports] (Windows, 1..50 local drawings)\nlive-smoke --vector-redraw <sheet.png> --authorize-write [--local-only | --authorize-ocr] (Windows, one new DWG and native plot review)\nlive-smoke --verify-agent-save <quality-session-id> (Windows, independent readback of a saved copy)\nlive-smoke --sheet-redraw <private.cad.json> --authorize-write [--plot-size WxH] (Windows AutoCAD 2026 Core Console)\nlive-smoke --mcp <local.yaml> [--execution-evidence | --execution | --reliability | --faults | --visual | --quality [--task <request> | --image <file> --authorize-write] [--round-cad-budget <1..64>] | --image <file> --expected-image <json>]\ncad-contract\ncad-test --backend http --mcp <local.yaml> --plan <plan.json> --output .cader/artifacts/<name>.dwg [--authorize-write]\ncad-reconcile --run <managed-run-directory> --mcp <local.yaml>\nassessment-check --assessment <json> --expect <independent.json>';
 function flags(keys: string[], booleans: string[] = []) {
   const result = new Map<string, string>();
   const args = process.argv.slice(3);
@@ -30,21 +30,21 @@ function loadEnvironment(){
 try {
   if(command==='redraw'||(command==='live-smoke' && process.argv[3]==='--vector-redraw')){
     const live=command==='live-smoke';
-    const options=live?flags(['--vector-redraw'],['--authorize-write','--local-only'])
+    const options=live?flags(['--vector-redraw'],['--authorize-write','--local-only','--authorize-ocr'])
       :flags(['--image','--permissions'],['--local-only']);
     const authorizeWrite=live?options.has('--authorize-write'):
       ['workspace-write','full-access'].includes(options.get('--permissions')!);
     if(!authorizeWrite||process.platform!=='win32')throw Error('USAGE_ERROR');
     if(!options.has('--local-only'))loadEnvironment();
     const result=await runVectorRedraw(process.cwd(),{image:options.get(live?'--vector-redraw':'--image')!,
-      authorizeWrite,localOnly:options.has('--local-only')});
+      authorizeWrite,localOnly:options.has('--local-only'),authorizeOcr:options.has('--authorize-ocr')});
     console.log(JSON.stringify(result,(key,value)=>key==='detail'?undefined:value,2));
     process.exitCode=result.ok?0:1;
   } else if(command==='live-smoke'&&process.argv[3]==='--sheet-ocr'){
-    const options=flags(['--sheet-ocr'],['--authorize-model']);
+    const options=flags(['--sheet-ocr'],['--authorize-model','--line']);
     if(!options.has('--authorize-model'))throw Error('USAGE_ERROR');
     loadEnvironment();
-    const result=await runSheetOcr(process.cwd(),options.get('--sheet-ocr')!,true);
+    const result=await runSheetOcr(process.cwd(),options.get('--sheet-ocr')!,true,options.has('--line'));
     console.log(JSON.stringify(result));
     process.exitCode=result.failed?1:0;
   } else if(command==='live-smoke'&&process.argv[3]==='--review-sheet'){

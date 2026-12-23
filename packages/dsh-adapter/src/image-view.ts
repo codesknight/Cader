@@ -25,14 +25,21 @@ export async function inspectCadImageBorder(path:string){
 }
 
 /** Crop source pixels before any display resize or provider-side conversion. */
-export async function sheetWindow(png:Buffer, box:[number,number,number,number],turn:0|90|270){
+export async function sheetWindow(png:Buffer, box:[number,number,number,number],turn:0|90|270,zoom:1|3=1){
   const [left,top,width,height]=box;
   const image=sharp(png,{limitInputPixels:64_000_000});
   const meta=await image.metadata();
   if(meta.format!=='png'||![0,90,270].includes(turn)||box.some(v=>!Number.isSafeInteger(v)||v<0)||
     Math.min(width,height)<16||Math.max(width,height)>2048||left+width>meta.width||top+height>meta.height)
     throw Error('INVALID_OCR_WINDOW');
-  return image.extract({left,top,width,height}).rotate(turn).flatten({background:'white'}).png().toBuffer();
+  const crop=await image.extract({left,top,width,height}).flatten({background:'white'}).png().toBuffer();
+  const part=sharp(crop).rotate(turn);
+  if(zoom===3){
+    if(Math.max(width,height)>680)throw Error('INVALID_OCR_WINDOW');
+    const rotated=await part.png().toBuffer();
+    return sharp(rotated).resize((turn?height:width)*3,(turn?width:height)*3,{kernel:'nearest'}).png().toBuffer();
+  }
+  return part.png().toBuffer();
 }
 
 /** Low-bandwidth layout classification only. Geometry and review use the source. */

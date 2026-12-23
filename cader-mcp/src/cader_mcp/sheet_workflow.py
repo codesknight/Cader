@@ -11,7 +11,7 @@ from .sheet_engineering import prepare
 from .sheet_ocr import read
 
 
-def run(source, output):
+def run(source, output, *, prepare_lines=False):
     if source.stat().st_size > 64 * 1024**2:
         raise ValueError("PNG too large")
     raw = source.read_bytes()
@@ -31,15 +31,34 @@ def run(source, output):
     (inputs / "manifest.jsonl").write_text(json.dumps(item) + "\n")
     predict((inputs, item, prior))
     prepare((inputs, item, prior, final))
-    from .sheet_fusion import merge
+    from .sheet_lines import requests_for
     from .sheet_regions import read_words
+    from .sheet_specialist import scan
 
     read((inputs, item, ocr))
     local = output / "local"
     local.mkdir()
     read_words((inputs, item, local, 180))
-    dest = ocr / (key + ".json")
-    fused = merge(json.loads(dest.read_bytes()), json.loads((local / dest.name).read_bytes()))
+    lines = scan(inputs, item, json.loads((local / (key + ".json")).read_bytes()))
+    (output / "lines.json").write_text(json.dumps(lines))
+    if prepare_lines:
+        (output / "windows.json").write_text(json.dumps(requests_for(lines)))
+        return
+    return finish(output, item)
+
+
+def finish(output, item, cache=None):
+    from .sheet_benchmark import load_sheet
+    from .sheet_decision import enrich
+    from .sheet_lines import opinions
+
+    inputs, ocr, final = [output / p for p in ("inputs", "ocr", "final")]
+    dest = ocr / (item["id"] + ".json")
+    lines = json.loads((output / "lines.json").read_bytes())
+    if lines["source"] != item:
+        raise ValueError("different OCR source")
+    cloud = opinions(cache, lines) if cache else {}
+    fused = enrich(load_sheet(inputs, item), json.loads(dest.read_bytes()), lines, cloud)
     dest.write_text(json.dumps(fused), encoding="utf8")
     return redraw((inputs, item, final, ocr, True))
 
