@@ -84,3 +84,75 @@ def test_additional_windows_split_close_lines_and_preserve_previous_regions(monk
     monkeypatch.setattr(d, "recognize", recognize)
     rows = d.discover(None, {}, prior)
     assert len(rows) == 4 and rows[0] == old and prior["discovery"] == [old]
+
+
+@pytest.mark.parametrize("turn", [90, 270])
+def test_rotated_siblings_preserve_ink_and_record_only_one_edit(turn):
+    from cader_mcp.sheet_alignment import align, origin
+
+    ink = np.zeros((150, 230), np.uint8)
+    boxes = [[20, 50, 36, 90], [80, 40, 96, 100], [140, 30, 156, 110]]
+    anchors = [[r - 1, 1 - b] if turn == 90 else [x, -y] for x, y, r, b in boxes]
+    rows = [dict(type="TEXT", at=at, rotation=turn) for at in anchors]
+    edits = align(ink, rows, boxes, existing=3)
+    assert [e["index"] for e in edits] == [0, 1, 2]
+    assert [e["prior"] for e in edits] == anchors
+    for row, box, edit in zip(rows, boxes, edits, strict=True):
+        x, y, r, b = box
+        assert row["align"] == "MIDDLE_CENTER" and edit["reason"] == "rotated_group"
+        assert origin(row, b - y, r - x) == (x, y)
+
+
+@pytest.mark.parametrize(
+    "fault", ["equal", "start", "ambiguous", "one_edge", "height", "turn", "mtext"]
+)
+def test_rotated_center_requires_unambiguous_local_support(fault):
+    from cader_mcp.sheet_alignment import rotated_centers
+
+    boxes = [[20, 50, 36, 90], [80, 40, 96, 100], [140, 30, 156, 110]]
+    rows = [dict(type="TEXT", rotation=90) for _ in boxes]
+    if fault == "equal":
+        boxes = [[x, 50, r, 90] for x, _, r, _ in boxes]
+    elif fault == "start":
+        boxes = [[x, y, r, 110] for x, y, r, _ in boxes]
+    elif fault == "ambiguous":
+        boxes.extend([[170, 28, 186, 90], [194, 30, 210, 90]])
+        rows.extend([dict(type="TEXT", rotation=90)] * 2)
+    elif fault == "one_edge":
+        boxes.append([170, 28, 186, 90])
+        rows.append(dict(type="TEXT", rotation=90))
+    elif fault == "height":
+        boxes[2][2] += 10
+    elif fault == "turn":
+        rows[2]["rotation"] = 270
+    else:
+        rows[2]["type"] = "MTEXT"
+    assert 0 not in rotated_centers(rows, boxes)
+
+
+@pytest.mark.parametrize("turn", [0, 90])
+def test_fine_pass_removes_short_rules_and_preserves_covered_pixels(monkeypatch, turn):
+    pytest.importorskip("cv2")
+    pytest.importorskip("ezdxf")
+    from cader_mcp import sheet_discovery as d
+
+    ink = np.zeros((50, 55), np.uint8)
+    ink[12:44, 22] = 1
+    for x in (12, 17, 24, 29):
+        ink[21:27, x] = ink[21:27, x + 3] = ink[24, x : x + 4] = 1
+    covered = np.zeros_like(ink)
+    covered[21:27, 12:21] = 1
+    if turn:
+        ink, covered = ink.T, covered.T
+    expected = [21, 24, 28, 33] if turn else [24, 21, 33, 28]
+
+    def recognize(clean, candidates):
+        assert candidates == [(expected, turn)]
+        assert clean.sum() == 28
+        return [dict(box=expected, angle=turn, score=0.99, text="HH")]
+
+    monkeypatch.setattr(d, "recognize", recognize)
+    original = ink.copy()
+    rows = d.fine_windows(ink, covered)
+    assert len(rows) == 1 and not rows[0]["confirmed"]
+    assert np.array_equal(original, ink)

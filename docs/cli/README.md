@@ -1,5 +1,19 @@
 # Cader CLI User Guide
 
+## P3.12 (2026-12-23) · Audit a DWG and repair fonts in a copy
+
+Use the Python environment and private font bundle described below on Windows with Simplified Chinese AutoCAD 2026. Run `pnpm cader fonts scan` once to refresh legacy SHX and BIGFONT coverage. Use trusted local DWGs only. The offline commands support common revisions from AC1014 through AC1032 up to 128 MiB.
+
+```powershell
+pnpm live-smoke --dwg-fonts "D:\work\example.dwg"
+pnpm live-smoke --dwg-fonts "D:\work\example.dwg" --authorize-write
+```
+
+- The first command audits styles, block text and attributes in isolation without saving changes. The second works on a fresh copy. Verified substitutions can include the configured Chinese fallback when glyph coverage permits. No system fonts are installed and the original stays untouched.
+- Inspect per-style decisions in `audit.json` and the outcome in `report.json` under `.cader/runs/font-dwg-*/`. Use `result.dwg` only when `ok`, `edited_and_restored`, `reopened` and `original_unchanged` are true. Keep companion `cf*.shx` files beside it. AutoCAD may upgrade older copies to AC1032. Verification changes and restores one TEXT or MTEXT height before saving and checks the copy in another process.
+- Check `manual_review` for uncertain encodings, outline fonts, conflicting versions or unsupported styles. Inspect glyphs and external references separately. On nonzero exit, inspect the private receipts. A `save-dispatch.json` without the final receipt indicates an unconfirmed save. Cader does not retry it automatically.
+- PNG redraw now checks smaller text and competing alignment evidence on rotated groups. The `registration` field in shortlisted plot inspections reports surrounding line offsets for diagnosis only. [Measurements and limitations](../development/2026-12-23-p312.md).
+
 ## P3.11 (2026-12-23) · CAD fonts
 
 `pnpm cader skills show cad-fonts` displays the guidance available to main and vision roles. It grants no write, installation or network permission. Local commands use the project Python environment prepared with `uv sync --project cader-mcp --locked --extra vision --group corpus`.

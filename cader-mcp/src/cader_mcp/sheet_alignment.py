@@ -74,6 +74,47 @@ def symmetric(line, start, end, scale):
     return min(left, right) >= 2 and abs(left - right) <= max(3, scale * 0.32)
 
 
+def rotated_centers(rows, boxes):
+    """Infer mid-height alignment for banks of upright, rotated annotations.
+
+    A bank needs three labels of similar cap height occupying separate columns.
+    Require different lengths before inferring the midpoint from scratch. A
+    previously justified CENTER can also use matching spans, but a common start
+    or end among different lengths is evidence against changing that anchor.
+    """
+    for turn in (90, 270):
+        ids = [
+            i for i, row in enumerate(rows) if row.get("rotation") == turn and row["type"] == "TEXT"
+        ]
+        if len(ids) < 3:
+            continue
+        x, y, r, b = np.asarray([boxes[i] for i in ids], dtype=float).T
+        cap, length = r - x, b - y
+        across, mid = (x + r) / 2, (y + b) / 2
+        for j, i in enumerate(ids):
+            height = cap[j]
+            if height < 7 or rows[i].get("align") == "MIDDLE_CENTER":
+                continue
+            distance = np.abs(across - across[j])
+            nearby = (
+                (np.abs(cap - height) <= max(3, height / 4))
+                & (distance >= height)
+                & (distance <= 28 * height)
+            )
+            slack = max(2, height * 0.13)
+            aligned = np.abs(mid - mid[j]) <= slack
+            if np.count_nonzero(nearby & aligned) < 2:
+                continue
+            different = nearby & (np.abs(length - length[j]) > height / 3)
+            votes = np.count_nonzero(different & aligned)
+            edges = max(
+                np.count_nonzero(different & (np.abs(edge - edge[j]) <= slack)) for edge in (y, b)
+            )
+            # A shared edge is a competing explanation, even in a larger centered bank.
+            if not edges and (votes or rows[i].get("align") == "CENTER"):
+                yield i
+
+
 def align(ink, rows, boxes, *, existing=0):
     if len(rows) != len(boxes):
         raise ValueError("unbound targets")
@@ -150,6 +191,17 @@ def align(ink, rows, boxes, *, existing=0):
             )
         )
         row.update(align=kind, at=at)
+    # Keep a single edit per entity, including upgrades from a baseline CENTER.
+    changes = {edit["index"]: edit for edit in log}
+    for i in rotated_centers(rows, boxes):
+        x, y, r, b = boxes[i]
+        at = [(x + r - 1) / 2, -(y + b - 1) / 2]
+        if i not in changes:
+            changes[i] = dict(index=i, prior=rows[i]["at"])
+            log.append(changes[i])
+        changes[i].update(at=at, align="MIDDLE_CENTER", reason="rotated_group")
+        rows[i].update(at=at, align="MIDDLE_CENTER")
+    log.sort(key=lambda edit: edit["index"])
     return log
 
 

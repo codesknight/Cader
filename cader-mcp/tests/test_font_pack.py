@@ -31,7 +31,7 @@ def archive(tmp_path, monkeypatch):
     (root / "ignored.exe").write_bytes(b"not a font")
     fallback = tmp_path / "default.shx"
     fallback.write_bytes(prefix + b"\x01")
-    monkeypatch.setattr(BigFont, "__init__", lambda self, raw: None)
+    monkeypatch.setattr(BigFont, "__init__", lambda self, raw, *, legacy=False: None)
     monkeypatch.setattr(BigFont, "supports", lambda self, s: True)
     monkeypatch.setattr(BigFont, "mask", lambda self, s: None if "坏" in s else b"ok")
     report = font_pack.build(root, fallback)

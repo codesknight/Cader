@@ -197,7 +197,7 @@ def redraw(job):
         if semantic and "specialist" in proposals:
             from .font_delivery import dxf_style
             from .sheet_decision import repair_rows
-            from .sheet_fonts import STYLES, apply_bigfont, apply_fonts
+            from .sheet_fonts import OUTPUT_STYLES, apply_bigfont, apply_fonts
 
             original = targets[: len(texts)]
             corrections = repair_rows(ink, texts, original, proposals["local"])
@@ -211,7 +211,7 @@ def redraw(job):
                 selections.extend(apply_bigfont(ink, texts, targets))
                 companions = dxf_style(doc, texts, out)
             for style in {s["style"] for s in texts if "style" in s} - {"CADER_HZ"}:
-                doc.styles.add(style, font=STYLES[style])
+                doc.styles.add(style, font=OUTPUT_STYLES[style])
             evidence = dict(
                 source=item,
                 fonts=selections,
@@ -401,6 +401,13 @@ def redraw(job):
         export = typed_export(doc, item) if semantic else dict(source=item, entities=native)
         if semantic:
             export["label_targets"] = targets
+            if any(row.get("style") == "CADER_TXT" for row in texts):
+                from .sheet_fonts import installed_txt
+
+                bound = installed_txt()
+                if not bound or doc.styles.get("CADER_TXT").dxf.font != "txt.shx":
+                    raise ValueError("unverified DXF TXT font")
+                export["txt_sha256"] = bound[1]
             if companions:
                 export["fonts"] = companions
                 if doc.styles.get("CADER_HZ").dxf.bigfont != next(iter(companions)):

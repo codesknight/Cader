@@ -13,6 +13,42 @@ STYLES = {
     "CADER_ISO": "isocp___.ttf",
     "CADER_SIMPLEX": "simplex.shx",
 }
+# TXT is opt-in for corroborated thin-stroke identifiers only.
+OUTPUT_STYLES = {**STYLES, "CADER_TXT": "txt.shx"}
+
+
+def installed_txt():
+    """Bind the CAD installation to the same verified object used for trial layout."""
+    if os.name != "nt":
+        return
+    import winreg
+
+    from .font_pack import current, direct, sha
+
+    pack = current()
+    if not pack:
+        return
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Autodesk\AutoCAD\R25.1\ACAD-9101:804"
+        ) as key:
+            path = Path(winreg.QueryValueEx(key, "AcadLocation")[0]) / "Fonts" / "txt.shx"
+        if not direct(path) or path.stat().st_size > 256 * 1024:
+            return
+        raw = path.read_bytes()
+        digest = sha(raw)
+        if digest in pack.matches("txt.shx") and raw == pack.raw(digest):
+            return path.resolve(strict=True), digest, raw
+    except OSError:
+        return
+
+
+@lru_cache(maxsize=2)
+def _txt_cache(raw):
+    from ezdxf.fonts import shapefile
+
+    font = shapefile.shx_load(raw)
+    return shapefile.GlyphCache(font), set(font.shapes)
 
 
 @cache
@@ -54,8 +90,19 @@ def shape(style, value):
             if mask is not None:
                 return mask, 100, 0
         return None
-    if style == "CADER_SIMPLEX":
-        font = shx()
+    if style in ("CADER_SIMPLEX", "CADER_TXT"):
+        if style == "CADER_TXT":
+            bound = installed_txt()
+            if not bound or not value.isascii() or not value.isalnum():
+                return
+            font, codes = _txt_cache(bound[2])
+            if any(ord(c) not in codes for c in value):
+                return
+            # Single-stroke TXT previews use a fine pen for thin CAD lettering.
+            radius = 1
+        else:
+            font = shx()
+            radius = 3
         if not font:
             return
         strokes = []
@@ -67,9 +114,9 @@ def shape(style, value):
         if not strokes:
             return
         x, y, w, h = cv2.boundingRect(np.vstack(strokes))
-        mask = np.zeros((h + 6, w + 6), np.uint8)
+        mask = np.zeros((h + 2 * radius, w + 2 * radius), np.uint8)
         for p in strokes:
-            cv2.polylines(mask, [p - [x - 3, y - 3]], False, 255, 6)
+            cv2.polylines(mask, [p - [x - radius, y - radius]], False, 255, 2 * radius)
         return mask, 100, y + h
     font = face_for(style)
     if not font:

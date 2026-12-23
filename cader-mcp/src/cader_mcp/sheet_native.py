@@ -7,6 +7,7 @@ import numpy as np
 
 from .sheet_fonts import fit, fit_hz
 from .sheet_glyph_verify import verify
+from .sheet_identifier import verify_identifier
 from .source_index import overlap
 
 
@@ -178,6 +179,10 @@ def restore(ink, used, records, labels, targets, *, discovered=(), second=()):
             else:
                 if not adjudicate(glyph, opinion["angle"], value, opinion["text"], labels, box):
                     verified = verify(glyph, opinion["angle"], value, opinion["text"])
+                    if not verified and not separated:
+                        verified = verify_identifier(
+                            ink, box, glyph, opinion["angle"], value, opinion["text"], labels
+                        )
                     if not verified:
                         audit["abstained"] += 1
                         continue
@@ -187,10 +192,16 @@ def restore(ink, used, records, labels, targets, *, discovered=(), second=()):
         fits = []
         for angle in angles:
             oriented = np.rot90(glyph, -(angle // 90))
-            if verified:
-                best = verified if angle == opinion["angle"] else fit_hz(oriented, value)
+            if verified and angle == opinion["angle"]:
+                best = verified
+            elif verified and verified["style"] == "CADER_HZ":
+                best = fit_hz(oriented, value)
             else:
-                options = fit(oriented, value)
+                options = (
+                    fit(oriented, value, styles=("CADER_TXT",))
+                    if verified
+                    else fit(oriented, value)
+                )
                 best = options[0] if options else None
             if best:
                 fits.append((best["score"], angle, best))
@@ -232,6 +243,8 @@ def restore(ink, used, records, labels, targets, *, discovered=(), second=()):
             audit[decision] += 1
         if verified:
             audit["glyph_verified"] += 1
+            if verified["style"] == "CADER_TXT":
+                audit["identifier_verified"] += 1
         audit["discovered" if id(t) in new_ids else "previous"] += 1
         audit["single"] += int(single)
         audit["near_rule"] += int(separated)

@@ -1461,3 +1461,7 @@ d719c6e 的 CI [49641278022](https://github.com/codesknight/Cader/actions/runs/4
 2026-12-23 / [#37](https://github.com/codesknight/Cader/issues/37) / Milestone 3。pnpm typecheck、pnpm test（2,123 通过）、pnpm smoke 通过。uv run --project cader-mcp --no-sync 依次执行 ruff check cader-mcp、ruff format --check cader-mcp（110 文件）、pytest -q cader-mcp/tests（330 通过）、cader-mcp smoke 均通过。50 张重绘复核及独立迁移矩阵一致，8 张 AutoCAD 回读、两处局部模型复验与单图真实 Agent 分开记录。未运行上游完整 app profile。[P3.10 评测与边界](2026-12-23-p310.md)
 
 2026-12-23 / [#38](https://github.com/codesknight/Cader/issues/38) / Milestone 3。pnpm typecheck、pnpm test（2,123 通过）、pnpm smoke 通过。uv run --project cader-mcp --no-sync 依次执行 ruff check cader-mcp、ruff format --check cader-mcp（120 文件）、pytest -q cader-mcp/tests（401 通过）、cader-mcp smoke 均通过。核对私有包、两份 DXF 副本、50 张导出、8 张实机、真实 Agent 与一次局部独立模型验收。未运行上游完整 app profile。[P3.11 实测与边界](2026-12-23-p311.md)
+
+## P3.12 工程文字定位与字体兼容性
+
+2026-12-23 / [#39](https://github.com/codesknight/Cader/issues/39) / Milestone 3。pnpm typecheck、pnpm test（2,123）、pnpm smoke 通过。uv run --project cader-mcp --no-sync 执行 ruff check cader-mcp、ruff format --check cader-mcp（130 文件）、pytest -q cader-mcp/tests（472）及 cader-mcp smoke 均通过。50 张离线、8 张本机、3 张旧图副本、独立 MTEXT、缺字体和齐全对照、真实单图 Agent 与局部模型复验分开记录。未跑上游完整 app profile。[P3.12 评测](2026-12-23-p312.md)

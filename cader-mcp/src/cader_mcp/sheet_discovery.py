@@ -14,6 +14,7 @@ from .sheet_specialist import recognize
 
 LIMIT = 120
 SUPPLEMENT = 160
+FINE_LIMIT = 224
 
 
 def excluded(shape, prior):
@@ -201,6 +202,70 @@ def supplement(ink, covered):
     return read_candidates(clean, candidates)
 
 
+def fine_windows(ink, covered):
+    """Revisit small labels touching short rules and split densely spaced components."""
+    clean = separate(ink, 27)
+    rules = ink - clean
+    clean[covered > 0] = 0
+    found = {}
+    for angle in (0, 90):
+        for dh, dw in ((1, 3), (3, 11)):
+            kernel = np.ones((dh, dw), np.uint8)
+            joined = cv2.dilate(clean, kernel.T if angle else kernel)
+            joined[covered > 0] = 0
+            joined[rules > 0] = 0
+            contours, _ = cv2.findContours(joined, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+            for contour in contours:
+                x, y, w, h = cv2.boundingRect(contour)
+                if min(w, h) < 6 or max(w, h) > 360:
+                    continue
+                a, c, d, e = cv2.boundingRect(clean[y : y + h, x : x + w])
+                x += a
+                y += c
+                r, b = x + d, y + e
+                length, cap = (e, d) if angle else (d, e)
+                if min(d, e) < 6 or not 6 <= cap <= 32 or not 0.38 * cap <= length <= 16 * cap:
+                    continue
+                if min(x, y, ink.shape[1] - r, ink.shape[0] - b) < 3 or covered[y:b, x:r].any():
+                    continue
+                glyph = clean[y:b, x:r]
+                if angle:
+                    glyph = glyph.T
+                density = float(glyph.mean())
+                if not 0.08 < density < 0.66:
+                    continue
+                # Opposing edges are likely a terminal symbol or an empty box.
+                full = glyph.sum(1) > length * 0.9
+                if full[0] and full[-1] or full.any() and length > 2 * cap:
+                    continue
+                strokes = glyph.sum(0)
+                runs = int(np.count_nonzero(np.diff(np.r_[0, strokes > 0]) == 1))
+                if runs > 24 or strokes.max() < 0.32 * cap:
+                    continue
+                single = length < 1.22 * cap
+                if single and (angle or density < 0.14):
+                    continue
+                # Include a narrow margin for a six-pixel cap only when free of other ink.
+                if d == 6 and not ink[y:b, r].any() and not covered[y:b, r].any():
+                    r += 1
+                if e == 6 and not ink[b, x:r].any() and not covered[b, x:r].any():
+                    b += 1
+                score = min(5, runs) * 0.11 + min(1.0, length / (2 * cap)) - abs(density - 0.26)
+                score += 0.2 * (cap <= 15) + 0.15 * (min(d, e) >= 7)
+                box = (x, y, r, b)
+                found[box] = max((score, angle), found.get(box, (-1, 0)))
+    candidates = []
+    for box in sorted(found, key=found.get, reverse=True):
+        x, y, r, b = box
+        if covered[y:b, x:r].any():
+            continue
+        covered[y:b, x:r] = 1
+        candidates.append((list(box), found[box][1]))
+        if len(candidates) == FINE_LIMIT:
+            break
+    return read_candidates(clean, candidates)
+
+
 def discover(inputs, item, prior):
     if prior["source"] != item:
         raise ValueError("wrong OCR source")
@@ -213,7 +278,10 @@ def discover(inputs, item, prior):
         candidates = windows(clean, ink - clean, excluded(ink.shape, prior))
         original = read_candidates(clean, candidates)
     covered = excluded(ink.shape, dict(prior, discovery=original))
-    return original + supplement(ink, covered)
+    additions = supplement(ink, covered)
+    known = excluded(ink.shape, dict(prior, discovery=original + additions))
+    additions.extend(fine_windows(ink, known))
+    return original + additions
 
 
 def work(job):

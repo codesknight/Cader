@@ -152,8 +152,19 @@ class Pack:
         if typ == "bigfont":
             from .sheet_bigfont import BigFont
 
-            return BigFont(raw).mask
-        return renderer(raw, typ)
+            return BigFont(raw, legacy=True).mask
+        if typ == "shapes" and len(raw) > 2 * 1024**2:
+            return None
+        try:
+            return renderer(raw, typ)
+        except (ImportError, MemoryError):
+            raise
+        except Exception:
+            if typ != "shapes":
+                raise
+            from .sheet_bigfont import LegacyShapes
+
+            return LegacyShapes(raw).mask
 
     def mask(self, digest, text):
         if not 1 <= len(text) <= 128 or not text.isprintable():

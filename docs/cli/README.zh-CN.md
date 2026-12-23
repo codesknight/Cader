@@ -1,5 +1,19 @@
 # Cader CLI 使用手册
 
+## P3.12 (2026-12-23) · 已有 DWG 的字体检查与副本修复
+
+在安装简体中文 AutoCAD 2026 的 Windows 上，使用下节的 Python 环境和私有字体包。旧包执行一次 `pnpm cader fonts scan` 可重建旧式 SHX 和 BIGFONT 索引。以下命令只在本机运行，适用于可信的本地 DWG，支持从 AC1014 至 AC1032 的常用版本，文件上限 128 MiB。
+
+```powershell
+pnpm live-smoke --dwg-fonts "D:\work\example.dwg"
+pnpm live-smoke --dwg-fonts "D:\work\example.dwg" --authorize-write
+```
+
+- 第一条在独立工作目录检查文字样式、块内文字及属性，不保存改动。第二条以新副本执行修复。仅改可核验的样式，按需附带 `cf*.shx`，不安装系统字体。原文件不写入。缺失的中文大字体可回退到建包时指定的文件，前提是通过字形检查。
+- 在 `.cader/runs/font-dwg-*/` 查看 `audit.json` 的逐样式状态及 `report.json`。仅取用同时满足 `ok`、`edited_and_restored`、`reopened` 和 `original_unchanged` 的 `result.dwg`，同目录配套字体一起保留。旧文件副本可能升级至 AC1032。程序会临时改变一个 TEXT 或 MTEXT 的高度，恢复后保存，再独立复开核对。
+- `manual_review` 包括待确认的字体编码、轮廓字体、同名冲突或复杂样式。复开通过仍须核对字形和外部参照。若返回非零状态，检查运行目录中的回执。有 `save-dispatch.json` 且没有最终回执时保存结果未确认，不自动重放。
+- PNG 重绘自动补查小字、检查旋转文字的对齐证据。局部打印检查的 `registration` 提供周围线条的偏移估计，仅用于诊断。[实测范围及限制](../development/2026-12-23-p312.md)。
+
 ## P3.11 (2026-12-23) · CAD 字体
 
 `pnpm cader skills show cad-fonts` 查看主 Agent 与视觉角色可读的字体技能。技能不授予写入、安装或联网权限。以下本机命令使用项目 Python 环境，依赖可用 `uv sync --project cader-mcp --locked --extra vision --group corpus` 准备。

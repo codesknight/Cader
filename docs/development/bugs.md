@@ -1280,3 +1280,7 @@ BUG292–293实机补证：c53a7f4在同提交15项CI成功、实际142批准及
 2026-12-23 / [#38](https://github.com/codesknight/Cader/issues/38) / Milestone 3。初版并行发布字体的硬链接在 Windows 受限环境失败，改同目录原子重命名，续跑 43 张后全量通过。实际复开样式明确绑定本机包。原无框减少 799，偏移总数增加 120。尚有 8 个数字难例，1 个新增付费窗口失败。未知字体格式、既有乱码和整图质量继续跟踪。[P3.11 实测与边界](2026-12-23-p311.md)
 
 2026-12-23 / [#38](https://github.com/codesknight/Cader/issues/38) · [首次 CI](https://github.com/codesknight/Cader/actions/runs/51348613510) 的 Ubuntu 基础测试在无 ezdxf 时提前导入 DXF 模块，Windows 同组取消。将可选依赖导入推迟到输入与私有包核验之后，保留原测试。Python -S 定向回放正确拒绝无包输入。离线独立环境缺少 Pygments 缓存，额外下载未获自动审批，未安装依赖。使用已有完整环境通过 401 项测试、Ruff 与 Python smoke。基础矩阵以后续远端复测为准。
+
+## P3.12 工程文字定位与字体兼容性
+
+2026-12-23 / [#39](https://github.com/codesknight/Cader/issues/39) / Milestone 3。AC1018 初次保存副本因 AutoCAD 将隐式主字体写成 txt.shx，被预期样式检查拒绝。声明预期值并换新副本后通过。首次补框遗漏精细检测的分支已补齐并回归。收紧旋转对齐后，严格流失 71 → 54，仍有 3 张净退步、7 个编号未解、7 个旧图样式待确认。真实 Agent 仍报告整图差异。[P3.12 评测](2026-12-23-p312.md)

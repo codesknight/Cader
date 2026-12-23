@@ -67,8 +67,19 @@ def entity(row):
         if float(height) <= 0:
             raise ValueError("invalid height")
         style = row.get("style", "CADER")
-        if style not in ("CADER", "CADER_ISO", "CADER_SIMPLEX", "CADER_SONG", "CADER_HZ"):
+        if style not in (
+            "CADER",
+            "CADER_ISO",
+            "CADER_SIMPLEX",
+            "CADER_SONG",
+            "CADER_HZ",
+            "CADER_TXT",
+        ):
             raise ValueError("unapproved text style")
+        if style == "CADER_TXT" and (
+            kind != "TEXT" or not row["value"].isascii() or not row["value"].isalnum()
+        ):
+            raise ValueError("invalid TXT identifier")
         common = f'{point(row["at"])}(40 . {height})(7 . "{style}")(1 . "{value}")'
         if kind == "TEXT":
             angle = math.radians(row.get("rotation", 0))
@@ -155,6 +166,7 @@ def run(script, folder, console, mode, expected=None, on_plot=None):
         "created.ids",
         "readback.txt",
         "font-check.txt",
+        "txt-check.txt",
     ):
         commands = commands.replace('"' + name + '"', '"' + (folder / name).as_posix() + '"')
     path.write_text(commands + "\n_.QUIT\n_Y\n", encoding="ascii")
@@ -341,12 +353,26 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
     font_checks = native_style(folder, rows, data.get("fonts", {}), drawing)
     styles = {row["style"] for row in rows if "style" in row}
     if styles:
-        from .sheet_fonts import STYLES
+        from .sheet_fonts import OUTPUT_STYLES
 
         for name in sorted(styles - {"CADER", "CADER_HZ"}):
             drawing.insert(
-                2, drawing[1].replace('"CADER"', f'"{name}"').replace("simhei.ttf", STYLES[name])
+                2,
+                drawing[1]
+                .replace('"CADER"', f'"{name}"')
+                .replace("simhei.ttf", OUTPUT_STYLES[name]),
             )
+    if "CADER_TXT" in styles:
+        from .sheet_fonts import installed_txt
+
+        bound = installed_txt()
+        if not bound or bound[1] != data.get("txt_sha256"):
+            raise ValueError("changed TXT font binding")
+        font_checks.append(
+            '(if (and (= (strcase (cdr (assoc 3 (tblsearch "STYLE" "CADER_TXT")))) "TXT.SHX") '
+            '(findfile "txt.shx")) (progn (setq chk (open "txt-check.txt" "w" "utf8")) '
+            '(write-line (findfile "txt.shx") chk) (close chk)))'
+        )
     on_plot = None
     if ink is not None:
         from .sheet_feedback import feedback
@@ -405,6 +431,10 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
     script.extend(font_checks)
     run(script, folder, console, "verify", True)
     check_native(folder, data.get("fonts", {}))
+    if "CADER_TXT" in styles:
+        path = Path((folder / "txt-check.txt").read_text(encoding="utf-8-sig").strip())
+        if path != bound[0] or installed_txt() != bound:
+            raise ValueError("wrong native TXT font")
     name, *actual = (folder / "counts.txt").read_text().splitlines()
     if name.lower() != dwg.name or list(map(int, actual)) != list(counts.values()):
         raise RuntimeError("native readback failed")

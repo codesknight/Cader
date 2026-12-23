@@ -81,3 +81,20 @@ def test_empty_sheet_skips_model_and_windows_respect_budget(monkeypatch):
     clean = d.separate(image, 61)
     result = d.windows(clean, image - clean, np.zeros_like(clean))
     assert len(result) == 4
+
+
+@pytest.mark.parametrize("prefilled", [True, False])
+def test_both_first_run_and_cached_discovery_do_fine_pass(monkeypatch, prefilled):
+    from cader_mcp import sheet_discovery as d
+
+    prior = {"source": {}}
+    if prefilled:
+        prior["discovery"] = []
+    monkeypatch.setattr(d, "load_sheet", lambda *_: cells())
+    monkeypatch.setattr(d, "windows", lambda *_: [])
+    known = {"quad": [[13, 20], [31, 20], [31, 33], [13, 33]]}
+    monkeypatch.setattr(d, "supplement", lambda *_: [known])
+    monkeypatch.setattr(d, "read_candidates", lambda _, c: list(c))
+    result = d.discover(None, {}, prior)
+    assert result[0] == known
+    assert result[1:] and all(box[0] >= 40 for box, _ in result[1:])

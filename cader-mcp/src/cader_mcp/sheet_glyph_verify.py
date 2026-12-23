@@ -25,23 +25,29 @@ def _recognizer():
         )._load_rec_model()
 
 
-def _reread(line):
-    """Read the tight and padded crops without either proposed string."""
+def read_images(images):
+    """Run local recognition without a candidate string, failing closed on model errors."""
     try:
         from rapidocr.ch_ppocr_rec.typings import TextRecInput
 
         rec = _recognizer()
         if rec is None:
             return ()
-        images = [
-            cv2.cvtColor(255 - 255 * np.pad(line, pad), cv2.COLOR_GRAY2BGR)
-            for pad in (0, round(line.shape[0] * 0.15))
-        ]
         output = rec(TextRecInput(img=images))
         return tuple(zip(output.txts, output.scores, strict=True))
     except Exception:
         # Backend and model errors are a veto on this optional correction.
         return ()
+
+
+def _reread(line):
+    """Read the tight and padded crops without either proposed string."""
+    return read_images(
+        [
+            cv2.cvtColor(255 - 255 * np.pad(line, pad), cv2.COLOR_GRAY2BGR)
+            for pad in (0, round(line.shape[0] * 0.15))
+        ]
+    )
 
 
 def _improvement(patch, old, new, margin):

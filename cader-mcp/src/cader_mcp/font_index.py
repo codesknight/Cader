@@ -39,21 +39,21 @@ def _shx(raw, kind):
     if kind == "bigfont":
         from .sheet_bigfont import BigFont
 
-        font = BigFont(raw)
-        result = set()
-        for key in font._records:
-            if key < 0x8100 or not any(lo <= key >> 8 <= hi for lo, hi in font.ranges):
-                continue
-            try:
-                result.add(ord(key.to_bytes(2, "big").decode("gbk")))
-            except UnicodeDecodeError:
-                continue
-        return result
+        return set(map(ord, BigFont(raw, legacy=True).characters()))
     from ezdxf.fonts.shapefile import FontEncoding, shx_load
 
     if len(raw) > 2 * 1024**2:
         raise ValueError("oversize SHX")
-    font = shx_load(raw)
+    try:
+        font = shx_load(raw)
+    except (ImportError, MemoryError):
+        raise
+    except Exception:
+        if kind != "shapes":
+            raise
+        from .sheet_bigfont import LegacyShapes
+
+        return set(map(ord, LegacyShapes(raw).characters()))
     if (
         not font.is_font
         or not font.above

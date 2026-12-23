@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 
 from .sheet_feedback import coverage
+from .sheet_registration import measure
 
 
 def rank(source, proof, boxes, limit=12):
@@ -48,6 +49,8 @@ def rank(source, proof, boxes, limit=12):
         x, y, w, h = t["window"]
         if any(abs(x - a) < w // 2 and abs(y - b) < h // 2 for a, b, _, _ in windows):
             continue
+        # Diagnose plot drift on shortlisted windows only. Keep ranking in source coordinates.
+        t["registration"] = measure(source, proof, boxes, boxes[t["index"]])
         windows.append(t["window"])
         if len(windows) >= limit:
             break
@@ -63,6 +66,9 @@ def inspect(folder, key, image):
     proof = (native / "proof.png").read_bytes()
     if (
         hashlib.sha256(batch).hexdigest() != report["batch_sha256"]
+        or (
+            "proof_sha256" in report and hashlib.sha256(proof).hexdigest() != report["proof_sha256"]
+        )
         or data["source"]["id"] != key
         or hashlib.sha256(original).hexdigest() != data["source"]["sha256"]
     ):
