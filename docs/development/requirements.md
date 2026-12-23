@@ -601,3 +601,5 @@ BUG180 / #20（2026-11-30）：真实Main因自身看图额度耗尽且不确定
 2026-12-23 / [#35](https://github.com/codesknight/Cader/issues/35) / Milestone 3。用户指定利用 P2 分层数据与 DeepSeek OCR 改进原尺寸文字、原生排版和局部复验，检查余下 6 对疑似漏接及 3 对疑似误接。以独立 50 张严格命中、同源消融、真实 DWG 局部复开、手工网络样例分开验收。[P3.8 证据与限制](2026-12-23-p38.md)
 
 2026-12-23 / [#36](https://github.com/codesknight/Cader/issues/36) / Milestone 3。用户要求字符及单行复读、与 DeepSeek 独立交叉识别、CAD 字体判别、分项误差和局部改字复验。采用 Cader 只读技能和批次内自动触发。按 50 张严格指标、同源消融、四字体反例、8 张 CAD 及单图 Agent 实测分层验收。[实测与边界](2026-12-23-p39.md)
+
+2026-12-23 / [#37](https://github.com/codesknight/Cader/issues/37) / Milestone 3。用户要求恢复候选文字、补无框、校锚点、分离长线，使用 OCR 技能尝试受约束的局部纠错，并核实外部字体库的价值。按旧组逐条对账、独立 DXF 和 DWG 实测、同窗模型与字形试排验收。[P3.10 评测与边界](2026-12-23-p310.md)

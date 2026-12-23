@@ -38,14 +38,15 @@ def plan(local, path):
     return [dict(path=path, sha256=local["source"]["sha256"], windows=windows)]
 
 
-def opinions(folder: Path, local):
+def opinions(folder: Path, local, *, windows=None):
     import hashlib
 
     dest = {}
-    allowed = requests_for(local)
+    allowed = requests_for(local) if windows is None else windows
+    source = local["source"] if windows is None else local
     for path in folder.glob("*.json"):
         row = json.loads(path.read_bytes())
-        if row["source"] != local["source"]["sha256"] or row["window"] not in allowed:
+        if row["source"] != source["sha256"] or row["window"] not in allowed:
             continue
         binding = {k: row[k] for k in ("source", "window", "png")}
         digest = hashlib.sha256(json.dumps(binding, separators=(",", ":")).encode()).hexdigest()

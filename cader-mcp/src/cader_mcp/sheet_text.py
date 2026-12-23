@@ -241,6 +241,11 @@ def paint_text(canvas, row):
             top = -up
         top = max(0, top)
         left = max(0, left)
+    if "align" in row:
+        from .sheet_alignment import origin
+
+        left, top = origin(row, h if rotation else w, w if rotation else h)
+        left, top = max(0, left), max(0, top)
     view = canvas[top : top + h, left : left + w]
     view |= pixels[: view.shape[0], : view.shape[1]]
 

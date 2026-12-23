@@ -10,7 +10,7 @@ from .corpus_benchmark import projected, verify
 from .corpus_score import RADIUS
 
 
-def diagnose(ref, rows, targets, proposals=None):
+def diagnose(ref, rows, targets, proposals=None, *, assignments=None):
     # Reproduce corpus_score.match's ordered nearest strict matching before relaxing it.
     predicted = [
         (e["value"], round(e.get("rotation", 0)) % 360, (e["at"][0], -e["at"][1])) for e in rows
@@ -55,6 +55,8 @@ def diagnose(ref, rows, targets, proposals=None):
                     report[key] += 1
                     used.add(j)
                     linked[i] = j
+                    if assignments is not None:
+                        assignments[i] = (key, j)
                     break
     report["unpaired"] = len(nearby) - len(linked)
     report["extra"] = len(rows) - len(used)
@@ -62,7 +64,7 @@ def diagnose(ref, rows, targets, proposals=None):
         import numpy as np
 
         # Measure the presence of upstream OCR evidence separately from native output.
-        labels = proposals["labels"] + proposals.get("local", [])
+        labels = proposals["labels"] + proposals.get("local", []) + proposals.get("discovery", [])
         q = np.asarray([label["quad"] for label in labels]).reshape(-1, 4, 2)
         lo, hi = q.min(axis=1), q.max(axis=1)
         for i, t in enumerate(ref["labels"]):
@@ -71,11 +73,14 @@ def diagnose(ref, rows, targets, proposals=None):
             anchor = projected(t["anchor"], ref["transform"])
             hits = np.flatnonzero(((lo - 5 <= anchor) & (anchor <= hi + 5)).all(axis=1))
             if not len(hits):
-                report["unpaired_without_ocr_box"] += 1
+                category = "unpaired_without_ocr_box"
             elif any(labels[j]["text"] == t["value"] for j in hits):
-                report["unpaired_with_exact_reading"] += 1
+                category = "unpaired_with_exact_reading"
             else:
-                report["unpaired_with_other_reading"] += 1
+                category = "unpaired_with_other_reading"
+            report[category] += 1
+            if assignments is not None:
+                assignments[i] = (category, None)
     if targets:
         if len(targets) != len(rows):
             raise ValueError("target count")

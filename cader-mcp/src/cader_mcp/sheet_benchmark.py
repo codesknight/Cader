@@ -110,7 +110,7 @@ def verify_vectors(job):
 
     for entity in flattened(doc.modelspace()):
         if entity.dxftype() in ("TEXT", "MTEXT"):
-            x, y, _ = entity.dxf.insert
+            x, y, _ = entity.get_placement()[1] if entity.dxftype() == "TEXT" else entity.dxf.insert
             labels.append(dict(value=entity.dxf.text, anchor=[x, -y]))
             continue
         points = [[float(x), -float(y)] for x, y in entity.get_points("xy")]

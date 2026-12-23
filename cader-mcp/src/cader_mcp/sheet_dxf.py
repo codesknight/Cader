@@ -105,12 +105,16 @@ def typed_export(doc, source):
                 blocks[d.name] = [path(m) for m in doc.blocks[d.name]]
             rows.append(dict(type=kind, layer=d.layer, name=d.name, at=list(d.insert)[:2]))
         elif kind in ("TEXT", "MTEXT"):
+            from .sheet_alignment import placement
+
+            at, alignment = placement(e) if kind == "TEXT" else (list(d.insert)[:2], {})
             rows.append(
                 dict(
                     type=kind,
                     layer=d.layer,
                     value=d.text,
-                    at=list(d.insert)[:2],
+                    at=at,
+                    **alignment,
                     height=d.height if kind == "TEXT" else d.char_height,
                     factor=d.width if kind == "TEXT" else 1,
                     rotation=d.get("rotation", 0),
@@ -168,6 +172,22 @@ def redraw(job):
         texts, used = select_text(
             ink, data["records"], proposals["labels"], semantic, targets, proposals.get("local", ())
         )
+        extra = []
+        audit = {}
+        if semantic and "discovery" in proposals:
+            from .sheet_native import restore as recover_native
+
+            if "specialist" not in proposals:
+                raise ValueError("discovery requires text evidence")
+            extra, audit = recover_native(
+                ink,
+                used,
+                data["records"],
+                proposals["labels"] + proposals["local"],
+                targets,
+                discovered=proposals["discovery"],
+                second=proposals.get("second", []),
+            )
         residual[used > 0] = 0
         if not semantic:
             del used
@@ -177,12 +197,24 @@ def redraw(job):
             from .sheet_decision import repair_rows
             from .sheet_fonts import STYLES, apply_fonts
 
-            corrections = repair_rows(ink, texts, targets, proposals["local"])
-            selections = apply_fonts(ink, texts, targets)
+            original = targets[: len(texts)]
+            corrections = repair_rows(ink, texts, original, proposals["local"])
+            selections = apply_fonts(ink, texts, original)
+            texts.extend(extra)
+            alignment = []
+            if "discovery" in proposals:
+                from .sheet_alignment import align
+
+                alignment = align(ink, texts, targets, existing=len(original))
             for style in {s["style"] for s in texts if "style" in s}:
                 doc.styles.add(style, font=STYLES[style])
             evidence = dict(
-                source=item, fonts=selections, ocr=proposals["specialist"], corrections=corrections
+                source=item,
+                fonts=selections,
+                ocr=proposals["specialist"],
+                corrections=corrections,
+                recovery=audit,
+                alignment=alignment,
             )
             (out / (key + ".text.json")).write_text(json.dumps(evidence), encoding="utf8")
         for row in texts:
@@ -190,9 +222,13 @@ def redraw(job):
             if "rotation" in row:
                 attrs["rotation"] = row["rotation"]
             if row["type"] == "TEXT":
-                model.add_text(
+                entity = model.add_text(
                     row["value"], dxfattribs=dict(attrs, height=row["height"], width=row["factor"])
                 )
+                if "align" in row:
+                    from ezdxf.enums import TextEntityAlignment
+
+                    entity.set_placement(row["at"], align=TextEntityAlignment[row["align"]])
             else:
                 model.add_mtext(
                     row["value"],
@@ -313,6 +349,11 @@ def redraw(job):
                 row["rotation"] = int(attr.rotation)
             if attr.style != "CADER":
                 row["style"] = attr.style
+            if entity.dxftype() == "TEXT":
+                from .sheet_alignment import placement
+
+                row["at"], alignment = placement(entity)
+                row.update(alignment)
             if row != texts[text_index]:
                 raise ValueError("changed native label")
             text_index += 1

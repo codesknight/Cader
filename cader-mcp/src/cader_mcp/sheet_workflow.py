@@ -31,8 +31,8 @@ def run(source, output, *, prepare_lines=False):
     (inputs / "manifest.jsonl").write_text(json.dumps(item) + "\n")
     predict((inputs, item, prior))
     prepare((inputs, item, prior, final))
-    from .sheet_lines import requests_for
     from .sheet_regions import read_words
+    from .sheet_retry import retry_plan
     from .sheet_specialist import scan
 
     read((inputs, item, ocr))
@@ -42,7 +42,19 @@ def run(source, output, *, prepare_lines=False):
     lines = scan(inputs, item, json.loads((local / (key + ".json")).read_bytes()))
     (output / "lines.json").write_text(json.dumps(lines))
     if prepare_lines:
-        (output / "windows.json").write_text(json.dumps(requests_for(lines)))
+        from .sheet_benchmark import load_sheet
+        from .sheet_decision import enrich
+        from .sheet_text import select_text
+
+        info = json.loads((final / (key + ".json")).read_bytes())
+        ink = load_sheet(inputs, item)
+        prior = enrich(ink, json.loads((ocr / (key + ".json")).read_bytes()), lines)
+        targets = []
+        select_text(ink, info["records"], prior["labels"], True, targets, prior["local"])
+        windows = retry_plan(item, prior["labels"] + prior["local"], targets, ink.shape[::-1])[
+            "windows"
+        ]
+        (output / "windows.json").write_text(json.dumps(windows))
         return
     return finish(output, item)
 
@@ -50,15 +62,20 @@ def run(source, output, *, prepare_lines=False):
 def finish(output, item, cache=None):
     from .sheet_benchmark import load_sheet
     from .sheet_decision import enrich
-    from .sheet_lines import opinions
+    from .sheet_discovery import discover
+    from .sheet_retry import combine
 
     inputs, ocr, final = [output / p for p in ("inputs", "ocr", "final")]
     dest = ocr / (item["id"] + ".json")
     lines = json.loads((output / "lines.json").read_bytes())
     if lines["source"] != item:
         raise ValueError("different OCR source")
-    cloud = opinions(cache, lines) if cache else {}
-    fused = enrich(load_sheet(inputs, item), json.loads(dest.read_bytes()), lines, cloud)
+    windows = json.loads((output / "windows.json").read_bytes()) if cache else []
+    fused = enrich(load_sheet(inputs, item), json.loads(dest.read_bytes()), lines)
+    discovery = discover(inputs, item, fused)
+    fused = combine(
+        fused, dict(source=item, local=discovery), dict(source=item, windows=windows), cache
+    )
     dest.write_text(json.dumps(fused), encoding="utf8")
     return redraw((inputs, item, final, ocr, True))
 

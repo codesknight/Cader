@@ -72,9 +72,18 @@ def entity(row):
         common = f'{point(row["at"])}(40 . {height})(7 . "{style}")(1 . "{value}")'
         if kind == "TEXT":
             angle = math.radians(row.get("rotation", 0))
+            align = row.get("align")
+            if align not in (None, "CENTER", "MIDDLE_CENTER"):
+                raise ValueError("invalid justification")
+            justify = ""
+            vertical = ""
+            if align:
+                x, y = row["at"]
+                justify = f"(72 . 1)(11 {number(x)} {number(y)} 0.0)"
+                vertical = f"(73 . {2 if align == 'MIDDLE_CENTER' else 0})"
             attrs = (
                 f'(100 . "AcDbText"){common}(41 . {number(row["factor"])})'
-                f'(50 . {number(angle)})(100 . "AcDbText")'
+                f'(50 . {number(angle)}){justify}(100 . "AcDbText"){vertical}'
             )
         else:
             attrs = f'(100 . "AcDbMText"){common}(71 . 1)(41 . 0.0)'
@@ -182,6 +191,7 @@ def run(script, folder, console, mode, expected=None, on_plot=None):
 
 def verify_entities(folder, rows, layout=False):
     styled = any("style" in row for row in rows)
+    aligned = any("align" in row for row in rows)
     with (folder / "readback.txt").open(encoding="utf-8-sig") as stream:
         for row in rows:
 
@@ -210,6 +220,9 @@ def verify_entities(folder, rows, layout=False):
                 if layout and row["type"] == "TEXT":
                     close(math.radians(row.get("rotation", 0)))
                     close(row["factor"])
+                    if aligned:
+                        close(int("align" in row))
+                        close(2 if row.get("align") == "MIDDLE_CENTER" else 0)
                 points = [row["at"]]
             for x, y in points:
                 close(x)
@@ -252,10 +265,10 @@ def correction_script(page):
         "(if (= i (atoi next)) (progn (setq d (entget (handent h)) "
         "x (atof (read-line f)) y (atof (read-line f)) z (atof (read-line f)) "
         'w (atof (read-line f)) s (assoc 41 d) txt (= (cdr (assoc 0 d)) "TEXT") '
-        "p (assoc 10 d) a (assoc 40 d)) "
+        "p (assoc (if (and txt (= 1 (cdr (assoc 72 d)))) 11 10) d) a (assoc 40 d)) "
         '(if (not (and (or (= (cdr (assoc 0 d)) "MTEXT") (and txt s (< 0.8 (/ w (cdr s)) 1.25))) '
         "(< (distance (cdr p) (list x y 0.0)) 32) (< 0.8 (/ z (cdr a)) 1.25) "
-        "(entmod (subst (cons 40 z) a (subst (list 10 x y 0.0) p "
+        "(entmod (subst (cons 40 z) a (subst (list (car p) x y 0.0) p "
         "(if txt (subst (cons 41 w) s d) d)))) "
         "(entupd (handent h)))) (setq ok nil)) (setq next (read-line f)))) "
         "(setq i (1+ i))) (close ids) (close f) (if next (setq ok nil)))",
@@ -346,6 +359,7 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
     if not dwg.exists() or (folder / "created.txt").read_text().strip().lower() != dwg.name:
         raise RuntimeError("new drawing not verified")
     script = ['(setq f (open "counts.txt" "w"))', '(write-line (getvar "DWGNAME") f)']
+    aligned = any("align" in row for row in rows)
     for kind in counts:
         script.append(
             f'(write-line (itoa (sslength (ssget "_X" \'((0 . "{kind}")(410 . "Model"))))) f)'
@@ -362,7 +376,11 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
                 '((= k "INSERT") (write-line (cdr (assoc 2 d)) out)) '
                 "(T (num (cdr (assoc 40 d))) (write-line (cdr (assoc 1 d)) out) "
                 + ("(write-line (cdr (assoc 7 d)) out) " if styles else "")
-                + '(if (= k "TEXT") (progn (num (cdr (assoc 50 d))) (num (cdr (assoc 41 d))))))) '
+                + '(if (= k "TEXT") (progn (num (cdr (assoc 50 d))) (num (cdr (assoc 41 d))) '
+                + ("(num (cdr (assoc 72 d))) (num (cdr (assoc 73 d))) " if aligned else "")
+                + ")))) "
+                '(if (and (= k "TEXT") (= 1 (cdr (assoc 72 d)))) '
+                "(setq d (list (cons 10 (cdr (assoc 11 d)))))) "
                 "(foreach field d (if (= (car field) 10) (progn (num (cadr field)) "
                 '(num (caddr field))))) (write-line "END" out))'
             ),

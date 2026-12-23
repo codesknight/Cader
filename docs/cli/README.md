@@ -1,5 +1,9 @@
 # Cader CLI User Guide
 
+## P3.10 (2026-12-23) · Editable text
+
+PNG redraw checks for unassigned words, small glyph clusters and table cells. It separates long rules from strokes and tests native TEXT placement. Inspect `recovery` and `alignment` in `engine/final/*.text.json` for accepted labels, skipped conflicts and anchor changes. The existing `--authorize-ocr` limit includes unassigned line crops. External font inventories are offline diagnostics only. [Evaluation and limits](../development/2026-12-23-p310.md).
+
 ## P3.9 (2026-12-23) · Text recovery
 
 - `pnpm cader skills show text-recovery` describes the read-only skill for main and vision roles. The PNG redraw engine runs the local specialist automatically. It examines additional native lines, rereads difficult characters with clear gaps, fits installed fonts, and checks proposed content changes against the same region at two scales. Reading this skill grants no tools. Chat keeps the usual CAD approval and does not enable the paid OCR endpoint.
