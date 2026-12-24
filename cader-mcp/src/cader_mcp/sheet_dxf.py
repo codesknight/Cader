@@ -129,7 +129,7 @@ def typed_export(doc, source):
 def redraw(job):
     import ezdxf
 
-    from .sheet_benchmark import load_sheet
+    from .sheet_benchmark import load_gray
 
     inputs, item, out = job[:3]
     ocr = job[3] if len(job) > 3 else None
@@ -138,7 +138,10 @@ def redraw(job):
         raise ValueError("semantic redraw requires OCR")
     cv2.setNumThreads(1)
     key = item["id"]
-    ink = load_sheet(inputs, item)
+    gray = load_gray(inputs, item)
+    ink = (gray < 224).astype(np.uint8)
+    if not semantic:
+        del gray
     data = json.loads((out / (key + ".json")).read_bytes())
     if data["source"] != item:
         raise ValueError("wrong source")
@@ -264,6 +267,35 @@ def redraw(job):
                     )
                     texts.extend(recovered)
                 alignment.extend(align_decimals(texts, targets))
+
+                from .sheet_lowres import restore as recover_lowres
+                from .sheet_recover_residual import restore as recover_residual
+
+                remaining, audit["residual_writeback"] = recover_residual(
+                    ink, used, data["records"], targets, proposals, risk
+                )
+                if remaining:
+                    start = len(texts)
+                    measured.extend(
+                        dict(edit, index=start + edit["index"])
+                        for edit in calibrate(remaining, targets[start:])
+                    )
+                    context = [row.copy() for row in texts] + remaining
+                    alignment.extend(
+                        edit
+                        for edit in justify(ink, context, targets, existing=start)
+                        if edit["index"] >= start
+                    )
+                    texts.extend(remaining)
+                soft, audit["lowres_writeback"] = recover_lowres(
+                    ink, used, data["records"], targets, proposals, risk, gray=gray
+                )
+                del gray
+                measured.extend(
+                    dict(edit, index=len(texts) + edit["index"])
+                    for edit in calibrate(soft, targets[len(texts) :])
+                )
+                texts.extend(soft)
                 companions = dxf_style(doc, texts, out)
             for style in {s["style"] for s in texts if "style" in s} - {"CADER_HZ"}:
                 doc.styles.add(style, font=OUTPUT_STYLES[style])

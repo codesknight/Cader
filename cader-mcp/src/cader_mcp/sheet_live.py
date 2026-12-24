@@ -76,6 +76,10 @@ def entity(row):
         attrs = f'(100 . "AcDbBlockReference")(2 . "{block_name(row["name"])}"){point(row["at"])}'
     elif kind in ("MTEXT", "TEXT"):
         value = literal(row["value"])
+        if "paragraph" in row:
+            from .sheet_paragraph import content
+
+            value = content(row, encoded=True)
         height = number(row["height"])
         if float(height) <= 0:
             raise ValueError("invalid height")
@@ -113,7 +117,8 @@ def entity(row):
                 f'(50 . {number(angle)}){justify}(100 . "AcDbText"){vertical}'
             )
         else:
-            attrs = f'(100 . "AcDbMText"){common}(71 . 1)(41 . 0.0)'
+            attachment = 5 if "paragraph" in row else 1
+            attrs = f'(100 . "AcDbMText"){common}(71 . {attachment})(41 . 0.0)'
     else:
         raise ValueError("unsupported type")
     return f'((0 . "{kind}")(100 . "AcDbEntity")(8 . "{layer}"){attrs})'
@@ -162,6 +167,8 @@ def drawing_script(counts):
 
 
 def run(script, folder, console, mode, expected=None, on_plot=None):
+    from .sheet_paragraph_live import FILES
+
     target = folder / "result.dwg"
     path = folder / (mode + ".scr")
     commands = "\n".join(script)
@@ -202,6 +209,7 @@ def run(script, folder, console, mode, expected=None, on_plot=None):
         "readback.txt",
         "font-check.txt",
         "txt-check.txt",
+        *FILES,
     ):
         commands = commands.replace('"' + name + '"', '"' + (folder / name).as_posix() + '"')
     path.write_text(commands + "\n_.QUIT\n_Y\n", encoding="ascii")
@@ -240,6 +248,7 @@ def run(script, folder, console, mode, expected=None, on_plot=None):
 def verify_entities(folder, rows, layout=False):
     styled = any("style" in row for row in rows)
     aligned = any("align" in row for row in rows)
+    paragraphs = any("paragraph" in row for row in rows)
     with (folder / "readback.txt").open(encoding="utf-8-sig") as stream:
         for row in rows:
 
@@ -262,9 +271,17 @@ def verify_entities(folder, rows, layout=False):
                 points = [row["at"]]
             else:
                 close(row["height"])
-                same(row["value"])
+                if "paragraph" in row:
+                    from .sheet_paragraph import content
+
+                    same(content(row))
+                else:
+                    same(row["value"])
                 if styled:
                     same(row.get("style", "CADER"))
+                if layout and paragraphs and row["type"] == "MTEXT":
+                    close(5 if "paragraph" in row else 1)
+                    close(0)
                 if layout and row["type"] == "TEXT":
                     close(math.radians(row.get("rotation", 0)))
                     close(row["factor"])
@@ -310,7 +327,7 @@ def plot_page(width, height, *, variable=False):
     ]
 
 
-def correction_script(page, *, compete=False, fidelity=False):
+def correction_script(page, *, compete=False, fidelity=False, typeset=False):
     # Resolve handles only from this session's created.ids. Numeric edits never
     # supply AutoLISP, handles, filenames, commands, layers or replacement text.
     script = [
@@ -390,6 +407,27 @@ def correction_script(page, *, compete=False, fidelity=False):
             script.append(f"(if ok {command})")
             handshake(name, reply)
             script.append(f'(if ok (locked "{reply}.dat"))')
+    if typeset:
+        from .sheet_paragraph_live import TRIALS
+        from .sheet_paragraph_live import script_lines as swap_script
+
+        script.extend(swap_script())
+        for name, reply in zip(TRIALS, (*TRIALS[1:], "choose"), strict=True):
+            if name != "body":
+                script.append(f'(if ok (swaplabels "{name}.dat" nil))')
+            command = plot_page(*page, variable=True)[-1].replace("proof.pdf", name + ".pdf")
+            condition = "ok" if name == "body" else "(and ok pairs)"
+            script.append(f"(if {condition} {command})")
+            handshake(name, reply)
+            if name != "body":
+                script.append("(if ok (unswap))")
+        script.extend(
+            [
+                '(if ok (swaplabels "choose.dat" T))',
+                '(if (and ok pairs (not (probe "MTEXT" (sslength (ssget "_X" '
+                '\'((0 . "MTEXT")(410 . "Model")))) 40))) (setq ok nil))',
+            ]
+        )
     return script
 
 
@@ -468,6 +506,7 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
             '(write-line (findfile "txt.shx") chk) (close chk)))'
         )
     on_plot = None
+    layout = []
     window = (0.0, 0.0, 0.0)
     if ink is not None:
         from .sheet_feedback import feedback
@@ -480,7 +519,12 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
             from .sheet_fidelity import refine, windows
 
             regions = list(windows(ink, rows, data["label_targets"]))
-        drawing[-2:-2] = correction_script(page, compete=compete, fidelity=bool(regions))
+            from .sheet_typeset import windows as paragraph_windows
+
+            layout = list(paragraph_windows(ink, rows, data["label_targets"]))
+        drawing[-2:-2] = correction_script(
+            page, compete=compete, fidelity=bool(regions), typeset=bool(layout)
+        )
 
         def on_plot(wait):
             nonlocal window
@@ -489,13 +533,21 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
             )
             if regions:
                 refine(folder, ink, rows, regions, wait)
+            if layout:
+                from .sheet_typeset import compete as render_candidates
+
+                render_candidates(folder, ink, rows, data["label_targets"], layout, wait)
 
     run(drawing, folder, console, "draw", on_plot=on_plot)
     dwg = folder / "result.dwg"
     if not dwg.exists() or (folder / "created.txt").read_text().strip().lower() != dwg.name:
         raise RuntimeError("new drawing not verified")
+    counts = Counter(row["type"] for row in rows)
+    styles = {row["style"] for row in rows if "style" in row}
+    handles = "layout.ids" if layout else "created.ids"
     script = ['(setq f (open "counts.txt" "w"))', '(write-line (getvar "DWGNAME") f)']
     aligned = any("align" in row for row in rows)
+    paragraphs = any("paragraph" in row for row in rows)
     for kind in counts:
         script.append(
             f'(write-line (itoa (sslength (ssget "_X" \'((0 . "{kind}")(410 . "Model"))))) f)'
@@ -503,7 +555,7 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
     script.extend(
         [
             "(close f)",
-            '(setq ids (open "created.ids" "r") out (open "readback.txt" "w" "utf8"))',
+            f'(setq ids (open "{handles}" "r") out (open "readback.txt" "w" "utf8"))',
             "(defun num (x) (write-line (rtos x 2 8) out))",
             (
                 "(defun dump (d / k) (setq k (cdr (assoc 0 d))) (write-line k out) "
@@ -512,6 +564,11 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
                 '((= k "INSERT") (write-line (cdr (assoc 2 d)) out)) '
                 "(T (num (cdr (assoc 40 d))) (write-line (cdr (assoc 1 d)) out) "
                 + ("(write-line (cdr (assoc 7 d)) out) " if styles else "")
+                + (
+                    '(if (= k "MTEXT") (progn (num (cdr (assoc 71 d))) (num (cdr (assoc 41 d))))) '
+                    if paragraphs
+                    else ""
+                )
                 + '(if (= k "TEXT") (progn (num (cdr (assoc 50 d))) (num (cdr (assoc 41 d))) '
                 + ("(num (cdr (assoc 72 d))) (num (cdr (assoc 73 d))) " if aligned else "")
                 + ")))) "
@@ -590,6 +647,11 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
 
             report["fidelity"] = verify(folder, ink, final, result)
             report["local_verified"] &= report["fidelity"]["verified"]
+        if layout:
+            from .sheet_typeset import verify as verify_typeset
+
+            report["typeset"] = verify_typeset(folder, ink, final, result)
+            report["local_verified"] &= report["typeset"]["verified"]
     (folder / "report.json").write_text(json.dumps(report))
     print(json.dumps(report))
     return report

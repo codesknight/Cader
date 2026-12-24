@@ -43,6 +43,11 @@ async function existingBatch(workspace:string,existing:string,dir:string,digest:
     await copy(key+suffix,join('engine/final',key+suffix));
   for(const file of ['dispatch.json','native/report.json','native/result.dwg','native/proof.png'])
     await copy(join(completed,file),file);
+  const report=receiptSchema.parse(JSON.parse((await readFile(join(dir,'native/report.json'))).toString()));
+  if(report.typeset){
+    for(const file of ['native/typeset.json','native/changes.json'])
+      await copy(join(completed,file),file);
+  }
   const batch=await readFile(join(dir,'engine/final',key+'.cad.json'));
   for(const [name] of fontFiles(batch))
     await copy(join(completed,'native',name),join('native',name));
@@ -55,7 +60,9 @@ const receiptSchema=z.object({
   ok:z.literal(true),run:z.literal('native'),dwg_sha256:z.string(),batch_sha256:z.string(),
   verified_entities:count.positive(),verified_blocks:count,counts:z.record(z.string(),count),
   redraw_passes:z.literal(1),correction_passes:z.literal(1),before:score,after:score,
-  proposed:count,corrected:count,retained:count,local_verified:z.boolean()
+  proposed:count,corrected:count,retained:count,local_verified:z.boolean(),
+  typeset:z.object({verified:z.literal(true),outside_pixels:z.literal(0),accepted:count.max(320),
+    retained:count.max(320),typeset_sha256:z.string(),changes_sha256:z.string()}).optional()
 });
 
 async function nativeBatch(root:string,dir:string,digest:string,credentialNames:string[]=[],ocr=false,allowed=()=>true,
@@ -92,6 +99,37 @@ export async function verifyBatch(dir:string,digest:string){
     if(hash(await get(join('native',name)))!==identity)throw Error('FONT_BINDING');
   const counts:Record<string,number>=Object.create(null);
   for(const row of rows.entities)counts[row.type]=(counts[row.type]??0)+1;
+  // A paragraph replaces one existing TEXT at its approved insertion point.
+  // Reconcile the two bound receipts before checking the reopened type counts.
+  if(report.typeset){
+    const stage=report.typeset;
+    const changes=await get('native/changes.json');
+    const layout=await get('native/typeset.json');
+    if(rows.text_trials!==1||hash(changes)!==stage.changes_sha256||hash(layout)!==stage.typeset_sha256||
+      !report.local_verified||stage.retained!==stage.accepted)throw Error('LAYOUT_BINDING');
+    const point=z.tuple([z.number(),z.number()]);
+    const prior=z.object({accepted:z.array(z.object({index:count,at:point}))}).parse(JSON.parse(changes.toString()));
+    const selected=z.object({accepted:z.array(z.object({index:count,row:z.object({
+      type:z.literal('MTEXT'),value:z.string(),layer:z.string(),at:point,
+      paragraph:z.object({head:z.number().min(1).max(1.45),track:z.number().min(.76).max(1.4),
+        vertical:z.literal(2),tail:z.number().min(.76).max(1.4).optional()})
+    })})).max(320)}).parse(JSON.parse(layout.toString()));
+    const approved=new Map(prior.accepted.map(change=>[change.index,change.at]));
+    if(approved.size!==prior.accepted.length||approved.size!==report.retained||
+      selected.accepted.length!==stage.accepted)throw Error('LAYOUT_COUNT');
+    const seen=new Set<number>();
+    for(const {index,row} of selected.accepted){
+      const original=rows.entities[index];
+      const at=approved.get(index)??original?.at;
+      if(seen.has(index)||!rows.label_targets?.[index]||original?.type!=='TEXT'||original.align!=='MIDDLE'||
+        original.rotation||original.value!==row.value||original.layer!==row.layer||
+        at?.[0]!==row.at[0]||at?.[1]!==row.at[1])throw Error('LAYOUT_REPLACEMENT');
+      seen.add(index);
+      counts.TEXT=counts.TEXT!-1;
+      counts.MTEXT=(counts.MTEXT??0)+1;
+    }
+    if(counts.TEXT===0)delete counts.TEXT;
+  }
   const dwg=await get('native/result.dwg');
   const proof=await get('native/proof.png');
   if(dispatch.source!==digest||dispatch.target!=='native'||dispatch.batch!==hash(batch)||

@@ -62,8 +62,7 @@ def check_native(folder, key, item, source, model):
     rows = data["entities"]
     changes = read(native / "changes.json")
     if (
-        Counter(e["type"] for e in rows) != report["counts"]
-        or len(rows) != report["verified_entities"]
+        len(rows) != report["verified_entities"]
         or len(data["blocks"]) != report["verified_blocks"]
         or len(changes["accepted"]) != report["retained"]
     ):
@@ -79,6 +78,12 @@ def check_native(folder, key, item, source, model):
                 if data.get("text_trials") != 1 or change["style"] not in ("CADER", "CADER_SONG"):
                     raise ValueError("unexpected font change")
                 row["style"] = change["style"]
+    if "typeset" in report:
+        from .sheet_layout_audit import apply_layout
+
+        apply_layout(native, data, report)
+    if Counter(e["type"] for e in rows) != report["counts"]:
+        raise ValueError("receipt mismatch")
     verify_entities(
         native, rows + [r for paths in data["blocks"].values() for r in paths], layout=True
     )

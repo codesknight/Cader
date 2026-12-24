@@ -206,7 +206,12 @@ def proposals(source, plot, rows, targets):
             if edit:
                 yield dict(index=index, **edit)
             continue
-        if row["type"] != "MTEXT" or row.get("rotation", 0) or row["at"] != [box[0], -box[1]]:
+        if (
+            row["type"] != "MTEXT"
+            or "paragraph" in row
+            or row.get("rotation", 0)
+            or row["at"] != [box[0], -box[1]]
+        ):
             continue
         result = fit(source, plot, box)
         if result:

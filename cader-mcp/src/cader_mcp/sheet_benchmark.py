@@ -13,7 +13,7 @@ import numpy as np
 from .sheet_structure import scan
 
 
-def load_sheet(inputs, item):
+def load_gray(inputs, item):
     key = item["id"]
     if key != "B" + item["sha256"][:12] or len(key) != 13 or not key[1:].isalnum():
         raise ValueError("invalid sheet id")
@@ -23,7 +23,11 @@ def load_sheet(inputs, item):
     gray = cv2.imdecode(np.frombuffer(raw, np.uint8), 0)
     if np.median(gray[np.ix_([0, -1], [0, -1])]) < 128:
         gray = 255 - gray
-    return (gray < 224).astype(np.uint8)
+    return gray
+
+
+def load_sheet(inputs, item):
+    return (load_gray(inputs, item) < 224).astype(np.uint8)
 
 
 def predict(job):

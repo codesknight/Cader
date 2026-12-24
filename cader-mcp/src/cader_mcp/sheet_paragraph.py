@@ -1,0 +1,79 @@
+"""Bounded numeric MTEXT layout. Empty formatting runs add no characters."""
+
+import math
+
+
+def number(value, low, high):
+    if type(value) not in (int, float) or not math.isfinite(value) or not low <= value <= high:
+        raise ValueError("invalid MTEXT format")
+    return f"{value:.5f}".rstrip("0").rstrip(".")
+
+
+def settings(row):
+    p = row["paragraph"]
+    vertical = p["vertical"]
+    if (
+        row["type"] != "MTEXT"
+        or row.get("rotation")
+        or row.get("align")
+        or type(vertical) is not int
+        or vertical not in (0, 1, 2)
+        or len(row["value"]) > 24
+        or row.get("style", "CADER") not in ("CADER", "CADER_SONG")
+    ):
+        raise ValueError("unsupported middle paragraph")
+    return (
+        number(p["head"], 1, 1.45),
+        str(vertical),
+        number(row["factor"], 0.25, 2),
+        number(p["track"], 0.76, 1.4),
+    )
+
+
+def content(row, *, encoded=False):
+    from .sheet_live import literal
+
+    escaped = literal(row["value"])
+    head, vertical, width, track = settings(row)
+    prefix = rf"{{\H{head}x;}}\A{vertical};{{\W{width};\T{track};"
+    value = escaped if encoded else row["value"]
+    if "tail" in row["paragraph"]:
+        if not row["value"].isascii():
+            raise ValueError("last-glyph tracking requires ASCII")
+        tail = number(row["paragraph"]["tail"], 0.76, 1.4)
+        value = value[:-1] + (r"\\T" if encoded else r"\T") + tail + ";" + value[-1]
+    return (prefix.replace("\\", "\\\\") if encoded else prefix) + value + "}"
+
+
+def predict(row):
+    """Estimated visible box in the original (x right, y down) image frame.
+
+    Native middle attachment is the origin. For an upper-aligned numeric run,
+    the empty formatting run contributes half the excess nominal height.
+    CJK has its own ascent; the first part of this range does not move ink.
+    """
+    from .cad_font_metrics import predict as text_metrics
+
+    settings(row)
+    if row["paragraph"]["vertical"] != 2:
+        return
+    # The zero-length leading run measured the same cap box for both
+    # native styles on the probe sheet. Preserve the per-style bearings below.
+    ref = dict(row, type="TEXT", align="MIDDLE", style="CADER")
+    ref.pop("paragraph")
+    metrics = text_metrics(ref)
+    if not metrics:
+        return
+    size = row["height"]
+    p = row["paragraph"]
+    han = any("\u3400" <= ch <= "\u9fff" for ch in row["value"])
+    movement = max(0.175, 0.0875 + (p["head"] - 1) / 2) if han else (p["head"] - 1) * 0.5
+    metrics["dy"] = -size * movement if han else metrics["dy"] - size * movement
+    if row.get("style", "CADER") == "CADER":
+        metrics["dx"] += size * row["factor"] * (0.035 if han else 0.05)
+        metrics["dy"] += size * (-0.013 if han else 0.017)
+    pitch = metrics["w"] / len(row["value"])
+    metrics["dx"] -= pitch * (p.get("tail", p["track"]) - 1) / 2
+    metrics["baseline"] -= size * movement
+    metrics["w"] *= 1 + (p["track"] - 1) * (len(row["value"]) - 1) / len(row["value"])
+    return metrics

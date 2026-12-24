@@ -1,5 +1,13 @@
 # Cader CLI User Guide
 
+## P3.20 (2026-12-24) · Native paragraph layout
+
+Local redraw checks enclosed digits and identifiers against glyphs, and can separate blurred text from grayscale input. The grayscale pass requires at least eight independently confirmed labels with similar height across multiple rows and columns. See `recovery.residual_writeback` and `recovery.lowres_writeback` in the private `*.text.json`.
+
+On authorized `--vector-redraw` and `--sheet-series` runs with matching local font measurements, semantic batches may add one baseline print and up to six layout prints after P3.19. At most 320 large isolated cells compete. A winning editable MTEXT retains the preceding TEXT insertion point and plain value. Clearing its leading empty format run in a CAD editor can alter the appearance.
+
+Keep the original run directory for reassessment. Check `native/changes.json`, `native/typeset.json`, `native/report.json` and `native/proof.pdf` together. Sizing and paragraph counts may overlap. The original engine DXF precedes native print corrections. See [P3.20 evaluation and limits](../development/2026-12-24-p320.md).
+
 ## P3.19 (2026-12-24) · Checking text placement and print fidelity
 
 Redraw can infer RIGHT justification for horizontal decimal values in repeated columns. Inspect `alignment` and `recovery.additional_writeback` in the private `*.text.json` report. The supplemental pass checks up to 192 additional windows per sheet. It needs consistent local rereads, isolated ink and a matching font. A single digit also needs independent character confirmation. Uncertain labels retain their original geometry.

@@ -1511,3 +1511,9 @@ Node 24.9.0 与 pnpm 11.28.5 下 pnpm typecheck、pnpm smoke 通过。pnpm test 
 - 对照阶段曾有小数表 266→249 退化，限制二次位移后在新工作图保留 266。仍有一条开发图的严格命中在回读后丢失。两组盲测 DWG 分别为 179 和 85 / 894。私有 `.cader/runs/p319-20261224/validation.html` 由 Node 验证 105 项筛选、翻页与切换，独立无网络 Chrome 输出 ready-105。原始图、推断中间件、校准系数与实机回执不进 Git。
 
 P3.19 追加验证 · [e83c636 CI](https://github.com/codesknight/Cader/actions/runs/51598169255) 在 Windows 及 Linux 的 MCP、DSH 与 Linux 视觉组件共五项均通过。运行私有 `field.py`，使用复开核验后的实体属性、打印 PDF 光栅及已冻结标签窗口，统计开发密集表格符合封闭大字和字体支持要求的 165 个单元格。全部有可测印迹。预测与复开印迹的平均中心距离为 1.946 px，P90 为 4.189 px，宽高平均绝对误差 0.741 / 0.871 px。预测中心到输入中心均值 7.367 px，实际印迹中心到输入中心均值 7.992 px。此项是已知图纸的事后检验，不能代表独立项目泛化。
+
+## P3.20 · 2026-12-24 · [#47](https://github.com/codesknight/Cader/issues/47) · Milestone 3
+
+- Node 24.9.0 与 pnpm 11.28.5。本机执行 `pnpm typecheck`、`pnpm test`（2,128 项通过）和 `pnpm smoke`（组件通过）。`uv run --project cader-mcp --no-sync ruff check cader-mcp`、`uv run --project cader-mcp --no-sync ruff format --check cader-mcp`（223 文件）、`uv run --project cader-mcp --no-sync pytest -q cader-mcp/tests`（801 项）及 `uv run --project cader-mcp --no-sync cader-mcp smoke` 均通过。
+- 重绘 50 张 P1、6 张开发图及同源标准与降质各 3 张。[批次、命令与比较](2026-12-24-p320.md)。本机显式 `pnpm live-smoke --sheet-series <新批次>/final --inputs <新批次>/inputs --authorize-write` 依次用于 3 张合成图、开发对照、正式 12 张及密集图第二次独立工作图。12 个正式 DWG 均通过原生回读与试印复查，配套 DXF 二次读回，压缩包逐文件核验。未调用外部 API 或完整 DSH app profile。
+- `.cader/runs/p320-20261224/` 中 `finish.py`、`metrics/probe.py bound final`、`node replay.mjs` 分别核对交付、重新计算 165 窗以及本机 Agent 回执。密集表格复开逐像素无外溢，两个独立工作图的打印 PNG、读回和排版记录逐字节一致。两种本机交互页的分页、筛选和图片绑定另做验证。

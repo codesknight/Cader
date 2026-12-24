@@ -1,5 +1,13 @@
 # Cader CLI 使用手册
 
+## P3.20 (2026-12-24) · 原生文字排版补偿
+
+本地重绘会对封闭格内的单数字和编号补做字形检查，并从灰度图中分离模糊文字。低清补写需至少 8 条近似同字高、跨行列的独立候选通过复读。查看私有 `*.text.json` 中的 `recovery.residual_writeback` 和 `recovery.lowres_writeback`。
+
+在已授权的 `--vector-redraw` 和 `--sheet-series` 实机任务中，具备适用本地字体度量的语义批次可能在 P3.19 之后增加一次基准试印及最多六次排版试印。最多 320 个大字单元格参与。保留上一轮 TEXT 的插入点与正文，仅在实际印迹通过验证时改为中部附着的可编辑 MTEXT。其开头的空格式段控制行高，编辑时清除格式可能改变外观。
+
+请同时核对 `native/changes.json`、`native/typeset.json`、`native/report.json` 和 `native/proof.pdf`。前一阶段修正数量与排版替换数量可能重叠。对已有批次复验时请保留两份修正记录和完整目录。原始引擎 DXF 是试印前版本。[P3.20 评测与限制](../development/2026-12-24-p320.md)
+
 ## P3.19 (2026-12-24) · 核对文字定位与试印
 
 重绘会识别多列重复、末端对齐的水平小数，支持 RIGHT。请在私有 `*.text.json` 查看 `alignment` 和 `recovery.additional_writeback`。补写阶段每图最多检查 192 个窗口，要求本机复读一致、笔画可分离且字形相符。单个数字另需独立字符确认。证据不足时保留几何笔画。
