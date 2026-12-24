@@ -9,7 +9,7 @@ from .sheet_lines import opinions
 from .sheet_native import window_key
 
 
-def retry_plan(source, labels, targets, size):
+def retry_plan(source, labels, targets, size, *, joint=False):
     w, h = size
     ranked = []
     for t in labels:
@@ -24,14 +24,78 @@ def retry_plan(source, labels, targets, size):
         if min(x, y, w - r, h - b) < 6 or min(r - x, b - y) < 9 or max(r - x, b - y) > 660:
             continue
         priority = abs(t["score"] - 0.9) - 0.03 * any(ord(c) > 127 for c in t["text"])
-        ranked.append((priority, [x - 5, y - 5, r - x + 11, b - y + 11, angle]))
+        value = t["text"]
+        kind = (
+            "chinese"
+            if any("\u3400" <= c <= "\u9fff" for c in value)
+            else (
+                "identifier"
+                if any(c.isdigit() for c in value) and any(c.isalpha() for c in value)
+                else "small"
+                if min(r - x, b - y) <= 20
+                else "other"
+            )
+        )
+        ranked.append((priority, [x - 5, y - 5, r - x + 11, b - y + 11, angle], kind, value))
     windows = []
-    for _, win in sorted(ranked):
+    if joint:
+        # Leave room for one independent vision call within the three-call budget.
+        selected = []
+        for _, win, kind, value in sorted(
+            ranked, key=lambda row: (row[2] == "other", row[0], row[1])
+        ):
+            if any(row["kind"] == kind or row["window"] == win for row in selected):
+                continue
+            selected.append(dict(window=win, kind=kind, text=value))
+            if len(selected) == 2:
+                break
+        return dict(source=source, lines=selected)
+    for _, win, _, _ in sorted(ranked):
         if win not in windows:
             windows.append(win)
         if len(windows) == 3:
             break
     return dict(source=source, windows=windows)
+
+
+def reconcile(fused, evidence, windows, cache):
+    """Use an independent third read only as corroboration or a veto."""
+    import hashlib
+
+    binding = {key: evidence[key] for key in ("source", "window", "png")}
+    digest = hashlib.sha256(json.dumps(binding, separators=(",", ":")).encode()).hexdigest()
+    if (
+        evidence["id"] != digest
+        or evidence["source"] != fused["source"]["sha256"]
+        or evidence["window"] not in windows
+    ):
+        raise ValueError("unbound vision reading")
+    cached = json.loads((cache / (digest + ".json")).read_bytes())
+    if (
+        any(cached[key] != value for key, value in binding.items())
+        or cached["text"].strip() != evidence["other"]
+    ):
+        raise ValueError("changed OCR evidence")
+    x, y, w, h, a = evidence["window"]
+    key = (x + 5, y + 5, x + w - 6, y + h - 6, a)
+    local = {t["text"] for t in [*fused["labels"], *fused["local"]] if window_key(t) == key}
+    opinions = [t for t in fused["second"] if window_key(t) == key]
+    if (
+        evidence["local"] not in local
+        or len(opinions) != 1
+        or opinions[0]["text"] != evidence["other"]
+        or evidence["local"] == evidence["other"]
+    ):
+        raise ValueError("unbound vision conflict")
+    line = opinions[0]
+    answer = evidence.get("text")
+    if answer and safe(answer) and answer in (line["text"], evidence["local"]):
+        state = "local" if answer == evidence["local"] else "ocr"
+        line.update(text=answer, visual=state)
+    else:
+        state = "unresolved"
+        line["visual"] = state
+    fused["specialist"]["counts"]["visual_" + state] = 1
 
 
 def uncertain(source, cache, windows):

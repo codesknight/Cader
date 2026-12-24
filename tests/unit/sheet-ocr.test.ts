@@ -2,12 +2,39 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
+import {createHash} from 'node:crypto';
+import {pathToFileURL} from 'node:url';
 import {parseOcrResponse,recognizeWindow,runSheetOcr,runVectorRedraw} from '@cader/profile';
 import {sheetWindow} from '@cader/dsh-adapter';
 
 const sharp=createRequire(resolve('packages/dsh-adapter/package.json'))('sharp');
 const page={index:0,finish_reason:'stop',text:'<｜ref｜>text<｜/ref｜>'};
 const response={object:'ocr.result',purpose:'rich_layout_recognition',page_count:1,pages:[page]};
+
+test('only the first bound disagreement gets an independent visual read',async()=>{
+  const {conflict}=await import(pathToFileURL(resolve('packages/profile/dist/sheet-joint.js')).href);
+  const hash=(bytes:Buffer)=>createHash('sha256').update(bytes).digest('hex');
+  const patch=Buffer.from('pixels');
+  const digest='a'.repeat(64);
+  const windows=[[5,6,75,22,0],[55,60,30,85,90]];
+  const plan={source:{sha256:digest},lines:windows.map((window,i)=>({
+    window,kind:i?'identifier':'chinese',text:i?'K11':'开关'
+  }))};
+  const reads=windows.map((window,i)=>{
+    const binding={source:digest,window,png:hash(patch)};
+    return {...binding,patch,id:hash(Buffer.from(JSON.stringify(binding))),text:i?'K12':'升关'};
+  });
+  assert.equal(conflict(plan,digest,windows,reads.slice().reverse()).kind,'chinese');
+  assert.equal(conflict(plan,digest,windows,[]),undefined);
+  assert.throws(()=>conflict(plan,digest,windows,[{...reads[0],patch:Buffer.from('other')}]),/OCR_SCOPE/);
+  assert.throws(()=>conflict(plan,digest,windows.slice().reverse(),reads),/OCR_SCOPE/);
+  assert.throws(()=>conflict(plan,'b'.repeat(64),windows,reads),/OCR_SCOPE/);
+  assert.throws(()=>conflict(plan,digest,windows,[{...reads[0],id:'fake'}]),/OCR_SCOPE/);
+  reads[0]!.text=' 开关 ';
+  assert.equal(conflict(plan,digest,windows,reads).local,'K11');
+  reads[1]!.text='%%';
+  assert.equal(conflict(plan,digest,windows,reads),undefined);
+});
 
 test('OCR fails closed before reading files or accepting partial text',async()=>{
   await assert.rejects(runSheetOcr(process.cwd(),'absent',false),/USAGE_ERROR/);

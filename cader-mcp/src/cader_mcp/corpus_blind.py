@@ -20,6 +20,7 @@ from .corpus_benchmark import digest, load_rows, projected, raster, reference, s
 
 RUN = Path(".cader/runs/p313-20261223/blind")
 NEW_RUN = Path(".cader/runs/p314-20261224/blind")
+ORG_RUN = Path(".cader/runs/p315-20261224/blind")
 P0 = Path(".cader/runs/corpus-p0-20261222T073446304712Z")
 P1 = Path(".cader/runs/corpus-p1-20261222")
 P2 = Path(".cader/runs/corpus-p2-20261222")
@@ -36,18 +37,18 @@ def _series(path):
     return re.sub(r"[\W\d_]+", "", path.stem).casefold()
 
 
-def _family(path):
+def _family(path, depth=4):
     # DWG projects span multiple subfolders. Raw DXFs live in two product series.
-    parts = path.parts[:4] if path.suffix.lower() == ".dwg" else path.parent.parts
+    parts = path.parts[:depth] if path.suffix.lower() == ".dwg" else path.parent.parts
     return sha("/".join(parts).casefold().encode())
 
 
-def _fresh(records, previous):
+def _fresh(records, previous, *, depth=4):
     """Reject a digest if any of its source aliases crosses an old project boundary."""
     used = {d for r in previous for d in (r.get("dwg_sha256"), r.get("dxf_sha256")) if d}
     paths = [Path(p) for row in previous for p in row["originals"]]
     old_dirs = {str(p.parent).casefold() for p in paths}
-    projects = {_family(p) for p in paths}
+    projects = {_family(p, depth) for p in paths}
     names = {_series(p) for p in paths if len(_series(p)) >= 6}
     stems = {p.stem.casefold() for p in paths}
     sources = defaultdict(list)
@@ -57,7 +58,7 @@ def _fresh(records, previous):
         if not re.fullmatch(r"[0-9a-f]{64}", signature) or signature in used:
             continue
         candidates = [Path(row["path"]) for row in aliases]
-        groups = {_family(p) for p in candidates}
+        groups = {_family(p, depth) for p in candidates}
         if len(groups) != 1 or groups & projects:
             continue
         if any(
@@ -66,7 +67,7 @@ def _fresh(records, previous):
             or p.stem.casefold() in stems
             or p.is_absolute()
             or ".." in p.parts
-            or len(p.parts) < 5
+            or len(p.parts) < depth + 1
             or p.suffix.lower() not in (".dwg", ".dxf")
             for p in candidates
         ):
@@ -102,7 +103,7 @@ def queue(p0=P0, p1=P1, p2=P2):
     )
 
 
-def render(doc, long=9362, short=6622, margin=64):
+def render(doc, long=9362, short=6622, margin=64, *, context=None, projection=None):
     """Independent ezdxf frontend with subpath-aware monochrome raster output."""
     settings = config.Configuration(
         image_policy=config.ImagePolicy.IGNORE,
@@ -118,7 +119,9 @@ def render(doc, long=9362, short=6622, margin=64):
     ):
         raise ValueError("external_object")
     backend = recorder.Recorder()
-    Frontend(RenderContext(doc), backend, config=settings).draw_layout(model)
+    Frontend(
+        context if context is not None else RenderContext(doc), backend, config=settings
+    ).draw_layout(model)
     bounds = backend.player().bbox()
     if not bounds.has_data:
         raise ValueError("empty")
@@ -132,6 +135,18 @@ def render(doc, long=9362, short=6622, margin=64):
     scale = float(np.min((np.array([width, height]) - 1 - 2 * margin) / extent))
     factors = np.array([scale, -scale])
     origin = (np.array([width, height]) - 1 - (low + high) * factors) / 2
+    if projection is not None:
+        width, height = projection["pixels"]
+        scale, x0, y0 = projection["transform"]
+        if (
+            not all(type(n) is int and 0 < n <= long for n in (width, height))
+            or width * height > 64_000_000
+            or not np.isfinite([scale, x0, y0]).all()
+            or scale <= 0
+        ):
+            raise ValueError("invalid_fixed_projection")
+        factors = np.array([scale, -scale])
+        origin = np.array([x0, y0])
     pixels = np.zeros((height, width), np.uint8)
 
     def xy(vertices):
@@ -221,7 +236,14 @@ def _local(path, run=RUN):
     from .sheet_font_inventory import direct
 
     base = Path.cwd().resolve()
-    if run not in (RUN, NEW_RUN, NEW_RUN / "degraded"):
+    if run not in (
+        RUN,
+        NEW_RUN,
+        NEW_RUN / "degraded",
+        ORG_RUN,
+        ORG_RUN / "degraded",
+        ORG_RUN / "font-diagnostic",
+    ):
         raise ValueError("unknown blind run")
     expected = base / run
     path = path.absolute()
@@ -303,7 +325,14 @@ def _convert(source, row, console, run=RUN):
 def convert_batch(manifest, *, authorize=False):
     if not authorize:
         raise ValueError("explicit authorization required")
-    run = NEW_RUN if manifest.absolute().is_relative_to(NEW_RUN.absolute()) else RUN
+    run = next(
+        (
+            base
+            for base in (NEW_RUN, ORG_RUN)
+            if manifest.absolute().is_relative_to(base.absolute())
+        ),
+        RUN,
+    )
     path = _local(manifest, run)
     if not path.is_file() or path.suffix != ".json" or path.stat().st_size > 32768:
         raise ValueError("invalid manifest")
@@ -318,7 +347,14 @@ def convert_batch(manifest, *, authorize=False):
         or len(set(signatures)) != len(signatures)
     ):
         raise ValueError("invalid batch")
-    allowed = {r["sha256"]: r for r in queue() if Path(r["path"]).suffix.lower() == ".dwg"}
+    if run == ORG_RUN:
+        from .corpus_organizations import sources
+
+        if (run / "benchmark").exists():
+            raise ValueError("frozen benchmark")
+        allowed = sources()
+    else:
+        allowed = {r["sha256"]: r for r in queue() if Path(r["path"]).suffix.lower() == ".dwg"}
     if run == NEW_RUN:
         from .corpus_projects import _selected_sources
 
@@ -529,6 +565,8 @@ def freeze(root):
 
 
 def _versions(root):
+    if root.absolute().is_relative_to(ORG_RUN.absolute()):
+        return ("p314", "p315")
     return (
         ("p313", "p314") if root.absolute().is_relative_to(NEW_RUN.absolute()) else ("p312", "p313")
     )
@@ -544,7 +582,10 @@ def baseline(version="p312", *, snapshot=None, run=RUN):
     if version not in versions or (version == versions[0] and snapshot is not None):
         raise ValueError("invalid benchmark version")
     snap = (
-        (NEW_RUN if version == "p313" else RUN).parent / "baseline" / "cader-mcp" / "src"
+        {"p314": ORG_RUN, "p313": NEW_RUN, "p312": RUN}[version].parent
+        / "baseline"
+        / "cader-mcp"
+        / "src"
         if version == versions[0]
         else (Path(snapshot) if snapshot else Path("cader-mcp/src"))
     )
@@ -606,7 +647,7 @@ def baseline(version="p312", *, snapshot=None, run=RUN):
             raise ValueError("missing DXF")
         return work
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    with ThreadPoolExecutor(max_workers=1 if "p315" in versions else 2) as pool:
         for n, work in enumerate(pool.map(predict, items), 1):
             for sub in ("final", "ocr"):
                 for file in (work / sub).iterdir():

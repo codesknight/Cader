@@ -206,7 +206,9 @@ def redraw(job):
             selections = apply_fonts(ink, texts, original)
             texts.extend(extra)
             alignment = []
+            adaptive = []
             if "discovery" in proposals:
+                from .sheet_adaptive import adapt
                 from .sheet_alignment import align
                 from .sheet_metrics import calibrate
 
@@ -219,6 +221,7 @@ def redraw(job):
                 )
                 selections.extend(apply_bigfont(ink, texts, targets))
                 measured = calibrate(texts, targets)
+                adaptive = adapt(ink, texts, targets, supplementary=audit.get("local_recovered", 0))
                 companions = dxf_style(doc, texts, out)
             for style in {s["style"] for s in texts if "style" in s} - {"CADER_HZ"}:
                 doc.styles.add(style, font=OUTPUT_STYLES[style])
@@ -229,6 +232,7 @@ def redraw(job):
                 corrections=corrections,
                 recovery=audit,
                 alignment=alignment,
+                adaptive=adaptive,
                 metrics=measured,
             )
             (out / (key + ".text.json")).write_text(json.dumps(evidence), encoding="utf8")

@@ -51,9 +51,11 @@ def run(source, output, *, prepare_lines=False):
         prior = enrich(ink, json.loads((ocr / (key + ".json")).read_bytes()), lines)
         targets = []
         select_text(ink, info["records"], prior["labels"], True, targets, prior["local"])
-        windows = retry_plan(item, prior["labels"] + prior["local"], targets, ink.shape[::-1])[
-            "windows"
-        ]
+        route = retry_plan(
+            item, prior["labels"] + prior["local"], targets, ink.shape[::-1], joint=True
+        )
+        windows = [row["window"] for row in route["lines"]]
+        (output / "local-readings.json").write_text(json.dumps(route))
         (output / "windows.json").write_text(json.dumps(windows))
         return
     return finish(output, item)
@@ -78,6 +80,11 @@ def finish(output, item, cache=None):
     fused = combine(
         fused, dict(source=item, local=discovery), dict(source=item, windows=windows), cache
     )
+    vision = output / "visual.json"
+    if cache and vision.is_file():
+        from .sheet_retry import reconcile
+
+        reconcile(fused, json.loads(vision.read_bytes()), windows, cache)
     fused["rereads"] = additions(read_twice(ink, fused))
     dest.write_text(json.dumps(fused), encoding="utf8")
     del ink

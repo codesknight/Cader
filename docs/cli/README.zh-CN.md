@@ -57,7 +57,8 @@ PNG 重绘会检查未入图的读数、小字簇和表格单元格，分离长�
 ## P3.9 (2026-12-23) · 文字复读与字体拟合
 
 - `pnpm cader skills show text-recovery` 查看主 Agent 和视觉角色可读的技能。PNG 重绘自动在本机补读字行，有明确字间空隙时拆字复读，比较已安装字体，并在放大图和原尺寸上核查候选改字。读取技能不授予工具。对话重绘沿用现有写图授权，不启用额外计费的 OCR 接口。
-- `pnpm live-smoke --vector-redraw <sheet.png> --authorize-write --authorize-ocr` 额外授权按需选择最多三处难行，提交给 DeepSeek 计费复读。仍执行常规模型规划和视觉评审。省略 --authorize-ocr 时 OCR 仅在本机执行。改用 --local-only 可关闭所有模型调用，两者互斥。在私有运行目录查看 engine/final/*.text.json。如触发云端复读，另查 line-receipt.json。
+- `pnpm live-smoke --vector-redraw <sheet.png> --authorize-write --authorize-ocr` 额外授权对不同类别的最多两处难行使用 DeepSeek OCR 计费复读。预算允许时，首处分歧由视觉模型独立抄录同一窗口一次。仍执行常规模型规划与最终视觉评审。省略 `--authorize-ocr` 时 OCR 仅在本机执行。改用 `--local-only` 可关闭所有模型调用，两者互斥。触发复读后查看私有运行目录的 `line-receipt.json`。即使命中 OCR 缓存，新视觉复读仍需授权。第三方读不清时放弃该次改写。
+- 2026-12-24 起可选用[本地 CAD 字符分类器](../development/2026-12-24-p315-dataset.md)核对未入图的文字。工作目录下的私有文件 `.cader/skills/cad-character-ocr/characters.bin` 缺失或摘要不匹配时，`engine/final/*.text.json` 中会记录 `recovery.cad_unavailable`，现有本地 OCR 继续执行。分别查看 `cad_checked`、`cad_recovered` 和 `adaptive` 字体试排记录。字体匹配或复开打印通过不能证明文字内容正确。
 - `pnpm live-smoke --sheet-ocr .cader/runs/plan.json --line --authorize-model` 按显式计划对每个窗口单独调用 text_recognition。沿用 P3.8 计划格式及每批上限，每边最多 680 像素，裁剪转正后放大三倍。缓存及请求标记在 .cader/runs/ocr-line-v2。冲突、截断或未经复验的读数不能直接改图。[实测与限制](../development/2026-12-23-p39.md)。
 
 ## P3.8 (2026-12-23) · 原分辨率 OCR 和局部验收

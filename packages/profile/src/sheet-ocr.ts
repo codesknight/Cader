@@ -32,7 +32,9 @@ export async function recognizeWindow(png:Buffer,credential:string,send:typeof f
   return parseOcrResponse(await r.json(),line);
 }
 
-export async function runSheetOcr(root:string,planFile:string,authorized:boolean,line=false,bound?:{sha256:string;path:string;allowed:()=>boolean}){
+export type BoundRead={source:string;window:number[];png:string;id:string;patch:Buffer;text:string};
+export async function runSheetOcr(root:string,planFile:string,authorized:boolean,line=false,
+  bound?:{sha256:string;path:string;allowed:()=>boolean;windows?:number[][];record?:(read:BoundRead)=>void}){
   if(authorized!==true)throw Error('USAGE_ERROR');
   const privateRoot=await workspacePath(root,'.cader/runs');
   const path=await workspacePath(privateRoot,resolve(root,planFile));
@@ -40,7 +42,8 @@ export async function runSheetOcr(root:string,planFile:string,authorized:boolean
     path:z.string().min(1),windows:z.array(windowSchema).min(1).max(24)}).strict()).min(1).max(50)
     .parse(JSON.parse(await readFile(path,'utf8')));
   if(bound&&(!line||plan.length!==1||plan[0]!.windows.length>3||
-    plan[0]!.sha256!==bound.sha256||plan[0]!.path!==bound.path))throw Error('OCR_SCOPE');
+    plan[0]!.sha256!==bound.sha256||plan[0]!.path!==bound.path||
+    (bound.windows&&JSON.stringify(plan[0]!.windows)!==JSON.stringify(bound.windows))))throw Error('OCR_SCOPE');
   const profile=(await loadConfig(root)).profiles.find(p=>p.role==='vision');
   if(!profile||new URL(profile.base_url).origin!=='https://api.deepseek.com')throw Error('OCR_PROVIDER_REQUIRED');
   requireCredential(profile);
@@ -64,6 +67,7 @@ export async function runSheetOcr(root:string,planFile:string,authorized:boolean
           const saved=JSON.parse(await readFile(await workspacePath(dir,cache),'utf8'));
           if(saved.source!==item.sha256||saved.png!==binding.png||JSON.stringify(saved.window)!==JSON.stringify(window)||typeof saved.text!=='string')
             throw Error('OCR_CACHE_MISMATCH');
+          bound?.record?.({...binding,id,patch,text:saved.text});
           summary.cached++;
           continue;
         }catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e;}
@@ -76,6 +80,7 @@ export async function runSheetOcr(root:string,planFile:string,authorized:boolean
           if(bound&&!bound.allowed())throw Error('OCR_SCOPE');
           const text=await recognizeWindow(patch,process.env[profile.api_key_env]!,fetch,line);
           await writeFile(cache,JSON.stringify({...binding,text}),{flag:'wx'});
+          bound?.record?.({...binding,id,patch,text});
           summary.completed++;
         }catch(e){
           summary.failed++;

@@ -462,9 +462,13 @@ def _choose(rows):
 
 def freeze(root):
     choices = list(_choose([v for _, v in sorted(_selected_sources().items())]))
+    return _freeze_chosen(root, choices, RUN, OLD)
+
+
+def _freeze_chosen(root, choices, run, prior):
     if not choices:
         raise ValueError("no independent sources")
-    bench = base._local(RUN / "benchmark", RUN)
+    bench = base._local(run / "benchmark", run)
     bench.mkdir(exist_ok=False)
     inputs = bench / "inputs"
     truth = bench / "reference"
@@ -496,8 +500,8 @@ def freeze(root):
         count=len(choices),
         cases_sha256=base.digest(bench / "cases.jsonl"),
         manifest_sha256=base.digest(inputs / "manifest.jsonl"),
-        titles_sha256=base.digest(RUN / "titles.json"),
-        prior_sha256=base.digest(OLD / "benchmark/summary.json"),
+        titles_sha256=base.digest(run / "titles.json"),
+        prior_sha256=base.digest(prior / "benchmark/summary.json"),
     )
     base._write(bench / "summary.json", report)
     return report
@@ -516,10 +520,10 @@ def run(version="p313", *, snapshot=None, degraded=False):
     return base.baseline(version, snapshot=snapshot, run=RUN / "degraded" if degraded else RUN)
 
 
-def score(*, unseal=False):
+def score(*, unseal=False, run=RUN):
     if not unseal:
         raise ValueError("explicit unsealing required")
-    roots = {"clean": RUN, "degraded": RUN / "degraded"}
+    roots = {"clean": run, "degraded": run / "degraded"}
     for root in roots.values():
         manifest = root / "benchmark/inputs/manifest.jsonl"
         base._verify_outputs(root, base.load_rows(manifest), base.digest(manifest))
@@ -548,15 +552,15 @@ def degrade(png):
     return data.tobytes()
 
 
-def freeze_stress():
-    clean = RUN / "benchmark"
+def freeze_stress(run=RUN):
+    clean = run / "benchmark"
     info = json.loads((clean / "summary.json").read_bytes())
     if (
         base.digest(clean / "cases.jsonl") != info["cases_sha256"]
         or base.digest(clean / "inputs/manifest.jsonl") != info["manifest_sha256"]
     ):
         raise ValueError("changed clear source")
-    bench = base._local(RUN / "degraded/benchmark", RUN)
+    bench = base._local(run / "degraded/benchmark", run)
     bench.mkdir(parents=True, exist_ok=False)
     inputs = bench / "inputs"
     truth = bench / "reference"

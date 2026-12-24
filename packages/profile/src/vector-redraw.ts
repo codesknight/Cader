@@ -4,7 +4,7 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {z} from 'zod';
 import {loadConfig, loadSkills, workspacePath} from '@cader/config';
-import {runSheetOcr} from './sheet-ocr.js';
+import {jointOcr,lineBudget} from './sheet-joint.js';
 import {sheetWindow,sheetOverview,createLiveRuntime, type ToolDefinition} from '@cader/dsh-adapter';
 import {importReferenceImage} from './reference-input.js';
 
@@ -58,7 +58,8 @@ const receiptSchema=z.object({
   proposed:count,corrected:count,retained:count,local_verified:z.boolean()
 });
 
-async function nativeBatch(root:string,dir:string,digest:string,credentialNames:string[]=[],ocr=false,allowed=()=>true){
+async function nativeBatch(root:string,dir:string,digest:string,credentialNames:string[]=[],ocr=false,allowed=()=>true,
+    budget?:Parameters<typeof jointOcr>[4]){
   const env={...process.env};
   const blocked=new Set(credentialNames.map(key=>key.toUpperCase()));
   for(const key of Object.keys(env)){
@@ -73,15 +74,7 @@ async function nativeBatch(root:string,dir:string,digest:string,credentialNames:
   });
   if(ocr){
     if(await phase(['--prepare-lines'])!==0)throw Error('OCR_PREPARATION_FAILED');
-    const windows=z.array(z.array(z.number().int()).length(5)).max(3).parse(
-      JSON.parse(await readFile(await workspacePath(dir,join(dir,'engine/windows.json')),'utf8')));
-    if(windows.length){
-      const path=join(dir,'source.png');
-      const plan=join(dir,'line-plan.json');
-      await writeFile(plan,JSON.stringify([{path,sha256:digest,windows}]),{flag:'wx'});
-      const result=await runSheetOcr(root,plan,true,true,{path,sha256:digest,allowed});
-      await writeFile(join(dir,'line-receipt.json'),JSON.stringify(result),{flag:'wx'});
-    }
+    await jointOcr(root,dir,digest,allowed,budget);
   }
   if(!allowed())throw Error('BATCH_DENIED');
   const code=await phase(ocr?['--complete-lines']:[]);
@@ -141,13 +134,14 @@ export async function runVectorRedraw(root:string,input:{image:string;authorizeW
   let receipt:Awaited<ReturnType<typeof nativeBatch>>|undefined;
   let claimed=false;
   let credentialNames:string[]=[];
+  let lineReview:Parameters<typeof jointOcr>[4];
   const execute=async()=>{
     if(claimed||!authorized())throw Error('BATCH_DENIED');
     claimed=true;
     await writeFile(join(dir,'claim.json'),JSON.stringify({source:asset.sha256}),{flag:'wx'});
     if(!authorized())throw Error('BATCH_DENIED');
     receipt=input.existing?await existingBatch(workspace,input.existing,dir,asset.sha256):
-      await batch(root,dir,asset.sha256,credentialNames,input.authorizeOcr===true,authorized);
+      await batch(root,dir,asset.sha256,credentialNames,input.authorizeOcr===true,authorized,lineReview);
   };
   let failure:string|undefined,selection:z.infer<typeof selectSchema>|undefined;
   let review:z.infer<typeof reviewSchema>|undefined;
@@ -165,7 +159,9 @@ export async function runVectorRedraw(root:string,input:{image:string;authorizeW
       credentialNames=config.profiles.map(p=>p.api_key_env);
       const vision=config.profiles.find(p=>p.role==='vision'&&p.input.includes('image'));
       if(!vision)throw Error('VISION_REQUIRED');
-      const cap=Math.min(config.runtime.max_task_tokens??2000000,786432);
+      const total=Math.min(config.runtime.max_task_tokens??2000000,786432);
+      if(input.authorizeOcr&&total>=lineBudget*3)lineReview={signal:input.signal,report:s=>steps.push(s)};
+      const cap=total-(lineReview?lineBudget:0);
       reserve=cap-Math.min(131072,Math.ceil(cap/2));
       const overview=join(dir,'overview.png');
       await writeFile(overview,await sheetOverview(raw),{flag:'wx'});

@@ -136,6 +136,9 @@ def restore(ink, used, records, labels, targets, *, discovered=(), second=(), re
     for t in sorted([*labels, *discovered], key=lambda t: -t["score"]):
         value = t["text"]
         opinion = reread.get(window_key(t))
+        if opinion and opinion.get("visual") == "unresolved":
+            audit["abstained"] += 1
+            continue
         single = len(value) == 1
         if (
             not 1 <= len(value) <= 48
@@ -285,4 +288,9 @@ def restore(ink, used, records, labels, targets, *, discovered=(), second=(), re
         new = rescue(ink, used, protected, rereads, targets, second, audit)
         audit["width_recovered"] += len(new)
         rows.extend(new)
+    from .sheet_specialty import supplement
+
+    rows.extend(
+        supplement(ink, used, protected, [*labels, *discovered, *rereads], targets, second, audit)
+    )
     return rows, audit

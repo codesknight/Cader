@@ -113,6 +113,26 @@ def fit(source, plot, box):
         return answer
 
 
+def _scales(expected, actual):
+    # Include an intermediate correction and a one-pixel bracket. The plot
+    # bbox contains bearings and stroke widths that do not scale with TEXT.
+    bound = min(1.135, max(0.87, expected / actual))
+    return sorted(
+        {
+            1.0,
+            round(bound, 4),
+            round((1 + bound) / 2, 4),
+            round(bound - 1 / actual, 4),
+            round(bound + 1 / actual, 4),
+        },
+        key=lambda s: (abs(s - 1), s),
+    )
+
+
+def _contained(image):
+    return not (image[[0, -1], :].any() or image[:, [0, -1]].any())
+
+
 def fit_text(source, plot, row, box):
     """Fit a single isolated TEXT to native plot pixels, keeping the original baseline direction."""
     x, y, r, b = box
@@ -120,17 +140,31 @@ def fit_text(source, plot, row, box):
     if rotation not in (0, 90, 270) or "factor" not in row:
         return
     w, h = r - x, b - y
-    pad = min(16, max(5, min(w, h) // 3))
+    max_pad = min(16, max(5, min(w, h) // 3))
     if (
         min(w, h) < 9
         or max(w, h) > 800
-        or min(x, y, source.shape[1] - r, source.shape[0] - b) <= pad
+        or min(x, y, source.shape[1] - r, source.shape[0] - b) <= max_pad
     ):
         return
-    roi = np.s_[y - pad : b + pad, x - pad : r + pad]
-    raw, truth = plot[roi], source[roi]
-    if not raw.any() or not truth.any() or truth.sum() != source[y:b, x:r].sum():
+    mass = source[y:b, x:r].sum()
+    if not mass:
         return
+    # Use an empty gutter where a nearby rule would otherwise fill the pad.
+    for pad in range(max_pad, 2, -1):
+        roi = np.s_[y - pad : b + pad, x - pad : r + pad]
+        raw, truth = plot[roi], source[roi]
+        if truth.sum() == mass and raw.any() and _contained(raw):
+            break
+    else:
+        return
+    # A blank column can be an inter-character gap. A disconnected stroke
+    # just outside the crop would reverse the inferred correction direction.
+    if max(w, h) > 4 * min(w, h):
+        dx, dy = (0, round(0.14 * h)) if rotation else (round(0.14 * w), 0)
+        outer = np.s_[max(0, y - pad - dy) : b + pad + dy, max(0, x - pad - dx) : r + pad + dx]
+        if source[outer].sum() == mass and plot[outer].sum() != raw.sum():
+            return
     a, c, d, e = cv2.boundingRect(raw)
     if min(a, c, raw.shape[1] - a - d, raw.shape[0] - c - e) < 1:
         return
@@ -140,8 +174,8 @@ def fit_text(source, plot, row, box):
     origin = np.array([row["at"][0] - x + pad, -row["at"][1] - y + pad])
     best = before + 0.045
     change = None
-    for sx in {1.0, round(w / d, 4)}:
-        for sy in {1.0, round(h / e, 4)}:
+    for sx in _scales(w, d):
+        for sy in _scales(h, e):
             ratio = sy / sx if rotation else sx / sy
             if not (0.86 < sx < 1.15 and 0.86 < sy < 1.15 and 0.85 < ratio < 1.17):
                 continue
@@ -150,7 +184,7 @@ def fit_text(source, plot, row, box):
             # Scale about the fixed baseline anchor, even for vertical text.
             matrix = np.column_stack((np.diag(scale), origin * (1 - scale)))
             trial = cv2.warpAffine(raw, matrix, raw.shape[::-1], flags=cv2.INTER_NEAREST)
-            if not trial.any():
+            if not trial.any() or not _contained(trial):
                 continue
             score = coverage(truth, trial)["f1"]
             if score > best:
@@ -197,8 +231,17 @@ def accepted(source, draft, trial, changes):
             return coverage(a, p)["f1"] if a.any() and p.any() else 0
 
         old, new = score(draft), score(trial)
-        if new >= old + 0.02:
-            result.append(dict(change, before=old, after=new))
+        if new < old + 0.02:
+            continue
+        if "factor" in change:
+            # F1 allows a one-pixel halo. Check ink mass separately so
+            # clipping or noticeably bolder strokes cannot exploit it.
+            prior = float(draft[window].sum() / a.sum())
+            ratio = float(trial[window].sum() / a.sum())
+            if not _contained(trial[window]) or abs(ratio - 1) > abs(prior - 1) + 0.08:
+                continue
+            change = dict(change, ink_before=prior, ink_after=ratio)
+        result.append(dict(change, before=old, after=new))
     return result
 
 

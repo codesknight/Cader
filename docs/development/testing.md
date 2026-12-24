@@ -1475,3 +1475,9 @@ d719c6e 的 CI [49641278022](https://github.com/codesknight/Cader/actions/runs/4
 2026-12-24 · [#41](https://github.com/codesknight/Cader/issues/41) · Milestone 3 · [P3.14 评测](2026-12-24-p314.md)
 
 本机 Node 24.9.0 与 pnpm 11.28.5。pnpm typecheck、pnpm test（2,123 项）、pnpm smoke 均通过。受限环境初测 83 项失败，日志含文件硬链接和符号链接 EPERM，改用本机正常权限原命令复测。使用已有 vision 与 corpus 环境及本地缓存，以 uv run --project cader-mcp --no-sync 执行 ruff check cader-mcp、ruff format --check cader-mcp（147 文件）、pytest -q cader-mcp/tests（543 项通过）、cader-mcp smoke。50 图固定回归、7 图旧盲集复测、两份新工程及其降质副本两版先冻结再评分。实机最终 23 份新版与 23 份校准对照复开，私有目录 .cader/runs/p314-20261224/。未调用付费模型及上游完整 DSH app profile。
+
+## P3.15 工程文字识别与同图字体推断
+
+2026-12-24 · [#42](https://github.com/codesknight/Cader/issues/42) · Milestone 3 · [P3.15 实测](2026-12-24-p315.md)
+
+本机 Node 24.9.0 与 pnpm 11.28.5，pnpm typecheck、pnpm test（2,124 项）、pnpm smoke 均通过。用现有锁定环境执行 uv run --project cader-mcp --no-sync 后分别接 ruff check cader-mcp、ruff format --check cader-mcp（162 文件）、pytest -q cader-mcp/tests（586 项）、cader-mcp smoke，全部通过。另有 50 图缓存回归、19 张实机对照、11 次历史重放、1 份新项目两版盲测与同源诊断及两次成功付费 Agent 流程。前两次模型任务中断及 1 张 CAD 启动失败均保留证据。上游完整 DSH app profile 未执行。私有证据位于 .cader/runs/p315-20261224/。
