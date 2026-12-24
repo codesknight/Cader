@@ -112,7 +112,17 @@ def adjudicate(glyph, turn, value, alternate, labels, box):
 
 
 def restore(
-    ink, used, records, labels, targets, *, discovered=(), second=(), rereads=(), risk=None
+    ink,
+    used,
+    records,
+    labels,
+    targets,
+    *,
+    discovered=(),
+    second=(),
+    rereads=(),
+    risk=None,
+    instances=(),
 ):
     blocked = [
         r["bounds"]
@@ -310,4 +320,10 @@ def restore(
             risk=risk,
         )
     )
+    if instances:
+        from .sheet_spot_native import review
+
+        recovered = review(ink, used, protected, targets, second, audit, instances, risk)
+        rows.extend(recovered)
+        audit["local_recovered"] += len(recovered)
     return rows, audit

@@ -1,5 +1,11 @@
 # Cader CLI 使用手册
 
+## P3.17 (2026-12-24) · 补充文字检测
+
+现有 PNG 重绘流程可以在先前 OCR 框之外寻找小字和旋转文字。该步骤需要本机已核验的 `.cader/skills/cad-instance-detector/regions.bin`，缺失时跳过。可选试印模型 `.cader/skills/cad-print-ocr/sequence.bin` 优先复核小字和编号。补写前可比对原图与分离图读数。此本地流程不触发新的云端调用，不改变授权开关。
+
+在 `engine/ocr/*.json` 查看候选框 `detected`、实际送读的不同视图数 `detector_views` 和已转写提案 `instances`。只有已转写的提案计入 OCR 覆盖。在 `engine/final/*.text.json` 的 `recovery` 查看复核数量和最终补写数 `detection_recovered`。每张图最多新增 2,400 个检测区域，读取 2,200 个不同视图并复验 480 个窗口。密集图纸可能额外耗时数分钟。交付前请复核编号、方向及连接关系。参见[训练与评测](../development/2026-12-24-p317.md)。
+
 ## P3.16 (2026-12-24) · 输入预检与可选 OCR 对照
 
 本地重绘在 `engine/final/*.text.json` 的 `preflight` 中报告低分辨率、异常字符和连续空框风险。补写未占用文字时可使用本地序列模型佐证，缺失时跳过。已安装视觉和语料依赖的环境可用 `python -m cader_mcp.sheet_preflight sheet.png` 单独预检，换为 DXF 可检查原生 TEXT 定义和本机字体解析。预先准备好 RapidOCR 权重后，可为 PNG 加 `--ocr` 估计字高。

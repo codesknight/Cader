@@ -247,9 +247,9 @@ def _updated(row, edit):
     return result
 
 
-def adapt(ink, rows, targets, *, supplementary=0):
+def adapt(ink, rows, targets, *, supplementary=0, detected=0):
     """Apply a single non-cascading pass. Keep all text and anchor fields intact."""
-    if len(targets) != len(rows) or not 0 <= supplementary <= len(rows):
+    if len(targets) != len(rows) or not 0 <= detected <= supplementary <= len(rows):
         raise ValueError("unbound adaptive labels")
     txt = any(row.get("style") == "CADER_TXT" for row in rows) and bool(installed_txt())
     seeds = defaultdict(list)
@@ -275,7 +275,10 @@ def adapt(ink, rows, targets, *, supplementary=0):
             seeds[_group(label)].append(label)
     edits = []
     for label in candidates:
-        edit = _propose(label, seeds[_group(label)])
+        peers = seeds[_group(label)]
+        if detected and label.index < len(rows) - detected:
+            peers = [peer for peer in peers if peer.index < len(rows) - detected]
+        edit = _propose(label, peers)
         if edit:
             box = targets[label.index]
             before = _preview(ink, label.row, box)

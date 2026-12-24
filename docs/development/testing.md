@@ -1487,3 +1487,9 @@ d719c6e 的 CI [49641278022](https://github.com/codesknight/Cader/actions/runs/4
 2026-12-24 · [#43](https://github.com/codesknight/Cader/issues/43) · Milestone 3 · [P3.16 实测](2026-12-24-p316.md)
 
 本地 Node 24.9.0、pnpm 11.28.5。pnpm typecheck、pnpm test（2,127 项）、pnpm smoke 通过。现有锁定环境运行 uv run --project cader-mcp --no-sync 后分别接 ruff check cader-mcp、ruff format --check cader-mcp（177 文件）、pytest -q cader-mcp/tests（620 项）、cader-mcp smoke，全部通过。独立执行 CUDA 训练及冻结测试、6 次百度请求（仅最后 1 次含授权 P1 局部窗口）、4 张合成试印、50 张 P1 本地重绘及 7 张 AutoCAD 独立复开。另复核同源清晰、降质、字体诊断与历史诊断。DXF 与 DWG 包逐项核对摘要与 CRC。上游完整 DSH app profile 与新的付费 Agent 整图任务未执行。证据在 .cader/runs/p316-20261224/。
+
+## P3.17 真实试印强化训练与整图文字检测
+
+2026-12-24 · [#44](https://github.com/codesknight/Cader/issues/44) · Milestone 3 · [P3.17 实测](2026-12-24-p317.md)
+
+本机 Node 24.9.0、pnpm 11.28.5。pnpm typecheck、pnpm test（2,127 项）、pnpm smoke 通过。使用已有锁定视觉和语料环境执行 uv run --project cader-mcp --no-sync 后分别接 ruff check cader-mcp、ruff format --check cader-mcp（194 文件）、pytest -q cader-mcp/tests（661 项）、cader-mcp smoke，全部通过。独立执行本机 CUDA 强化训练、检测器训练、50 张原基准回归及三张新项目双版封存，完成 14 次 AutoCAD 保存、复开与打印验证。每批按回执复核导出，压缩包核对 CRC 及逐项摘要。真实付费模型和完整 DSH app profile 未运行。私有证据位于 .cader/runs/p317-20261224/。

@@ -90,6 +90,9 @@ def finish(output, item, cache=None):
 
         reconcile(fused, json.loads(vision.read_bytes()), windows, cache)
     fused["rereads"] = additions(read_twice(ink, fused))
+    from .sheet_spotter import locate
+
+    locate(ink, fused)
     dest.write_text(json.dumps(fused), encoding="utf8")
     del ink
     return redraw((inputs, item, final, ocr, True))

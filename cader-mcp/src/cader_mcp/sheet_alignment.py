@@ -115,20 +115,28 @@ def rotated_centers(rows, boxes):
                 yield i
 
 
-def align(ink, rows, boxes, *, existing=0, supplementary=0):
+def align(ink, rows, boxes, *, existing=0, supplementary=0, detected=0):
     """Infer anchors without letting the recovered suffix move earlier labels."""
     if len(rows) != len(boxes):
         raise ValueError("unbound targets")
-    if not 0 <= supplementary <= len(rows) - existing:
+    if not 0 <= detected <= supplementary <= len(rows) - existing:
         raise ValueError("invalid supplementary count")
     if not supplementary:
         return _align(ink, rows, boxes, existing)
-    split = len(rows) - supplementary
+    split = len(rows) - (detected or supplementary)
     # Supplementary labels can use all the evidence. Protect both original
     # and previously discovered rows against new votes and competing edges.
     joined = [dict(row) for row in rows[:split]] + rows[split:]
     added = _align(ink, joined, boxes, existing)
-    kept = _align(ink, rows[:split], boxes[:split], existing)
+    # Previously verified supplemental labels must retain their own witnesses.
+    # Only the new detection suffix may use the entire sheet.
+    kept = align(
+        ink,
+        rows[:split],
+        boxes[:split],
+        existing=existing,
+        supplementary=supplementary - detected if detected else 0,
+    )
     return kept + [edit for edit in added if edit["index"] >= split]
 
 

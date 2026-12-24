@@ -193,6 +193,7 @@ def redraw(job):
                 discovered=proposals["discovery"],
                 second=proposals.get("second", []),
                 rereads=proposals.get("rereads", []),
+                instances=proposals.get("instances", []),
                 risk=risk,
             )
         residual[used > 0] = 0
@@ -216,16 +217,24 @@ def redraw(job):
                 from .sheet_alignment import align
                 from .sheet_metrics import calibrate
 
+                detected = audit.get("detection_recovered", 0)
                 alignment = align(
                     ink,
                     texts,
                     targets,
                     existing=len(original),
                     supplementary=audit.get("local_recovered", 0),
+                    detected=detected,
                 )
                 selections.extend(apply_bigfont(ink, texts, targets))
                 measured = calibrate(texts, targets)
-                adaptive = adapt(ink, texts, targets, supplementary=audit.get("local_recovered", 0))
+                adaptive = adapt(
+                    ink,
+                    texts,
+                    targets,
+                    supplementary=audit.get("local_recovered", 0),
+                    detected=detected,
+                )
                 companions = dxf_style(doc, texts, out)
             for style in {s["style"] for s in texts if "style" in s} - {"CADER_HZ"}:
                 doc.styles.add(style, font=OUTPUT_STYLES[style])

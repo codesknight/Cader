@@ -1,5 +1,11 @@
 # Cader CLI User Guide
 
+## P3.17 (2026-12-24) · Additional text detection
+
+In the existing PNG redraw workflow, Cader can search for small and rotated text outside earlier OCR boxes. The local detector requires the verified private `.cader/skills/cad-instance-detector/regions.bin`. If unavailable, the workflow skips this pass. The optional print reader uses `.cader/skills/cad-print-ocr/sequence.bin` for small text and identifiers. Cader can compare original and rule-separated crops before supplementing a label. The local pass does not authorize a cloud request or change the existing approval flags.
+
+Inspect `engine/ocr/*.json` for candidate boxes (`detected`), the number of distinct views read (`detector_views`), and recognized proposals (`instances`). Only the last group counts toward OCR coverage. Check `engine/final/*.text.json` under `recovery` for verified windows and newly written labels (`detection_recovered`). Per drawing, the additional pass allows up to 2,400 regions, 2,200 initial views and 480 verification crops. Densely lettered pages may take several minutes. Review numbers, orientation and connections before delivery. See [training and evaluation](../development/2026-12-24-p317.md).
+
 ## P3.16 (2026-12-24) · Input checks and optional OCR comparison
 
 Local redraw records text size, unusual characters and repeated rectangular boxes in `engine/final/*.text.json` under `preflight`. These are warnings. Unclaimed text can use the pinned local sequence model as supporting evidence. A missing model disables its vote. For a standalone check in an environment with the vision and corpus dependencies, run `python -m cader_mcp.sheet_preflight sheet.png` or pass a DXF to inspect native TEXT definitions and local font resolution. Add `--ocr` for PNG text size measurements with RapidOCR. Prepare local weights first.
