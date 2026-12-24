@@ -30,7 +30,7 @@ def script_lines():
         '(setq f (open file "r") ids (open "created.ids" "r") i 0 next (read-line f) saved nil) '
         "(while (and ok next (setq h (read-line ids))) "
         "(if (= i (atoi next)) (progn (setq d (entget (handent h)) "
-        "p (assoc (if (member (cdr (assoc 72 d)) '(1 4)) 11 10) d) "
+        "p (assoc (if (member (cdr (assoc 72 d)) '(1 2 4)) 11 10) d) "
         "x (atof (read-line f)) y (atof (read-line f)) face (atoi (read-line f)) "
         "slot (atoi (read-line f)) code (atoi (read-line f)) "
         'style (if (= face 1) "CADER" "CADER_SONG") saved (cons d saved)) '
@@ -167,7 +167,12 @@ def middle_cell(source, draft, box):
     if peak < max(0.38, scores[radius, radius] + 0.035) or max(abs(dx), abs(dy)) >= radius:
         return
     step = min(1.0, 2 / max(abs(dx), abs(dy)))
-    return region, round(dx * step), round(dy * step)
+    sx, sy = round(dx * step), round(dy * step)
+    # Allow half a pixel of extra baseline correction only on large, isolated
+    # cells with a clear vertical peak. Keep the native <3 pixel radial cap.
+    if b - y >= 72 and abs(dy) >= 6 and abs(sx) <= 1 and abs(sy) == 2:
+        sy = math.copysign(2.5, sy)
+    return region, sx, sy
 
 
 def plans(source, draft, rows, targets):
@@ -179,6 +184,10 @@ def plans(source, draft, rows, targets):
 
     def add(idx, row, data):
         region, dx, dy = data
+        # Flush decimal ends have already used up the bearing allowance.
+        # Do not stack an independent offset on that engineered position.
+        if row.get("align") == "RIGHT":
+            dx, dy = 0, 0
         if any(overlap(region, prev) for prev in reserved):
             return
         x, y = row["at"]
@@ -237,7 +246,35 @@ def score(source, plot, choice):
     )
 
 
+def page_counts(source, plot):
+    kernel = np.ones((3, 3), np.uint8)
+    return np.array(
+        [
+            source.sum(),
+            (source & cv2.dilate(plot, kernel)).sum(),
+            plot.sum(),
+            (plot & cv2.dilate(source, kernel)).sum(),
+        ],
+        dtype=float,
+    )
+
+
+def page_gain(totals, ref, before, after):
+    """Marginal change on a page with a clear gutter around the edit.
+
+    A heavier substitute can improve a poor local F1 by adding ink while
+    decreasing whole-page precision. Count the new denominator as well.
+    """
+
+    def f(counts):
+        mass, hits, printed, supported = counts
+        return 2 * hits * supported / max(1, hits * printed + supported * mass)
+
+    return f(totals + page_counts(ref, after) - page_counts(ref, before)) - f(totals)
+
+
 def select(source, draft, trial, prior, options):
+    totals = page_counts(source, draft) if any(cs for _, cs in options) else None
     best = {c["index"]: c for c in prior}
     evidence = []
     for image, candidates in options:
@@ -250,17 +287,25 @@ def select(source, draft, trial, prior, options):
             evidence.append(dict(**c, baseline=a, observed=b, meets_ink_test=i in eligible))
             if c["variant"] == "spelling" or i not in eligible or b["exact"] < a["exact"] + 0.015:
                 continue
+            x, y, r, bottom = c["box"]
+            roi = np.s_[y:bottom, x:r]
+            gain = page_gain(totals, source[roi], draft[roi], image[roi])
+            evidence[-1]["page_gain"] = float(gain)
+            if gain <= 0:
+                continue
             if any(k != i and overlap(c["box"], v["box"]) for k, v in best.items()):
                 continue
             if i in best:
                 previous = best[i]
                 if "variant" in previous:
+                    if gain < previous["page_gain"]:
+                        continue
                     other = dict(f1=previous["after"], exact=previous["exact"])
                 else:
                     other = score(source, trial, c)
                 if b["f1"] < other["f1"] + 0.01 or b["exact"] < other["exact"]:
                     continue
-            best[i] = dict(eligible[i], exact=b["exact"])
+            best[i] = dict(eligible[i], exact=b["exact"], page_gain=float(gain))
     for c in evidence:
         if c["variant"] != "spelling":
             continue

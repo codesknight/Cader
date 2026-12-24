@@ -12,11 +12,18 @@ import uuid
 from collections import Counter
 from pathlib import Path
 
-VERTICAL = {"MIDDLE": 0, "CENTER": 0, "BOTTOM_CENTER": 1, "MIDDLE_CENTER": 2, "TOP_CENTER": 3}
+VERTICAL = {
+    "RIGHT": 0,
+    "MIDDLE": 0,
+    "CENTER": 0,
+    "BOTTOM_CENTER": 1,
+    "MIDDLE_CENTER": 2,
+    "TOP_CENTER": 3,
+}
 
 
 def horizontal(row):
-    return 4 if row.get("align") == "MIDDLE" else int("align" in row)
+    return {"RIGHT": 2, "MIDDLE": 4}.get(row.get("align"), int("align" in row))
 
 
 def number(value):
@@ -91,7 +98,8 @@ def entity(row):
             angle = math.radians(row.get("rotation", 0))
             align = row.get("align")
             if align is not None and (
-                align not in VERTICAL or (VERTICAL[align] in (1, 3) and row.get("rotation", 0))
+                align not in VERTICAL
+                or ((VERTICAL[align] in (1, 3) or align == "RIGHT") and row.get("rotation", 0))
             ):
                 raise ValueError("invalid justification")
             justify = ""
@@ -179,6 +187,12 @@ def run(script, folder, console, mode, expected=None, on_plot=None):
         "faces.ready",
         "winners.dat",
         "adopt.dat",
+        "prior.ready",
+        "prior.pdf",
+        "refit.dat",
+        "tuned.ready",
+        "tuned.pdf",
+        "reject.dat",
         "entities.dat",
         "blocks.dat",
         "names.dat",
@@ -296,7 +310,7 @@ def plot_page(width, height, *, variable=False):
     ]
 
 
-def correction_script(page, *, compete=False):
+def correction_script(page, *, compete=False, fidelity=False):
     # Resolve handles only from this session's created.ids. Numeric edits never
     # supply AutoLISP, handles, filenames, commands, layers or replacement text.
     script = [
@@ -306,7 +320,7 @@ def correction_script(page, *, compete=False):
         "(if (= i (atoi next)) (progn (setq d (entget (handent h)) "
         "x (atof (read-line f)) y (atof (read-line f)) z (atof (read-line f)) "
         'w (atof (read-line f)) s (assoc 41 d) txt (= (cdr (assoc 0 d)) "TEXT") '
-        "p (assoc (if (and txt (member (cdr (assoc 72 d)) '(1 4))) 11 10) d) a (assoc 40 d)) "
+        "p (assoc (if (and txt (member (cdr (assoc 72 d)) '(1 2 4))) 11 10) d) a (assoc 40 d)) "
         '(if (not (and (or (= (cdr (assoc 0 d)) "MTEXT") (and txt s (< 0.8 (/ w (cdr s)) 1.25))) '
         "(< (distance (cdr p) (list x y 0.0)) 32) (< 0.8 (/ z (cdr a)) 1.25) "
         "(entmod (subst (cons 40 z) a (subst (list (car p) x y 0.0) p "
@@ -360,6 +374,22 @@ def correction_script(page, *, compete=False):
     else:
         handshake("trial", "rollback")
         script.append('(if ok (adjust "rollback.dat"))')
+    if fidelity:
+        # The final pass cannot address a different entity type, move the
+        # alignment point, substitute characters or change a text style.
+        script.append(
+            script[0]
+            .replace("defun adjust", "defun locked")
+            .replace(
+                "(< (distance (cdr p) (list x y 0.0)) 32)",
+                "(and txt (= (cdr (assoc 72 d)) 4) (equal (cdr p) (list x y 0.0) 0.000001))",
+            )
+        )
+        for name, reply in (("prior", "refit"), ("tuned", "reject")):
+            command = plot_page(*page, variable=True)[-1].replace("proof.pdf", name + ".pdf")
+            script.append(f"(if ok {command})")
+            handshake(name, reply)
+            script.append(f'(if ok (locked "{reply}.dat"))')
     return script
 
 
@@ -445,13 +475,20 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
         if ink.shape[::-1] != page or not expected_sha or not target:
             raise ValueError("source mismatch")
         compete = data.get("text_trials") == 1
-        drawing[-2:-2] = correction_script(page, compete=compete)
+        regions = []
+        if compete:
+            from .sheet_fidelity import refine, windows
+
+            regions = list(windows(ink, rows, data["label_targets"]))
+        drawing[-2:-2] = correction_script(page, compete=compete, fidelity=bool(regions))
 
         def on_plot(wait):
             nonlocal window
             window = feedback(
                 folder, ink, rows, data["label_targets"], wait, calibrate_page=True, compete=compete
             )
+            if regions:
+                refine(folder, ink, rows, regions, wait)
 
     run(drawing, folder, console, "draw", on_plot=on_plot)
     dwg = folder / "result.dwg"
@@ -478,7 +515,7 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
                 + '(if (= k "TEXT") (progn (num (cdr (assoc 50 d))) (num (cdr (assoc 41 d))) '
                 + ("(num (cdr (assoc 72 d))) (num (cdr (assoc 73 d))) " if aligned else "")
                 + ")))) "
-                '(if (and (= k "TEXT") (member (cdr (assoc 72 d)) \'(1 4))) '
+                '(if (and (= k "TEXT") (member (cdr (assoc 72 d)) \'(1 2 4))) '
                 "(setq d (list (cons 10 (cdr (assoc 11 d)))))) "
                 "(foreach field d (if (= (car field) 10) (progn (num (cadr field)) "
                 '(num (caddr field))))) (write-line "END" out))'
@@ -548,6 +585,11 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
             local_verified=len(retained) == len(updates["accepted"])
             and result["f1"] >= updates["before"]["f1"] - 0.0001,
         )
+        if regions:
+            from .sheet_fidelity import verify
+
+            report["fidelity"] = verify(folder, ink, final, result)
+            report["local_verified"] &= report["fidelity"]["verified"]
     (folder / "report.json").write_text(json.dumps(report))
     print(json.dumps(report))
     return report

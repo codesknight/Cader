@@ -1501,3 +1501,11 @@ d719c6e 的 CI [49641278022](https://github.com/codesknight/Cader/actions/runs/4
 Node 24.9.0 与 pnpm 11.28.5 下 pnpm typecheck、pnpm smoke 通过。pnpm test 在沙箱附件硬链接处报 EPERM，单测复现 ATTACHMENT_WRITE_FAILED。本机常规权限复测 2,127 项通过。固定现有视觉与语料依赖，使用 uv run --project cader-mcp --no-sync 执行 ruff check cader-mcp、ruff format --check cader-mcp（203 个文件）、pytest -q cader-mcp/tests（697 项）及 cader-mcp smoke 均通过。首轮单元格夹具多生成一行越界单元格，修复后新写回测试 15 项通过。
 
 50 张 DXF 复开检查与评分均完成。pnpm live-smoke --sheet-series 在开发图首轮 3 张、正式版 10 张和新单位旧版 3 张上进行本地 AutoCAD 2026 验证。正式版 10 张均独立复开和核对实体。回执、输入摘要和局部竞争证据位于 .cader/runs/p318-20261224/。未运行完整 DSH app profile 或外部付费模型。
+
+## P3.19 · 2026-12-24 · [#46](https://github.com/codesknight/Cader/issues/46) · Milestone 3
+
+[图组、命令和局限](2026-12-24-p319.md) · [度量验证](2026-12-24-p319-metrics.md) · [独立评测](2026-12-24-p319-blind.md)
+
+- Node 24.9.0、pnpm 11.28.5。执行 `pnpm typecheck`、`pnpm test`（2,127 项通过）和 `pnpm smoke`（组件通过）。执行 `uv run --project cader-mcp --no-sync ruff check cader-mcp`、`uv run --project cader-mcp --no-sync ruff format --check cader-mcp`（213 个文件）、`uv run --project cader-mcp --no-sync pytest -q cader-mcp/tests`（首轮 742 项，新增 RIGHT 防回归后 743 项通过）和 `uv run --project cader-mcp --no-sync cader-mcp smoke`。本地未使用线上模型及完整 DSH app profile。
+- 实机使用 `pnpm live-smoke --sheet-series <新批次>/final --inputs <新批次>/inputs --authorize-write`，本机 AutoCAD 2026 独立工作图，保存、复开并逐行核对。试印度量 6 张，正式工程输出包括开发 6 张、盲测 3 张及同源降质 3 张、P1 新增文字涉及的 15 张，27 张工程输出均通过原生回读和本轮局部检查。P1 子集 224,118 个实体、8,188 条文字，严格命中 DXF 2,918 → DWG 2,935 / 14,411，平均打印 F1 94.87%。检查输出批次、DWG 摘要、图形类型、样式、位置、字体伴随文件和交付包。50 张全组仅做 DXF，严格命中 9,249/44,024。未把 P1 子集外推。
+- 对照阶段曾有小数表 266→249 退化，限制二次位移后在新工作图保留 266。仍有一条开发图的严格命中在回读后丢失。两组盲测 DWG 分别为 179 和 85 / 894。私有 `.cader/runs/p319-20261224/validation.html` 由 Node 验证 105 项筛选、翻页与切换，独立无网络 Chrome 输出 ready-105。原始图、推断中间件、校准系数与实机回执不进 Git。

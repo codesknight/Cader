@@ -1,5 +1,11 @@
 # Cader CLI 使用手册
 
+## P3.19 (2026-12-24) · 核对文字定位与试印
+
+重绘会识别多列重复、末端对齐的水平小数，支持 RIGHT。请在私有 `*.text.json` 查看 `alignment` 和 `recovery.additional_writeback`。补写阶段每图最多检查 192 个窗口，要求本机复读一致、笔画可分离且字形相符。单个数字另需独立字符确认。证据不足时保留几何笔画。
+
+已授权的原生试印使用 `text_trials=1` 且本机 `.cader/skills/cad-font-metrics/metrics.json` 与字体匹配时，符合条件的大字 MIDDLE 单元格可在 P3.18 的比较之后再试印两次。字宽和字高试验锁定上一轮胜出文字的内容、字体、方向及插入点。交付前请检查 `native/fidelity.json` 与复开打印的 `proof.pdf`。缺少适用度量时跳过此步，无需安装新字体。参见[实测数据库](../development/2026-12-24-p319-metrics.md)及[验收限制](../development/2026-12-24-p319.md)。
+
 ## P3.18 (2026-12-24) · 文字补写与复验
 
 PNG 重绘每图最多复核 512 个尚未写入的 OCR 窗口。流程分离有延伸证据的贯穿线，比较本地字体字形，并在分离后复读。单字还需本地字符模型确认，证据不足时保留笔画。可在 `engine/final/*.text.json` 查看 `writeback.counts`、`writeback.labels` 和 `alignment`。穿过 OCR 外框的线可能只是邻近表格边界，请另行核对文字紧框和周围接线。

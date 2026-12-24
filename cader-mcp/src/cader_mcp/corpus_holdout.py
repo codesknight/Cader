@@ -38,13 +38,20 @@ P318 = Edition(
     "p318",
     ("confirmed", "office_only"),
 )
+P319 = Edition(
+    Path(".cader/runs/p319-20261224/blind"),
+    P318.folder / "supplement",
+    "p318",
+    "p319",
+    ("clean", "degraded"),
+)
 
 
 def _root(edition=P317):
     from .font_pack import direct
 
     home = Path.cwd().resolve()
-    if edition not in (P317, P318):
+    if edition not in (P317, P318, P319):
         raise ValueError("unknown edition")
     root = home / edition.folder
     for folder in [root, *root.parents]:
@@ -187,7 +194,7 @@ def _crop(doc, frame):
         model.delete_entity(entity)
 
 
-def _render(doc):
+def _render(doc, *, long=9362, short=6622):
     ctx = base.RenderContext(doc)
     records = [
         (font._style(e), ctx.resolve_font(e), e.dxf.text) for e in doc.modelspace().query("TEXT")
@@ -197,7 +204,7 @@ def _render(doc):
     if missing:
         face, substitution = font._face(records, missing)
         ctx = font._HanContext(doc, missing, face)
-    png, transform = base.render(doc, context=ctx)
+    png, transform = base.render(doc, long, short, context=ctx)
     ref = org.previous._reference(doc, png, transform)
     after, problem = font.glyph_audit(font._records(doc, ctx, ref))
     if problem or not after["chinese"]:
@@ -336,6 +343,8 @@ def _office_group(row, supplement):
 def freeze(*, supplement=False, edition=P317):
     import shutil
 
+    if edition == P319:
+        raise ValueError("use freeze_quality to bind both quality levels together")
     root = _scope(supplement, edition)
     records = [
         (json.loads(p.read_bytes()), p.parent) for p in (root / "eligible").glob("*/source.json")
@@ -678,7 +687,7 @@ def _grade(root, items, edition=P317):
             details[key] = dict(
                 verify={**metrics, **vectors, **layers}, review=review, diagnostics=diagnostics
             )
-            if edition == P318:
+            if edition in (P318, P319):
                 from .corpus_holdout_frames import paired_coverage
 
                 details[key]["coverage"] = paired_coverage(ref, ocr, assignments, earlier.get(key))
@@ -701,19 +710,25 @@ def score(*, unseal=False, edition=P317):
         if (root / "scores.json").exists():
             raise ValueError("scores already saved")
         _verify_outputs(root, items, info, edition)
-    if edition == P318:
-        from .corpus_holdout_frames import verify_office_sources
-
+    if edition in (P318, P319):
         for version in (edition.baseline, edition.current):
             _snapshot(version, edition)
     seen = set()
     for root, items, info in groups.values():
         keys = _verify_answers(root, items, info, edition)
-        if keys & seen:
+        if edition == P319 and seen and keys != seen:
+            raise ValueError("different paired sources")
+        if edition != P319 and keys & seen:
             raise ValueError("duplicate project")
         seen.update(keys)
     if edition == P318:
+        from .corpus_holdout_frames import verify_office_sources
+
         verify_office_sources(root for root, _, _ in groups.values())
+    if edition == P319:
+        from .corpus_holdout_quality import verify_quality
+
+        verify_quality()
     reports = {name: _grade(root, items, edition) for name, (root, items, _) in groups.items()}
     for root, items, info in groups.values():
         _verify_outputs(root, items, info, edition)

@@ -1,5 +1,11 @@
 # Cader CLI User Guide
 
+## P3.19 (2026-12-24) · Checking text placement and print fidelity
+
+Redraw can infer RIGHT justification for horizontal decimal values in repeated columns. Inspect `alignment` and `recovery.additional_writeback` in the private `*.text.json` report. The supplemental pass checks up to 192 additional windows per sheet. It needs consistent local rereads, isolated ink and a matching font. A single digit also needs independent character confirmation. Uncertain labels retain their original geometry.
+
+For an authorized native print with `text_trials=1`, a matching local `.cader/skills/cad-font-metrics/metrics.json` and eligible large, isolated MIDDLE cells can trigger **two more trial plots** after the P3.18 comparisons. The size pass fixes spelling, style, orientation and insertion point at the previous winner. Check `native/fidelity.json` and the reopened `proof.pdf` before delivery. Unsupported or missing measurements skip this pass. No fonts are installed. See [calibration](../development/2026-12-24-p319-metrics.md) and [evaluation limits](../development/2026-12-24-p319.md).
+
 ## P3.18 (2026-12-24) · Writing verified labels
 
 PNG redraw can recheck up to 512 unclaimed OCR windows per drawing. It separates supported crossing lines, compares local glyphs against rendered fonts and rereads the cleaned crop. Single characters also need the local character model. Missing evidence leaves the strokes in place. Inspect `writeback.counts`, `writeback.labels` and `alignment` in `engine/final/*.text.json`. A line crossing the OCR window may only be a nearby table border. Check the tight label box and adjoining wires independently.

@@ -273,6 +273,8 @@ def origin(row, w, h):
     """Top-left preview coordinates for an upright rendered glyph subsequently rotated."""
     left, up = row["at"]
     turn = row.get("rotation", 0)
+    if row.get("align") == "RIGHT" and not turn:
+        return round(left - w + 1), round(-up - h + 1)
     if row.get("align") == "MIDDLE" and not turn:
         # The measured AutoCAD TrueType print centres the visible glyph.
         return round(left - (w - 1) / 2), round(-up - (h - 1) / 2)
@@ -292,6 +294,7 @@ def placement(entity):
     mode, anchor, _ = entity.get_placement()
     if mode.name not in (
         "LEFT",
+        "RIGHT",
         "CENTER",
         "MIDDLE",
         "MIDDLE_CENTER",

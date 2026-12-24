@@ -243,6 +243,27 @@ def redraw(job):
                 )
                 texts.extend(additions)
                 alignment.extend(justify(ink, texts, targets, existing=len(texts) - len(additions)))
+                from .sheet_decimal import justify as align_decimals
+                from .sheet_writeback_extra import restore as recover_extra
+
+                recovered, supplemental = recover_extra(
+                    ink, used, data["records"], targets, proposals, risk
+                )
+                audit["additional_writeback"] = supplemental
+                measured.extend(
+                    dict(edit, index=edit["index"] + len(texts))
+                    for edit in calibrate(recovered, targets[len(texts) :])
+                )
+                if recovered:
+                    start = len(texts)
+                    context = [row.copy() for row in texts] + recovered
+                    alignment.extend(
+                        edit
+                        for edit in justify(ink, context, targets, existing=start)
+                        if edit["index"] >= start
+                    )
+                    texts.extend(recovered)
+                alignment.extend(align_decimals(texts, targets))
                 companions = dxf_style(doc, texts, out)
             for style in {s["style"] for s in texts if "style" in s} - {"CADER_HZ"}:
                 doc.styles.add(style, font=OUTPUT_STYLES[style])

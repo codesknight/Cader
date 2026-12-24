@@ -12,13 +12,16 @@ from . import corpus_organizations as org
 from .corpus_benchmark import projected
 
 
-def office_history():
-    """Add both P317 cohorts to the older title, family and near-duplicate screens."""
+def office_history(*, include_p318=False):
+    """Add prior cohorts to the older title, family and near-duplicate screens."""
     from . import corpus_holdout as h
 
     secret, seen, sources, (images, geometry) = h._history()
     used = set()
-    for root in (h.RUN, h.RUN / "supplement"):
+    roots = [h.RUN, h.RUN / "supplement"]
+    if include_p318:
+        roots.extend([h.P318.folder, h.P318.folder / "supplement"])
+    for root in roots:
         cases = root / "benchmark/cases.jsonl"
         if (
             base.digest(cases)
@@ -32,7 +35,7 @@ def office_history():
             values = org.previous._text_values(h._source(sig).read_bytes())
             seen.update(org.previous._fields(values, secret)["all"])
             file = root / "eligible" / sig / "profiles.npz"
-            if not file.exists():
+            if root == h.RUN / "supplement" and not file.exists():
                 file = h.RUN / "eligible" / sig / "profiles.npz"
             if base.digest(file) != row["features_sha256"]:
                 raise ValueError("changed prior office fingerprint")

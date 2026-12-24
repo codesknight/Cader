@@ -5,6 +5,8 @@ description: Inspect difficult CAD text with bounded line and glyph OCR and inde
 
 # 图纸文字复读
 
+先区分内容缺失、已有同文但锚点不符、印迹偏移。水平小数列检查 RIGHT 与实际字宽，避免重复写字。核对 `recovery.additional_writeback`、`alignment` 和复开打印。有 `native/fidelity.json` 时，分别检查原生位置、试印尺寸、整图得分和复开保留数。没有实测记录时注明未覆盖。视觉改善不能替代工程坐标和电气检查，未经确认的形近字仅列为复核项。
+
 本地重绘如已部署 P3.17 检测器，可在已有 OCR 之外沿横竖两个方向找候选。区分检测框、已转写候选、已写入实体和严格命中。检查 `detected` 和 `instances` 的差额以及 `recovery.detection_recovered`。对窄小字和编号优先参考试印模型，必要时复看原始与去线窗口。分离结果可能把单个数字连同导线一起移除。保留未确认的读数供复核，不根据序号连续性补齐。双路一致也要核实方向、字形、位置和图线保护条件。
 
 检查 `writeback` 中的保留区域、单字否决和分离证据。区分贯穿 OCR 外框与穿过实际笔画的线段。核对导线连续性、文字紧框与插入点，尤其是表格内的 MIDDLE。实际打印与复开后检查 `competition.json` 和 `changes.json`。把形近字分歧列为人工复核项，不能用墨迹相似度决定编号。
