@@ -111,7 +111,9 @@ def adjudicate(glyph, turn, value, alternate, labels, box):
     return True
 
 
-def restore(ink, used, records, labels, targets, *, discovered=(), second=(), rereads=()):
+def restore(
+    ink, used, records, labels, targets, *, discovered=(), second=(), rereads=(), risk=None
+):
     blocked = [
         r["bounds"]
         for r in records
@@ -288,9 +290,24 @@ def restore(ink, used, records, labels, targets, *, discovered=(), second=(), re
         new = rescue(ink, used, protected, rereads, targets, second, audit)
         audit["width_recovered"] += len(new)
         rows.extend(new)
-    from .sheet_specialty import supplement
+    from .cad_sequence import current as sequence_model
+    from .sheet_specialty import sequence_vote, supplement
+
+    reader = sequence_vote if sequence_model() is not None else None
+    if reader is None:
+        audit["instance_sequence_unavailable"] += 1
 
     rows.extend(
-        supplement(ink, used, protected, [*labels, *discovered, *rereads], targets, second, audit)
+        supplement(
+            ink,
+            used,
+            protected,
+            [*labels, *discovered, *rereads],
+            targets,
+            second,
+            audit,
+            sequence_reader=reader,
+            risk=risk,
+        )
     )
     return rows, audit

@@ -42,6 +42,23 @@ export async function sheetWindow(png:Buffer, box:[number,number,number,number],
   return part.png().toBuffer();
 }
 
+/** Numbered rows supply layout context for document OCR. Never include any
+ * source pixels outside the authorized crops, filenames or candidate strings. */
+export async function sheetOcrPage(crops:Buffer[]){
+  if(!crops.length||crops.length>12)throw Error('INVALID_OCR_WINDOW');
+  const width=1100,height=Math.max(480,180+100*crops.length);
+  const parts=await Promise.all(crops.map(async(input,i)=>{
+    const {data,info}=await sharp(input,{limitInputPixels:4_200_000})
+      .flatten({background:'white'}).resize(850,72,{fit:'inside',kernel:'nearest'}).png().toBuffer({resolveWithObject:true});
+    return {input:data,left:192,top:160+i*100-Math.floor(info.height/2)};
+  }));
+  const indices=crops.map((_,i)=>'<text x="66" y="'+(173+100*i)+'">R'+String(i+1).padStart(2,'0')+':</text>').join('');
+  const layout=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+
+    '"><rect width="100%" height="100%" fill="white"/><g font-family="Arial,sans-serif" fill="black" font-size="38">'+
+    '<text x="66" y="76" font-size="44">CAD NOTES</text>'+indices+'</g></svg>');
+  return sharp(layout).composite(parts).png().toBuffer();
+}
+
 /** Low-bandwidth layout classification only. Geometry and review use the source. */
 export function sheetOverview(input:Buffer,edge:896|2304=896){
   return sharp(input,{limitInputPixels:64_000_000})

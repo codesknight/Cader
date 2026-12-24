@@ -44,6 +44,7 @@ def run(source, output, *, prepare_lines=False):
     if prepare_lines:
         from .sheet_benchmark import load_sheet
         from .sheet_decision import enrich
+        from .sheet_preflight import intersects, preflight
         from .sheet_text import select_text
 
         info = json.loads((final / (key + ".json")).read_bytes())
@@ -51,9 +52,12 @@ def run(source, output, *, prepare_lines=False):
         prior = enrich(ink, json.loads((ocr / (key + ".json")).read_bytes()), lines)
         targets = []
         select_text(ink, info["records"], prior["labels"], True, targets, prior["local"])
-        route = retry_plan(
-            item, prior["labels"] + prior["local"], targets, ink.shape[::-1], joint=True
-        )
+        candidates = prior["labels"] + prior["local"]
+        quality = preflight(ink, candidates)
+        (output / "preflight.json").write_text(json.dumps(quality))
+        if "possible_placeholder_runs" in quality["warnings"]:
+            candidates = [t for t in candidates if not intersects(t, quality)]
+        route = retry_plan(item, candidates, targets, ink.shape[::-1], joint=True)
         windows = [row["window"] for row in route["lines"]]
         (output / "local-readings.json").write_text(json.dumps(route))
         (output / "windows.json").write_text(json.dumps(windows))

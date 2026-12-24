@@ -1,5 +1,13 @@
 # Cader CLI User Guide
 
+## P3.16 (2026-12-24) · Input checks and optional OCR comparison
+
+Local redraw records text size, unusual characters and repeated rectangular boxes in `engine/final/*.text.json` under `preflight`. These are warnings. Unclaimed text can use the pinned local sequence model as supporting evidence. A missing model disables its vote. For a standalone check in an environment with the vision and corpus dependencies, run `python -m cader_mcp.sheet_preflight sheet.png` or pass a DXF to inspect native TEXT definitions and local font resolution. Add `--ocr` for PNG text size measurements with RapidOCR. Prepare local weights first.
+
+To **send paid crops to Baidu** after explicit approval, set `BAIDU_API_KEY` in the environment or private root `.env`, then run `pnpm live-smoke --sheet-ocr .cader/runs/plan.json --line --baidu --authorize-model`. The private plan is a JSON array such as `[{"path":"inputs/sheet.png","sha256":"<64 lowercase hex digits>","windows":[[20,30,80,24,0]]}]`. Paths start in `.cader/runs`. Supply left, top, width, height in original pixels and a clockwise angle of 0, 90 or 270. Each side must span 16–680 pixels. Each plan permits up to 12 crops, cumulatively up to one quarter of each source by area. The client sends only a numbered composite of those crops. Its `readable` count measures assigned rows, not accuracy. Check the private `baidu-page-v1/<page>.json` receipt in the runs directory. Claims prevent automatic resubmission of the same page. This command never edits CAD. Regular redraw does not contact Baidu.
+
+For real synthetic training samples on Windows with AutoCAD 2026, run `pnpm live-smoke --cad-training pilot --authorize-write`. Replace `pilot` with `a`, `b` or `c` for standard, small or rotated text. Each batch creates a fresh working drawing once under `.cader/runs/p316-20261224/cad` and refuses to overwrite it. See [training prerequisites, export and read-only verification](../development/2026-12-24-p316-cad.md).
+
 ## P3.14 (2026-12-24) · Local OCR retries and plot calibration
 
 Local PNG redraw reads up to 128 uncertain narrow labels at two widths. Candidates must pass stroke isolation, font matching and another local read. The recovery pass protects through-lines, ports, occupied labels and disputed identifiers. Inspect `recovery.local_recovered` and its `width_recovered` subset in `engine/final/*.text.json`. See `alignment` for rotated placement decisions. Recognition can degrade on compressed images.

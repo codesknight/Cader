@@ -1,0 +1,15 @@
+version: 1
+id: BaiduOcr
+role: vision
+description: Optional Qianfan numbered crop page for explicitly authorized OCR jobs.
+when_to_use: Localized text crops only. Never route ordinary vision or planning requests here.
+provider: openai-compatible
+base_url: https://qianfan.baidubce.com/v2
+api_key_env: BAIDU_API_KEY
+model: unlimited-ocr-2
+input: [text, image]
+generation:
+  max_output_tokens: 2048
+  reasoning_effort: off
+timeout_ms: 120000
+can_delegate: false

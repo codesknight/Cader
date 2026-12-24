@@ -1,5 +1,13 @@
 # Cader CLI 使用手册
 
+## P3.16 (2026-12-24) · 输入预检与可选 OCR 对照
+
+本地重绘在 `engine/final/*.text.json` 的 `preflight` 中报告低分辨率、异常字符和连续空框风险。补写未占用文字时可使用本地序列模型佐证，缺失时跳过。已安装视觉和语料依赖的环境可用 `python -m cader_mcp.sheet_preflight sheet.png` 单独预检，换为 DXF 可检查原生 TEXT 定义和本机字体解析。预先准备好 RapidOCR 权重后，可为 PNG 加 `--ocr` 估计字高。
+
+**付费发送给百度时须单独授权。** 在进程环境或根目录私有 `.env` 中设置 `BAIDU_API_KEY`，执行 `pnpm live-smoke --sheet-ocr .cader/runs/plan.json --line --baidu --authorize-model`。私有计划为 JSON 数组，例如 `[{"path":"inputs/sheet.png","sha256":"<64 位小写十六进制摘要>","windows":[[20,30,80,24,0]]}]`。路径相对 `.cader/runs`，窗口依次为原图像素左、上、宽、高、顺时针角度，角度取 0、90 或 270。每边 16 至 680 像素，每份计划最多 12 个窗口，同一来源的合计面积不超过原图四分之一。仅发送由裁片组成的编号页。`readable` 是成功分配到行的数量，准确率要另行核对。私有回执保存到运行目录下 `baidu-page-v1/<page>.json`，同一页已有请求标记时不会自动重发。此命令不改图，日常重绘不调用百度。
+
+Windows 安装 AutoCAD 2026 后，可执行 `pnpm live-smoke --cad-training pilot --authorize-write` 生成合成试印图。将 `pilot` 换成 `a`、`b`、`c` 分别生成常规、小字和旋转批次。每批仅在 `.cader/runs/p316-20261224/cad` 新建一次工作图，拒绝覆盖。参见[训练前置条件、导出和只读复核](../development/2026-12-24-p316-cad.md)。
+
 ## P3.14 (2026-12-24) · 文字复读与打印校准
 
 本地 PNG 重绘对最多 128 个低置信度窄字窗口做两种字宽复读。候选须再通过源笔画、字体和局部 OCR 检查。贯穿文字框的长线、端口、已占用区域和有争议的编号受保护。查看 `engine/final/*.text.json` 中的 `recovery.local_recovered` 和其中的 `width_recovered` 子集。旋转推断记录在 `alignment`。清晰图和压缩图的识别质量可能不同。

@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 import { runTerminal } from './terminal.js';
 
 const command = process.argv[2];
-const usage = 'Cader CLI (permission: ask by default)\nexec "<task>" [--permissions read-only|ask|workspace-write|full-access] [--intent assess|redraw] [--mcp <local.yaml>] [--skill <name>] [--image <local.png|jpg>] [--crop x,y,w,h] [--rotate 0|90|180|270]\nredraw --image <sheet.png> --permissions workspace-write|full-access [--local-only] (Windows AutoCAD 2026, sends source and native plot to model unless local-only)\nexec --intent redraw requires an image, connected MCP and write permission; quality and DWG file verification are reported separately.\nfonts status | fonts scan | fonts search <text> | fonts lookup <name> <text> [--sha256 <digest>] | fonts build <directory> <fallback.shx> | fonts prepare <drawing.dxf> (private local bundle or new DXF copy)\nskills list | skills show <name> [--resource <id>] | doctor | models | harness-smoke\nlive-smoke --blind-dxf <private-manifest.json> --authorize-write (Windows AutoCAD 2026, convert isolated copies for local blind testing)\nlive-smoke --dwg-fonts <drawing.dwg> [--authorize-write] (Windows AutoCAD 2026, audit or repair a new private copy)\nlive-smoke --sheet-ocr <private-plan.json> --authorize-model [--line] (paid DeepSeek OCR on bound PNG windows)\nlive-smoke --review-sheet <private export directory> --image <authorized.png> --authorize-model [--window x,y,w,h] (existing native result only)\nlive-smoke --chat-redraw <authorized.png> --authorize-write [--local-only]\nlive-smoke --sheet-series <private export directory> --inputs <private PNG manifest directory> --authorize-write [--wait-for-exports] (Windows, 1..50 local drawings)\nlive-smoke --vector-redraw <sheet.png> --authorize-write [--local-only | --authorize-ocr] (Windows, one new DWG and native plot review, authorized OCR allows two paid crops and one visual tie-break)\nlive-smoke --verify-agent-save <quality-session-id> (Windows, independent readback of a saved copy)\nlive-smoke --sheet-redraw <private.cad.json> --authorize-write [--plot-size WxH] (Windows AutoCAD 2026 Core Console)\nlive-smoke --mcp <local.yaml> [--execution-evidence | --execution | --reliability | --faults | --visual | --quality [--task <request> | --image <file> --authorize-write] [--round-cad-budget <1..64>] | --image <file> --expected-image <json>]\ncad-contract\ncad-test --backend http --mcp <local.yaml> --plan <plan.json> --output .cader/artifacts/<name>.dwg [--authorize-write]\ncad-reconcile --run <managed-run-directory> --mcp <local.yaml>\nassessment-check --assessment <json> --expect <independent.json>';
+const usage = 'Cader CLI (permission: ask by default)\nexec "<task>" [--permissions read-only|ask|workspace-write|full-access] [--intent assess|redraw] [--mcp <local.yaml>] [--skill <name>] [--image <local.png|jpg>] [--crop x,y,w,h] [--rotate 0|90|180|270]\nredraw --image <sheet.png> --permissions workspace-write|full-access [--local-only] (Windows AutoCAD 2026, sends source and native plot to model unless local-only)\nexec --intent redraw requires an image, connected MCP and write permission; quality and DWG file verification are reported separately.\nfonts status | fonts scan | fonts search <text> | fonts lookup <name> <text> [--sha256 <digest>] | fonts build <directory> <fallback.shx> | fonts prepare <drawing.dxf> (private local bundle or new DXF copy)\nskills list | skills show <name> [--resource <id>] | doctor | models | harness-smoke\nlive-smoke --blind-dxf <private-manifest.json> --authorize-write (Windows AutoCAD 2026, convert isolated copies for local blind testing)\nlive-smoke --dwg-fonts <drawing.dwg> [--authorize-write] (Windows AutoCAD 2026, audit or repair a new private copy)\nlive-smoke --cad-training <pilot|a|b|c> --authorize-write (Windows, new synthetic AutoCAD text sheet)\nlive-smoke --sheet-ocr <private-plan.json> --authorize-model [--line [--baidu]] (paid OCR on bound windows, Baidu up to 12 local crops per plan)\nlive-smoke --review-sheet <private export directory> --image <authorized.png> --authorize-model [--window x,y,w,h] (existing native result only)\nlive-smoke --chat-redraw <authorized.png> --authorize-write [--local-only]\nlive-smoke --sheet-series <private export directory> --inputs <private PNG manifest directory> --authorize-write [--wait-for-exports] (Windows, 1..50 local drawings)\nlive-smoke --vector-redraw <sheet.png> --authorize-write [--local-only | --authorize-ocr] (Windows, one new DWG and native plot review, authorized OCR allows two paid crops and one visual tie-break)\nlive-smoke --verify-agent-save <quality-session-id> (Windows, independent readback of a saved copy)\nlive-smoke --sheet-redraw <private.cad.json> --authorize-write [--plot-size WxH] (Windows AutoCAD 2026 Core Console)\nlive-smoke --mcp <local.yaml> [--execution-evidence | --execution | --reliability | --faults | --visual | --quality [--task <request> | --image <file> --authorize-write] [--round-cad-budget <1..64>] | --image <file> --expected-image <json>]\ncad-contract\ncad-test --backend http --mcp <local.yaml> --plan <plan.json> --output .cader/artifacts/<name>.dwg [--authorize-write]\ncad-reconcile --run <managed-run-directory> --mcp <local.yaml>\nassessment-check --assessment <json> --expect <independent.json>';
 function flags(keys: string[], booleans: string[] = []) {
   const result = new Map<string, string>();
   const args = process.argv.slice(3);
@@ -62,10 +62,10 @@ try {
       process.exitCode=1;
     }
   } else if(command==='live-smoke'&&process.argv[3]==='--sheet-ocr'){
-    const options=flags(['--sheet-ocr'],['--authorize-model','--line']);
+    const options=flags(['--sheet-ocr'],['--authorize-model','--line','--baidu']);
     if(!options.has('--authorize-model'))throw Error('USAGE_ERROR');
     loadEnvironment();
-    const result=await runSheetOcr(process.cwd(),options.get('--sheet-ocr')!,true,options.has('--line'));
+    const result=await runSheetOcr(process.cwd(),options.get('--sheet-ocr')!,true,options.has('--line'),undefined,options.has('--baidu')?'baidu':'deepseek');
     console.log(JSON.stringify(result));
     process.exitCode=result.failed?1:0;
   } else if(command==='live-smoke'&&process.argv[3]==='--review-sheet'){
@@ -96,6 +96,18 @@ try {
       console.log(reply.text);
       process.exitCode=reply.error||!chat.state.vectorRun?1:0;
     }finally{await chat.dispose();}
+  } else if(command==='live-smoke'&&process.argv[3]==='--cad-training'){
+    const options=flags(['--cad-training'],['--authorize-write']);
+    const batch=options.get('--cad-training')!;
+    if(!options.has('--authorize-write')||process.platform!=='win32'||!['pilot','a','b','c'].includes(batch))throw Error('USAGE_ERROR');
+    const env=Object.fromEntries(Object.entries(process.env).filter(([name])=>!/(KEY|TOKEN|SECRET|PASSWORD)/i.test(name)));
+    const child=spawnSync(resolve('cader-mcp/.venv/Scripts/python.exe'),
+      ['-I','-u','-m','cader_mcp.cad_training',batch,'--authorize-write'],
+      {windowsHide:true,env,stdio:['ignore','inherit','pipe']});
+    if(child.status!==0){
+      console.error('CAD_TRAINING_UNVERIFIED_CHECK_PRIVATE_RUN');
+      process.exitCode=1;
+    }
   } else if (command === 'live-smoke' && process.argv[3] === '--sheet-series') {
     const options=flags(['--sheet-series','--inputs'],['--authorize-write','--wait-for-exports']);
     if(!options.has('--authorize-write')||process.platform!=='win32')throw Error('USAGE_ERROR');

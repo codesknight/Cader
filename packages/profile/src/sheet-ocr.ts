@@ -1,3 +1,4 @@
+import {baiduPage} from './baidu-ocr.js';
 import {createHash} from 'node:crypto';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
@@ -34,8 +35,9 @@ export async function recognizeWindow(png:Buffer,credential:string,send:typeof f
 
 export type BoundRead={source:string;window:number[];png:string;id:string;patch:Buffer;text:string};
 export async function runSheetOcr(root:string,planFile:string,authorized:boolean,line=false,
-  bound?:{sha256:string;path:string;allowed:()=>boolean;windows?:number[][];record?:(read:BoundRead)=>void}){
-  if(authorized!==true)throw Error('USAGE_ERROR');
+  bound?:{sha256:string;path:string;allowed:()=>boolean;windows?:number[][];record?:(read:BoundRead)=>void},
+  provider:'deepseek'|'baidu'='deepseek'){
+  if(authorized!==true||(!line&&provider==='baidu')||!['deepseek','baidu'].includes(provider))throw Error('USAGE_ERROR');
   const privateRoot=await workspacePath(root,'.cader/runs');
   const path=await workspacePath(privateRoot,resolve(root,planFile));
   const plan=z.array(z.object({sha256:z.string().regex(/^[0-9a-f]{64}$/),
@@ -44,6 +46,7 @@ export async function runSheetOcr(root:string,planFile:string,authorized:boolean
   if(bound&&(!line||plan.length!==1||plan[0]!.windows.length>3||
     plan[0]!.sha256!==bound.sha256||plan[0]!.path!==bound.path||
     (bound.windows&&JSON.stringify(plan[0]!.windows)!==JSON.stringify(bound.windows))))throw Error('OCR_SCOPE');
+  if(provider==='baidu')return baiduPage(root,privateRoot,plan,bound);
   const profile=(await loadConfig(root)).profiles.find(p=>p.role==='vision');
   if(!profile||new URL(profile.base_url).origin!=='https://api.deepseek.com')throw Error('OCR_PROVIDER_REQUIRED');
   requireCredential(profile);

@@ -170,6 +170,9 @@ def redraw(job):
         proposals = json.loads((ocr / (key + ".json")).read_bytes())
         if proposals["source"] != item:
             raise ValueError("different OCR input")
+        from .sheet_preflight import preflight
+
+        risk = preflight(ink, proposals["labels"] + proposals.get("local", []))
         targets = []
         texts, used = select_text(
             ink, data["records"], proposals["labels"], semantic, targets, proposals.get("local", ())
@@ -190,6 +193,7 @@ def redraw(job):
                 discovered=proposals["discovery"],
                 second=proposals.get("second", []),
                 rereads=proposals.get("rereads", []),
+                risk=risk,
             )
         residual[used > 0] = 0
         if not semantic:
@@ -233,6 +237,7 @@ def redraw(job):
                 recovery=audit,
                 alignment=alignment,
                 adaptive=adaptive,
+                preflight=risk,
                 metrics=measured,
             )
             (out / (key + ".text.json")).write_text(json.dumps(evidence), encoding="utf8")

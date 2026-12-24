@@ -28,7 +28,7 @@ export {renderNativeEntityWmf,nativeEntityRendererAvailable} from './native-enti
 export {paletteOnlyNativeWmf,emptyNativeVisibilityFailure} from './native-negative-observation.js';
 export { nativeCreateRejection } from './native-create.js';
 export type { ToolDefinition } from '@deepseek-ai/dsh-tools';
-export { sheetWindow,sheetOverview,prepareImageView,IMAGE_VIEW_PREPARATION, attachmentToSource, inspectCadImageBorder } from './image-view.js';
+export { sheetWindow,sheetOverview,sheetOcrPage,prepareImageView,IMAGE_VIEW_PREPARATION, attachmentToSource, inspectCadImageBorder } from './image-view.js';
 export type { ImageView,CadCaptureRequest,CadReviewView } from './image-view.js';
 export { DisplayImageViews, imageCropParameters } from './display-image-view.js';
 export type { ToolExecution, ToolExecutionResult, PreToolDecision } from '@deepseek-ai/dsh-tools';
