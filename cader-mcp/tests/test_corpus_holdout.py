@@ -1,4 +1,4 @@
-"""Synthetic checks for the two sealed P317 cohorts. Never assess real drawings here."""
+"""Synthetic checks for sealed P317 and P318 cohorts. Never assess real drawings here."""
 
 import json
 
@@ -7,6 +7,7 @@ import pytest
 ezdxf = pytest.importorskip("ezdxf")
 pytest.importorskip("cv2")
 h = pytest.importorskip("cader_mcp.corpus_holdout")
+office = pytest.importorskip("cader_mcp.corpus_holdout_frames")
 
 
 def _layout(last=0, closed=True):
@@ -104,12 +105,13 @@ def test_separate_code_and_model_binding(tmp_path, monkeypatch):
         h.run("../override")
 
 
-def test_no_reference_access_before_all_four_runs(tmp_path, monkeypatch):
+@pytest.mark.parametrize("edition", [h.P317, h.P318])
+def test_no_reference_access_before_all_four_runs(tmp_path, monkeypatch, edition):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(h, "_inputs", lambda **kwargs: ([], {}))
     checked = []
 
-    def require_four(root, items, info):
+    def require_four(root, items, info, edition):
         checked.append(root)
         if root.name == "supplement":
             raise ValueError("missing supplement")
@@ -117,7 +119,61 @@ def test_no_reference_access_before_all_four_runs(tmp_path, monkeypatch):
     monkeypatch.setattr(h, "_verify_outputs", require_four)
     monkeypatch.setattr(h, "_verify_answers", lambda *a: pytest.fail("premature read"))
     with pytest.raises(ValueError, match="explicit"):
-        h.score()
+        h.score(edition=edition)
     with pytest.raises(ValueError, match="missing supplement"):
-        h.score(unseal=True)
+        h.score(unseal=True, edition=edition)
     assert len(checked) == 2
+
+
+def test_office_requires_four_edges_and_an_unambiguous_title():
+    doc = _layout()
+    projects = [("site", (180, 9), 2)]
+    units = [("firm", (150, 9), 2)]
+    frame = office.office_frames(doc, projects, units)[0]
+    assert frame["count"] == 12 and frame["border"] == "LWPOLYLINE"
+    assert frame["project"] == "site"
+    assert json.loads(json.dumps(frame)) == frame
+    assert not office.office_frames(doc, projects, [("non-title", (80, 75), 2)])
+    assert not office.office_frames(doc, projects, units + [("other", (79, 10), 2)])
+    m = doc.modelspace()
+    m.delete_entity(m.query("LWPOLYLINE").first)
+    corners = [(0, 140), (200, 140), (200, 0), (0, 0)]
+    for p, q in zip(corners[:-1], corners[1:], strict=True):
+        m.add_line(p, q)
+    assert not office.office_frames(doc, projects, units)
+    m.add_line(corners[0], corners[-1])
+    frame = office.office_frames(doc, [], units)[0]
+    assert frame["border"] == "LINE" and frame["project"] is None
+
+
+def test_unknown_project_does_not_establish_a_new_project_or_merge_offices():
+    row = dict(family="a", frame=dict(project=None, units=["firm"]))
+    other = dict(family="b", frame=dict(project=None, units=["other"]))
+    assert h._office_group(row, True) and not h._office_group(row, False)
+    assert not h._keyset(row) & h._keyset(other)
+    row["frame"]["project"] = "site"
+    assert not h._office_group(row, True) and h._office_group(row, False)
+    other["frame"]["units"] = ["firm"]
+    assert h._keyset(row) & h._keyset(other) == {"firm"}
+    other["frame"]["units"] = []
+    assert not h._office_group(other, True)
+
+
+def test_detector_only_boxes_cannot_claim_transcription_or_native_recovery():
+    ref = dict(
+        transform=[1, 0, 0], labels=[dict(anchor=(n * 30, -10), value="T") for n in range(3)]
+    )
+    words = dict(detected=[dict(box=[0, 0, 90, 20])])
+    earlier = {0: ("strict", 0), 1: ("unpaired_with_exact_reading", None), 2: ("strict", 1)}
+    assignments = {0: ("strict", 0), 1: ("strict", 1), 2: ("same_text_shifted", 2)}
+    report = office.paired_coverage(ref, words, assignments)
+    assert report["covered"] == report["same"] == 0 and report["strict"] == 2
+    words["local"] = [
+        dict(text=word, quad=[[x, 10]] * 4) for x, word in [(0, "T"), (30, "T"), (60, "V")]
+    ]
+    report = office.paired_coverage(ref, words, assignments, earlier)
+    assert report["covered"] == 3 and report["same_strict"] == report["same"] == 2
+    assert report["retained"] == report["gained"] == report["lost"] == 1
+    assert report["exact_unpaired_to_strict"] == 1
+    with pytest.raises(ValueError, match="different reference"):
+        office.paired_coverage(ref, words, assignments, {})

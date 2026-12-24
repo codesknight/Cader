@@ -1,5 +1,11 @@
 # Cader CLI User Guide
 
+## P3.18 (2026-12-24) · Writing verified labels
+
+PNG redraw can recheck up to 512 unclaimed OCR windows per drawing. It separates supported crossing lines, compares local glyphs against rendered fonts and rereads the cleaned crop. Single characters also need the local character model. Missing evidence leaves the strokes in place. Inspect `writeback.counts`, `writeback.labels` and `alignment` in `engine/final/*.text.json`. A line crossing the OCR window may only be a nearby table border. Check the tight label box and adjoining wires independently.
+
+New semantic batches set `text_trials=1`. With the existing source-bound CAD write authorization, the local workflow may make up to two additional trial prints for position, font and spelling alternatives. Inspect `native/competition.json`, `changes.json` and the reopened `proof.pdf`. A competing spelling only triggers review. It cannot replace an identifier automatically. New `MIDDLE` alignment uses the full font height. Check both insertion points and print appearance, especially inside tables. See [P3.18 results and limitations](../development/2026-12-24-p318.md).
+
 ## P3.17 (2026-12-24) · Additional text detection
 
 In the existing PNG redraw workflow, Cader can search for small and rotated text outside earlier OCR boxes. The local detector requires the verified private `.cader/skills/cad-instance-detector/regions.bin`. If unavailable, the workflow skips this pass. The optional print reader uses `.cader/skills/cad-print-ocr/sequence.bin` for small text and identifiers. Cader can compare original and rule-separated crops before supplementing a label. The local pass does not authorize a cloud request or change the existing approval flags.

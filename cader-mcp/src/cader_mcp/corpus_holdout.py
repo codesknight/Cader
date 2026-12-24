@@ -1,4 +1,4 @@
-"""P317. Reconsider only preflight-only sources. Never open a CAD session or call a model."""
+"""Freeze preflight-only sources for separate, local pixel-to-DXF trials."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import json
 import logging
 import math
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -20,11 +21,32 @@ PRIOR = org.RUN
 MAX_CASES = 3
 
 
-def _root():
+@dataclass(frozen=True)
+class Edition:
+    folder: Path
+    previous: Path
+    baseline: str
+    current: str
+    groups: tuple[str, str]
+
+
+P317 = Edition(RUN, PRIOR, "p316", "p317", ("confirmed", "project_only"))
+P318 = Edition(
+    Path(".cader/runs/p318-20261224/blind"),
+    RUN / "supplement",
+    "p317",
+    "p318",
+    ("confirmed", "office_only"),
+)
+
+
+def _root(edition=P317):
     from .font_pack import direct
 
     home = Path.cwd().resolve()
-    root = home / RUN
+    if edition not in (P317, P318):
+        raise ValueError("unknown edition")
+    root = home / edition.folder
     for folder in [root, *root.parents]:
         if folder == home:
             break
@@ -288,8 +310,8 @@ def _stage(shortlist, supplement):
     return states
 
 
-def _scope(supplement):
-    root = _root()
+def _scope(supplement, edition=P317):
+    root = _root(edition)
     if not supplement:
         return root
     sub = root / "supplement"
@@ -299,13 +321,22 @@ def _scope(supplement):
 
 
 def _keyset(row):
-    return {row["family"], row["frame"]["project"], *row["frame"]["units"]}
+    return {row["family"], row["frame"]["project"], *row["frame"]["units"]} - {None}
 
 
-def freeze(*, supplement=False):
+def _office_group(row, supplement):
+    frame = row["frame"]
+    return (
+        len(frame["units"]) == 1
+        and bool(frame["units"][0])
+        and (frame["project"] is None if supplement else bool(frame["project"]))
+    )
+
+
+def freeze(*, supplement=False, edition=P317):
     import shutil
 
-    root = _scope(supplement)
+    root = _scope(supplement, edition)
     records = [
         (json.loads(p.read_bytes()), p.parent) for p in (root / "eligible").glob("*/source.json")
     ]
@@ -315,19 +346,21 @@ def freeze(*, supplement=False):
     if supplement:
         records.extend(
             (json.loads(p.read_bytes()), p.parent)
-            for p in (_root() / "eligible").glob("*/source.json")
+            for p in (_root(edition) / "eligible").glob("*/source.json")
         )
-        for case in base.load_rows(_root() / "benchmark/cases.jsonl"):
+        for case in base.load_rows(_root(edition) / "benchmark/cases.jsonl"):
             master = case["row"]
             used.update(_keyset(master))
             with np.load(
-                _root() / "eligible" / master["source"] / "profiles.npz", allow_pickle=False
+                _root(edition) / "eligible" / master["source"] / "profiles.npz", allow_pickle=False
             ) as data:
                 pairs.append((data["image"], data["geometry"]))
     for row, folder in sorted(
         records,
         key=lambda r: (not r[0]["frame"]["units"], -r[0]["frame"]["copies"], r[0]["source"]),
     ):
+        if edition == P318 and not _office_group(row, supplement):
+            continue
         keys = _keyset(row)
         if not supplement:
             keys.add(row["parent_family"])
@@ -383,18 +416,20 @@ def freeze(*, supplement=False):
         firm_count=sum(bool(r["frame"]["units"]) for r, _ in selected),
         manifest_sha256=base.digest(inputs / "manifest.jsonl"),
         cases_sha256=base.digest(bench / "cases.jsonl"),
-        baseline=base.digest(_root() / "baseline/identity.json"),
-        prior=base.digest((_root() if supplement else PRIOR) / "benchmark/summary.json"),
+        baseline=base.digest(_root(edition) / "baseline/identity.json"),
+        prior=base.digest(
+            (_root(edition) if supplement else edition.previous) / "benchmark/summary.json"
+        ),
     )
     base._write(bench / "summary.json", report)
     return report
 
 
-def _snapshot(version):
-    if version not in ("p316", "p317"):
+def _snapshot(version, edition=P317):
+    if version not in (edition.baseline, edition.current):
         raise ValueError("unknown version")
-    root = _root()
-    folder = root / ("baseline" if version == "p316" else "current")
+    root = _root(edition)
+    folder = root / ("baseline" if version == edition.baseline else "current")
     src = folder / "src"
     claim = folder / "identity.json"
     state = json.loads(claim.read_bytes())
@@ -406,7 +441,7 @@ def _snapshot(version):
     ):
         raise ValueError("different snapshot or model")
     if (
-        version == "p316"
+        version == edition.baseline
         and base.digest(claim)
         != json.loads((root / "benchmark/summary.json").read_bytes())["baseline"]
     ):
@@ -414,10 +449,10 @@ def _snapshot(version):
     return src, base.digest(claim)
 
 
-def snapshot():
+def snapshot(*, edition=P317):
     import shutil
 
-    root = _root()
+    root = _root(edition)
     folder = root / "current"
     folder.mkdir(exist_ok=False)
     src = Path("cader-mcp/src")
@@ -434,13 +469,13 @@ def snapshot():
         if p.suffix in (".bin", ".zip", ".onnx", ".sqlite")
     }
     base._write(folder / "identity.json", dict(files=files, models=models))
-    return _snapshot("p317")[1]
+    return _snapshot(edition.current, edition)[1]
 
 
-def _inputs(*, supplement=False):
+def _inputs(*, supplement=False, edition=P317):
     import re
 
-    bench = _scope(supplement) / "benchmark"
+    bench = _scope(supplement, edition) / "benchmark"
     info = json.loads((bench / "summary.json").read_bytes())
     inputs = bench / "inputs"
     path = inputs / "manifest.jsonl"
@@ -465,15 +500,17 @@ def _inputs(*, supplement=False):
     return items, info
 
 
-def run(version="p316", *, supplement=False):
+def run(version=None, *, supplement=False, edition=P317):
     import os
     import shutil
     import subprocess
     import sys
 
-    src, identity = _snapshot(version)
-    items, info = _inputs(supplement=supplement)
-    root = _scope(supplement)
+    if version is None:
+        version = edition.baseline
+    src, identity = _snapshot(version, edition)
+    items, info = _inputs(supplement=supplement, edition=edition)
+    root = _scope(supplement, edition)
     out = root / version
     out.mkdir(exist_ok=False)
     for sub in ("final", "ocr", "work"):
@@ -511,7 +548,9 @@ def run(version="p316", *, supplement=False):
                     if not target.exists():
                         shutil.copyfile(p, target)
         print("frozen", n, flush=True)
-    if _snapshot(version)[1] != identity or _inputs(supplement=supplement) != (items, info):
+    if _snapshot(version, edition)[1] != identity or _inputs(
+        supplement=supplement, edition=edition
+    ) != (items, info):
         raise ValueError("changed execution context")
     outputs = {
         p.relative_to(out).as_posix(): base.digest(p)
@@ -526,11 +565,15 @@ def run(version="p316", *, supplement=False):
     return len(items)
 
 
-def _verify_outputs(root, items, info):
-    for version in ("p316", "p317"):
+def _verify_outputs(root, items, info, edition=P317):
+    for version in (edition.baseline, edition.current):
         directory = root / version
         seal = json.loads((directory / "freeze.json").read_bytes())
-        claim = _root() / ("baseline" if version == "p316" else "current") / "identity.json"
+        claim = (
+            _root(edition)
+            / ("baseline" if version == edition.baseline else "current")
+            / "identity.json"
+        )
         inventory = {
             p.relative_to(directory).as_posix(): base.digest(p)
             for sub in ("final", "ocr")
@@ -563,19 +606,23 @@ def _verify_outputs(root, items, info):
                     raise ValueError("mismatched image")
 
 
-def _verify_answers(root, items, info):
+def _verify_answers(root, items, info, edition=P317):
     bench = root / "benchmark"
     cases = bench / "cases.jsonl"
-    history = (_root() if root == _scope(True) else PRIOR) / "benchmark/summary.json"
+    history = (
+        _root(edition) if root == _scope(True, edition) else edition.previous
+    ) / "benchmark/summary.json"
     if (
         base.digest(cases) != info["cases_sha256"]
         or base.digest(history) != info["prior"]
-        or base.digest(_root() / "baseline/identity.json") != info["baseline"]
+        or base.digest(_root(edition) / "baseline/identity.json") != info["baseline"]
     ):
         raise ValueError("changed answers or earlier cohort")
     keys = set()
     for item, case in zip(items, base.load_rows(cases), strict=True):
         row = case["row"]
+        if edition == P318 and not _office_group(row, root == _scope(True, edition)):
+            raise ValueError("wrong office cohort")
         expected = bench / "reference" / (item["id"] + ".json")
         if (
             case["id"] != item["id"]
@@ -598,7 +645,7 @@ def _verify_answers(root, items, info):
     return keys
 
 
-def _grade(root, items):
+def _grade(root, items, edition=P317):
     from collections import defaultdict
 
     from .sheet_benchmark import verify_vectors
@@ -606,7 +653,8 @@ def _grade(root, items):
     from .sheet_review import labels
 
     reports = {}
-    for version in ("p316", "p317"):
+    earlier = {}
+    for version in (edition.baseline, edition.current):
         out = root / version / "final"
         counts = defaultdict(Counter)
         details = {}
@@ -623,40 +671,53 @@ def _grade(root, items):
                 raise ValueError("wrong source")
             layers = metrics.pop("layers")
             review = labels(ref, rows, sheet.get("frames", []))
-            diagnostics = diagnose(ref, rows, cad["label_targets"], ocr)
+            assignments = {}
+            diagnostics = diagnose(ref, rows, cad["label_targets"], ocr, assignments=assignments)
             if review["oriented_matched"] != diagnostics["strict"]:
                 raise ValueError("strict comparison mismatch")
             details[key] = dict(
                 verify={**metrics, **vectors, **layers}, review=review, diagnostics=diagnostics
             )
+            if edition == P318:
+                from .corpus_holdout_frames import paired_coverage
+
+                details[key]["coverage"] = paired_coverage(ref, ocr, assignments, earlier.get(key))
+                earlier[key] = assignments
             for kind, values in details[key].items():
                 counts[kind].update(values)
         reports[version] = dict(totals=dict(counts), details=details)
     return reports
 
 
-def score(*, unseal=False):
+def score(*, unseal=False, edition=P317):
     """Explicit post-freeze scoring. Verify both cohorts and both versions first."""
     if not unseal:
         raise ValueError("explicit unsealing required")
     groups = {
-        name: (_scope(extra), *_inputs(supplement=extra))
-        for name, extra in (("confirmed", False), ("project_only", True))
+        name: (_scope(extra, edition), *_inputs(supplement=extra, edition=edition))
+        for name, extra in zip(edition.groups, (False, True), strict=True)
     }
     for root, items, info in groups.values():
         if (root / "scores.json").exists():
             raise ValueError("scores already saved")
-        _verify_outputs(root, items, info)
+        _verify_outputs(root, items, info, edition)
+    if edition == P318:
+        from .corpus_holdout_frames import verify_office_sources
+
+        for version in (edition.baseline, edition.current):
+            _snapshot(version, edition)
     seen = set()
     for root, items, info in groups.values():
-        keys = _verify_answers(root, items, info)
+        keys = _verify_answers(root, items, info, edition)
         if keys & seen:
             raise ValueError("duplicate project")
         seen.update(keys)
-    reports = {name: _grade(root, items) for name, (root, items, _) in groups.items()}
+    if edition == P318:
+        verify_office_sources(root for root, _, _ in groups.values())
+    reports = {name: _grade(root, items, edition) for name, (root, items, _) in groups.items()}
     for root, items, info in groups.values():
-        _verify_outputs(root, items, info)
-        _verify_answers(root, items, info)
+        _verify_outputs(root, items, info, edition)
+        _verify_answers(root, items, info, edition)
     for name, (root, _, _) in groups.items():
         base._write(root / "scores.json", reports[name])
     return {

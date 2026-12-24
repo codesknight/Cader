@@ -196,9 +196,6 @@ def redraw(job):
                 instances=proposals.get("instances", []),
                 risk=risk,
             )
-        residual[used > 0] = 0
-        if not semantic:
-            del used
         doc.layers.add("LABELS")
         doc.styles.add("CADER", font="simhei.ttf")
         if semantic and "specialist" in proposals:
@@ -235,6 +232,17 @@ def redraw(job):
                     supplementary=audit.get("local_recovered", 0),
                     detected=detected,
                 )
+                from .sheet_cell import justify
+                from .sheet_writeback import restore as writeback
+
+                additions, proof = writeback(ink, used, data["records"], targets, proposals, risk)
+                audit["writeback"] = len(additions)
+                measured.extend(
+                    dict(edit, index=edit["index"] + len(texts))
+                    for edit in calibrate(additions, targets[len(texts) :])
+                )
+                texts.extend(additions)
+                alignment.extend(justify(ink, texts, targets, existing=len(texts) - len(additions)))
                 companions = dxf_style(doc, texts, out)
             for style in {s["style"] for s in texts if "style" in s} - {"CADER_HZ"}:
                 doc.styles.add(style, font=OUTPUT_STYLES[style])
@@ -244,12 +252,16 @@ def redraw(job):
                 ocr=proposals["specialist"],
                 corrections=corrections,
                 recovery=audit,
+                writeback=proof if "discovery" in proposals else {},
                 alignment=alignment,
                 adaptive=adaptive,
                 preflight=risk,
                 metrics=measured,
             )
             (out / (key + ".text.json")).write_text(json.dumps(evidence), encoding="utf8")
+        residual[used > 0] = 0
+        if not semantic:
+            del used
         for row in texts:
             attrs = dict(layer="LABELS", style=row.get("style", "CADER"), insert=row["at"])
             if "rotation" in row:
@@ -424,7 +436,7 @@ def redraw(job):
         (out / (key + ".semantic.json")).write_text(json.dumps(report))
         calibrated = {edit["index"] for edit in measured}
         for i, label in enumerate(texts):
-            if i in calibrated:
+            if i in calibrated and not label.get("align"):
                 from .sheet_metrics import paint
 
                 if paint(readback, label):
@@ -436,6 +448,7 @@ def redraw(job):
         export = typed_export(doc, item) if semantic else dict(source=item, entities=native)
         if semantic:
             export["label_targets"] = targets
+            export["text_trials"] = 1
             if any(row.get("style") == "CADER_TXT" for row in texts):
                 from .sheet_fonts import installed_txt
 

@@ -75,6 +75,10 @@ def check_native(folder, key, item, source, model):
         row.update(at=change["at"], height=change["height"])
         if row["type"] == "TEXT":
             row["factor"] = change["factor"]
+            if "style" in change:
+                if data.get("text_trials") != 1 or change["style"] not in ("CADER", "CADER_SONG"):
+                    raise ValueError("unexpected font change")
+                row["style"] = change["style"]
     verify_entities(
         native, rows + [r for paths in data["blocks"].values() for r in paths], layout=True
     )

@@ -12,7 +12,11 @@ import uuid
 from collections import Counter
 from pathlib import Path
 
-VERTICAL = {"CENTER": 0, "BOTTOM_CENTER": 1, "MIDDLE_CENTER": 2, "TOP_CENTER": 3}
+VERTICAL = {"MIDDLE": 0, "CENTER": 0, "BOTTOM_CENTER": 1, "MIDDLE_CENTER": 2, "TOP_CENTER": 3}
+
+
+def horizontal(row):
+    return 4 if row.get("align") == "MIDDLE" else int("align" in row)
 
 
 def number(value):
@@ -94,7 +98,7 @@ def entity(row):
             vertical = ""
             if align:
                 x, y = row["at"]
-                justify = f"(72 . 1)(11 {number(x)} {number(y)} 0.0)"
+                justify = f"(72 . {horizontal(row)})(11 {number(x)} {number(y)} 0.0)"
                 vertical = f"(73 . {VERTICAL[align]})"
             attrs = (
                 f'(100 . "AcDbText"){common}(41 . {number(row["factor"])})'
@@ -166,6 +170,15 @@ def run(script, folder, console, mode, expected=None, on_plot=None):
         "trial.ready",
         "changes.dat",
         "rollback.dat",
+        "rewind.dat",
+        "offsets.dat",
+        "offsets.pdf",
+        "offsets.ready",
+        "faces.dat",
+        "faces.pdf",
+        "faces.ready",
+        "winners.dat",
+        "adopt.dat",
         "entities.dat",
         "blocks.dat",
         "names.dat",
@@ -242,7 +255,7 @@ def verify_entities(folder, rows, layout=False):
                     close(math.radians(row.get("rotation", 0)))
                     close(row["factor"])
                     if aligned:
-                        close(int("align" in row))
+                        close(horizontal(row))
                         close(VERTICAL[row["align"]] if "align" in row else 0)
                 points = [row["at"]]
             for x, y in points:
@@ -283,7 +296,7 @@ def plot_page(width, height, *, variable=False):
     ]
 
 
-def correction_script(page):
+def correction_script(page, *, compete=False):
     # Resolve handles only from this session's created.ids. Numeric edits never
     # supply AutoLISP, handles, filenames, commands, layers or replacement text.
     script = [
@@ -293,7 +306,7 @@ def correction_script(page):
         "(if (= i (atoi next)) (progn (setq d (entget (handent h)) "
         "x (atof (read-line f)) y (atof (read-line f)) z (atof (read-line f)) "
         'w (atof (read-line f)) s (assoc 41 d) txt (= (cdr (assoc 0 d)) "TEXT") '
-        "p (assoc (if (and txt (= 1 (cdr (assoc 72 d)))) 11 10) d) a (assoc 40 d)) "
+        "p (assoc (if (and txt (member (cdr (assoc 72 d)) '(1 4))) 11 10) d) a (assoc 40 d)) "
         '(if (not (and (or (= (cdr (assoc 0 d)) "MTEXT") (and txt s (< 0.8 (/ w (cdr s)) 1.25))) '
         "(< (distance (cdr p) (list x y 0.0)) 32) (< 0.8 (/ z (cdr a)) 1.25) "
         "(entmod (subst (cons 40 z) a (subst (list (car p) x y 0.0) p "
@@ -331,8 +344,22 @@ def correction_script(page):
             "(if ok " + plot_page(*page, variable=True)[-1].replace("proof.pdf", "trial.pdf") + ")",
         ]
     )
-    handshake("trial", "rollback")
-    script.append('(if ok (adjust "rollback.dat"))')
+    if compete:
+        from .sheet_competition import script_lines
+
+        script.extend(script_lines())
+        handshake("trial", "offsets")
+        script.append('(if ok (adjust "rewind.dat"))')
+        for name, reply, allow in (("offsets", "faces", "nil"), ("faces", "winners", "T")):
+            script.append(f'(if ok (rival "{name}.dat" {allow}))')
+            command = plot_page(*page, variable=True)[-1].replace("proof.pdf", name + ".pdf")
+            script.append(f"(if (and ok saved) {command})")
+            handshake(name, reply)
+            script.append("(if ok (restoretrial))")
+        script.extend(['(if ok (adjust "adopt.dat"))', '(if ok (rival "winners.dat" nil))'])
+    else:
+        handshake("trial", "rollback")
+        script.append('(if ok (adjust "rollback.dat"))')
     return script
 
 
@@ -417,11 +444,14 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
 
         if ink.shape[::-1] != page or not expected_sha or not target:
             raise ValueError("source mismatch")
-        drawing[-2:-2] = correction_script(page)
+        compete = data.get("text_trials") == 1
+        drawing[-2:-2] = correction_script(page, compete=compete)
 
         def on_plot(wait):
             nonlocal window
-            window = feedback(folder, ink, rows, data["label_targets"], wait, calibrate_page=True)
+            window = feedback(
+                folder, ink, rows, data["label_targets"], wait, calibrate_page=True, compete=compete
+            )
 
     run(drawing, folder, console, "draw", on_plot=on_plot)
     dwg = folder / "result.dwg"
@@ -448,7 +478,7 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
                 + '(if (= k "TEXT") (progn (num (cdr (assoc 50 d))) (num (cdr (assoc 41 d))) '
                 + ("(num (cdr (assoc 72 d))) (num (cdr (assoc 73 d))) " if aligned else "")
                 + ")))) "
-                '(if (and (= k "TEXT") (= 1 (cdr (assoc 72 d)))) '
+                '(if (and (= k "TEXT") (member (cdr (assoc 72 d)) \'(1 4))) '
                 "(setq d (list (cons 10 (cdr (assoc 11 d)))))) "
                 "(foreach field d (if (= (car field) 10) (progn (num (cadr field)) "
                 '(num (caddr field))))) (write-line "END" out))'

@@ -1493,3 +1493,11 @@ d719c6e 的 CI [49641278022](https://github.com/codesknight/Cader/actions/runs/4
 2026-12-24 · [#44](https://github.com/codesknight/Cader/issues/44) · Milestone 3 · [P3.17 实测](2026-12-24-p317.md)
 
 本机 Node 24.9.0、pnpm 11.28.5。pnpm typecheck、pnpm test（2,127 项）、pnpm smoke 通过。使用已有锁定视觉和语料环境执行 uv run --project cader-mcp --no-sync 后分别接 ruff check cader-mcp、ruff format --check cader-mcp（194 文件）、pytest -q cader-mcp/tests（661 项）、cader-mcp smoke，全部通过。独立执行本机 CUDA 强化训练、检测器训练、50 张原基准回归及三张新项目双版封存，完成 14 次 AutoCAD 保存、复开与打印验证。每批按回执复核导出，压缩包核对 CRC 及逐项摘要。真实付费模型和完整 DSH app profile 未运行。私有证据位于 .cader/runs/p317-20261224/。
+
+## P3.18 文字安全写回与跨工程泛化
+
+2026-12-24 · [#45](https://github.com/codesknight/Cader/issues/45) · Milestone 3 · [实测与交付边界](2026-12-24-p318.md)
+
+Node 24.9.0 与 pnpm 11.28.5 下 pnpm typecheck、pnpm smoke 通过。pnpm test 在沙箱附件硬链接处报 EPERM，单测复现 ATTACHMENT_WRITE_FAILED。本机常规权限复测 2,127 项通过。固定现有视觉与语料依赖，使用 uv run --project cader-mcp --no-sync 执行 ruff check cader-mcp、ruff format --check cader-mcp（203 个文件）、pytest -q cader-mcp/tests（697 项）及 cader-mcp smoke 均通过。首轮单元格夹具多生成一行越界单元格，修复后新写回测试 15 项通过。
+
+50 张 DXF 复开检查与评分均完成。pnpm live-smoke --sheet-series 在开发图首轮 3 张、正式版 10 张和新单位旧版 3 张上进行本地 AutoCAD 2026 验证。正式版 10 张均独立复开和核对实体。回执、输入摘要和局部竞争证据位于 .cader/runs/p318-20261224/。未运行完整 DSH app profile 或外部付费模型。

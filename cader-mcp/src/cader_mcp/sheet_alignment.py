@@ -128,6 +128,10 @@ def align(ink, rows, boxes, *, existing=0, supplementary=0, detected=0):
     # and previously discovered rows against new votes and competing edges.
     joined = [dict(row) for row in rows[:split]] + rows[split:]
     added = _align(ink, joined, boxes, existing)
+    if detected:
+        from .sheet_anchor import refine
+
+        added = refine(ink, joined, boxes, split, added)
     # Previously verified supplemental labels must retain their own witnesses.
     # Only the new detection suffix may use the entire sheet.
     kept = align(
@@ -269,6 +273,9 @@ def origin(row, w, h):
     """Top-left preview coordinates for an upright rendered glyph subsequently rotated."""
     left, up = row["at"]
     turn = row.get("rotation", 0)
+    if row.get("align") == "MIDDLE" and not turn:
+        # The measured AutoCAD TrueType print centres the visible glyph.
+        return round(left - (w - 1) / 2), round(-up - (h - 1) / 2)
     if row.get("align") in ("TOP_CENTER", "BOTTOM_CENTER") and not turn:
         y = -up if row["align"] == "TOP_CENTER" else -up - h + 1 - row["height"] * 0.2
         return round(left - (w - 1) / 2), round(y)
@@ -283,6 +290,13 @@ def origin(row, w, h):
 
 def placement(entity):
     mode, anchor, _ = entity.get_placement()
-    if mode.name not in ("LEFT", "CENTER", "MIDDLE_CENTER", "TOP_CENTER", "BOTTOM_CENTER"):
+    if mode.name not in (
+        "LEFT",
+        "CENTER",
+        "MIDDLE",
+        "MIDDLE_CENTER",
+        "TOP_CENTER",
+        "BOTTOM_CENTER",
+    ):
         raise ValueError("unsupported text placement")
     return list(anchor)[:2], ({} if mode.name == "LEFT" else {"align": mode.name})

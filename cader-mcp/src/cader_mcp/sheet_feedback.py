@@ -261,7 +261,7 @@ def respond(folder, name, commands):
     staging.rename(folder / (name + ".dat"))
 
 
-def feedback(folder, source, rows, targets, wait, *, calibrate_page=False):
+def feedback(folder, source, rows, targets, wait, *, calibrate_page=False, compete=False):
     """One bounded proposal round, with actual replotted evidence before accepting."""
     size = source.shape[::-1]
     wait("draft")
@@ -287,17 +287,27 @@ def feedback(folder, source, rows, targets, wait, *, calibrate_page=False):
         for c in changes
         if c["index"] not in indices
     ]
-    respond(folder, "rollback", rollback)
+    if compete:
+        from .sheet_competition import compete as run_trials
+
+        keep, alternatives = run_trials(
+            folder, source, draft, trial, rows, targets, changes, keep, wait
+        )
+        changes.extend(alternatives)
+    else:
+        respond(folder, "rollback", rollback)
     for c in keep:
         rows[c["index"]].update(at=c["at"], height=c["height"])
         if "factor" in c:
             rows[c["index"]]["factor"] = c["factor"]
+        if "style" in c:
+            rows[c["index"]]["style"] = c["style"]
     evidence = dict(
         before=coverage(source, draft),
         trial=coverage(source, trial),
         proposed=changes,
         accepted=keep,
-        rolled_back=len(rollback),
+        rolled_back=len(changes) - len(keep),
     )
     (folder / "changes.json").write_text(json.dumps(evidence, indent=2))
     return window

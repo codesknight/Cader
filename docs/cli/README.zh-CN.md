@@ -1,5 +1,11 @@
 # Cader CLI 使用手册
 
+## P3.18 (2026-12-24) · 文字补写与复验
+
+PNG 重绘每图最多复核 512 个尚未写入的 OCR 窗口。流程分离有延伸证据的贯穿线，比较本地字体字形，并在分离后复读。单字还需本地字符模型确认，证据不足时保留笔画。可在 `engine/final/*.text.json` 查看 `writeback.counts`、`writeback.labels` 和 `alignment`。穿过 OCR 外框的线可能只是邻近表格边界，请另行核对文字紧框和周围接线。
+
+新语义绘图批次带有 `text_trials=1`。在原有的绑定原图和 CAD 写入授权下，本机可额外试印至多两次，比较位置、字体及形近字方案。请核对 `native/competition.json`、`changes.json` 与复开后的 `proof.pdf`。形近字竞争只提示复核，不自动替换编号。新增的 `MIDDLE` 对齐使用完整字体高度。表格内需要同时检查插入点和打印外观。参见 [P3.18 结果与限制](../development/2026-12-24-p318.md)。
+
 ## P3.17 (2026-12-24) · 补充文字检测
 
 现有 PNG 重绘流程可以在先前 OCR 框之外寻找小字和旋转文字。该步骤需要本机已核验的 `.cader/skills/cad-instance-detector/regions.bin`，缺失时跳过。可选试印模型 `.cader/skills/cad-print-ocr/sequence.bin` 优先复核小字和编号。补写前可比对原图与分离图读数。此本地流程不触发新的云端调用，不改变授权开关。
