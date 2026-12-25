@@ -207,6 +207,23 @@ def recover_labels(ink, used, protected, labels, targets=None):
         yield row
 
 
+def _inclined_preview(canvas, pixels, at, rotation):
+    """Rotate a left-baseline glyph in a bounded tile around its insertion point."""
+    h, w = pixels.shape
+    matrix = cv2.getRotationMatrix2D((0.0, float(h - 1)), rotation, 1.0)
+    matrix[:, 2] += [at[0], -at[1] - h + 1]
+    corners = np.array([[0, 0, 1], [w - 1, 0, 1], [0, h - 1, 1], [w - 1, h - 1, 1]]) @ matrix.T
+    x, y = np.maximum(0, np.floor(corners.min(axis=0)).astype(int))
+    r, b = np.minimum(canvas.shape[::-1], np.ceil(corners.max(axis=0)).astype(int) + 1)
+    if x >= r or y >= b:
+        return
+    matrix[:, 2] -= [x, y]
+    tile = cv2.warpAffine(
+        pixels.astype(np.uint8), matrix, (int(r - x), int(b - y)), flags=cv2.INTER_NEAREST
+    )
+    canvas[y:b, x:r] |= tile != 0
+
+
 def paint_text(canvas, row):
     """Approximate font rendering for preview. Native text accuracy is scored separately."""
     from PIL import Image, ImageDraw
@@ -232,8 +249,11 @@ def paint_text(canvas, row):
     else:
         pixels = cv2.resize(np.asarray(sample), (w, h), interpolation=cv2.INTER_AREA) > 100
     rotation = row.get("rotation", 0)
+    if rotation % 90 and row["type"] == "TEXT" and "align" not in row:
+        _inclined_preview(canvas, pixels, row["at"], rotation)
+        return
     if rotation:
-        pixels = np.rot90(pixels, rotation // 90)
+        pixels = np.rot90(pixels, int(rotation // 90))
         h, w = pixels.shape
         if rotation == 90:
             left -= w - 1

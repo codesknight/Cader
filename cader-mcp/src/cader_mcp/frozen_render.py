@@ -9,7 +9,7 @@ from .sheet_plot_calibration import stable_window
 from .small_replay import read
 
 
-def pin(plan, baseline, trial, edits, *, spaced_proof=False):
+def pin(plan, baseline, trial, edits, *, spaced_proof=False, inclined_proof=False):
     """Check every untouched entity, including order, before replacing the prefix."""
     from .local_vectors import _index, _owned
     from .sheet_spotter import isolate_rules
@@ -24,6 +24,14 @@ def pin(plan, baseline, trial, edits, *, spaced_proof=False):
         clean = isolate_rules(ink)
         index = _index(plan["entities"])
         for i, edit in enumerate(edits, n):
+            if inclined_proof:
+                from .inclined_proof import validate_edit
+
+                if spaced_proof:
+                    raise ValueError("mixed proof profiles")
+                validate_edit(edit)
+            elif edit.get("witness") == "inclined":
+                raise ValueError("unmarked inclined trial")
             if spaced_proof:
                 from .spaced_proof import validate_label
 
@@ -42,7 +50,7 @@ def pin(plan, baseline, trial, edits, *, spaced_proof=False):
                 plan["entities"],
                 index,
                 edit["box"],
-                dense="arbitration" in edit or spaced_proof,
+                dense="arbitration" in edit or spaced_proof or inclined_proof,
                 flat=edit.get("arbitration", {}).get("weight_checked", False),
             )
             if status != "trial" or cuts.intersection(ids) or edit["index"] != i:
@@ -99,11 +107,13 @@ def _bound(baseline, experiment, item):
     trial = read(batch)
     edits = []
     spaced = False
+    inclined = False
     if experiment is not None:
         trace = read(experiment / (key + ".receipt.json"))
         checks = read(experiment / (key + ".verified.json"))
         spaced = trace.get("engine") == "spaced-proof-v1"
-        if spaced and (
+        inclined = trace.get("engine") == "inclined-proof-v1"
+        if (spaced or inclined) and (
             trace.get("delivery") is not False
             or checks.get("delivery") is not False
             or checks.get("content_review_required") is not True
@@ -111,7 +121,7 @@ def _bound(baseline, experiment, item):
             or checks.get("safe") is not True
             or checks.get("issues") != []
         ):
-            raise ValueError("unbound spaced proof")
+            raise ValueError("unbound inclined proof" if inclined else "unbound spaced proof")
         preview_only = checks.get("round_cap_preview") and checks["issues"] == ["outside"]
         if (
             (not preview_only and (not checks["safe"] or checks["issues"]))
@@ -127,7 +137,7 @@ def _bound(baseline, experiment, item):
         edits = read(experiment / (key + ".text.json"))["recovery"]["coexist"]["accepted"]
         if not edits or len(edits) != checks["added"]:
             raise ValueError("changed edit count")
-    lock = pin(raw, prior, trial, edits, spaced_proof=spaced)
+    lock = pin(raw, prior, trial, edits, spaced_proof=spaced, inclined_proof=inclined)
     calibration = report["calibration"]
     lock.update(
         batch=digest(batch),

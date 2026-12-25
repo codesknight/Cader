@@ -208,10 +208,15 @@ def verify(inputs, prior, packet, expected, item, layouts, output):
     """Recompute all decisions, byte ownership, topology and print eligibility."""
     key = item["id"]
     ink, before, source, result = _bind(inputs, prior, packet, expected, item, layouts)
+    bound = _trace(item, expected, prior)
+    return verify_splice(prior, output, key, ink, before, source, result, bound)
+
+
+def verify_splice(prior, output, key, ink, before, source, result, bound):
+    """Check a recomputed private splice against the complete on-disk geometry and journal."""
     plan, edits, cuts, states = result
     path = output / (key + ".receipt.json")
     evidence = read(path)
-    bound = _trace(item, expected, prior)
     if (
         evidence
         != dict(
@@ -226,7 +231,11 @@ def verify(inputs, prior, packet, expected, item, layouts, output):
         or read(output / (key + ".text.json"))["recovery"]["coexist"]
         != dict(accepted=edits, outcomes=states)
     ):
-        raise ValueError("changed spaced trial")
+        raise ValueError(
+            "changed inclined trial"
+            if bound["engine"] == "inclined-proof-v1"
+            else "changed spaced trial"
+        )
     check(
         prior / (key + ".dxf"), evidence["files"][".dxf"], before, edits, cuts, evidence["splice"]
     )

@@ -89,7 +89,9 @@ def _owned(ink, clean, entities, index, box, *, dense=False, flat=False):
     return "trial", selected
 
 
-def select(ink, plan, records, risk, guesses, outcomes, *, spaced_proof=False):
+def select(
+    ink, plan, records, risk, guesses, outcomes, *, spaced_proof=False, inclined_proof=False
+):
     """Derive a disjoint delete/insert set. Never clip, join or re-fit a path."""
     entities = plan["entities"]
     index = _index(entities)
@@ -100,6 +102,14 @@ def select(ink, plan, records, risk, guesses, outcomes, *, spaced_proof=False):
     accepted = []
     outcomes = list(outcomes)
     for g in guesses:
+        if inclined_proof:
+            from .inclined_proof import validate_edit
+
+            if spaced_proof:
+                raise ValueError("mixed proof profiles")
+            validate_edit(g)
+        elif g.get("witness") == "inclined":
+            raise ValueError("unmarked inclined trial")
         x, y, r, b = g["box"]
         if not (3 <= x < r <= ink.shape[1] - 3 and 3 <= y < b <= ink.shape[0] - 3):
             raise ValueError("nonlocal trial")
@@ -113,7 +123,7 @@ def select(ink, plan, records, risk, guesses, outcomes, *, spaced_proof=False):
             entities,
             index,
             g["box"],
-            dense="arbitration" in g or spaced_proof,
+            dense="arbitration" in g or spaced_proof or inclined_proof,
             flat=g.get("arbitration", {}).get("weight_checked", False),
         )
         outcomes[window] = result

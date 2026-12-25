@@ -1630,3 +1630,9 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - `pnpm typecheck`、`pnpm test`（2,212 项）、`pnpm smoke`、`pnpm cader --help` 均通过。运行时帮助出现一次新增说明，英文和中文手册已同步。定向 `node --test dist/tests/unit/agent-text-trial.test.js` 通过 71 项。组件 smoke 不包含外部模型、CAD 或完整应用。
 - `uv run --project cader-mcp --no-sync` 执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（371 个文件）、`pytest -q cader-mcp/tests`（1,995 项）和 `cader-mcp smoke` 均通过。精简环境 `uv run --project cader-mcp --locked --offline pytest -q cader-mcp/tests --tb=short` 通过 325 项，跳过 250 项。定向间距试验初次 56 通过、1 失败，修正错误预期并补例后 58 项全部通过。
 - [本机交互与两张 AutoCAD 标样](2026-12-26-p329-inclined.md) 均走显式 live-smoke。回读和私有封存复算一致，主图质量未通过。标样生成首轮误查上一批未入选的字号，修复为只续测已有度量的标样，未重放 CAD 写入。
+
+### 2026-12-26 · P3.29 第九轮
+
+- `pnpm typecheck`、`pnpm test`（2,212 项）、`pnpm smoke` 和 `pnpm cader --help` 均通过。组件测试没有执行完整应用、在线模型或真实 AutoCAD。
+- `uv run --project cader-mcp --no-sync` 执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（376 文件）、`pytest -q cader-mcp/tests`（2,091 项）和 `cader-mcp smoke` 均通过。精简环境 `uv run --project cader-mcp --locked --offline pytest -q cader-mcp/tests --tb=short` 通过 375 项，跳过 251 项。定向倾斜试验 45 通过、1 个错误消息预期失败，补正非空破损对照后全部 46 项通过。几何备选单测 50 项通过。
+- [实机记录](2026-12-26-p329-inclined-proof.md) 包含 2 窗付费 OCR、两批共 3,411 个标样及三次冻结整页实印。首批整页因局部退化拒绝，后两批单处通过。独立真值只计最终试验副本新增 1 条严格命中。[盲测记录](2026-12-26-p329-blind-score.md) 已复核预测与参考封存顺序。
