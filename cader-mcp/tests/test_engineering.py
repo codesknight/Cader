@@ -58,6 +58,86 @@ def run(tmp_path, source, **options):
     return eng.build(source, root, eng.digest(source), **options)
 
 
+def test_trial_refuses_native_input(tmp_path):
+    source = tmp_path / "initial.dxf"
+    example(source)
+    with pytest.raises(ValueError, match="requires an image"):
+        run(tmp_path, source, small_text_trial=True)
+
+
+@pytest.mark.parametrize(
+    ("added", "safe", "issues", "status"),
+    [
+        (1, True, [], "candidate"),
+        (0, True, [], "empty"),
+        (1, False, ["lead"], "rejected"),
+        (1, True, ["device"], "rejected"),
+        (0, False, [], "rejected"),
+    ],
+)
+def test_isolated_trial_checks(tmp_path, monkeypatch, added, safe, issues, status):
+    from cader_mcp import small_review, small_staged
+
+    source = tmp_path / "input.jpg"
+    source.write_bytes(b"\xff\xd8\xffexample")
+    pixels = tmp_path / "run/pixels.png"
+
+    def plan(source, folder):
+        pixels.write_bytes(b"pixels")
+        sha = eng.digest(pixels)
+        key = "B" + sha[:12]
+        inputs = folder / "raster/inputs"
+        inputs.mkdir(parents=True)
+        (inputs / (key + ".png")).write_bytes(pixels.read_bytes())
+        eng.write(inputs / "manifest.jsonl", dict(id=key, sha256=sha))
+        original = folder / "raster/final" / (key + ".dxf")
+        original.parent.mkdir()
+        example(original)
+        return original, dict(strategy="raster", warnings=[])
+
+    def observe(image, source_hash, model, *, limit):
+        assert image == pixels and limit == 1440
+        return dict(
+            source_sha256=source_hash,
+            pixels_sha256=eng.digest(image),
+            model_sha256=small_review.PINNED,
+            review_only=True,
+            rows=[{}],
+        )
+
+    def replay(inputs, prior, proposals, ocr, model, output, item):
+        observed = json.loads((proposals / (item["id"] + ".json")).read_bytes())
+        assert observed["source"] == item and observed["model"] == small_review.PINNED
+        assert prior != output and item["sha256"] == eng.digest(pixels)
+        if added:
+            (output / (item["id"] + ".dxf")).write_bytes(b"trial")
+        return added, added
+
+    monkeypatch.setattr(eng, "image_plan", plan)
+    monkeypatch.setattr(small_review, "review", observe)
+    monkeypatch.setattr(small_review, "load_model", lambda: {})
+    monkeypatch.setattr(small_staged, "_replay", replay)
+    monkeypatch.setattr(
+        small_staged, "_verify", lambda *_: dict(added=added, safe=safe, issues=issues)
+    )
+    report = run(tmp_path, source, small_text_trial=True)
+    result = report["sheets"][0]["route"]
+    assert result["small_text"]["review_only"] and not report["engineering_verified"]
+    info = result["small_text_trial"]
+    assert info["status"] == status and not info["printed"] and not info["delivery"]
+    root = pixels.parent
+    assert (root / "sheet-1/drawing.dxf").read_bytes() == next(
+        (root / "raster/final").glob("*.dxf")
+    ).read_bytes()
+    if status == "candidate":
+        assert info["verification_sha256"] == eng.digest(
+            root / "small-text-trial/verification.json"
+        )
+        assert info["sha256"] == eng.digest(root / info["file"])
+    else:
+        assert not {"file", "sha256", "verification_sha256"}.intersection(info)
+
+
 def test_index_and_native_edit(tmp_path):
     f = tmp_path / "in.dxf"
     h = example(f)

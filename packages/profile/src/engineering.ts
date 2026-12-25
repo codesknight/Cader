@@ -14,6 +14,7 @@ interface ImportOptions {
   network?: string;
   saveDwg?: boolean;
   smallText?: boolean;
+  smallTextTrial?: boolean;
   page?: number;
   signal?: AbortSignal;
 }
@@ -57,10 +58,36 @@ async function invoke(root: string, workspace: string, dir: string, args: string
   } finally { await log.close(); }
 }
 
+interface TextTrial {
+  status: 'candidate' | 'empty' | 'rejected';
+  printed: false; delivery: false; added: number;
+  file?: string; sha256?: string; verification_sha256?: string;
+}
+
+async function checkTextTrial(dir: string, trial: TextTrial, count: number) {
+  if (trial.printed !== false || trial.delivery !== false ||
+      !Number.isSafeInteger(trial.added) || trial.added < 0 || trial.added > count) throw Error();
+  if (trial.status !== 'candidate') {
+    if ((trial.status !== 'empty' && trial.status !== 'rejected') ||
+        (trial.status === 'empty' && trial.added !== 0) ||
+        trial.file !== undefined || trial.sha256 !== undefined || trial.verification_sha256 !== undefined) throw Error();
+    return;
+  }
+  const pixels = await hash(await workspacePath(dir, 'pixels.png'));
+  const audit = await workspacePath(dir, 'small-text-trial/verification.json');
+  if (!trial.added || trial.file !== 'small-text-trial/B' + pixels.slice(0,12) + '.dxf' ||
+      await hash(await workspacePath(dir, trial.file)) !== trial.sha256 ||
+      await hash(audit) !== trial.verification_sha256) throw Error();
+  const checks = JSON.parse(await readFile(audit,'utf8'));
+  if (checks.added !== trial.added || checks.safe !== true ||
+      !Array.isArray(checks.issues) || checks.issues.length) throw Error();
+}
+
 interface Sheet {
   directory: string; dxf_sha256: string; model_sha256: string; dwg_sha256: string | null;
   network_passed: boolean | null;
   entities: number; text_entities: number; route: {strategy: string; ocr: boolean; review: boolean;
+    small_text_trial?: TextTrial;
     small_text?: {file: string; sha256: string; review_only: boolean; candidates: number}};
 }
 
@@ -69,8 +96,9 @@ export async function runEngineering(root: string, opts: ImportOptions) {
   if (opts.authorizeWrite !== true || opts.signal?.aborted) throw Error('WRITE_DENIED');
   const workspace = await realpath(opts.workspace ?? root);
   const ext = extname(opts.input).toLowerCase();
+  const smallText = !!(opts.smallText || opts.smallTextTrial);
   if (!['.dxf','.dwg','.pdf','.png','.jpg','.jpeg'].includes(ext) ||
-      (opts.smallText && !['.png','.jpg','.jpeg'].includes(ext)) ||
+      (smallText && !['.png','.jpg','.jpeg'].includes(ext)) ||
       (opts.page !== undefined && (ext !== '.pdf' || !Number.isSafeInteger(opts.page) || opts.page < 1)) ||
       ((opts.edits || opts.network) && !['.dxf','.dwg'].includes(ext))) throw Error('USAGE_ERROR');
   const autocad = ext === '.dwg' || opts.saveDwg;
@@ -88,7 +116,8 @@ export async function runEngineering(root: string, opts: ImportOptions) {
   const netHash = net && await snapshot(net,netPath);
   const args = [digest,'--authorize-write', ...(autocad ? ['--autocad'] : []),
     ...(opts.saveDwg ? ['--save-dwg'] : []), ...(plan ? ['--edits'] : []),
-    ...(net ? ['--network'] : []), ...(opts.smallText ? ['--small-text'] : []),
+    ...(net ? ['--network'] : []), ...(smallText ? ['--small-text'] : []),
+    ...(opts.smallTextTrial ? ['--small-text-trial'] : []),
     ...(opts.page ? ['--page',String(opts.page)] : [])];
   try {
     if (!(await invoke(root,workspace,dir,args,opts.signal))) throw Error();
@@ -106,8 +135,13 @@ export async function runEngineering(root: string, opts: ImportOptions) {
           !!sheet.dwg_sha256 !== !!(opts.saveDwg || ext === '.dwg' && plan)) throw Error();
       seen.add(sheet.directory);
       const review=sheet.route.small_text;
-      if (!!review !== !!opts.smallText || (review && (review.file!=='small-text.json' ||
+      if (!!review !== smallText || (review && (review.file!=='small-text.json' ||
+          !Number.isSafeInteger(review.candidates) || review.candidates<0 ||
+          review.candidates>(opts.smallTextTrial ? 1440 : 960) ||
           review.review_only!==true || await hash(await workspacePath(dir,review.file))!==review.sha256))) throw Error();
+      const trial=sheet.route.small_text_trial;
+      if (!!trial !== !!opts.smallTextTrial) throw Error();
+      if (trial && review) await checkTextTrial(dir,trial,review.candidates);
       const folder = join(dir,sheet.directory);
       for (const [name,sha] of [['model.json',sheet.model_sha256],['drawing.dxf',sheet.dxf_sha256],
           ['dwg-save/result.dwg',sheet.dwg_sha256]] as const) {

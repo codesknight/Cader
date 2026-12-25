@@ -1541,3 +1541,10 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - 真实原件目录 1,887 对，训练配准 5,465 对。P1 50 张在相同 4,738 个窗口下几何配对从 566 到 978、二值内容一致从 393 到 628。训练、分割、同图字体、旧图和独立子网的命令及统计分列[阶段报告](2026-12-25-p323.md)及所附三份专项记录。本轮未调用付费视觉服务或真实 AutoCAD。
 
 50 张校正后使用 `small_trial` 与 `small_assess --previous … --trial …` 完成，27 张保留原产物，23 张新写 DXF 复开。6,429 条参考小字中严格命中从 1,072 增至 1,262，未配对从 4,826 降至 4,595。每页最多 1,440 个窗口的附加识别对照只评估候选。已检查阶段报告、配套开发文档和 CLI 手册的相对链接。
+
+## 2026-12-25 · [#51](https://github.com/codesknight/Cader/issues/51) · P3.24
+
+- Windows，Node 24.9.0，pnpm 11.28.5，Python 3.11.15，uv 0.11.15。`pnpm typecheck`、`pnpm test`（2,129 通过）、`pnpm smoke` 通过。后者为 DSH 组件，未调用付费模型、真实 CAD 或完整 app profile。
+- 现有 corpus、vision 环境通过 `uv run --project cader-mcp --no-sync` 运行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（285 个文件）、`pytest -q cader-mcp/tests`（1,094 通过）及 `cader-mcp smoke` 的发现、往返与错误传播。
+- `pnpm cader drawing --input <合成图> --permissions workspace-write --small-text-trial` 实测 0 新增。以 `node apps/cli/dist/index.js drawing` 对 P1 局部图做同参数试写，198 框，11 条新增，通过结构检查，离线预览下降约 0.00765 个百分点，主 DXF 字节未改，无正式交付。原小字复核模式仍可用。
+- 实机通过 `pnpm live-smoke --sheet-series <目录>/final --inputs <目录>/inputs --authorize-write` 调用 AutoCAD 2026 Core Console。记录按独立目录留在 `.cader/runs/p324-20261225/`。分组、真实打印与复现程序见[阶段记录](2026-12-25-p324.md)。

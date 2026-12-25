@@ -1,5 +1,21 @@
 # Cader CLI 使用手册
 
+## P3.24 (2026-12-25) · 小字隔离试写
+
+```powershell
+pnpm cader drawing --input "sheet.png" --permissions workspace-write --small-text-trial
+pnpm live-smoke --engineering "sheet.jpg" --authorize-write --small-text-trial
+```
+
+此选项只接受 PNG、JPG、JPEG，自动包含下节的小字复核，每图最多 1,440 个窗口。原有 `--small-text` 单独使用时仍为 960 个窗口。除本机 OCR 和排序器外，试写还需 `.cader/skills/cad-small-text/single.bin`，由 `small_replay.py` 中的固定摘要校验。模型缺失或摘要不符会停止。试写会增加本机分析、绘图与复开时间。
+
+标准结果始终是 `runDirectory/sheet-1/drawing.dxf`，另存 DWG 也仅使用该标准结果。额外试写保留在本机独立子目录。查看 `manifest.json` 中的 `sheets[0].route.small_text_trial`。
+
+- `candidate` 表示新增文字通过离线复开、既有实体和连线检查。`file` 给出相对于 `runDirectory` 的实验 DXF 路径，`sha256` 绑定该文件，`verification_sha256` 绑定 `small-text-trial/verification.json`。
+- `empty` 表示未新增文字。`rejected` 表示检查不通过。两者都不提供候选文件链接。运行中断或摘要不符时整个命令可能返回 `ENGINEERING_UNVERIFIED`。
+
+`added` 是实验新增条数。`ok` 只表示流程成功。`delivery` 和 `printed` 都为假，试写未经真实打印、文字真值或外部工程网表验收，须复核后另行处理。所有读数、试写和核验记录都应留在本机。
+
 ## P3.23 (2026-12-25) · 图片小字复核
 
 ```powershell

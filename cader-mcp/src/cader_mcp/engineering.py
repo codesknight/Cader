@@ -200,6 +200,7 @@ def build(
     autocad=False,
     save_dwg=False,
     small_text=False,
+    small_text_trial=False,
 ):
     """Source is a private immutable snapshot. Never write to a supplied source path."""
     kind = identify(source)
@@ -212,7 +213,7 @@ def build(
     if (edits or network) and kind not in ("dxf", "dwg"):
         raise ValueError("edit the verified DXF for inferred input")
     operations = patch(edits, expected)
-    if small_text:
+    if small_text or small_text_trial:
         if kind not in ("png", "jpeg"):
             raise ValueError("small-text review requires an image")
         from .small_review import load_model
@@ -267,10 +268,12 @@ def build(
             produce(index, path, route)
     else:
         path, route = image_plan(source, folder)
-        if small_text:
+        if small_text or small_text_trial:
             from .small_review import review
 
-            extra = review(folder / "pixels.png", expected, ranker)
+            extra = review(
+                folder / "pixels.png", expected, ranker, limit=1440 if small_text_trial else None
+            )
             extra_path = folder / "small-text.json"
             write(extra_path, extra)
             route["small_text"] = dict(
@@ -279,6 +282,10 @@ def build(
                 candidates=len(extra["rows"]),
                 review_only=True,
             )
+            if small_text_trial:
+                from .small_staged import stage
+
+                route["small_text_trial"] = stage(folder, path, expected, extra)
         produce(1, path, route)
     if not results or digest(source) != expected:
         raise ValueError("unverified run")
@@ -304,6 +311,7 @@ def main():
     parser.add_argument("--edits", action="store_true")
     parser.add_argument("--network", action="store_true")
     parser.add_argument("--small-text", action="store_true")
+    parser.add_argument("--small-text-trial", action="store_true")
     parser.add_argument("--page", type=int)
     args = parser.parse_args()
     root = (Path.cwd() / ".cader/runs").resolve(strict=True)
@@ -333,6 +341,7 @@ def main():
             edits=edits,
             network=network,
             small_text=args.small_text,
+            small_text_trial=args.small_text_trial,
             page=args.page,
             autocad=args.autocad,
             save_dwg=args.save_dwg,

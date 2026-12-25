@@ -27,7 +27,7 @@ def load_model():
     return json.loads(raw)["model"]
 
 
-def review(image, source_hash, model):
+def review(image, source_hash, model, *, limit=None):
     import cv2
     import numpy as np
 
@@ -41,7 +41,7 @@ def review(image, source_hash, model):
         raise ValueError("invalid raster snapshot")
     if np.median(gray[np.ix_([0, -1], [0, -1])]) < 128:
         gray = 255 - gray
-    rows = detect(gray, model)
+    rows = detect(gray, model) if limit is None else detect(gray, model, limit=limit)
     adaptation = adapt(gray, rows)
     return dict(
         schema="cader.small-text.v1",

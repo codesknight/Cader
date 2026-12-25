@@ -126,7 +126,7 @@ def typed_export(doc, source):
     return dict(source=source, entities=rows, blocks=blocks)
 
 
-def redraw(job, *, small=None):
+def redraw(job, *, small=None, coexist=None):
     import ezdxf
 
     from .sheet_benchmark import load_gray
@@ -138,6 +138,8 @@ def redraw(job, *, small=None):
         raise ValueError("semantic redraw requires OCR")
     if small is not None and (not semantic or small["source"] != item):
         raise ValueError("small-text trial must bind the input")
+    if coexist is not None and (small is None or not callable(coexist)):
+        raise ValueError("missing bound small-text observations or verifier")
     cv2.setNumThreads(1)
     key = item["id"]
     gray = load_gray(inputs, item)
@@ -301,7 +303,13 @@ def redraw(job, *, small=None):
                 from .sheet_residual_layout import justify as align_residual
 
                 alignment.extend(align_residual(ink, texts, targets))
-                if small is not None:
+                if coexist is not None:
+                    from .small_coexist import apply as apply_coexist
+
+                    audit["coexist"] = apply_coexist(
+                        ink, used, data["records"], targets, texts, small["rows"], risk, coexist
+                    )
+                elif small is not None:
                     from .small_writeback import restore as restore_small
 
                     recovered, audit["small_writeback"] = restore_small(

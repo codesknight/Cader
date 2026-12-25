@@ -1,5 +1,21 @@
 # Cader CLI User Guide
 
+## P3.24 (2026-12-25) · Stage a separate small-text DXF
+
+```powershell
+pnpm cader drawing --input "sheet.png" --permissions workspace-write --small-text-trial
+pnpm live-smoke --engineering "sheet.jpg" --authorize-write --small-text-trial
+```
+
+This option accepts PNG, JPG and JPEG. It includes the review below and raises its limit to 1,440 windows per image. Standalone `--small-text` keeps its 960-window limit. Staging also requires `.cader/skills/cad-small-text/single.bin` with the digest pinned in `small_replay.py`. Missing or unverified models stop the run. Allow extra local processing time for analysis, redraw and reopening.
+
+The standard drawing stays at `runDirectory/sheet-1/drawing.dxf`. Any DWG export uses only that standard drawing. The local experiment runs in a separate directory. Inspect `sheets[0].route.small_text_trial` in `manifest.json`.
+
+- `candidate` indicates additions that passed offline reopening, existing entity and wiring checks. The `file` path is relative to `runDirectory`. The `sha256` value identifies that DXF and `verification_sha256` identifies `small-text-trial/verification.json`.
+- `empty` means zero additions. `rejected` means verification failed. Both omit the candidate path. Interrupted runs or digest mismatches may fail the whole command with `ENGINEERING_UNVERIFIED`.
+
+`added` counts experimental additions. `ok` only indicates workflow success. Both `delivery` and `printed` are false. Review the result separately before use. This step does not validate actual prints, reference text or an external engineering netlist. Keep the readings, experimental drawings and verification records private.
+
 ## P3.23 (2026-12-25) · Review small labels in images
 
 ```powershell
