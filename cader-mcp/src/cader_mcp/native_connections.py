@@ -1,0 +1,252 @@
+"""Check explicit model-space wiring against a caller-supplied terminal netlist."""
+
+import math
+from bisect import bisect_left, bisect_right
+from collections import defaultdict
+from itertools import combinations, islice, product
+
+PAIR_LIMIT = 1000
+
+
+def _point(value):
+    from ezdxf.math import Vec3
+
+    if (
+        not isinstance(value, (list, tuple))
+        or len(value) not in (2, 3)
+        or any(type(v) not in (int, float) or not math.isfinite(v) for v in value)
+    ):
+        raise ValueError("expected a finite 2D or 3D point")
+    return Vec3(value)
+
+
+def _schema(names):
+    if not all(isinstance(name, str) and name.strip() for name in names):
+        raise ValueError("expected nonempty names")
+    folded = {name.casefold() for name in names}
+    if len(folded) != len(names):
+        raise ValueError("duplicate name")
+    return folded
+
+
+def _truth(nets):
+    labels = {}
+    for index, net in enumerate(nets):
+        if not isinstance(net, (list, tuple)) or not net:
+            raise ValueError("empty or malformed reference net")
+        for key in net:
+            if not isinstance(key, str) or ":" not in key or key in labels:
+                raise ValueError("invalid or repeated reference port")
+            labels[key] = index
+    return labels
+
+
+def _collect(doc, layers, definitions, tol, issues):
+    from ezdxf.math import Vec3
+
+    wires = {}
+    ports = {}
+    seen = set()
+    for entity in doc.modelspace():
+        d = entity.dxf
+        kind = entity.dxftype()
+        handle = d.handle
+        if kind == "INSERT":
+            spec = definitions.get(d.name.casefold())
+            block = entity.block()
+            if (
+                not spec
+                or block is None
+                or block.block.dxf.flags & 12
+                or d.row_count != 1
+                or d.column_count != 1
+            ):
+                issues.append(dict(code="unresolved_insert", handle=handle))
+                continue
+            matrix = entity.matrix44()
+            base = Vec3(block.block.dxf.base_point)
+            for name, offset in spec.items():
+                point = matrix.transform(base + offset)
+                if not all(map(math.isfinite, point)):
+                    raise ValueError("invalid INSERT transformation")
+                ports[f"{handle}:{name}"] = point
+            continue
+        layer = getattr(d, "layer", None)
+        if layer is None:
+            layer = entity.graphic_properties().get("layer", "0")
+        if layer.casefold() not in layers:
+            continue
+        seen.add(layer.casefold())
+        if kind == "LINE":
+            points = [d.start, d.end]
+        elif kind == "LWPOLYLINE" and not entity.closed and not entity.has_arc:
+            points = list(entity.vertices_in_wcs())
+        else:
+            issues.append(dict(code="unsupported_wire", handle=handle, type=kind))
+            continue
+        if (
+            len(points) < 2
+            or not all(math.isfinite(x) for p in points for x in p)
+            or any(a.distance(b) <= tol for a, b in zip(points, points[1:], strict=False))
+            or points[0].distance(points[-1]) <= tol
+        ):
+            issues.append(dict(code="degenerate_wire", handle=handle))
+            continue
+        wires[handle] = points
+    for layer in sorted(layers - seen):
+        issues.append(dict(code="missing_wire_layer", layer=layer))
+    return wires, ports
+
+
+def _contacts(points, wires, tolerance):
+    """Index point queries along both axes. Test only the narrower range in 3D."""
+    touches = {point: set() for point in points}
+    axes = []
+    for i in (0, 1):
+        ordered = sorted(touches, key=lambda p, i=i: p[i])
+        axes.append(([p[i] for p in ordered], ordered))
+    for handle, path in wires.items():
+        for a, b in zip(path, path[1:], strict=False):
+            ranges = []
+            for axis, (values, _) in enumerate(axes):
+                lo = bisect_left(values, min(a[axis], b[axis]) - tolerance)
+                hi = bisect_right(values, max(a[axis], b[axis]) + tolerance)
+                ranges.append((hi - lo, axis, lo, hi))
+            _, axis, lo, hi = min(ranges)
+            direction = b - a
+            for point in axes[axis][1][lo:hi]:
+                t = (point - a).dot(direction) / direction.magnitude_square
+                if point.distance(a + direction * max(0.0, min(1.0, t))) <= tolerance:
+                    touches[point].add(handle)
+    return touches
+
+
+def _disagreements(groups, other):
+    """Count all pairs together here and apart there, bounding only the example list."""
+    examples = []
+    count = 0
+    for group in groups:
+        partitions = defaultdict(list)
+        for port in group:
+            if port in other:
+                partitions[other[port]].append(port)
+        total = sum(map(len, partitions.values()))
+        count += (total**2 - sum(len(p) ** 2 for p in partitions.values())) // 2
+        if len(examples) < PAIR_LIMIT:
+            for a, b in combinations(partitions.values(), 2):
+                examples.extend(
+                    sorted(p) for p in islice(product(a, b), PAIR_LIMIT - len(examples))
+                )
+                if len(examples) == PAIR_LIMIT:
+                    break
+    return count, sorted(examples)
+
+
+def verify_connections(
+    doc,
+    *,
+    wire_layers: list[str],
+    block_ports: dict[str, dict[str, list[float]]],
+    expected_nets: list[list[str]],
+    junctions: list[list[float]] | None = None,
+    tolerance: float = 1e-6,
+):
+    """Inspect model-space LINE and open straight LWPOLYLINE conductors.
+
+    Block port vectors are relative to the definition base point. Junctions
+    are WCS points. Reference groups use "INSERT-handle:port" identifiers.
+    A port on an unmarked crossover is ambiguous and cannot join two nets.
+    """
+    if type(tolerance) not in (int, float) or not math.isfinite(tolerance) or tolerance <= 0:
+        raise ValueError("invalid tolerance")
+    if not isinstance(wire_layers, list) or not isinstance(block_ports, dict):
+        raise ValueError("expected explicit wire layers and block ports")
+    if not isinstance(expected_nets, list) or (
+        junctions is not None and not isinstance(junctions, list)
+    ):
+        raise ValueError("invalid reference groups or junctions")
+    layers = _schema(wire_layers)
+    _schema(block_ports)
+    definitions = {}
+    for block_name, spec in block_ports.items():
+        if not isinstance(spec, dict):
+            raise ValueError("invalid block port definition")
+        _schema(spec)
+        definitions[block_name.casefold()] = {k: _point(v) for k, v in spec.items()}
+    truth = _truth(expected_nets)
+    issues = []
+    wires, ports = _collect(doc, layers, definitions, tolerance, issues)
+    if not truth or not wires or not ports:
+        issues.append(dict(code="incomplete_inputs"))
+    for name in sorted(truth.keys() - ports.keys()):
+        issues.append(dict(code="missing_port", port=name))
+    for name in sorted(ports.keys() - truth.keys()):
+        issues.append(dict(code="unlabelled_port", port=name))
+
+    endpoints = {p for path in wires.values() for p in (path[0], path[-1])}
+    dots = {_point(p) for p in junctions or []}
+    touches = _contacts(endpoints | dots | set(ports.values()), wires, tolerance)
+    parent = {h: h for h in wires}
+
+    def root(h):
+        while h != parent[h]:
+            parent[h] = parent[parent[h]]
+            h = parent[h]
+        return h
+
+    for point in sorted(endpoints | dots, key=tuple):
+        hits = sorted(touches[point])
+        if point in dots and len(hits) < 2:
+            issues.append(dict(code="unresolved_junction", point=list(point)))
+        for h in hits[1:]:
+            parent[root(h)] = root(hits[0])
+
+    # A port can observe a wire, but it cannot create a junction.
+    groups = defaultdict(list)
+    actual = {}
+    covered = set()
+    for name, point in ports.items():
+        hits = touches[point]
+        components = {root(h) for h in hits}
+        if len(components) != 1:
+            issues.append(dict(code="ambiguous_port" if hits else "open_port", port=name))
+            if not hits:
+                # Known isolated ports are evidence of missing pairs.
+                actual[name] = (None, name)
+            continue
+        key = components.pop()
+        actual[name] = key
+        groups[key].append(name)
+        for h in hits:
+            for end in (wires[h][0], wires[h][-1]):
+                if point.distance(end) <= tolerance:
+                    covered.add(end)
+    members = defaultdict(list)
+    for handle in wires:
+        members[root(handle)].append(handle)
+    networks = []
+    for component, handles in members.items():
+        if not groups[component]:
+            issues.append(dict(code="unassigned_wire_component", handle=handles[0]))
+        networks.append(dict(wires=sorted(handles), ports=sorted(groups[component])))
+    for point in sorted(endpoints - covered, key=tuple):
+        if len(touches[point]) < 2:
+            issues.append(dict(code="open_wire_end", point=list(point)))
+    nets = sorted(n["ports"] for n in networks if n["ports"])
+    missed, missed_pairs = _disagreements(expected_nets, actual)
+    false, false_pairs = _disagreements(nets, truth)
+    return dict(
+        scope="dxf-modelspace-explicit-ports",
+        tolerance=tolerance,
+        passed=not (issues or missed or false),
+        issues=issues,
+        ports={k: list(p) for k, p in ports.items()},
+        wire_count=len(wires),
+        networks=networks,
+        actual_nets=nets,
+        missed_pair_count=missed,
+        missed_pairs=missed_pairs,
+        false_pair_count=false,
+        false_pairs=false_pairs,
+        pair_example_limit=PAIR_LIMIT,
+    )

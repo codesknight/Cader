@@ -1524,3 +1524,9 @@ P3.19 追加验证 · [e83c636 CI](https://github.com/codesknight/Cader/actions/
 - 运行 `uv run --project cader-mcp --no-sync ruff check cader-mcp`、`uv run --project cader-mcp --no-sync ruff format --check cader-mcp`（231 文件）、`uv run --project cader-mcp --no-sync pytest -q cader-mcp/tests`（846 项）及 `uv run --project cader-mcp --no-sync cader-mcp smoke`，均通过。初版小字测试未在断言前去除上一项模拟贯穿线，修正夹具后复测通过。
 - [命令与成绩](2026-12-25-p321.md)。62 个已有样本和三个独立工程重建。AutoCAD 2026 通过 `pnpm live-smoke --sheet-series` 和 `--chat-redraw` 在独立工作图实测。12 张开发与质量对照完成联合检查。三张新图真实模型及 CAD 实测，一张需独立只读补验，视觉整图质量未通过。未测完整上游 DSH app。
 - `.cader/runs/p321-20261225/` 内的 `replay.mjs` 用真实回执验证 7,913、13,199 和 7,642 个实体的三批次。四个压缩包逐文件核对，汇总页 65 条文件链接存在，`node metrics/verify.cjs p321` 核对 495 个同取景裁片、400 组轮廓和选择、筛选、缩放、分页。
+
+## 2026-12-25 · P3.22 · #49
+
+- Node 24.9.0、pnpm 11.28.5。执行 `pnpm typecheck`、`pnpm test`（2,129 通过）、`pnpm smoke` 通过。smoke 为 DSH 组件。交互端测试确认默认 ask、只读拒绝、本地路由和无回执拒绝。独立测试工作区完成两页 PDF 导入。
+- `uv sync --project cader-mcp --locked --extra vision --group corpus --inexact` 后执行 `uv run --project cader-mcp --no-sync` 分别接 `ruff check cader-mcp`、`ruff format --check cader-mcp`（247 文件）、`pytest -q cader-mcp/tests`（942 通过）和 `cader-mcp smoke` 全部通过。此前一次 940 通过、1 失败，测试作用域已修复。
+- `pnpm cader drawing --input <文件> --permissions workspace-write` 实测 DXF、PNG、矢量 PDF 指定页、混合和扫描 PDF。正确的 `--edits <计划> --network <网表>` 成功，故意错误网表拒绝。真实 AutoCAD 均经 `pnpm live-smoke --engineering <文件> --authorize-write`，含两张真实 DWG 和一张独立合成网表图。未使用付费模型或完整 DSH app profile。全量 DXF、字段差异、端口检查、两轮本地识别及限制见[记录](2026-12-25-p322.md)。

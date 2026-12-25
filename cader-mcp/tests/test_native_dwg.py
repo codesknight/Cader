@@ -1,0 +1,220 @@
+"""Private working copies, native identity and reopen invariants. No AutoCAD process."""
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from cader_mcp import native_dwg as bridge
+
+ezdxf = pytest.importorskip("ezdxf")
+
+
+@pytest.fixture
+def workspace(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(bridge, "console_path", lambda: Path("fake.exe"))
+    parent = Path(".cader/runs/local")
+    parent.mkdir(parents=True)
+    origin = Path("input.dwg")
+    origin.write_bytes(b"AC1032" + b" " * 200)
+    doc = ezdxf.new("R2018")
+    doc.layers.new("LABELS")
+    model = doc.modelspace()
+    model.add_line((1, 2, 3), (4, 5, 6))
+    model.add_text("TEST", dxfattribs={"layer": "LABELS"})
+    piece = doc.blocks.new("test-block")
+    piece.add_attdef("R", (4, 0))
+    piece.add_circle((0, 0), 3)
+    ref = model.add_blockref("test-block", (30, 31))
+    ref.add_attrib("R", "AB")
+    doc.layouts.get("Layout1").add_mtext("接线")
+    dxf = parent / "edited.dxf"
+    doc.saveas(dxf)
+    return origin, parent, dxf
+
+
+def command(dxf):
+    def mock(console, folder, staged, lines):
+        assert staged.is_relative_to(folder)
+        assert (folder / "dispatch.json").exists()
+        assert all(line.count("(") == line.count(")") for line in lines)
+        assert "接线" not in str(lines)
+        if staged.suffix == ".dwg":
+            assert "_.DXFOUT" in lines
+            shutil.copyfile(dxf, folder / "database.dxf")
+            m = bridge._database(dxf)
+            rows = [f"{e.dxf.handle}:{e.dxftype()}" for e in m.modelspace()]
+            (folder / "native.txt").write_text("\n".join(["source.dwg", *rows, "END", ""]))
+        else:
+            assert "_.SAVEAS" in str(lines)
+            (folder / "result.dwg").write_bytes(b"AC1032" + b" " * 200)
+            (folder / "created.txt").write_text("result.dwg\n")
+
+    return mock
+
+
+def test_private_snapshot_and_reopen(workspace, monkeypatch):
+    origin, parent, dxf = workspace
+    monkeypatch.setattr(bridge, "_command", command(dxf))
+    prior = bridge.digest(origin)
+    target = bridge.extract(origin, parent)
+    data = json.loads((target.parent / "receipt.json").read_bytes())
+    assert data["source"] == prior == bridge.digest(origin)
+    assert data["native_top_level"] == {"LINE": 1, "TEXT": 1, "INSERT": 1}
+    assert data["database"]["types"]["MTEXT"] == 1
+    assert data["database"]["labels"] == 4
+    assert data["database"]["layouts"] == 2
+    assert data["dxf"] == bridge.digest(target)
+    with pytest.raises(FileExistsError):
+        bridge.extract(origin, parent)
+    saved = bridge.save_copy(dxf, parent)
+    checked = json.loads((saved.parent / "receipt.json").read_bytes())
+    assert saved != origin and checked["reopened"] and checked["labels"] == 4
+    assert checked["source"] == bridge.digest(dxf)
+    assert checked["dwg"] == bridge.digest(saved)
+
+
+@pytest.mark.parametrize(
+    "item", ["TEXT", "ATTRIB", "LINE", "MTEXT", "INSERT", "CIRCLE", "STYLE", "WIDTH"]
+)
+def test_reopened_change_detected(workspace, item):
+    path = workspace[2]
+    old = bridge._database(path)
+    new = bridge._database(path)
+    if item == "STYLE":
+        new.styles.get("Standard").dxf.font = "fake.shx"
+    elif item == "WIDTH":
+        new.modelspace().query("TEXT").first.dxf.width = 0.5
+    else:
+        e = next(t for t in bridge._rows(new) if t.dxftype() == item)
+        if item in bridge.LABELS:
+            e.dxf.text = "Different"
+        elif item == "LINE":
+            e.dxf.end = (4, 5, 7)
+        elif item == "CIRCLE":
+            e.dxf.radius += 1
+        else:
+            e.dxf.rotation = 45
+    with pytest.raises(ValueError):
+        bridge._verify(old, new)
+
+
+def test_only_explicitly_identified_ttf_may_omit_filename(workspace):
+    before, after = (bridge._database(workspace[2]) for _ in range(2))
+    a, b = (d.styles.get("Standard") for d in (before, after))
+    a.dxf.font = "example.ttf"
+    b.dxf.font = ""
+    with pytest.raises(ValueError, match="font"):
+        bridge._verify(before, after)
+    for style in (a, b):
+        style.set_extended_font_data("Example", italic=True)
+    assert bridge._verify(before, after)["omitted_ttf_files"] == 1
+    b.dxf.font = "another.ttf"
+    with pytest.raises(ValueError, match="font"):
+        bridge._verify(before, after)
+    b.dxf.font = ""
+    b.set_extended_font_data("Example", italic=False)
+    with pytest.raises(ValueError, match="font"):
+        bridge._verify(before, after)
+    b.set_extended_font_data("Example", italic=True)
+    a.dxf.font = "example.shx"
+    with pytest.raises(ValueError, match="font"):
+        bridge._verify(before, after)
+
+
+@pytest.mark.parametrize("mode", ["wrong", "missing", "short", "repeat", "trailing", "mutate"])
+def test_invalid_survey_or_mutation(workspace, monkeypatch, mode):
+    origin, parent, dxf = workspace
+
+    def wrong(console, folder, staged, lines):
+        command(dxf)(console, folder, staged, lines)
+        p = folder / "native.txt"
+        rows = p.read_text().splitlines()
+        if mode == "wrong":
+            rows[0] = "other.dwg"
+        elif mode == "missing":
+            rows.pop()
+        elif mode == "short":
+            rows.pop(1)
+        elif mode == "repeat":
+            rows.insert(1, rows[1])
+        elif mode == "trailing":
+            rows.append("extra")
+        else:
+            staged.write_bytes(b"changed")
+        p.write_text("\n".join(rows))
+
+    monkeypatch.setattr(bridge, "_command", wrong)
+    with pytest.raises(ValueError):
+        bridge.extract(origin, parent)
+    assert not (parent / "dwg-read/receipt.json").exists()
+
+
+@pytest.mark.parametrize(
+    "path,flags",
+    [(r"\\example.invalid\share", 0), ("https://example.invalid", 0), ("x.dwg", 4), ("x.dwg", 8)],
+)
+def test_dependency_rejected_before_saving(workspace, monkeypatch, path, flags):
+    _, parent, dxf = workspace
+    doc = bridge._database(dxf)
+    b = doc.blocks.get("test-block").block
+    b.dxf.xref_path = path
+    b.dxf.flags = flags
+    doc.saveas(dxf)
+    monkeypatch.setattr(bridge, "_command", lambda *_: pytest.fail("unexpected dispatch"))
+    with pytest.raises(ValueError, match="external"):
+        bridge.save_copy(dxf, parent)
+
+
+def test_invalid_paths_and_untrusted_dxf(workspace):
+    origin, parent, dxf = workspace
+    with pytest.raises(ValueError):
+        bridge._local(Path("//example.invalid/data"))
+    with pytest.raises(ValueError):
+        bridge.extract(origin, Path("."))
+    with pytest.raises(ValueError):
+        bridge.extract(origin, parent / "..")
+    with pytest.raises(ValueError):
+        bridge.save_copy(shutil.copyfile(dxf, Path("other.dxf")), parent)
+    origin.write_bytes(b"bad" * 100)
+    with pytest.raises(ValueError, match="version"):
+        bridge.extract(origin, parent)
+
+
+def test_remote_style_rejected(workspace):
+    _, parent, dxf = workspace
+    doc = bridge._database(dxf)
+    doc.styles.get("Standard").dxf.bigfont = r"\\example.invalid\remote.shx"
+    doc.saveas(dxf)
+    with pytest.raises(ValueError, match="external"):
+        bridge.save_copy(dxf, parent)
+
+
+def test_nonzero_dispatch_frozen(workspace, monkeypatch):
+    origin, parent, _ = workspace
+
+    def error(*_):
+        raise OSError("incomplete")
+
+    monkeypatch.setattr(bridge, "_command", error)
+    with pytest.raises(OSError):
+        bridge.extract(origin, parent)
+    assert (parent / "dwg-read/dispatch.json").exists()
+    with pytest.raises(FileExistsError):
+        bridge.extract(origin, parent)
+
+
+def test_restrict_process_environment(workspace, monkeypatch):
+    origin, parent, _ = workspace
+    monkeypatch.setenv("EXAMPLE_API_KEY", "dummy")
+
+    def fake(args, **kwargs):
+        assert "EXAMPLE_API_KEY" not in kwargs["env"]
+        assert kwargs["check"] and kwargs["cwd"] == parent
+        assert args[2] == str(origin)
+        assert not kwargs.get("shell")
+
+    monkeypatch.setattr(bridge.subprocess, "run", fake)
+    bridge._command(Path("fake"), parent, origin, bridge._export(parent))

@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, cp, readFile, writeFile, rm, readdir } from 'node:fs/pr
 import { resolve, sep, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { InteractiveSession, runTask, SafeTextStream } from '@cader/profile';
+import { InteractiveSession, runEngineering, runTask, SafeTextStream } from '@cader/profile';
 import type { TaskRunner } from '@cader/profile';
 import { createLiveRuntime } from '@cader/dsh-adapter';
 import type { StreamChunk } from '@cader/dsh-adapter';
@@ -18,6 +18,35 @@ async function setup() {
   await writeFile(join(root, 'test.dwg'), 'AC1032 fixture header only; never open in CAD');
   return { root, async cleanup() { assert.ok(root.startsWith(parent + sep)); await rm(root, { recursive: true }); } };
 }
+
+test('local engineering import enforces permissions and never sends drawing paths to a model', async () => {
+  const f=await setup();
+  let calls=0;
+  const chat=await InteractiveSession.create(f.root,f.root,async()=>{calls++;throw Error('unexpected model');});
+  try {
+    await assert.rejects(runEngineering(f.root,{authorizeWrite:false,input:'draft.png'}),/WRITE_DENIED/);
+    await assert.rejects(runEngineering(f.root,{authorizeWrite:true,input:'draft.png',edits:'plan.json'}),/USAGE_ERROR/);
+    await assert.rejects(runEngineering(f.root,{authorizeWrite:true,input:'draft.png',page:1}),/USAGE_ERROR/);
+    await assert.rejects(runEngineering(f.root,{authorizeWrite:true,input:'document.txt'}),/USAGE_ERROR/);
+    assert.match((await chat.execute('/help')).text,/\/drawing/);
+    assert.match((await chat.execute('/drawing draft.png')).text,/WRITE_DENIED/);
+    let asked=0;
+    const deny={confirm:async()=>{asked++;return false;}};
+    for(const line of ['解析工程图 "a b.dxf"','请导入 draft.png','读取 test.dwg','import draft.pdf']){
+      assert.match((await chat.execute(line,deny)).text,/WRITE_DENIED/);
+    }
+    assert.equal(asked,4);
+    await chat.execute('/permissions read-only');
+    assert.match((await chat.execute('/drawing test.dwg',deny)).text,/WRITE_DENIED/);
+    assert.equal(asked,4);
+    assert.equal(calls,0);
+    // This fixture has no Python installation. No valid receipt can be published.
+    const result=await runEngineering(f.root,{input:'draft.png',authorizeWrite:true});
+    assert.equal(result.ok,false);
+    assert.deepEqual(await readFile(join(result.runDirectory,'source.png')),await readFile(join(f.root,'draft.png')));
+    await assert.rejects(readFile(join(result.runDirectory,'manifest.json')));
+  } finally { await chat.dispose(); await f.cleanup(); }
+});
 
 test('interactive selections, references, paths, sessions and checkpoints never invent CAD execution', async () => {
   const f = await setup(); let dispatched = 0;

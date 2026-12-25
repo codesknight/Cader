@@ -1,5 +1,36 @@
 # Cader CLI User Guide
 
+## P3.22 (2026-12-25) · Read drawings and edit a copy
+
+Supply the original DXF or DWG when available. Run `uv sync --project cader-mcp --locked --group corpus --extra vision` from the repository root. Processing is local without paid model calls. DWG input and `--save-dwg` launch AutoCAD 2026 Core Console on Windows. Use trusted files only. Select one regular local file up to 256 MiB with a matching extension and signature.
+
+```powershell
+pnpm cader drawing --input "sheet.dxf" --permissions workspace-write
+pnpm cader drawing --input "sheet.pdf" --page 2 --permissions workspace-write
+pnpm cader drawing --input "sheet.dxf" --edits plan.json --network nets.json --permissions workspace-write
+pnpm live-smoke --engineering "sheet.dwg" --authorize-write --edits plan.json
+```
+
+Use explicit `workspace-write` or `full-access` with `drawing`. For integration runs use `live-smoke --engineering <file> --authorize-write`. Both accept optional `--edits`, `--network`, `--page` and `--save-dwg`. In chat use `/drawing "sheet.dxf"` or `parse "sheet.dxf"` to create a copy. The default ask mode prompts. Read-only mode and a frozen workspace block the operation. The current drawing and original file remain untouched. The existing `/open` reference workflow stays separate.
+
+- Unedited DXF imports retain every original byte. DWG imports export the database from an isolated copy. Blocks and attached attributes retain handle links. DWG edits also save and reopen a new DWG. Other inputs require `--save-dwg` for DWG output. AutoCAD must open a DWG before external dependencies can be checked. Active external references stop the export.
+- Vector PDF pages use text, lines and curves. Mixed pages mask decoded labels before local OCR of embedded image regions. Outlined lettering retains paths with separate OCR proposals. Scans, PNG and JPEG use pixel reconstruction. All pages run by default. For documents over 50 pages select one with one-based `--page`. Paper millimetres and pixels do not establish model dimensions. Check substituted fonts, overlapping objects, fills and scale.
+- Find `manifest.json` under the returned `runDirectory`. It binds source and output digests. Inspect `drawing.entities` in `sheet-N/model.json` for `handle`, `type`, `layer`, `geometry` and `editable`. Each sheet contains `drawing.dxf` and optionally `dwg-save/result.dwg`. For PDF or image edits, use that DXF as the new input with its `backing.sha256`. Review `route.review` and `route.warnings` locally. No automatic vision upload occurs.
+
+Use workspace UTF-8 JSON files for edits and independent network checks on DXF/DWG only. Replace the example digest, handles, raw text and coordinates with values for your input. Each handle accepts one permitted operation. Use plain text replacements or a translation from the current `anchor` in drawing units. Locked layers, complex formatting, shared definition content, stale values and unsupported operations are blocked. AC1015 drawings with missing arrow blocks may use a restricted group-value replacement for simple TEXT and ATTRIB only.
+
+```json
+{"sha256":"64 lowercase hex characters","edits":[{"handle":"3A","expected":"QF-1","text":"QF-2"},{"handle":"40","expected":[10,20,0],"move":[2,0,0]}]}
+```
+
+The optional network file specifies offsets from block base points and independent groups of insertion handles and port names. Checks cover model-space LINE and straight open LWPOLYLINE wires on named layers. Endpoint contacts and T connections join. Internal crossings require explicit WCS junctions. Unresolved inserts, open ends, missing and extra connections block acceptance.
+
+```json
+{"sha256":"64 lowercase hex characters","wire_layers":["WIRE"],"block_ports":{"T":{"p":[0,0]}},"expected_nets":[["31:p","33:p"]],"junctions":[]}
+```
+
+Success exits 0. Invalid arguments or missing authorization return nonzero. On `ENGINEERING_UNVERIFIED`, check private `stderr.log`, `failure.json`, existing receipts and, where applicable, `sheet-N/network-failure.json` or `network-reopened.json`. Withhold incomplete artifacts and reconcile uncertain writes before retrying. A null `network_passed` means no netlist was supplied. Full engineering acceptance remains `engineering_verified: false`. See the [validation report](../development/2026-12-25-p322.md).
+
 ## P3.21 (2026-12-25) · Per-character fitting and reopened plots
 
 Chat redraw, `--vector-redraw` and `--sheet-series` use the same local batch engine under the existing permissions. Inspect `alignment` in the private `*.text.json` for decisions based on repeated codes, column ends and cell margins. With matching font measurements, up to 320 disjoint areas can participate in one baseline and up to ten layout plots, superseding the six layout trials described below.

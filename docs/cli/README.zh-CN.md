@@ -1,5 +1,36 @@
 # Cader CLI 使用手册
 
+## P3.22 (2026-12-25) · 解析原图与编辑副本
+
+已有 DXF 或 DWG 时优先提供原件。仓库根目录用 `uv sync --project cader-mcp --locked --group corpus --extra vision` 准备 Python 环境。下列命令在本机处理，没有付费模型请求。DWG 读写和 `--save-dwg` 会启动 Windows AutoCAD 2026 Core Console，只应使用可信文件。输入为单个本地常规文件，最大 256 MiB，扩展名与文件头必须一致。
+
+```powershell
+pnpm cader drawing --input "sheet.dxf" --permissions workspace-write
+pnpm cader drawing --input "sheet.pdf" --page 2 --permissions workspace-write
+pnpm cader drawing --input "sheet.dxf" --edits plan.json --network nets.json --permissions workspace-write
+pnpm live-smoke --engineering "sheet.dwg" --authorize-write --edits plan.json
+```
+
+`drawing` 必须显式选 `workspace-write` 或 `full-access`。实机核验入口用 `live-smoke --engineering <文件> --authorize-write`。两者均支持可选项 `--edits`、`--network`、`--page` 和 `--save-dwg`。对话中可输入 `/drawing "sheet.dxf"` 或 `解析图纸 "sheet.dxf"` 新建副本。默认 ask 先确认，只读模式和冻结工作区拒绝。此入口不在当前 AutoCAD 文档中打开或覆盖原件，`/open` 继续用于原有引用流程。
+
+- DXF 直接读库，无修改时逐字节复制。DWG 从隔离副本导出数据库，附加属性与块内实体保留句柄关联。编辑 DWG 会自动另存并复开。其他输入加 `--save-dwg` 才额外生成 DWG。AutoCAD 打开 DWG 后才能检查其外部依赖，含活动外参的导出会停止。
+- 矢量 PDF 提取文字、线和曲线。混合页对嵌图区域调用本机 OCR 并遮挡已读文字。轮廓字保留线条，识别建议单独存放。扫描页、PNG 和 JPG/JPEG 走像素重建。PDF 默认处理全部页，超过 50 页用从 1 开始的 `--page` 指定单页。图纸毫米与像素都不代表实际工程尺寸。字体替代、重叠内容、填充和纸面比例需要复核。
+- 查看返回的 `runDirectory`。成功时 `manifest.json` 绑定源摘要与每页文件摘要。`sheet-N/model.json` 的 `drawing.entities` 含 `handle`、`type`、`layer`、`geometry`、`editable` 等字段。每页有 `drawing.dxf`，另存的 DWG 在 `dwg-save/result.dwg`。图片或 PDF 要继续编辑时，以上一步的 DXF 为新输入，绑定 `backing.sha256`。模糊处查 `route.review` 和 `route.warnings`，不自动上传视觉服务。
+
+编辑和网表文件均为工作区内 UTF-8 JSON，只用于 DXF/DWG。下例的摘要、句柄、原文及坐标须从当前输入的索引替换。每个句柄只允许一个操作。新文字为简单纯文本。平移按当前 `anchor` 和同单位增量执行。锁定层、复杂格式、块定义内文字、未确认旧值及不支持的操作会拒绝。旧式 AC1015 箭头缺块时，仅简单 TEXT 和 ATTRIB 可尝试原始组码替换。
+
+```json
+{"sha256":"源文件的64位小写摘要","edits":[{"handle":"3A","expected":"QF-1","text":"QF-2"},{"handle":"40","expected":[10,20,0],"move":[2,0,0]}]}
+```
+
+可选独立网表以块基点为端口偏移原点，按插入句柄和端口名分组。仅核对模型空间指定图层的 LINE 与无弧开放 LWPOLYLINE。端点接触、T 接连通，内部交叉仅按显式 WCS 结点连通。未知插入、悬空或漏接误接都会阻止通过。
+
+```json
+{"sha256":"源文件的64位小写摘要","wire_layers":["WIRE"],"block_ports":{"T":{"p":[0,0]}},"expected_nets":[["31:p","33:p"]],"junctions":[]}
+```
+
+成功退出为 0。无效参数或未授权返回非零。`ENGINEERING_UNVERIFIED` 时检查私有目录的 `stderr.log`、`failure.json` 和已有回执。有网络差异时查 `sheet-N/network-failure.json` 或 `network-reopened.json`。不要将残留文件直接交付或重复执行未确认的写入。`network_passed: null` 表示未提供网表。`engineering_verified: false` 表示尚未验收完整工程。[验证与限制](../development/2026-12-25-p322.md)
+
 ## P3.21 (2026-12-25) · 逐字排版与复开验收
 
 对话重绘、`--vector-redraw` 和 `--sheet-series` 复用同一个本机批次执行器，授权方式保持不变。先用列位置、重复编号和同格留白复核工程锚点。查看私有 `*.text.json` 的 `alignment`。原生打印阶段在有本地字体度量时最多选择 320 个互不相交的区域，增加一次基准试印和最多十次候选试印。下面 P3.20 的六次上限已更新。

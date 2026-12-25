@@ -147,3 +147,4 @@ export {isSourceLabelHypothesisRefusal} from './source-label-query-refusal.js';
 export {recordSourceFidelityConfirmation,loadSourceFidelityConfirmations,assertSourceFidelityConfirmation,activeSourceFidelityConfirmation,sourceFidelityDescription}from'./source-fidelity-confirmation.js';
 
 export {runSheetOcr,parseOcrResponse,recognizeWindow} from './sheet-ocr.js';
+export { runEngineering } from './engineering.js';

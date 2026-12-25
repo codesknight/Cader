@@ -20,9 +20,11 @@ import { qualityTaskContext } from './quality.js';
 import { acceptQualityByUser,userReviewStatus,userReviewCandidate } from './quality-acceptance.js';
 import { taskIntent } from './task-intent.js';
 import { runVectorRedraw } from './vector-redraw.js';
+import { runEngineering } from './engineering.js';
 import { vectorIntent,importReferenceImage, referencedPaths, referenceOutput, wantsRedraw } from './reference-input.js';
 
 export const SLASH_COMMANDS = [
+  ['/drawing', '解析本地 DXF、DWG、PDF 或图片并建立可编辑副本'],
   ['/help', '命令与快捷键'], ['/open', '选择图片或DWG引用；CAD打开需后端能力'], ['/cd', '切换工作目录'],
   ['/status', '工作区与CAD状态'], ['/model', '查看或切换配置模型'], ['/mcp', 'list / use <配置> / tools / doctor / recover / barrier / resolve / off'],
   ['/skills', 'list / use <技能> / off'], ['/domain', '查看或切换专业'], ['/context', '上下文统计'],
@@ -236,6 +238,22 @@ export class InteractiveSession {
           else if (arg) return { text: '支持 /permissions read-only|ask|workspace-write|full-access 或 shell ask|deny。', error: true };
           return { text: `执行权限 ${this.state.permission} · Shell ${this.state.shell}\nCAD写入仅绑定本连接新建的工作图。Agent Shell有效策略：${this.state.shell === 'deny' ? 'deny（优先于full-access）' : this.state.permission === 'read-only' ? 'deny' : this.state.permission === 'full-access' ? 'automatic' : 'ask'}。` };
         }
+        case '/drawing': {
+          if (!arg) return {text:'/drawing <本地 DXF、DWG、PDF、JPG 或 PNG 路径>',error:true};
+          if (this.execution.facts().frozen || this.state.permission==='read-only')
+            return {text:'WRITE_DENIED · 工作区当前禁止创建绘图副本。',error:true};
+          const workspace=this.state.workspace;
+          const allowed=['workspace-write','full-access'].includes(this.state.permission) ||
+            (this.state.permission==='ask' &&
+              await callbacks.confirm?.(this.clean('解析本地文件并新建绘图副本（DWG 使用 AutoCAD） '+arg),workspace));
+          if (!allowed) return {text:'WRITE_DENIED · 尚未授权新建绘图副本。',error:true};
+          const result=await runEngineering(this.configRoot,{input:arg,workspace,authorizeWrite:true,signal:callbacks.signal});
+          await this.store.event(this.state,{kind:'engineering-import',ok:result.ok,run:basename(result.runDirectory)});
+          if(!result.ok)return {text:this.clean('解析或复核未通过，未自动重试。记录位于 '+result.runDirectory),error:true};
+          const lines=result.sheets.map(s=>s.directory+' · '+s.route.strategy+' · '+s.entities+
+            ' 条实体记录，含 '+s.text_entities+' 条文字或属性'+(s.route.review?'，需人工复核':''));
+          return {text:this.clean([...lines,'已生成 model.json 和 drawing.dxf，尚未验收电气逻辑。',result.runDirectory].join('\n')),error:false};
+        }
         case '/open': {
           if (!arg) return { text: '/open <本地JPG/PNG或工作区DWG路径>', error: true };
           const ref = await this.reference(arg);
@@ -269,6 +287,11 @@ export class InteractiveSession {
         case '/compact': return this.compact(callbacks);
       }
     }
+    // Only a complete import request can take this local route. Never extract paths
+    // from quoted conversations, questions or requests for in-place changes.
+    const drawing=line.match(/^(?:请)?(?:解析|导入|读取|import |parse )\s*(?:工程图|图纸)?\s*[:：]?\s*(?:"([^"\r\n]+)"|([^"\s]+))$/i);
+    const input=drawing?.[1] ?? drawing?.[2];
+    if(input && /\.(?:dxf|dwg|pdf|png|jpe?g)$/i.test(input))return this.dispatch('/drawing '+input,callbacks);
     return this.converse(line, callbacks);
   }
   private async compact(callbacks: ChatCallbacks): Promise<ChatReply> {

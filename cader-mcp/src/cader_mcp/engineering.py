@@ -1,0 +1,319 @@
+"""One local, source-bound pipeline for native drawings, PDF pages and raster plans."""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+from pathlib import Path
+
+SCHEMA = "cader.engineering.v1"
+FORMATS = {
+    ".dxf": "dxf",
+    ".dwg": "dwg",
+    ".pdf": "pdf",
+    ".png": "png",
+    ".jpg": "jpeg",
+    ".jpeg": "jpeg",
+}
+LIMIT = 256 << 20
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def write(path, value):
+    with path.open("x", encoding="utf8") as dest:
+        json.dump(value, dest, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
+
+
+def identify(path):
+    """Reject a disguised source. A decoder still validates the complete contents."""
+    if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= LIMIT:
+        raise ValueError("invalid source")
+    kind = FORMATS.get(path.suffix.lower())
+    with path.open("rb") as stream:
+        head = stream.read(16384)
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        actual = "png"
+    elif head.startswith(b"\xff\xd8\xff"):
+        actual = "jpeg"
+    elif head.startswith(b"%PDF-"):
+        actual = "pdf"
+    elif re.match(rb"AC10[0-9]{2}", head):
+        actual = "dwg"
+    elif head.startswith(b"AutoCAD Binary DXF\r\n\x1a\x00") or re.search(
+        rb"(?im)^[ \t]*0[ \t]*\r?\n[ \t]*SECTION[ \t]*\r?\n", head.removeprefix(b"\xef\xbb\xbf")
+    ):
+        actual = "dxf"
+    else:
+        raise ValueError("unknown header")
+    if kind != actual:
+        raise ValueError("signature mismatch")
+    return actual
+
+
+def patch(path, source_hash):
+    if path is None:
+        return None
+    if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= 1024**2:
+        raise ValueError("invalid edit plan")
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    if (
+        not isinstance(data, dict)
+        or set(data) != {"sha256", "edits"}
+        or data["sha256"] != source_hash
+        or not isinstance(data["edits"], list)
+        or not 1 <= len(data["edits"]) <= 1000
+    ):
+        raise ValueError("edits must bind this input")
+    return data["edits"]
+
+
+def raster_dxf(image, directory):
+    from .sheet_workflow import run
+
+    metrics = run(image, directory)
+    if metrics["continuous"] != metrics["leads"]:
+        raise ValueError("lead continuity lost")
+    return directory / "final" / (metrics["id"] + ".dxf")
+
+
+def image_plan(source, folder):
+    from PIL import Image, ImageOps
+
+    image = folder / "pixels.png"
+    with Image.open(source) as view:
+        if view.width * view.height > 64_000_000 or getattr(view, "n_frames", 1) != 1:
+            raise ValueError("unsupported raster dimensions")
+        rgba = ImageOps.exif_transpose(view).convert("RGBA")
+        result = Image.new("RGB", rgba.size, "white")
+        result.paste(rgba, mask=rgba.getchannel("A"))
+        result.save(image)
+    path = raster_dxf(image, folder / "raster")
+    return path, dict(
+        strategy="raster",
+        ocr=True,
+        review=True,
+        units="pixel",
+        image_size=list(result.size),
+        coordinates="x right, y up, top-left origin",
+        warnings=["inferred_geometry"],
+    )
+
+
+def check_network(doc, file, source_hash):
+    from .native_connections import verify_connections
+
+    if file.is_symlink() or not file.is_file() or not 0 < file.stat().st_size <= 4 << 20:
+        raise ValueError("invalid network reference")
+    params = json.loads(file.read_text(encoding="utf-8-sig"))
+    if not isinstance(params, dict) or params.pop("sha256", None) != source_hash:
+        raise ValueError("reference must bind this input")
+    return verify_connections(doc, **params)
+
+
+def page_model(path, folder, source, route, audit, save_dwg, network):
+    """Keep exact DXF bindings alongside the common query/edit index."""
+    from .native_dxf import describe
+    from .native_index import load_for_index
+
+    doc, read_only = load_for_index(path)
+    data = describe(doc)
+    if read_only:
+        if save_dwg or audit["edits"]:
+            raise ValueError("index-only fallback")
+        route["warnings"].append("empty_orphan_project_index_only")
+        for entity in data["entities"]:
+            entity["editable"] = []
+    if not isinstance(data["entities"], list) or not data["entities"]:
+        raise ValueError("no engineering entities")
+    if "units" not in route:
+        route["units"] = "drawing"
+    route["insunits"] = int(doc.header.get("$INSUNITS", 0))
+    count = len(data["entities"])
+    texts = sum(t.get("type") in {"TEXT", "MTEXT", "ATTDEF", "ATTRIB"} for t in data["entities"])
+    if route["strategy"] == "native":
+        if data["unsupported"]:
+            route["warnings"].append("opaque_entities")
+        if any(e.get("unresolved") for e in data["entities"]):
+            route["warnings"].append("unresolved_reference")
+        if any(k in data["counts"] for k in ("IMAGE", "PDFUNDERLAY", "OLE2FRAME")):
+            route["warnings"].append("embedded_content_needs_visual_review")
+        if not texts:
+            route["warnings"].append("no_native_labels_check_outlines_or_underlays")
+        route["review"] = bool(route["warnings"])
+    passed = None
+    if network:
+        audit["network"] = check_network(doc, network, source["sha256"])
+        passed = audit["network"]["passed"]
+        if not passed:
+            write(folder / "network-failure.json", audit["network"])
+            raise ValueError("reference network mismatch")
+    drawing_hash = digest(path)
+    payload = dict(
+        schema=SCHEMA,
+        source=source,
+        route=route,
+        backing=dict(file="drawing.dxf", sha256=drawing_hash),
+        drawing=data,
+        verification=audit,
+    )
+    write(folder / "model.json", payload)
+    del data, doc, payload
+    dwg = None
+    if save_dwg:
+        from .native_dwg import save_copy
+
+        dwg = save_copy(path, folder)
+        if network:
+            reopened, limited = load_for_index(dwg.parent / "dwg-read/database.dxf")
+            verdict = check_network(reopened, network, source["sha256"])
+            write(folder / "network-reopened.json", verdict)
+            if limited or not verdict["passed"]:
+                raise ValueError("reopened DWG network mismatch")
+    if digest(path) != drawing_hash:
+        raise ValueError("changed backing file")
+    return dict(
+        directory=folder.name,
+        entities=count,
+        text_entities=texts,
+        network_passed=passed,
+        model_sha256=digest(folder / "model.json"),
+        dxf_sha256=drawing_hash,
+        dwg_sha256=digest(dwg) if dwg else None,
+        route=route,
+    )
+
+
+def build(
+    source, folder, expected, *, edits=None, network=None, page=None, autocad=False, save_dwg=False
+):
+    """Source is a private immutable snapshot. Never write to a supplied source path."""
+    kind = identify(source)
+    if digest(source) != expected:
+        raise ValueError("source changed")
+    if not autocad and (kind == "dwg" or save_dwg):
+        raise ValueError("AutoCAD authorization required")
+    if page is not None and (kind != "pdf" or type(page) is not int or page < 1):
+        raise ValueError("invalid PDF page")
+    if (edits or network) and kind not in ("dxf", "dwg"):
+        raise ValueError("edit the verified DXF for inferred input")
+    operations = patch(edits, expected)
+    meta = dict(format=kind, sha256=expected)
+    results = []
+
+    def produce(index, material, route, native=False):
+        dest = folder / f"sheet-{index}"
+        dest.mkdir()
+        target = dest / "drawing.dxf"
+        if native and operations:
+            from .native_dxf import native_copy
+
+            result = native_copy(material, target, operations)
+            if not result["verified"] or result["sha256"] != digest(target):
+                raise ValueError("native roundtrip unverified")
+        else:
+            # Keep the original DXF byte for byte on a read, including opaque custom objects.
+            # DWG export and PDF/raster reconstruction already produced a new DXF.
+            shutil.copyfile(material, target)
+            if digest(target) != digest(material):
+                raise ValueError("drawing changed during import")
+            result = dict(
+                method={"dxf": "exact_copy", "dwg": "autocad_export"}.get(kind, "generated"),
+                edits=0,
+                sha256=digest(target),
+            )
+        item = page_model(
+            target,
+            dest,
+            meta,
+            route,
+            result,
+            save_dwg or (kind == "dwg" and bool(operations)),
+            network,
+        )
+        results.append(item)
+
+    if kind in ("dwg", "dxf"):
+        material = source
+        if kind == "dwg":
+            from .native_dwg import extract
+
+            material = extract(source, folder)
+        produce(1, material, dict(strategy="native", ocr=False, review=False, warnings=[]), True)
+    elif kind == "pdf":
+        from .engineering_pdf import convert
+
+        for index, path, route in convert(source, folder, page):
+            produce(index, path, route)
+    else:
+        produce(1, *image_plan(source, folder))
+    if not results or digest(source) != expected:
+        raise ValueError("unverified run")
+    report = dict(
+        schema=SCHEMA,
+        source=meta,
+        original_unchanged=True,
+        sheets=results,
+        edits=len(operations or []),
+        engineering_verified=False,
+    )
+    write(folder / "manifest.json", report)
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("digest")
+    parser.add_argument("--authorize-write", action="store_true", required=True)
+    parser.add_argument("--autocad", action="store_true")
+    parser.add_argument("--save-dwg", action="store_true")
+    parser.add_argument("--edits", action="store_true")
+    parser.add_argument("--network", action="store_true")
+    parser.add_argument("--page", type=int)
+    args = parser.parse_args()
+    root = (Path.cwd() / ".cader/runs").resolve(strict=True)
+    folder = args.directory.resolve(strict=True)
+    if (
+        not root.is_relative_to(Path.cwd().resolve())
+        or folder.parent != root
+        or not re.fullmatch(r"engineering-[a-f0-9-]{36}", folder.name)
+        or not re.fullmatch("[a-f0-9]{64}", args.digest)
+        or (args.autocad and os.name != "nt")
+    ):
+        raise ValueError("invalid run")
+    items = list(folder.glob("source.*"))
+    if len(items) != 1 or items[0].resolve().parent != folder:
+        raise ValueError("invalid source binding")
+    edits = folder / "edits.json" if args.edits else None
+    network = folder / "network.json" if args.network else None
+    if any(file and file.resolve().parent != folder for file in (edits, network)):
+        raise ValueError("invalid reference binding")
+    with (folder / "claim.json").open("x") as f:
+        json.dump({"source": args.digest, "autocad": args.autocad}, f)
+    try:
+        build(
+            items[0],
+            folder,
+            args.digest,
+            edits=edits,
+            network=network,
+            page=args.page,
+            autocad=args.autocad,
+            save_dwg=args.save_dwg,
+        )
+    except Exception as err:
+        write(
+            folder / "failure.json",
+            dict(stage="native-import", error=type(err).__name__, retry=False),
+        )
+        raise
+
+
+if __name__ == "__main__":
+    main()

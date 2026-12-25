@@ -10,6 +10,7 @@ corpus = [
     "ezdxf==1.4.4",
     "fonttools>=4,<5",
     "numpy>=2,<3",
+    "pdfplumber>=0.11,<0.12",
     "pillow>=13,<14",
 ]
 dev = ["pytest>=8,<10", "ruff>=0.11,<1", "pillow>=13,<14"]

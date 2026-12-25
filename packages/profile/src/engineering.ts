@@ -1,0 +1,115 @@
+import { spawn } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { constants, createReadStream } from 'node:fs';
+import { copyFile, lstat, mkdir, open, readFile, realpath } from 'node:fs/promises';
+import { extname, join, parse, resolve } from 'node:path';
+import { workspacePath } from '@cader/config';
+import { privateDirectory } from './session-store.js';
+
+interface ImportOptions {
+  input: string;
+  authorizeWrite: boolean;
+  workspace?: string;
+  edits?: string;
+  network?: string;
+  saveDwg?: boolean;
+  page?: number;
+  signal?: AbortSignal;
+}
+
+async function hash(path: string) {
+  const sum = createHash('sha256');
+  for await (const chunk of createReadStream(path)) sum.update(chunk);
+  return sum.digest('hex');
+}
+
+async function localFile(path: string, max: number) {
+  if (/^[/\\]{2}/.test(path) || path.slice(parse(path).root.length).includes(':'))
+    throw Error('INVALID_LOCAL_FILE');
+  const info = await lstat(path);
+  const canonical = await realpath(path);
+  if (!info.isFile() || !info.size || info.size > max ||
+      (process.platform === 'win32' ? canonical.toLowerCase() !== path.toLowerCase() : canonical !== path))
+    throw Error('INVALID_LOCAL_FILE');
+  return path;
+}
+
+async function snapshot(path: string, target: string) {
+  const expected = await hash(path);
+  await copyFile(path, target, constants.COPYFILE_EXCL);
+  if (await hash(target) !== expected) throw Error('SOURCE_CHANGED');
+  return expected;
+}
+
+async function invoke(root: string, workspace: string, dir: string, args: string[], signal?: AbortSignal) {
+  const python = resolve(root, 'cader-mcp/.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/KEY|TOKEN|SECRET|PASSWORD/i.test(k)));
+  const log = await open(join(dir, 'stderr.log'), 'wx', 0o600);
+  try {
+    return await new Promise<boolean>((done) => {
+      const child = spawn(python, ['-I', '-m', 'cader_mcp.engineering', dir, ...args], {
+        cwd:workspace, windowsHide:true, stdio:['ignore','ignore',log.fd], env, signal,
+      });
+      child.once('error', () => done(false));
+      child.once('close', code => done(code === 0));
+    });
+  } finally { await log.close(); }
+}
+
+interface Sheet {
+  directory: string; dxf_sha256: string; model_sha256: string; dwg_sha256: string | null;
+  network_passed: boolean | null;
+  entities: number; text_entities: number; route: {strategy: string; ocr: boolean; review: boolean};
+}
+
+// Never trust a process exit alone. Bind the receipt to this request and the exact artifacts.
+export async function runEngineering(root: string, opts: ImportOptions) {
+  if (opts.authorizeWrite !== true || opts.signal?.aborted) throw Error('WRITE_DENIED');
+  const workspace = await realpath(opts.workspace ?? root);
+  const ext = extname(opts.input).toLowerCase();
+  if (!['.dxf','.dwg','.pdf','.png','.jpg','.jpeg'].includes(ext) ||
+      (opts.page !== undefined && (ext !== '.pdf' || !Number.isSafeInteger(opts.page) || opts.page < 1)) ||
+      ((opts.edits || opts.network) && !['.dxf','.dwg'].includes(ext))) throw Error('USAGE_ERROR');
+  const autocad = ext === '.dwg' || opts.saveDwg;
+  if (autocad && process.platform !== 'win32') throw Error('AUTOCAD_REQUIRED');
+  const input = await localFile(resolve(workspace, opts.input), 256 << 20);
+  const plan = opts.edits ? await localFile(await workspacePath(workspace,opts.edits), 1 << 20) : undefined;
+  const net = opts.network ? await localFile(await workspacePath(workspace,opts.network), 4 << 20) : undefined;
+  const dir = join(await privateDirectory(workspace,'runs'), 'engineering-' + randomUUID());
+  await mkdir(dir,{mode:0o700});
+  const source = join(dir,'source' + ext);
+  const digest = await snapshot(input,source);
+  const planPath = join(dir,'edits.json');
+  const planHash = plan && await snapshot(plan,planPath);
+  const netPath = join(dir,'network.json');
+  const netHash = net && await snapshot(net,netPath);
+  const args = [digest,'--authorize-write', ...(autocad ? ['--autocad'] : []),
+    ...(opts.saveDwg ? ['--save-dwg'] : []), ...(plan ? ['--edits'] : []),
+    ...(net ? ['--network'] : []), ...(opts.page ? ['--page',String(opts.page)] : [])];
+  try {
+    if (!(await invoke(root,workspace,dir,args,opts.signal))) throw Error();
+    const report = JSON.parse(await readFile(join(dir,'manifest.json'),'utf8'));
+    if (report.schema !== 'cader.engineering.v1' || report.source?.sha256 !== digest ||
+        report.original_unchanged !== true || !Array.isArray(report.sheets) || report.sheets.length < 1 ||
+        !!plan !== (report.edits > 0) || await hash(input) !== digest || await hash(source) !== digest ||
+        (net && (await hash(net) !== netHash || await hash(netPath) !== netHash)) ||
+        (plan && (await hash(plan) !== planHash || await hash(planPath) !== planHash))) throw Error();
+    const seen = new Set<string>();
+    for (const sheet of report.sheets as Sheet[]) {
+      if (!/^sheet-[1-9]\d*$/.test(sheet.directory) || seen.has(sheet.directory) ||
+          (opts.page && sheet.directory !== 'sheet-' + opts.page) ||
+          sheet.network_passed !== (net ? true : null) ||
+          !!sheet.dwg_sha256 !== !!(opts.saveDwg || ext === '.dwg' && plan)) throw Error();
+      seen.add(sheet.directory);
+      const folder = join(dir,sheet.directory);
+      for (const [name,sha] of [['model.json',sheet.model_sha256],['drawing.dxf',sheet.dxf_sha256],
+          ['dwg-save/result.dwg',sheet.dwg_sha256]] as const) {
+        if (sha !== null && await hash(await workspacePath(folder,name)) !== sha) throw Error();
+        if (sha === null && name !== 'dwg-save/result.dwg') throw Error();
+      }
+    }
+    return {...report as {sheets: Sheet[]; edits: number},ok:true as const, runDirectory:dir};
+  } catch {
+    return {ok:false as const, runDirectory:dir, error:'ENGINEERING_UNVERIFIED', retry:false};
+  }
+}

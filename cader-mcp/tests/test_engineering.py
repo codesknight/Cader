@@ -1,0 +1,259 @@
+"""No live CAD, private fonts, recognition model or external service."""
+
+import json
+
+import pytest
+
+from cader_mcp import engineering as eng
+
+ezdxf = pytest.importorskip("ezdxf")
+pytest.importorskip("pdfplumber")
+
+
+def example(path):
+    doc = ezdxf.new("R2010", units=4)
+    doc.modelspace().add_line((2, 3), (25, 30))
+    text = doc.modelspace().add_text("QF1", dxfattribs={"insert": (11, 20)})
+    doc.saveas(path)
+    return text.dxf.handle
+
+
+def tiny_pdf(path, mixed=False):
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Count 2 /Kids [3 0 R 7 0 R] >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 360 240] /Resources "
+        b"<< /Font << /F1 4 0 R >> /XObject << /Im 6 0 R >> >> /Contents 5 0 R >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    content = (
+        b"BT /F1 18 Tf 1 0 0 1 24 190 Tm (QF-12) Tj "
+        b"0 1 -1 0 245 40 Tm (K12) Tj ET\n"
+        b"24 160 m 170 160 l S 24 50 120 70 re S 50 45 m 78 5 90 7 140 45 c S\n"
+    )
+    if mixed:
+        content += b"q 45 0 0 30 280 110 cm /Im Do Q\n"
+    objects += [
+        b"<< /Length %d >>\nstream\n" % len(content) + content + b"endstream",
+        b"<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /BitsPerComponent 8 "
+        b"/ColorSpace /DeviceGray /Length 4 >>\nstream\n\x00\xff\xff\x00\nendstream",
+    ]
+    objects.append(objects[2])
+    buf = b"%PDF-1.4\n"
+    offsets = []
+    for i, item in enumerate(objects, 1):
+        offsets.append(len(buf))
+        buf += b"%d 0 obj\n" % i + item + b"\nendobj\n"
+    xref = len(buf)
+    buf += b"xref\n0 8\n0000000000 65535 f \n"
+    for off in offsets:
+        buf += b"%010d 00000 n \n" % off
+    buf += b"trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % xref
+    path.write_bytes(buf)
+
+
+def run(tmp_path, source, **options):
+    root = tmp_path / "run"
+    root.mkdir(exist_ok=True)
+    return eng.build(source, root, eng.digest(source), **options)
+
+
+def test_index_and_native_edit(tmp_path):
+    f = tmp_path / "in.dxf"
+    h = example(f)
+    sha = eng.digest(f)
+    plan = tmp_path / "edits.json"
+    eng.write(plan, dict(sha256=sha, edits=[dict(handle=h, expected="QF1", text="断路器")]))
+    result = run(tmp_path, f, edits=plan)
+    assert eng.digest(f) == sha and result["edits"] == 1
+    sheet = result["sheets"][0]
+    assert not sheet["route"]["ocr"] and sheet["text_entities"] == 1
+    root = tmp_path / "run" / sheet["directory"]
+    model = json.loads((root / "model.json").read_bytes())
+    assert model["drawing"]["entities"][-1]["text"] == "断路器"
+    assert model["source"]["sha256"] == sha
+    assert eng.digest(root / "drawing.dxf") == sheet["dxf_sha256"] == model["backing"]["sha256"]
+    assert not result["engineering_verified"]
+    with pytest.raises(FileExistsError):
+        run(tmp_path, f)
+
+
+def test_signatures_and_outdated_plans(tmp_path):
+    f = tmp_path / "in.dxf"
+    f.write_bytes(b"AC1032")
+    with pytest.raises(ValueError, match="signature"):
+        eng.identify(f)
+    example(f)
+    with pytest.raises(ValueError, match="source changed"):
+        eng.build(f, tmp_path, "f" * 64)
+    plan = tmp_path / "changes.json"
+    eng.write(plan, dict(sha256="0" * 64, edits=[{}]))
+    with pytest.raises(ValueError, match="bind"):
+        run(tmp_path, f, edits=plan)
+    with pytest.raises(ValueError, match="authorization"):
+        run(tmp_path, f, save_dwg=True)
+    assert not (tmp_path / "run" / "manifest.json").exists()
+
+
+def test_small_text_probe_assigns_geometry_once_before_comparing_content():
+    from cader_mcp.small_text_probe import measure
+
+    labels = [
+        dict(anchor=[10, 10], rotation=0, height=h, value=t)
+        for h, t in [(14, "QF"), (14, "KF"), (15, "QF")]
+    ]
+    window = dict(box=[9, 8, 26, 20], rotation=0, binary=["KF", 0.99], grayscale=["KF", 0.99])
+    score = measure(dict(labels=labels, transform=[1, 0, 20]), [window], {0: ("strict", 1)})
+    assert score["reference"] == 2 and score["strict"] == 1
+    assert score["paired_window"] == score["agreement"] == 1
+    assert score["agreement_exact"] == score["binary_exact"] == 0
+
+
+def network_fixture(folder):
+    src = folder / "wire.dxf"
+    doc = ezdxf.new("R2010", units=4)
+    doc.layers.add("WIRE")
+    doc.blocks.new("T").add_circle((0, 0), 0.25)
+    msp = doc.modelspace()
+    msp.add_line((0, 0), (20, 0), dxfattribs={"layer": "WIRE"})
+    ids = [msp.add_blockref("T", (x, 0)).dxf.handle + ":p" for x in (0, 20)]
+    text = msp.add_text("QF-1", dxfattribs={"height": 2, "insert": (1, 3)})
+    doc.saveas(src)
+    sha = eng.digest(src)
+    spec = dict(
+        sha256=sha, wire_layers=["WIRE"], block_ports={"T": {"p": [0, 0]}}, expected_nets=[ids]
+    )
+    eng.write(folder / "nets.json", spec)
+    eng.write(folder / "wrong.json", dict(spec, expected_nets=[[i] for i in ids]))
+    eng.write(
+        folder / "plan.json",
+        dict(sha256=sha, edits=[dict(handle=text.dxf.handle, expected="QF-1", text="QF-2")]),
+    )
+    return src
+
+
+@pytest.mark.parametrize("ok", [True, False])
+def test_explicit_network_gates_publication(tmp_path, ok):
+    src = network_fixture(tmp_path)
+    folder = tmp_path / "run"
+    if ok:
+        result = run(tmp_path, src, network=tmp_path / "nets.json", edits=tmp_path / "plan.json")
+        assert result["sheets"][0]["network_passed"]
+        assert result["edits"] == 1
+        assert not result["engineering_verified"]
+    else:
+        with pytest.raises(ValueError, match="network mismatch"):
+            run(tmp_path, src, network=tmp_path / "wrong.json", edits=tmp_path / "plan.json")
+        assert not (folder / "manifest.json").exists()
+        failure = json.loads((folder / "sheet-1/network-failure.json").read_bytes())
+        assert failure["false_pair_count"] == 1
+
+
+def test_network_is_rechecked_on_reopened_dwg(tmp_path, monkeypatch):
+    from cader_mcp import native_dwg
+
+    def disconnected_copy(path, folder):
+        doc = ezdxf.readfile(path)
+        doc.modelspace().query("LINE").first.dxf.end = (12, 0)
+        work = folder / "dwg-save"
+        (work / "dwg-read").mkdir(parents=True)
+        doc.saveas(work / "dwg-read" / "database.dxf")
+        return work / "result.dwg"
+
+    monkeypatch.setattr(native_dwg, "save_copy", disconnected_copy)
+    src = network_fixture(tmp_path)
+    with pytest.raises(ValueError, match="reopened DWG network mismatch"):
+        run(tmp_path, src, network=tmp_path / "nets.json", autocad=True, save_dwg=True)
+    verdict = json.loads((tmp_path / "run/sheet-1/network-reopened.json").read_bytes())
+    assert verdict["missed_pair_count"] == 1
+    assert not (tmp_path / "run/manifest.json").exists()
+
+
+def test_index_only_cannot_be_converted_or_edited(tmp_path, monkeypatch):
+    from cader_mcp import native_index
+
+    src = tmp_path / "readonly.dxf"
+    example(src)
+    monkeypatch.setattr(native_index, "load_for_index", lambda p: (ezdxf.readfile(p), True))
+    result = run(tmp_path, src)
+    assert result["sheets"][0]["route"]["review"]
+    assert result["sheets"][0]["dxf_sha256"] == eng.digest(src)
+    model = json.loads((tmp_path / "run/sheet-1/model.json").read_bytes())
+    assert all(not e["editable"] for e in model["drawing"]["entities"])
+    dest = tmp_path / "other"
+    dest.mkdir()
+    with pytest.raises(ValueError, match="index-only"):
+        eng.build(src, dest, eng.digest(src), save_dwg=True, autocad=True)
+
+
+def test_dwg_extraction_is_bound(tmp_path, monkeypatch):
+    from cader_mcp import native_dwg
+
+    source = tmp_path / "drawing.dwg"
+    source.write_bytes(b"AC1032stub")
+
+    def mock(path, folder):
+        assert path == source
+        file = folder / "stub.dxf"
+        example(file)
+        return file
+
+    monkeypatch.setattr(native_dwg, "extract", mock)
+    with pytest.raises(ValueError, match="authorization"):
+        run(tmp_path, source)
+    result = run(tmp_path, source, autocad=True)
+    assert result["source"]["format"] == "dwg"
+    assert result["sheets"][0]["route"]["strategy"] == "native"
+
+
+def test_vector_pages(tmp_path):
+    f = tmp_path / "source.pdf"
+    tiny_pdf(f)
+    report = run(tmp_path, f)
+    assert len(report["sheets"]) == 2
+    sheet = report["sheets"][0]
+    assert not sheet["route"]["ocr"]
+    assert sheet["route"]["units"] == "mm"
+    doc = ezdxf.readfile(tmp_path / "run/sheet-1/drawing.dxf")
+    model = doc.modelspace()
+    texts = {e.dxf.text: e for e in model.query("TEXT")}
+    assert texts["QF-12"].dxf.insert.isclose((24 * 25.4 / 72, 190 * 25.4 / 72, 0))
+    assert texts["K12"].dxf.rotation == pytest.approx(90)
+    assert len(model.query("LINE")) == 5
+    assert len(model.query("SPLINE")) == 1
+    assert model.query("LINE").first.dxf.start.isclose((24 * 25.4 / 72, 160 * 25.4 / 72, 0))
+    with pytest.raises(ValueError, match="outside"):
+        run(tmp_path, f, page=3)
+
+
+@pytest.mark.parametrize("kind", ["scan", "mixed", "jpeg"])
+def test_raster_import(tmp_path, monkeypatch, kind):
+    from PIL import Image
+
+    from cader_mcp import engineering_pdf
+
+    f = tmp_path / ("in.jpeg" if kind == "jpeg" else "in.pdf")
+    if kind == "mixed":
+        tiny_pdf(f, mixed=True)
+    else:
+        Image.new("RGB", (360, 240), "grey").save(f)
+
+    def mock(image, folder):
+        with Image.open(image) as pixels:
+            if kind == "mixed":
+                assert pixels.crop((55, 85, 300, 210)).convert("L").getextrema() == (255, 255)
+        folder.mkdir()
+        path = folder / "predicted.dxf"
+        example(path)
+        return path
+
+    monkeypatch.setattr(eng, "raster_dxf", mock)
+    monkeypatch.setattr(engineering_pdf, "raster_dxf", mock)
+    report = run(tmp_path, f, page=2 if kind == "mixed" else None)
+    assert len(report["sheets"]) == 1
+    item = report["sheets"][0]
+    assert item["route"]["ocr"] and item["route"]["review"]
+    assert (
+        item["route"]["strategy"] == dict(scan="pdf-raster", mixed="pdf-mixed", jpeg="raster")[kind]
+    )
+    assert item["text_entities"] == (3 if kind == "mixed" else 1)
