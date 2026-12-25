@@ -44,6 +44,7 @@ async function existingBatch(workspace:string,existing:string,dir:string,digest:
   for(const file of ['dispatch.json','native/report.json','native/result.dwg','native/proof.png'])
     await copy(join(completed,file),file);
   const report=receiptSchema.parse(JSON.parse((await readFile(join(dir,'native/report.json'))).toString()));
+  if(report.content)await copy(join(completed,'native/content.json'),'native/content.json');
   if(report.typeset){
     for(const file of ['native/typeset.json','native/changes.json'])
       await copy(join(completed,file),file);
@@ -61,6 +62,8 @@ const receiptSchema=z.object({
   verified_entities:count.positive(),verified_blocks:count,counts:z.record(z.string(),count),
   redraw_passes:z.literal(1),correction_passes:z.literal(1),before:score,after:score,
   proposed:count,corrected:count,retained:count,local_verified:z.boolean(),
+  content:z.object({total:count,supported:count,conflict:count,fragment:count,uncertain:count,
+    sha256:z.string().regex(/^[0-9a-f]{64}$/)}).strict().optional(),
   typeset:z.object({verified:z.literal(true),outside_pixels:z.literal(0),accepted:count.max(320),
     retained:count.max(320),typeset_sha256:z.string(),changes_sha256:z.string()}).optional()
 });
@@ -140,6 +143,16 @@ export async function verifyBatch(dir:string,digest:string){
   }
   const dwg=await get('native/result.dwg');
   const proof=await get('native/proof.png');
+  if(report.content){
+    const raw=await get('native/content.json');
+    const states=['supported','fragment','conflict','uncertain'] as const;
+    const audit=z.object({source:z.literal(digest),batch:z.literal(hash(batch)),dwg:z.literal(hash(dwg)),
+      proof:z.literal(hash(proof)),decisions:z.array(z.enum(states)).max(150000)}).strict().parse(JSON.parse(raw.toString()));
+    const evidence=report.content;
+    if(hash(raw)!==evidence.sha256||evidence.total!==(counts.TEXT??0)+(counts.MTEXT??0)||
+       audit.decisions.length!==evidence.total||states.some(s=>audit.decisions.filter(t=>t===s).length!==evidence[s]))
+      throw Error('TEXT_EVIDENCE_MISMATCH');
+  }
   if(dispatch.source!==digest||dispatch.target!=='native'||dispatch.batch!==hash(batch)||
     report.batch_sha256!==dispatch.batch||rows.source.sha256!==digest||hash(await get('source.png'))!==digest||
     hash(dwg)!==report.dwg_sha256||!/^AC10\d\d/.test(dwg.subarray(0,6).toString())||
@@ -283,7 +296,10 @@ export async function runVectorRedraw(root:string,input:{image:string;authorizeW
     failure=stage==='batch'?'CHECK_PRIVATE_BATCH_NO_AUTOMATIC_RETRY':'VECTOR_'+stage.toUpperCase()+'_'+reason;
   }finally{await runtime?.dispose();}
   const ok=!!receipt&&receipt.local_verified&&!failure;
-  const quality=!input.reviewWindow&&ok&&!!review&&review.layout==='consistent'&&review.labels==='consistent'&&
+  const content=receipt?.content;
+  const contentSupported=!!content&&content.total>0&&content.total===content.supported&&
+    !content.conflict&&!content.fragment&&!content.uncertain;
+  const quality=!input.reviewWindow&&ok&&contentSupported&&!!review&&review.layout==='consistent'&&review.labels==='consistent'&&
     review.connections==='consistent'&&review.symbols==='consistent'&&
     receipt?.missing===0&&receipt.unexpected===0;
   const report={ok,runDirectory:dir,source:asset.sha256,mode:input.existing?'agent-review':input.localOnly?'local':'agent',

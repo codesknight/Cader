@@ -1552,3 +1552,11 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 ## 2026-12-25 · P3.25 局部矢量编辑与文字替换
 
 关联 [#52](https://github.com/codesknight/Cader/issues/52) · Milestone 3 · [实测报告](2026-12-25-p325.md)。`pnpm typecheck`、`pnpm test`（2,129 项）、`pnpm smoke` 通过。`uv run --project cader-mcp --no-sync` 分别执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`、`pytest -q cader-mcp/tests`（1,164 项）、`cader-mcp smoke` 均通过。首轮有 1 处 B905 和 1 个文件空格格式失败，修正后复跑通过。真实本机 OCR 和 CLI 试写 11 条，50 张离线重放无新增端口损失。显式 `pnpm live-smoke --sheet-series` 新建并复开 44 份 DWG，10 张中 7 张相对通过，严格内容仅确认 32/54。9 张原生混合编辑有 7 张通过回滚。无付费视觉、完整 DSH app 或新工程独立网表实测。证据在 `.cader/runs/p325-20261225/`。
+
+## 2026-12-25 · P3.26 文字可信写回与工程级无损编辑
+
+关联 [#53](https://github.com/codesknight/Cader/issues/53) · Milestone 3 · [实测报告](2026-12-25-p326.md)。
+
+`pnpm typecheck`、`pnpm test`（2,132 通过）、`pnpm smoke`、`uv run --project cader-mcp --no-sync ruff check cader-mcp`、`ruff format --check cader-mcp`（同一 uv 环境，310 文件）、`pytest -q cader-mcp/tests`（同环境 1,233 通过）及 `cader-mcp smoke` 通过。已将新夹具纳入 CI 的 corpus 和 vision 测试组。
+
+本机 P1 50 页离线回放与独立参考核对、3 张旧图真实复开打印、5 张存量 DWG 与独立构造网表实机测试、3 张新图经真实对话和视觉模型执行。盲测实机 3/3 回读，0/3 工程质量通过。详细命令、对照口径与局限见主报告及三个分项报告。

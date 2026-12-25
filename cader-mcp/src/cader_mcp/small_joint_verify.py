@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 
 from .corpus_benchmark import verify as verify_benchmark
-from .sheet_joint import evaluate
 from .sheet_series import manifest
 from .small_guard import verify
 from .small_print_gate import review
@@ -28,6 +27,19 @@ def decision(geometry, print_result, local):
 
 def assess(benchmark, prior, predictions, baseline, experiment, reopened, item):
     key = item["id"]
+    if read(experiment / (key + ".receipt.json")).get("engine") == "content-v2":
+        from .local_benchmark import evaluate
+
+        return evaluate(
+            benchmark / "inputs",
+            prior,
+            predictions,
+            baseline,
+            experiment,
+            reopened,
+            benchmark / "reference",
+            item,
+        )
     checks = verify(benchmark / "inputs", prior, predictions, experiment, item)
     measurements = review(baseline, reopened, experiment, item)
     reference = read(benchmark / "reference" / (key + ".json"))

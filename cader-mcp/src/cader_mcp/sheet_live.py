@@ -434,7 +434,7 @@ def correction_script(page, *, compete=False, fidelity=False, typeset=False):
     return script
 
 
-def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
+def execute(source, *, page=None, expected_sha=None, target=None, ink=None, verify_content=False):
     import winreg
 
     root = (Path.cwd() / ".cader/runs").resolve(strict=True)
@@ -662,6 +662,21 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
 
             report["typeset"] = verify_typeset(folder, ink, final, result)
             report["local_verified"] &= report["typeset"]["verified"]
+        if verify_content:
+            from .text_trust import inspect
+
+            summary, states = inspect(ink, final, rows, data["label_targets"])
+            audit = dict(
+                source=data["source"]["sha256"],
+                batch=report["batch_sha256"],
+                dwg=report["dwg_sha256"],
+                proof=hashlib.sha256((folder / "proof.png").read_bytes()).hexdigest(),
+                decisions=states,
+            )
+            payload = json.dumps(audit).encode()
+            with (folder / "content.json").open("xb") as f:
+                f.write(payload)
+            report["content"] = dict(summary, sha256=hashlib.sha256(payload).hexdigest())
     (folder / "report.json").write_text(json.dumps(report))
     print(json.dumps(report))
     return report

@@ -11,7 +11,7 @@ from .native_dxf_view import describe, tables
 __all__ = ["describe", "native_copy", "write_verified"]
 
 
-def _fingerprint(doc, excluded=()):
+def _fingerprint(doc, excluded=(), *, synthetic_defpoints=False):
     """Canonical export attributes, including polyline vertices, attached attributes and XDATA.
 
     Use optional=False to compare the same semantics when a DXF writer omits
@@ -22,6 +22,12 @@ def _fingerprint(doc, excluded=()):
     digest = hashlib.sha256()
     count = 0
     meta = tables(doc)
+    if synthetic_defpoints:
+        # A DWG DXFOUT without a Defpoints layer gets an ezdxf-generated
+        # handle on import. Only that invented ID is not part of the source.
+        for layer in meta["layers"]:
+            if layer["name"].casefold() == "defpoints":
+                layer["handle"] = None
     legacy = doc.dxfversion == "AC1009"
     if legacy:
         # R12 has no block records or unit field. Their table handles are

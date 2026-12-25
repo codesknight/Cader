@@ -18,11 +18,23 @@ def vectors(file, plan, shape):
 
     doc = ezdxf.readfile(file)
     audit = doc.audit()
-    if (
-        audit.errors
-        or audit.fixes
-        or any(v != plan.get(k) for k, v in typed_export(doc, plan["source"]).items())
+    actual = typed_export(doc, plan["source"])
+    for entity, raw, proposed in zip(
+        doc.modelspace(), actual["entities"], plan["entities"], strict=True
     ):
+        if "paragraph" in proposed:
+            from .sheet_paragraph import attachment, content
+
+            if (
+                raw["type"] != "MTEXT"
+                or raw["value"] != content(proposed)
+                or entity.dxf.attachment_point != attachment(proposed)
+                or entity.dxf.get("width", 0) != 0
+                or entity.plain_text() != proposed["value"]
+            ):
+                raise ValueError("changed paragraph formatting or text")
+            raw.update(value=proposed["value"], paragraph=proposed["paragraph"])
+    if audit.errors or audit.fixes or any(v != plan.get(k) for k, v in actual.items()):
         raise ValueError("changed editable entities")
     image = np.zeros(shape, np.uint8)
     for entity in flattened(doc.modelspace()):
@@ -72,7 +84,7 @@ def validate_text(prior, plan, edits, rows, outcomes, *, corroborated=()):
         # The DXF reader materializes a zero rotation for left-to-right TEXT.
         if (
             label != {"rotation": 0, **e["label"]}
-            or label["type"] != "TEXT"
+            or label["type"] != ("MTEXT" if "glyph_pair" in e else "TEXT")
             or i != e["index"]
             or e["box"] != row["box"]
             or label.get("rotation", 0) != row["rotation"]
@@ -108,7 +120,17 @@ def lead_loss(records, before, after):
     return missing
 
 
-def verify(inputs, prior, predictions, output, item, *, calibration=None, require_local=False):
+def verify(
+    inputs,
+    prior,
+    predictions,
+    output,
+    item,
+    *,
+    calibration=None,
+    require_local=False,
+    require_content=False,
+):
     ink = load_sheet(inputs, item)
     key = item["id"]
     evidence = read(output / (key + ".receipt.json"))
@@ -116,7 +138,8 @@ def verify(inputs, prior, predictions, output, item, *, calibration=None, requir
     packet = read(observations)
     if (
         evidence["prior"] != fingerprints(prior, key)
-        or (require_local and evidence.get("engine") != "local-v1")
+        or (require_local and evidence.get("engine") not in ("local-v1", "content-v2"))
+        or (require_content and evidence.get("engine") != "content-v2")
         or evidence["source"] != item
         or evidence["observations"] != digest(observations)
         or packet["source"] != item
@@ -148,7 +171,7 @@ def verify(inputs, prior, predictions, output, item, *, calibration=None, requir
     ):
         raise ValueError("unaccounted trial")
     corroborated = set()
-    if evidence.get("engine") == "local-v1":
+    if evidence.get("engine") in ("local-v1", "content-v2"):
         from .local_trial import reconcile
 
         corroborated = reconcile(
@@ -183,7 +206,7 @@ def verify(inputs, prior, predictions, output, item, *, calibration=None, requir
     fixed = [network(image, source["records"], graph) for image in (old_image, new_image)]
     if fixed[0] != old["output_network"]:
         raise ValueError("prior topology drift")
-    if evidence.get("engine") == "local-v1" and (
+    if evidence.get("engine") in ("local-v1", "content-v2") and (
         fixed[1] != new["output_network"]
         or new["source_network"] != old["source_network"]
         or read(output / (key + ".graph.json")) != graph

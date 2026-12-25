@@ -12,13 +12,13 @@ MODEL = Path(".cader/skills/cad-small-text/single.bin")
 def _replay(*args):
     from .local_trial import replay
 
-    return replay(*args)
+    return replay(*args, trusted=True)
 
 
 def _verify(*args):
     from .small_guard import verify
 
-    return verify(*args, require_local=True)
+    return verify(*args, require_local=True, require_content=True)
 
 
 def stage(folder, material, expected, review):
@@ -74,6 +74,7 @@ def stage(folder, material, expected, review):
     # Unsafe and empty attempts remain private diagnostics. Never identify one
     # as a candidate, even if the underlying check marks an empty trial safe.
     result = dict(status="rejected", delivery=False, printed=False, added=added)
+    result["content_review_required"] = True
     if checks["safe"] and not checks["issues"] and not added:
         result["status"] = "empty"
     elif checks["safe"] and added > 0 and not checks["issues"]:

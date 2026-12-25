@@ -91,6 +91,28 @@ interface Sheet {
     small_text?: {file: string; sha256: string; review_only: boolean; candidates: number}};
 }
 
+/** Check inverse plans against their own edited file, including a direct DWG result. */
+export async function checkEditPlans(folder: string, dxf: string, dwg: string | null,
+    count: number, inputPlan: {edits: unknown[]; restore?: string}) {
+  const {verification} = JSON.parse(await readFile(await workspacePath(folder,'model.json'),'utf8'));
+  if (!Number.isSafeInteger(count) || count < 1 || count !== inputPlan.edits.length ||
+      verification?.edits !== count || verification?.sha256 !== dxf ||
+      verification?.verified !== true || !!dwg !== !!verification.dwg_revision) throw Error();
+  const files = [[verification.revision, dxf, 'rollback.json', dwg ? undefined : inputPlan.restore],
+    ...(dwg ? [[verification.dwg_revision, dwg, 'dwg-save/rollback.json', inputPlan.restore]] : [])];
+  for (const [revision, digest, path, restore] of files) {
+    if (revision?.inverse_checked !== true || revision.rollback?.file !== 'rollback.json' ||
+        revision.rollback_verified !== !!restore || (restore && revision.after !== restore) ||
+        !/^[0-9a-f]{64}$/.test(revision.before)) throw Error();
+    const file = await localFile(await workspacePath(folder,path),1 << 20);
+    const raw = await readFile(file);
+    if (createHash('sha256').update(raw).digest('hex') !== revision.rollback.sha256) throw Error();
+    const undo = JSON.parse(raw.toString('utf8'));
+    if (undo.sha256 !== digest || undo.restore !== revision.before ||
+        !Array.isArray(undo.edits) || undo.edits.length !== count) throw Error();
+  }
+}
+
 // Never trust a process exit alone. Bind the receipt to this request and the exact artifacts.
 export async function runEngineering(root: string, opts: ImportOptions) {
   if (opts.authorizeWrite !== true || opts.signal?.aborted) throw Error('WRITE_DENIED');
@@ -148,6 +170,8 @@ export async function runEngineering(root: string, opts: ImportOptions) {
         if (sha !== null && await hash(await workspacePath(folder,name)) !== sha) throw Error();
         if (sha === null && name !== 'dwg-save/result.dwg') throw Error();
       }
+      if (plan) await checkEditPlans(folder, sheet.dxf_sha256, ext === '.dwg' ? sheet.dwg_sha256 : null,
+        report.edits, JSON.parse((await readFile(planPath,'utf8')).replace(/^\uFEFF/u,'')));
     }
     return {...report as {sheets: Sheet[]; edits: number},ok:true as const, runDirectory:dir};
   } catch {

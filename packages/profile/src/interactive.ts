@@ -384,6 +384,8 @@ export class InteractiveSession {
       const summary=this.clean([
         '整图矢量重绘 · '+(report.ok?'流程通过':'待核对 '+(report.failure??'局部复核失败')),
         result?'复开核验 '+result.verified_entities+' 个实体，保留 '+result.retained+' 处排版修正。':'未取得完整原生回执。',
+        result?.content?'文字复读支持 '+result.content.supported+'/'+result.content.total+' 条，疑似截断 '+
+          result.content.fragment+' 条，内容冲突 '+result.content.conflict+' 条，未确认 '+result.content.uncertain+' 条。':'未取得逐条文字复读证据。',
         report.artifact?'DWG '+report.artifact:'运行目录 '+report.runDirectory,
         selected.localOnly?'本机模式未调用视觉模型。':report.quality_accepted?'视觉与内部检查通过。':'视觉或内部检查尚未通过。',
         '工程文字、接线及比例仍需独立复核。'

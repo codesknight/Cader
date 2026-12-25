@@ -1,6 +1,6 @@
 # Cader CLI 使用手册
 
-## P3.25 (2026-12-25) · 小字局部矢量试写
+## P3.26 (2026-12-25) · 小字局部矢量试写与内容复核
 
 ```powershell
 pnpm cader drawing --input "sheet.png" --permissions workspace-write --small-text-trial
@@ -11,7 +11,11 @@ pnpm live-smoke --engineering "sheet.jpg" --authorize-write --small-text-trial
 
 试写仅替换 Cader 的 `TEXT_HINT` 和 `OUTLINES` 层中可归属给候选文字的完整笔画。其余实体保留原句柄和原始字节。遇到共享笔画、受保护的引线或归属不明的区域会跳过。新增复核候选须有逐字拟合、重复文字或本机识别模型的佐证。复开时核对编辑记录、原有实体、导线、固定端口连接，以及文字框外扩 2 像素以外的矢量变化。
 
+试写会先沿基线检查文字是否可能被截断，再用本机字符、序列识别和重复字形证据复核。即使两次 OCR 都支持同一读数，仍可能因为它只是长编号的一部分而保留原笔画。额外模型不可用时跳过缺乏证据的补入项。`content_review_required` 为真，表示需独立复核文字。
+
 标准结果始终是 `runDirectory/sheet-1/drawing.dxf`，另存 DWG 也仅使用该标准结果。额外试写保留在本机独立子目录。查看 `manifest.json` 中的 `sheets[0].route.small_text_trial`。
+
+整图对话重绘和 `live-smoke --chat-redraw` 在真实 DWG 复开后，对比输入图和复开打印图中的同位置文字。结果在 `native/content.json` 中按文字序号记录，`receipt.content` 汇总支持、冲突、疑似截断及未确认数量。最多处理前 1,800 个文字框，其余计入未确认。证据缺失、没有可复读文字或任一项未获支持，都会阻止质量通过。两图复读一致仍可能同错。此项只做检查，不会自动删除或修改文字，也不会自动采用隔离试写候选。
 
 - `candidate` 表示新增文字通过离线复开、既有实体和连线检查。`file` 给出相对于 `runDirectory` 的实验 DXF 路径，`sha256` 绑定该文件，`verification_sha256` 绑定 `small-text-trial/verification.json`。
 - `empty` 表示未新增文字。`rejected` 表示检查不通过。两者都不提供候选文件链接。运行中断或摘要不符时整个命令可能返回 `ENGINEERING_UNVERIFIED`。
@@ -67,6 +71,16 @@ pnpm cader drawing --input "RUN/sheet-1/drawing.dxf" --edits "RUN/sheet-1/rollba
 ```
 
 回滚会校验输入文件摘要和恢复后的实体指纹，成功时 `verification.revision.rollback_verified` 为真。校验范围是规范化的 DXF 实体和索引表项，文件字节、DWG 和打印效果另行验收。端点编辑可能改变连接关系。若要验证连接，编辑和回滚各自提供绑定当次输入摘要的 `--network`。[实测与限制](../development/2026-12-25-p325-edit.md)
+
+P3.26 用二进制 DXFOUT 建立 DWG 索引并复开核验。此前十进制导出的坐标末位可能有差异，使用旧计划前请重新读取索引并核对预期原值。
+
+在 `--edits` 接收 DWG 时，按句柄直接修改新建的二进制工作副本。要恢复为另一份 DWG，请使用已验收的 `result.dwg` 和它旁边的逆计划。DXF 投影另有一份专属的逆计划。两者绑定的文件摘要不同。
+
+```sh
+pnpm live-smoke --engineering "RUN/sheet-1/dwg-save/result.dwg" --authorize-write --edits "RUN/sheet-1/dwg-save/rollback.json"
+```
+
+在 `sheet-1/model.json` 的 `verification.dwg_revision` 查看记录，回滚后确认 `rollback_verified` 为真。校验依据是复开后 AutoCAD 导出的实体与索引表项，包括未选对象。原始 DWG 保留不动。简单 MTEXT 换字要求新旧内容分别短于 250 个 UTF-8 字节。代理实体、OLE 数据或坐标发生意外变化都会阻止验收。此时保留原件，核对回执后再决定是否继续写入。[DWG 实测与限制](../development/2026-12-25-p326-dwg.md)
 
 可选独立网表以块基点为端口偏移原点，按插入句柄和端口名分组。仅核对模型空间指定图层的 LINE 与无弧开放 LWPOLYLINE。端点接触、T 接连通，内部交叉仅按显式 WCS 结点连通。未知插入、悬空或漏接误接都会阻止通过。
 

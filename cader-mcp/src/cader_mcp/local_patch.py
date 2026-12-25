@@ -8,29 +8,45 @@ from .native_legacy import _records
 
 
 def _label(row, handle, owner, newline):
-    from ezdxf.entities import Text
+    from ezdxf.entities import MText, Text
     from ezdxf.lldxf.tagwriter import TagWriter
 
     if (
-        row["type"] != "TEXT"
+        row["type"] not in ("TEXT", "MTEXT")
         or row["layer"] != "LABELS"
         or "align" in row
         or any(ord(c) < 32 for c in row["value"])
     ):
         raise ValueError("unexpected local TEXT")
-    entity = Text.new(
-        handle,
-        owner,
-        dxfattribs=dict(
-            insert=row["at"],
-            layer="LABELS",
-            style=row.get("style", "CADER"),
-            text=row["value"],
-            height=row["height"],
-            width=row["factor"],
-            rotation=row.get("rotation", 0),
-        ),
-    )
+    if row["type"] == "MTEXT":
+        from .sheet_paragraph import attachment, content
+
+        entity = MText.new(
+            handle,
+            owner,
+            dxfattribs=dict(
+                insert=row["at"],
+                layer="LABELS",
+                style=row.get("style", "CADER"),
+                char_height=row["height"],
+                attachment_point=attachment(row),
+            ),
+        )
+        entity.text = content(row)
+    else:
+        entity = Text.new(
+            handle,
+            owner,
+            dxfattribs=dict(
+                insert=row["at"],
+                layer="LABELS",
+                style=row.get("style", "CADER"),
+                text=row["value"],
+                height=row["height"],
+                width=row["factor"],
+                rotation=row.get("rotation", 0),
+            ),
+        )
     stream = io.StringIO()
     entity.export_dxf(TagWriter(stream, dxfversion="AC1024"))
     return stream.getvalue().encode().replace(b"\n", newline)

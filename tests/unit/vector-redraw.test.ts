@@ -25,6 +25,7 @@ const synthetic:Batch=async(_root,dir)=>{
   return {ok:true,run:'native',verified_entities:4,verified_blocks:0,counts:{MTEXT:4},
     dwg_sha256:'fixture',batch_sha256:'fixture',proof_sha256:createHash('sha256').update(proof).digest('hex'),
     redraw_passes:1,correction_passes:1,before:score,after:score,proposed:2,corrected:1,
+    content:{total:4,supported:4,fragment:0,conflict:0,uncertain:0,sha256:'0'.repeat(64)},
     retained:1,local_verified:true,missing:0,unexpected:0};
 };
 
@@ -62,7 +63,7 @@ test('local-only mode cannot start a model or accept visual quality',async()=>{
   assert.equal(result.reported_tokens,0);
 });
 
-for(const verdict of ['consistent','uncertain','different']){
+for(const verdict of ['consistent','uncertain','different','missing-content','content-conflict']){
   test('one bound dispatch followed by isolated review, labels '+verdict,async()=>{
     let tokens=0,dispatches=0,ended=0;
     const factory:Factory=async options=>{
@@ -84,7 +85,7 @@ for(const verdict of ['consistent','uncertain','different']){
           assert.deepEqual(request.onlyTools,['cader_submit_sheet_review']);
           assert.equal((await sharp(request.image).metadata()).width,1280);
           assert.match(request.comparisonImage!,/proof\.png$/);
-          await request.extraTools![0]!.execute({layout:'consistent',labels:verdict,symbols:'consistent',
+          await request.extraTools![0]!.execute({layout:'consistent',labels:verdict.includes('content')?'consistent':verdict,symbols:'consistent',
             connections:'consistent',detail:'Test evidence'},exec);
           tokens+=200;
         }
@@ -94,7 +95,10 @@ for(const verdict of ['consistent','uncertain','different']){
     };
     const result=await runVectorRedraw(root,await input(),factory,async(...args)=>{
       dispatches++;
-      return synthetic(...args);
+      const evidence=await synthetic(...args);
+      if(verdict==='missing-content')delete evidence.content;
+      if(verdict==='content-conflict')evidence.content={...evidence.content!,supported:3,conflict:1};
+      return evidence;
     });
     assert.equal(result.failure,undefined);
     assert.equal(dispatches,1);

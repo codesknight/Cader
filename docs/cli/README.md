@@ -1,6 +1,6 @@
 # Cader CLI User Guide
 
-## P3.25 (2026-12-25) · Stage a local small-text DXF edit
+## P3.26 (2026-12-25) · Stage a local small-text DXF edit and check spelling
 
 ```powershell
 pnpm cader drawing --input "sheet.png" --permissions workspace-write --small-text-trial
@@ -11,7 +11,11 @@ This option accepts PNG, JPG and JPEG. It includes the review below and raises i
 
 The trial replaces only complete strokes owned by the proposed text on Cader’s `TEXT_HINT` and `OUTLINES` layers. It preserves the original handles and bytes of every other entity. It skips shared strokes, protected leads and ambiguous regions. Additional candidates require evidence from glyphs, repeated text or the local recognizer. Reopening checks the edit journal, baseline entities, wiring, fixed port connections and vector changes outside each box plus a two-pixel margin.
 
+Staging checks for truncated words along the baseline and uses local character, sequence and repeated-glyph evidence. Even two readings can agree on part of a longer identifier. When optional models are absent, unsupported additions are skipped. A true `content_review_required` means the content still needs independent review.
+
 The standard drawing stays at `runDirectory/sheet-1/drawing.dxf`. Any DWG export uses only that standard drawing. The local experiment runs in a separate directory. Inspect `sheets[0].route.small_text_trial` in `manifest.json`.
+
+Full-sheet chat redraw and `live-smoke --chat-redraw` reread corresponding text regions in the input and the reopened DWG plot. See `native/content.json` for decisions by label index and `receipt.content` for counts of supported, conflicting, possibly truncated and uncertain readings. The check covers up to 1,800 regions. Remaining labels count as uncertain. Missing evidence, no readable labels or any unsupported reading blocks quality acceptance. Both readings can share an error. The check never removes text, changes spelling or promotes staged edits automatically.
 
 - `candidate` indicates additions that passed offline reopening, existing entity and wiring checks. The `file` path is relative to `runDirectory`. The `sha256` value identifies that DXF and `verification_sha256` identifies `small-text-trial/verification.json`.
 - `empty` means zero additions. `rejected` means verification failed. Both omit the candidate path. Interrupted runs or digest mismatches may fail the whole command with `ENGINEERING_UNVERIFIED`.
@@ -67,6 +71,16 @@ pnpm cader drawing --input "RUN/sheet-1/drawing.dxf" --edits "RUN/sheet-1/rollba
 ```
 
 Rollback checks the edited file digest and the restored entity fingerprint. Confirm `verification.revision.rollback_verified` is true. Verification covers normalized DXF entities and indexed table fields. Byte identity, DWG fidelity and print quality require separate checks. Endpoint edits can change connectivity. For network validation, supply `--network` separately for each run with that run's input digest. See [validation and limits](../development/2026-12-25-p325-edit.md).
+
+P3.26 uses binary DXFOUT for native DWG indexing and reopen checks. Refresh the index before editing if you took coordinates from an earlier decimal export. The last few digits may differ.
+
+For a DWG input with `--edits`, P3.26 applies the changes by handle inside a new binary working copy. Use the DWG plan next to the verified `result.dwg` to restore another DWG copy. The DXF projection has its own separate plan. The two inverse plans are bound to different file digests.
+
+```sh
+pnpm live-smoke --engineering "RUN/sheet-1/dwg-save/result.dwg" --authorize-write --edits "RUN/sheet-1/dwg-save/rollback.json"
+```
+
+Inspect `verification.dwg_revision` in `sheet-1/model.json` and check `rollback_verified` on restoration. This workflow compares reopened AutoCAD database exports, including unselected entities and indexed tables. The original DWG remains intact. Plain MTEXT replacements require both strings to be shorter than 250 UTF-8 bytes. A changed proxy, OLE payload or coordinate can prevent verification. In that case keep the source and reconcile the run before any further write. [DWG tests and limitations](../development/2026-12-25-p326-dwg.md)
 
 The optional network file specifies offsets from block base points and independent groups of insertion handles and port names. Checks cover model-space LINE and straight open LWPOLYLINE wires on named layers. Endpoint contacts and T connections join. Internal crossings require explicit WCS junctions. Unresolved inserts, open ends, missing and extra connections block acceptance.
 

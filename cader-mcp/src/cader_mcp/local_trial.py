@@ -62,6 +62,7 @@ def freeze(
     outcomes,
     *,
     prior_plot=None,
+    trusted=False,
 ):
     from .small_guard import vectors
 
@@ -74,7 +75,7 @@ def freeze(
         files={},
         preflight=0,
         attempted=len(guesses),
-        engine="local-v1",
+        engine="content-v2" if trusted else "local-v1",
     )
     styles = {e.get("style", "CADER") for e in before["entities"][: len(before["label_targets"])]}
     styles.add("CADER")
@@ -134,7 +135,20 @@ def predict(ink, before, records, risk, rows, model_path):
     return sorted(guesses, key=lambda q: q["window"]), states
 
 
-def replay(inputs, prior, predictions, ocr, model_path, output, item):
+def trusted_predict(ink, before, records, risk, rows, model_path):
+    from .small_recover import propose as recover
+    from .text_trust import filter_content
+
+    args = ink, before, records, risk, rows
+    guesses, states = predict(*args, model_path)
+    additions = recover(*args, states, guesses)
+    ordered = sorted(guesses + additions, key=lambda g: g["window"])
+    if len({g["window"] for g in ordered}) != len(ordered):
+        raise ValueError("duplicate content claim")
+    return filter_content(ink, before, rows, ordered, states)
+
+
+def replay(inputs, prior, predictions, ocr, model_path, output, item, *, trusted=False):
     from .sheet_benchmark import load_sheet
     from .small_review import PINNED
 
@@ -151,8 +165,8 @@ def replay(inputs, prior, predictions, ocr, model_path, output, item):
     ):
         raise ValueError("unbound local predictions")
     args = ink, before, raw["records"], risk["preflight"]
-    guesses, states = predict(*args, packet["rows"], model_path)
-    return freeze(prior, predictions, output, item, *args, guesses, states)
+    guesses, states = (trusted_predict if trusted else predict)(*args, packet["rows"], model_path)
+    return freeze(prior, predictions, output, item, *args, guesses, states, trusted=trusted)
 
 
 def reconcile(prior, key, ink, before, after, records, rows, edits, evidence, calibration):
@@ -162,7 +176,8 @@ def reconcile(prior, key, ink, before, after, records, rows, edits, evidence, ca
 
     risk = read(prior / (key + ".text.json"))["preflight"]
     args = ink, before, records, risk
-    candidates, states = predict(*args, rows, MODEL)
+    infer = trusted_predict if evidence["engine"] == "content-v2" else predict
+    candidates, states = infer(*args, rows, MODEL)
     available = {q["window"]: q for q in candidates}
     choices = []
     rescued = set()
@@ -171,9 +186,25 @@ def reconcile(prior, key, ink, before, after, records, rows, edits, evidence, ca
         if i not in available:
             raise ValueError("unconfirmed local edit")
         g = available[i]
-        if "rescue" in g:
+        if "rescue" in g or "recover" in g:
             rescued.add(i)
-        if calibration is not None:
+        if "glyph_pair" in edit and calibration is not None and evidence["engine"] == "content-v2":
+            from .text_atlas import middle, paragraph
+
+            g = dict(
+                g, glyph_pair=edit["glyph_pair"], label=paragraph(g["label"], *edit["glyph_pair"])
+            )
+            if "half_width" in edit:
+                g = dict(
+                    g,
+                    half_width=edit["half_width"],
+                    label=middle(g["label"], g["box"], edit["half_width"]),
+                )
+        elif "atlas" in edit and calibration is not None and evidence["engine"] == "content-v2":
+            from .text_atlas import layout
+
+            g = dict(g, atlas=edit["atlas"], label=layout(g["label"], *edit["atlas"]))
+        elif calibration is not None:
             from .small_compensate import compensate
 
             variants = [

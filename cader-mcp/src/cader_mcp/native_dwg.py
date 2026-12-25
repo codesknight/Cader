@@ -98,7 +98,7 @@ def _record(file, data):
         json.dump(data, f, indent=2, allow_nan=False)
 
 
-def _stage(source, folder, extension):
+def _stage(source, folder, extension, *, editing=False):
     root = _local(Path(".cader/runs"))
     parent = _local(folder)
     source = _local(source)
@@ -113,7 +113,7 @@ def _stage(source, folder, extension):
         or (extension == ".dxf" and not source.is_relative_to(root))
     ):
         raise ValueError("private local working directory required")
-    work = parent / ("dwg-read" if extension == ".dwg" else "dwg-save")
+    work = parent / ("dwg-read" if extension == ".dwg" and not editing else "dwg-save")
     work.mkdir()
     staged = work / ("source" + extension)
     sha = digest(source)
@@ -211,7 +211,9 @@ def _export(work):
         '(write-line "END" nf) (close nf)',
         "_.DXFOUT",
         f'"{(work / "database.dxf").as_posix()}"',
-        "16",
+        # Decimal DXFOUT (even precision 16) can change a binary64 coordinate
+        # on the next edit. Use the same lossless coordinate path on reopening.
+        "_Binary",
     ]
 
 

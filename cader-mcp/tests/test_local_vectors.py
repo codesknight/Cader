@@ -60,6 +60,25 @@ def test_local_patch_keeps_wire_handle_and_original_bytes(tmp_path):
         patch.check(old, hashlib.sha256(altered).hexdigest(), plan, edits, cuts, journal)
 
 
+def test_paragraph_round_trip_and_format_tamper(tmp_path):
+    from cader_mcp.text_atlas import paragraph
+
+    old, plan, glyph, guess, wire = sample(tmp_path)
+    guess["label"] = paragraph(guess["label"], 11, 0.95, 0.86, 0.92, 0, 0.25)
+    updated, edits, cuts, _ = vectors.select(glyph, plan, [], None, [guess], ["trial"])
+    out = tmp_path / "pair.dxf"
+    with old.open("rb") as stream, out.open("xb") as dest:
+        journal = patch.splice(stream, dest, plan, edits, cuts)
+    guard.vectors(out, updated, glyph.shape)
+    doc = ezdxf.readfile(out)
+    mt = doc.entitydb[journal["inserted"][0]["handle"]]
+    assert mt.plain_text() == "线1"
+    mt.dxf.width = 3
+    doc.saveas(out)
+    with pytest.raises(ValueError, match="changed paragraph"):
+        guard.vectors(out, updated, glyph.shape)
+
+
 @pytest.mark.parametrize("layer", ["DOT", "LINES", "REPAIR", "LEADS", "DEVICES"])
 def test_reject_protected_layer(tmp_path, layer):
     _, plan, ink, g, _ = sample(tmp_path)

@@ -57,6 +57,7 @@ def build(directory, digest, prepare=False, complete=False):
         expected_sha=hashlib.sha256(raw).hexdigest(),
         target=folder / "native",
         ink=ink,
+        verify_content=True,
     )
 
 

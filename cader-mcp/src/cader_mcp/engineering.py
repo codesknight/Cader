@@ -123,7 +123,7 @@ def check_network(doc, file, source_hash):
     return verify_connections(doc, **params)
 
 
-def page_model(path, folder, source, route, audit, save_dwg, network):
+def page_model(path, folder, source, route, audit, save_dwg, network, *, native_edit=None):
     """Keep exact DXF bindings alongside the common query/edit index."""
     from .native_dxf import describe
     from .native_index import load_for_index
@@ -169,13 +169,18 @@ def page_model(path, folder, source, route, audit, save_dwg, network):
         drawing=data,
         verification=audit,
     )
-    write(folder / "model.json", payload)
-    del data, doc, payload
+    del data, doc
     dwg = None
     if save_dwg:
         from .native_dwg import save_copy
 
-        dwg = save_copy(path, folder)
+        if native_edit is None:
+            dwg = save_copy(path, folder)
+        else:
+            from .native_dwg_edit import save_revision
+
+            original, material, plan = native_edit
+            dwg = save_revision(original, material, path, audit, plan)
         if network:
             reopened, limited = load_for_index(dwg.parent / "dwg-read/database.dxf")
             verdict = check_network(reopened, network, source["sha256"])
@@ -184,6 +189,7 @@ def page_model(path, folder, source, route, audit, save_dwg, network):
                 raise ValueError("reopened DWG network mismatch")
     if digest(path) != drawing_hash:
         raise ValueError("changed backing file")
+    write(folder / "model.json", payload)
     return dict(
         directory=folder.name,
         entities=count,
@@ -221,8 +227,6 @@ def build(
         raise ValueError("edit the verified DXF for inferred input")
     plan = patch(edits, expected)
     operations = plan["edits"] if plan else None
-    if plan and "restore" in plan and kind != "dxf":
-        raise ValueError("rollback requires the edited DXF")
     if small_text or small_text_trial:
         if kind not in ("png", "jpeg"):
             raise ValueError("small-text review requires an image")
@@ -243,7 +247,7 @@ def build(
                 material,
                 target,
                 operations,
-                restore=plan.get("restore"),
+                restore=plan.get("restore") if kind == "dxf" else None,
                 rollback=dest / "rollback.json",
             )
             if not result["verified"] or result["sha256"] != digest(target):
@@ -267,6 +271,7 @@ def build(
             result,
             save_dwg or (kind == "dwg" and bool(operations)),
             network,
+            native_edit=(source, material, plan) if kind == "dwg" and operations else None,
         )
         results.append(item)
 

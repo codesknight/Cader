@@ -1,4 +1,4 @@
-"""Offline P3.25 trial batch, layout competition and post-reopen evaluation.
+"""Offline trial batch, layout competition and post-reopen evaluation.
 
 A separate, explicitly authorized live-smoke run creates each proof. Only the
 assessment step can open benchmark references. No automatic CAD dispatch.
@@ -38,6 +38,18 @@ def content_audit(before, after, reference):
     return [by_entity.get(i, "no_reference") for i in range(n, len(targets))]
 
 
+def acceptance(issues, audit):
+    """Never trade an uncertain character or displaced anchor for a cleaner print."""
+    content = bool(audit) and all(s == "strict" for s in audit)
+    return dict(
+        needs_review=bool(issues) or not content,
+        print_verdict="hold" if issues else "relative_pass",
+        all_added_strict=content,
+        verdict="relative_pass" if content and not issues else "hold",
+        delivery=False,
+    )
+
+
 def evaluate(
     inputs, prior, predictions, baseline, experiment, reopened, reference, item, model=None
 ):
@@ -70,13 +82,11 @@ def evaluate(
     return dict(
         source=item,
         added_content=audit,
-        needs_review=bool(issues) or any(s != "strict" for s in audit),
-        delivery=False,
         checks=checks,
         local=local,
         joint=joint,
         issues=issues,
-        verdict="hold" if issues else "relative_pass",
+        **acceptance(issues, audit),
     )
 
 
@@ -154,8 +164,13 @@ def run(
             with (output / (key + ".json")).open("x") as f:
                 json.dump(result, f)
             print(result["verdict"], result["issues"], flush=True)
-        elif mode == "direct":
-            print(*replay(inputs, prior, predictions, None, MODEL, output, item), flush=True)
+        elif mode in ("direct", "trusted"):
+            print(
+                *replay(
+                    inputs, prior, predictions, None, MODEL, output, item, trusted=mode == "trusted"
+                ),
+                flush=True,
+            )
         else:
             print(
                 *variant(
@@ -175,7 +190,9 @@ def run(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("direct", "shift", "select", "recheck", "evaluate"))
+    parser.add_argument(
+        "mode", choices=("direct", "trusted", "shift", "select", "recheck", "evaluate")
+    )
     for field in ("inputs", "prior", "predictions", "output"):
         parser.add_argument(field, type=Path)
     for field in ("baseline", "model", "reference"):
