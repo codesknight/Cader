@@ -141,12 +141,15 @@ def _measure(page):
 
 def calibrate(batch, native, expected_pdf):
     """Bind a caller-pinned pilot PDF to the synthetic batch and DWG readback."""
+    return _measure(_read_proof(batch, native, expected_pdf, list(specimens())))
+
+
+def _read_proof(batch, native, expected_pdf, samples):
     from .corpus_audit import digest
     from .sheet_feedback import raster
     from .sheet_live import verify_entities
     from .small_replay import read
 
-    samples = list(specimens())
     report = read(native / "report.json")
     if (
         report.get("ok") is not True
@@ -165,7 +168,7 @@ def calibrate(batch, native, expected_pdf):
         shutil.copyfile(native / "proof.pdf", target)
         if digest(target) != expected_pdf:
             raise ValueError("changed calibration PDF")
-        return _measure(raster(Path(tmp), "proof", SIZE))
+        return raster(Path(tmp), "proof", SIZE)
 
 
 @dataclass(frozen=True)

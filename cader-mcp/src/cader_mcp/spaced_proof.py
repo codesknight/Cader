@@ -71,6 +71,15 @@ def validate_label(label, box):
         or not re.fullmatch(r"[\u3400-\u9fff](?: {1,4}[\u3400-\u9fff]){1,7}", label["value"])
         or len(set(re.findall(" +", label["value"]))) != 1
         or "spaced" not in label["paragraph"]
+        or (
+            "body" in label["paragraph"]
+            and (
+                label["paragraph"]["body"] != 1
+                or label["paragraph"]["head"] != 1
+                or label["paragraph"]["left"] != 7
+                or label["paragraph"]["vertical"] not in (0, 1)
+            )
+        )
         or not isinstance(label["at"], list)
         or len(label["at"]) != 2
         or any(

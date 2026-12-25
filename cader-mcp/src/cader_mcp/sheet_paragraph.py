@@ -15,20 +15,25 @@ def attachment(row):
         return 1
     p = row["paragraph"]
     if "spaced" in p:
+        measured = "body" in p
+        keys = {"head", "vertical", "track", "spaced", "width"}
+        if measured:
+            keys.update(("body", "left"))
+            number(p["body"], 0.8, 1.25)
         if (
-            set(p) != {"head", "vertical", "track", "spaced", "width"}
+            set(p) != keys
             or row.get("factor") != 1
             or type(p["spaced"]) is not int
             or p["spaced"] not in (1, 2, 3)
-            or p["head"] != 1
-            or p["vertical"] != 2
+            or (not measured and (p["head"] != 1 or p["vertical"] != 2))
+            or (measured and (type(p["left"]) is not int or p["left"] not in (4, 7)))
             or row.get("rotation", 0)
             or row.get("style", "CADER") != "CADER"
             or len(row["value"]) > 24
             or not re.fullmatch(r"[\u3400-\u9fff]+(?: {1,4}[\u3400-\u9fff]+)+", row["value"])
         ):
             raise ValueError("invalid spaced label")
-        return 7
+        return p.get("left", 7)
     if "bottom" in p:
         if p["bottom"] is not True or "runs" not in p or p["head"] != 1:
             raise ValueError("invalid bottom attachment")
@@ -107,6 +112,8 @@ def content(row, *, encoded=False):
         face = BOLD_FACES[row["paragraph"]["spaced"]]
         width = number(row["paragraph"]["width"], 0.25, 2)
         prefix = rf"{{\H{head}x;}}\A{vertical};{{\f{face};\W{width};\T{track};"
+        if "body" in row["paragraph"]:
+            prefix += rf"\H{number(row['paragraph']['body'], 0.8, 1.25)}x;"
         raw = prefix + row["value"] + "}"
         return literal_runs(raw) if encoded else raw
     if "runs" in row["paragraph"]:
