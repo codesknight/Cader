@@ -102,6 +102,8 @@ def select(
     accepted = []
     outcomes = list(outcomes)
     for g in guesses:
+        if g.get("witness") == "ruled":
+            raise ValueError("measurement only")
         if inclined_proof:
             from .inclined_proof import validate_edit
 

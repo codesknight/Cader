@@ -146,7 +146,7 @@ def verify(
     observations = predictions / (key + ".json")
     packet = read(observations)
     if (
-        evidence.get("engine") in ("spaced-proof-v1", "inclined-proof-v1")
+        evidence.get("engine") in ("spaced-proof-v1", "inclined-proof-v1", "ruled-proof-v1")
         or evidence["prior"] != fingerprints(prior, key)
         or (
             require_local and evidence.get("engine") not in ("local-v1", "content-v2", "content-v3")
@@ -232,6 +232,7 @@ def audit_geometry(prior, output, key, ink, before, after, edits, source, eviden
         "content-v3",
         "spaced-proof-v1",
         "inclined-proof-v1",
+        "ruled-proof-v1",
     ) and (
         fixed[1] != new["output_network"]
         or new["source_network"] != old["source_network"]

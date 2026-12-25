@@ -24,6 +24,8 @@ def pin(plan, baseline, trial, edits, *, spaced_proof=False, inclined_proof=Fals
         clean = isolate_rules(ink)
         index = _index(plan["entities"])
         for i, edit in enumerate(edits, n):
+            if edit.get("witness") == "ruled":
+                raise ValueError("measurement only")
             if inclined_proof:
                 from .inclined_proof import validate_edit
 
