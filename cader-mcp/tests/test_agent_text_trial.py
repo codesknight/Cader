@@ -3,8 +3,10 @@
 import json
 import os
 import sys
+from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -158,6 +160,153 @@ def test_spaced_label_stays_outside_editable_observations(case):
     report = read(case.output / "review-only.json")
     assert report["spaced_rows"] == [row] and report["orthogonal"] == 1
     assert case.replays == 1
+
+
+@pytest.fixture
+def notes_case(case, monkeypatch):
+    route = trial.agent_note_spacing.route
+    frame = dict(
+        kind="paragraph",
+        review_only=True,
+        box=[0, 0, 180, 16],
+        interval=[0, 0, 180, 16],
+        frame=[0, 0, 200, 50],
+        rotation=358,
+        deskew=2,
+    )
+    value = "1.核对编号A2并保持原始电气图纸的标注"
+    row = dict(frame, grayscale=[value, 0.8], binary=[value.replace("A2", "A3"), 0.97])
+    case.review.update(
+        schema="cader.small-text.v1",
+        size=[200, 50],
+        page_origin="top-left",
+        boxes="pixel, xyxy, half open",
+        review_attempts=1440,
+        oblique_rows=[row, dict(kind="steep_local", review_only=True)],
+        steep={"attempts": 1},
+        tall_rows=[],
+        code_rows=[],
+        repeat_rows=[],
+        spaced_rows=[],
+    )
+    monkeypatch.setattr(
+        route.full, "_page", lambda raw, source: (SimpleNamespace(shape=(50, 200)), [frame])
+    )
+    monkeypatch.setattr(route.full, "_crops", lambda gray, rows: [MagicMock()])
+    monkeypatch.setattr(route.notes, "ink_profile", lambda crop: dict(width=180))
+    monkeypatch.setattr(route.notes, "_spacing", lambda text, *_: text.replace(".", ".  "))
+    monkeypatch.setattr(route.full, "_Reader", lambda: pytest.fail("unexpected OCR"))
+    return case
+
+
+def test_note_indices_and_only_space_counts_are_persisted(notes_case):
+    case = notes_case
+    assert case.run()["status"] == "ready"
+    packet = read(case.output / "review-only.json")
+    notes = packet["inclined_notes"]
+    assert (
+        packet["oblique_rows"] == case.review["oblique_rows"] and packet["review_attempts"] == 1440
+    )
+    assert notes["checks"] == [
+        dict(
+            index=0,
+            spaces_after_marker=2,
+            review_only=True,
+            content_disagreement=True,
+            identifier_disagreement=True,
+        )
+    ]
+    assert notes["additional_attempts"] == 0 and notes["review_only"] and not notes["delivery"]
+    z = packet["oblique_rows"][0]
+    payload = [
+        case.source,
+        1440,
+        [
+            [
+                0,
+                z["kind"],
+                z["frame"],
+                z["interval"],
+                z["box"],
+                z["grayscale"][0],
+                z["binary"][0],
+                2,
+                True,
+                True,
+            ]
+        ],
+    ]
+    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
+    assert sha256(raw).hexdigest() == notes["bindings_sha256"]
+    assert (
+        read(case.output / "verification.json")["inclined_notes_sha256"] == notes["bindings_sha256"]
+    )
+    assert case.replays == case.verified == 1
+
+
+@pytest.mark.parametrize(
+    "fault", ["source", "packet", "index", "review", "cost", "window", "geometry"]
+)
+def test_unbound_note_review_holds_before_writer(notes_case, monkeypatch, fault):
+    case = notes_case
+    route = trial.agent_note_spacing.route
+    original = route.review
+
+    def corrupt(*args, **kwargs):
+        data = original(*args, **kwargs)
+        if fault == "source":
+            data["source_sha256"] = "0" * 64
+        if fault == "packet":
+            args[1]["rows"].clear()
+        if fault == "index":
+            data["suggestions"][0]["index"] = 1
+        if fault == "review":
+            data["delivery"] = True
+        if fault == "cost":
+            data["additional_attempts"] = 1
+        if fault == "window":
+            data["suggestions"][0]["window"] = "0" * 64
+        data["suggestions_sha256"] = route.adapt.digest(data["suggestions"])
+        return data
+
+    if fault == "geometry":
+        case.review["oblique_rows"][0]["deskew"] = 3
+    monkeypatch.setattr(route, "review", corrupt)
+    assert case.run()["status"] == "held" and not case.replays
+
+
+@pytest.mark.parametrize("fault", ["width", "long", "height"])
+def test_out_of_profile_notes_keep_original_observations_only(notes_case, fault):
+    row = notes_case.review["oblique_rows"][0]
+    if fault == "width":
+        row["interval"][2] = 1025
+    if fault == "height":
+        row["interval"][3] = 7
+    if fault == "long":
+        row["grayscale"][0] = "x" * 129
+    assert notes_case.run()["status"] == "ready"
+    packet = read(notes_case.output / "review-only.json")
+    assert "inclined_notes" not in packet and packet["oblique_rows"][0] == row
+
+
+@pytest.mark.parametrize(
+    "before,after,expected",
+    [
+        ("1.2", "1.  2", None),
+        ("1.  X", "1.X", None),
+        ("1.  字", "1.字", 0),
+        ("1. X", "1.  Y", None),
+        ("2、号", "2、 号", 1),
+        ("3.字", "3.              字", None),
+        ("1.1", "2.1", None),
+        ("1. 字", "1. (字)", None),
+    ],
+)
+def test_only_marker_spacing_is_suggested(before, after, expected):
+    tail = "只检查空白不自动写入图纸字符"
+    for kind in ("paragraph", "callout"):
+        slots = trial.agent_note_spacing._spaces({"kind": kind}, before + tail, after + tail)
+        assert slots == (expected if kind == "paragraph" else None)
 
 
 @pytest.mark.parametrize("oblique", [True, False])

@@ -9,7 +9,7 @@ from collections import Counter
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from . import small_review, small_staged
+from . import agent_note_spacing, small_review, small_staged
 from .engineering import LIMIT, digest, identify, write
 from .sheet_font_inventory import direct
 
@@ -163,6 +163,9 @@ def _review(image, item, model):
         )
     ):
         raise ValueError("unbound or nonorthogonal OCR observations")
+    notes = agent_note_spacing.evidence(_file(image), review, item["sha256"])
+    if notes is not None:
+        extra["inclined_notes"] = notes
     return dict(source=item, model=small_review.PINNED, rows=rows, limit=MAX_WINDOWS), extra
 
 
@@ -256,6 +259,11 @@ def _attempt(workspace, job, source):
             checks=checks,
             receipt_sha256=trace_hash,
             review_only_sha256=evidence_hash,
+            **(
+                {"inclined_notes_sha256": extra["inclined_notes"]["bindings_sha256"]}
+                if "inclined_notes" in extra
+                else {}
+            ),
             printed=False,
             delivery=False,
             content_review_required=True,

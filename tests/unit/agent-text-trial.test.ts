@@ -52,7 +52,7 @@ async function candidate(dir:string){
   await writeFile(join(dir,'text-trial/candidate.dxf'),copy);
 }
 
-async function observation(dir:string,source:string,added:number,counts:Record<string,unknown>={}){
+async function observation(dir:string,source:string,added:number,counts:Record<string,unknown>={},notesHash?:string){
   const folder=join(dir,'text-trial');
   await mkdir(folder,{recursive:true});
   const review=Buffer.from(JSON.stringify({
@@ -62,8 +62,46 @@ async function observation(dir:string,source:string,added:number,counts:Record<s
   await writeFile(join(folder,'review-only.json'),review);
   await writeFile(join(folder,'verification.json'),JSON.stringify({
     printed:false,delivery:false,content_review_required:true,
-    checks:{added,safe:true,issues:[]},review_only_sha256:hash(review),
+    checks:{added,safe:true,issues:[]},review_only_sha256:hash(review),inclined_notes_sha256:notesHash,
   }));
+}
+
+for(const fault of ['none','mixed','extra','bad-index','stale-window','missing','unbound','writable',
+  'counted','overflow','numeric','truncated','changed-source','changed-budget','changed-space','word']){
+  test('private inclined layout cannot expand the Agent trial: '+fault,async()=>{
+    const valid=fault==='none'||fault==='mixed';
+    const report=await runVectorRedraw(root,await input(),undefined,batch,async({dir,source})=>{
+      await candidate(dir);
+      const text=(fault==='numeric'?'1.2':'1.注')+'编号X1的本地核对说明fixture-private';
+      const row={
+        review_only:true,kind:'paragraph',frame:[0,0,100,55],box:[5,4,84,21],
+        interval:[3,5,87,20],grayscale:[text,.98],binary:['编号X2',.91],
+      };
+      const slots=fault==='overflow'?13:2;
+      const check={index:fault==='bad-index'?1:0,spaces_after_marker:slots,content_disagreement:true,
+        identifier_disagreement:true,review_only:fault!=='writable',...(fault==='word'?{text}:{})};
+      const link=[0,row.kind,row.frame,row.interval,row.box,text,row.binary[0],slots,true,true];
+      const signature=hash(Buffer.from(JSON.stringify([source,1440,[link]])));
+      const notes={schema:'cader.inclined-notes.v1',delivery:false,review_only:true,
+        additional_attempts:fault==='counted'?1:0,bindings_sha256:signature,checks:[check]};
+      if(fault==='stale-window')row.interval[0]=4;
+      if(fault==='changed-space')check.spaces_after_marker=3;
+      await observation(dir,source,1,{
+        oblique_rows:fault==='truncated'?[]:fault==='extra'?[row,row]:
+          fault==='mixed'?[row,{review_only:true,kind:'steep_local'}]:[row],
+        code_rows:[],repeat_rows:[],spaced_rows:[],review_attempts:fault==='changed-budget'?1439:1440,
+        inclined_notes:fault==='missing'?undefined:notes,
+      },fault==='unbound'?undefined:fault==='changed-source'?hash(copy):signature);
+      return JSON.stringify(ready);
+    });
+    assert.equal(report.ok,true);
+    assert.equal(report.text_trial?.status,valid?'ready':'held');
+    assert.equal(report.text_trial?.review_only?.oblique,valid?(fault==='mixed'?2:1):undefined);
+    assert.equal(report.text_trial?.review_only?.review_attempts,valid?1440:undefined);
+    assert.equal(report.text_trial?.added,valid?1:0);
+    for(const key of ['fixture-private','spaces_after_marker','bindings_sha256','编号X2'])
+      assert.ok(!JSON.stringify(report).includes(key));
+  });
 }
 
 test('local text trial keeps the reviewed DWG, binding and independent receipt',async()=>{

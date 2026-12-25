@@ -8,6 +8,8 @@
 
 密集说明区内的小角度斜排文字只供复核。对话中有斜向候选时查看 `text-trial/review-only.json`。使用 `drawing --small-text` 或 `--small-text-trial` 时，`route.small_text.candidates` 统计正交窗口，`oblique_candidates` 单列斜向窗口。详情在小字文件的 `oblique_rows` 中。两类窗口共用 960 个名额，试写时共用 1,440 个名额。候选数量不能当作确认文字数。
 
+在对话试写中，符合条件的浅倾角说明还会在同一份私有文件中生成 `inclined_notes.checks`。按从零开始的 `index` 对应 `oblique_rows`。例如 `spaces_after_marker` 为 2 时，建议在行首序号和正文之间保留两个半角空格，为 0 时建议去掉空格，为 `null` 时无改动建议。`content_disagreement` 和 `identifier_disagreement` 提醒你检查两路读数中的文字和编号分歧。这一步复用现有灰度和二值读数，不增加 OCR 窗口，不向模型发送这些建议，也不修改 DXF 或 DWG。大倾角、超出复核尺寸或缺少对应记录时保留原观察。
+
 如还有空余名额，会补查实际墨迹高度为 20–21 像素的区域，上限 96 个。工程摘要的 `tall_candidates` 和对话回执的 `review_only.tall` 单列计数，详情见 `tall_rows`。这些补充候选不进入试写，也不占用原有正交窗口的名额。
 
 剩余名额还可用于复核疑似断开的编号、跨方向数字及同图重复短码。稀疏页面有明显倾斜长线时，系统在长线附近校正约 5°–20° 的局部图块，分离导线后复读中文短标签。结果仅供检查，主识别列表不变。适合先用 `pnpm cader drawing --input "sheet.png" --permissions workspace-write --small-text` 查看。

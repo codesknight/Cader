@@ -70,18 +70,65 @@ async function dxfDigest(dir:string,file:string){
   return hash.digest('hex');
 }
 
+const noteChecks=z.strictObject({
+  schema:z.literal('cader.inclined-notes.v1'),review_only:z.literal(true),delivery:z.literal(false),
+  additional_attempts:z.literal(0),bindings_sha256:digest,
+  checks:z.array(z.strictObject({
+    index:count.max(159),spaces_after_marker:z.number().int().min(0).max(12).nullable(),
+    review_only:z.literal(true),content_disagreement:z.boolean(),identifier_disagreement:z.boolean(),
+  })).min(1).max(160),
+});
+const noteBox=z.array(z.number().int().min(0).max(64000000)).length(4);
+const noteReading=z.tuple([z.string().max(256).regex(/^[^\p{Cc}\p{Cf}\p{Cs}]*$/u),z.number().min(0).max(1)]);
+const noteRow=z.object({
+  review_only:z.literal(true),kind:z.enum(['paragraph','callout']),
+  frame:noteBox,interval:noteBox,box:noteBox,grayscale:noteReading,binary:noteReading,
+});
+
+/** Rebind spacing deltas to the exact original readings without exporting their strings. */
+function verifyNotes(raw:unknown,source:string,expected:string|undefined){
+  const packet=z.object({inclined_notes:noteChecks.optional()}).parse(raw);
+  const notes=packet.inclined_notes;
+  if(!notes&&!expected)return;
+  if(!notes||notes.bindings_sha256!==expected)throw Error('TRIAL_NOTES_UNBOUND');
+  const {oblique_rows:rows,review_attempts:attempts}=z.object({
+    oblique_rows:z.array(z.unknown()).max(160),review_attempts:count,
+  }).parse(raw);
+  // Shallow windows precede any steep local views. They share the existing budget.
+  const bound=notes.checks.map((check,i)=>{
+    const row=noteRow.parse(rows[i]);
+    const slots=check.spaces_after_marker;
+    if(check.index!==i||check.identifier_disagreement&&!check.content_disagreement)
+      throw Error('TRIAL_NOTES_ORDER');
+    if(slots!==null){
+      const text=row.grayscale[0];
+      const marker=/^[0-9]+[.．、]( *)([^\s\p{Nd}])/u.exec(text);
+      if(row.kind!=='paragraph'||Array.from(text).length<16||!marker||marker[1]!.length===slots)
+        throw Error('TRIAL_NOTES_MARKER');
+    }
+    return [i,row.kind,row.frame,row.interval,row.box,row.grayscale[0],row.binary[0],slots,
+      check.content_disagreement,check.identifier_disagreement];
+  });
+  z.array(z.object({kind:z.literal('steep_local'),review_only:z.literal(true)}))
+    .parse(rows.slice(bound.length));
+  const hash=createHash('sha256').update(JSON.stringify([source,attempts,bound])).digest('hex');
+  if(hash!==expected)throw Error('TRIAL_NOTES_CHANGED');
+}
+
 // Only the counts, digest and fixed private path leave the review-only packet.
 async function localReview(dir:string,source:string,added:number){
   const proof=await privateFile(dir,'text-trial/verification.json',65536);
   const verification=z.object({
     printed:z.literal(false),delivery:z.literal(false),content_review_required:z.literal(true),
     checks:z.object({added:z.literal(added),safe:z.literal(true),issues:z.array(z.never()).length(0)}),
-    review_only_sha256:digest,
+    review_only_sha256:digest,inclined_notes_sha256:digest.optional(),
   }).parse(JSON.parse(await readFile(proof,'utf8')));
   const file='text-trial/review-only.json';
   const raw=await readFile(await privateFile(dir,file,4*1024**2));
   const sha256=createHash('sha256').update(raw).digest('hex');
   if(sha256!==verification.review_only_sha256)throw Error('TRIAL_REVIEW_CHANGED');
+  const decoded:unknown=JSON.parse(raw.toString());
+  verifyNotes(decoded,source,verification.inclined_notes_sha256);
   const packet=z.object({
     source:z.object({sha256:z.literal(source),id:z.literal('B'+source.slice(0,12))}),
     delivery:z.literal(false),review_only:z.literal(true),limit:z.literal(1440),orthogonal:count,
@@ -93,7 +140,7 @@ async function localReview(dir:string,source:string,added:number){
     spaced_rows:z.array(z.object({review_only:z.literal(true),kind:z.literal('spaced_han')}))
       .max(96).optional(),
     review_attempts:count.optional(),
-  }).parse(JSON.parse(raw.toString()));
+  }).parse(decoded);
   const oblique=packet.oblique_rows.length;
   const tall=packet.tall_rows.length;
   if(packet.orthogonal<added)throw Error('TRIAL_REVIEW_BUDGET');
