@@ -164,10 +164,18 @@ def run(
             with (output / (key + ".json")).open("x") as f:
                 json.dump(result, f)
             print(result["verdict"], result["issues"], flush=True)
-        elif mode in ("direct", "trusted"):
+        elif mode in ("direct", "trusted", "arbitrate"):
             print(
                 *replay(
-                    inputs, prior, predictions, None, MODEL, output, item, trusted=mode == "trusted"
+                    inputs,
+                    prior,
+                    predictions,
+                    None,
+                    MODEL,
+                    output,
+                    item,
+                    trusted=mode == "trusted",
+                    arbitration=mode == "arbitrate",
                 ),
                 flush=True,
             )
@@ -191,7 +199,7 @@ def run(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "mode", choices=("direct", "trusted", "shift", "select", "recheck", "evaluate")
+        "mode", choices=("direct", "trusted", "arbitrate", "shift", "select", "recheck", "evaluate")
     )
     for field in ("inputs", "prior", "predictions", "output"):
         parser.add_argument(field, type=Path)

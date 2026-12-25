@@ -665,8 +665,9 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None, veri
         if verify_content:
             from .text_trust import inspect
 
-            summary, states = inspect(ink, final, rows, data["label_targets"])
+            summary, states = inspect(ink, final, rows, data["label_targets"], verify_glyphs=True)
             audit = dict(
+                validator="print-pair-v1",
                 source=data["source"]["sha256"],
                 batch=report["batch_sha256"],
                 dwg=report["dwg_sha256"],
@@ -676,7 +677,9 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None, veri
             payload = json.dumps(audit).encode()
             with (folder / "content.json").open("xb") as f:
                 f.write(payload)
-            report["content"] = dict(summary, sha256=hashlib.sha256(payload).hexdigest())
+            report["content"] = dict(
+                summary, validator=audit["validator"], sha256=hashlib.sha256(payload).hexdigest()
+            )
     (folder / "report.json").write_text(json.dumps(report))
     print(json.dumps(report))
     return report

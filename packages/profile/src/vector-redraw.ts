@@ -63,6 +63,7 @@ const receiptSchema=z.object({
   redraw_passes:z.literal(1),correction_passes:z.literal(1),before:score,after:score,
   proposed:count,corrected:count,retained:count,local_verified:z.boolean(),
   content:z.object({total:count,supported:count,conflict:count,fragment:count,uncertain:count,
+    validator:z.literal('print-pair-v1').optional(),
     sha256:z.string().regex(/^[0-9a-f]{64}$/)}).strict().optional(),
   typeset:z.object({verified:z.literal(true),outside_pixels:z.literal(0),accepted:count.max(320),
     retained:count.max(320),typeset_sha256:z.string(),changes_sha256:z.string()}).optional()
@@ -147,9 +148,10 @@ export async function verifyBatch(dir:string,digest:string){
     const raw=await get('native/content.json');
     const states=['supported','fragment','conflict','uncertain'] as const;
     const audit=z.object({source:z.literal(digest),batch:z.literal(hash(batch)),dwg:z.literal(hash(dwg)),
+      validator:z.literal('print-pair-v1').optional(),
       proof:z.literal(hash(proof)),decisions:z.array(z.enum(states)).max(150000)}).strict().parse(JSON.parse(raw.toString()));
     const evidence=report.content;
-    if(hash(raw)!==evidence.sha256||evidence.total!==(counts.TEXT??0)+(counts.MTEXT??0)||
+    if(hash(raw)!==evidence.sha256||audit.validator!==evidence.validator||evidence.total!==(counts.TEXT??0)+(counts.MTEXT??0)||
        audit.decisions.length!==evidence.total||states.some(s=>audit.decisions.filter(t=>t===s).length!==evidence[s]))
       throw Error('TEXT_EVIDENCE_MISMATCH');
   }
@@ -297,7 +299,7 @@ export async function runVectorRedraw(root:string,input:{image:string;authorizeW
   }finally{await runtime?.dispose();}
   const ok=!!receipt&&receipt.local_verified&&!failure;
   const content=receipt?.content;
-  const contentSupported=!!content&&content.total>0&&content.total===content.supported&&
+  const contentSupported=content?.validator==='print-pair-v1'&&content.total>0&&content.total===content.supported&&
     !content.conflict&&!content.fragment&&!content.uncertain;
   const quality=!input.reviewWindow&&ok&&contentSupported&&!!review&&review.layout==='consistent'&&review.labels==='consistent'&&
     review.connections==='consistent'&&review.symbols==='consistent'&&

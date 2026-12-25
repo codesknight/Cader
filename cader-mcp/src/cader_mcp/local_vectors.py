@@ -17,7 +17,17 @@ def _index(entities):
     return np.asarray(bounds, dtype=float).reshape(-1, 5).T
 
 
-def _owned(ink, clean, entities, index, box):
+def _contained(pts, pen, glyph):
+    """Permit thick antialiased text only with complete centreline and cap ownership."""
+    radius = (pen + 1) // 2
+    if (pts < radius).any() or (pts + radius >= [glyph.shape[1], glyph.shape[0]]).any():
+        return False
+    line = np.zeros_like(glyph)
+    cv2.polylines(line, [pts], False, 1, 1)
+    return bool(line.any() and not (line & (1 - glyph)).any())
+
+
+def _owned(ink, clean, entities, index, box, *, dense=False):
     x, y, r, b = box
     area = np.s_[y - 2 : b + 2, x - 2 : r + 2]
     glyph = ink[area].copy()
@@ -38,10 +48,11 @@ def _owned(ink, clean, entities, index, box):
         pen = max(1, round(e["width"]))
         local = (
             e["layer"] in ("TEXT_HINT", "OUTLINES")
-            and 0 < e["width"] <= 3
+            and 0 < e["width"] <= (min(12, 0.8 * min(r - x, b - y)) if dense else 3)
             and (pts >= 2).all()
             and (pts < [r - x + 2, b - y + 2]).all()
             and glyph[pts[:, 1], pts[:, 0]].all()
+            and (e["width"] <= 3 or (not e["closed"] and _contained(pts, pen, glyph)))
         )
         if local:
             selected.append(i)
@@ -80,7 +91,7 @@ def select(ink, plan, records, risk, guesses, outcomes):
         if blocked[y - 2 : b + 2, x - 2 : r + 2].any():
             outcomes[window] = "protected"
             continue
-        result, ids = _owned(ink, clean, entities, index, g["box"])
+        result, ids = _owned(ink, clean, entities, index, g["box"], dense="arbitration" in g)
         outcomes[window] = result
         if result == "trial":
             if any(i in cuts for i in ids):

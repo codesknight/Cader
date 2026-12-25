@@ -12,13 +12,13 @@ MODEL = Path(".cader/skills/cad-small-text/single.bin")
 def _replay(*args):
     from .local_trial import replay
 
-    return replay(*args, trusted=True)
+    return replay(*args, arbitration=True)
 
 
 def _verify(*args):
     from .small_guard import verify
 
-    return verify(*args, require_local=True, require_content=True)
+    return verify(*args, require_local=True, require_content=True, require_arbitration=True)
 
 
 def stage(folder, material, expected, review):
@@ -49,6 +49,8 @@ def stage(folder, material, expected, review):
     write(selected, dict(source=item, model=PINNED, rows=review["rows"], limit=1440))
     snapshot = digest(selected)
     _, added = _replay(inputs, prior, proposals, raster / "ocr", MODEL, output, item)
+    trace = output / (key + ".receipt.json")
+    bound = digest(trace)
     artifact = output / name
     checksum = None
     if added:
@@ -56,8 +58,14 @@ def stage(folder, material, expected, review):
             raise ValueError("missing trial drawing")
         checksum = digest(artifact)
     checks = _verify(inputs, prior, proposals, output, item)
+    receipt = json.loads(trace.read_bytes())
     if (
         digest(material) != before
+        or digest(trace) != bound
+        or receipt["engine"] != "content-v3"
+        or receipt["source"] != item
+        or receipt["added"] != added
+        or receipt["observations"] != snapshot
         or digest(selected) != snapshot
         or digest(folder / "pixels.png") != pixels
         or type(added) is not int
@@ -75,6 +83,13 @@ def stage(folder, material, expected, review):
     # as a candidate, even if the underlying check marks an empty trial safe.
     result = dict(status="rejected", delivery=False, printed=False, added=added)
     result["content_review_required"] = True
+    decisions = receipt["arbitration"]
+    result["arbitration"] = dict(
+        suggested=len(decisions),
+        eligible=sum(d["eligible"] is True for d in decisions.values()),
+        inserted=sum(receipt["outcomes"][int(i)] == "trial" for i in decisions),
+        receipt_sha256=bound,
+    )
     if checks["safe"] and not checks["issues"] and not added:
         result["status"] = "empty"
     elif checks["safe"] and added > 0 and not checks["issues"]:

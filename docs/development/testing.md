@@ -1560,3 +1560,9 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 `pnpm typecheck`、`pnpm test`（2,132 通过）、`pnpm smoke`、`uv run --project cader-mcp --no-sync ruff check cader-mcp`、`ruff format --check cader-mcp`（同一 uv 环境，310 文件）、`pytest -q cader-mcp/tests`（同环境 1,233 通过）及 `cader-mcp smoke` 通过。已将新夹具纳入 CI 的 corpus 和 vision 测试组。
 
 本机 P1 50 页离线回放与独立参考核对、3 张旧图真实复开打印、5 张存量 DWG 与独立构造网表实机测试、3 张新图经真实对话和视觉模型执行。盲测实机 3/3 回读，0/3 工程质量通过。详细命令、对照口径与局限见主报告及三个分项报告。
+
+## 2026-12-25 · P3.27 多模型文字仲裁与跨工程可信重建
+
+关联 [#54](https://github.com/codesknight/Cader/issues/54) · Milestone 3 · [实测报告](2026-12-25-p327.md)。
+
+`pnpm typecheck`、`pnpm test`（2,133 通过）、`pnpm smoke` 和 `uv run --project cader-mcp --no-sync` 下的 `ruff check cader-mcp`、`ruff format --check cader-mcp`（318 文件）、`pytest -q cader-mcp/tests`（1,288 通过）及 `cader-mcp smoke` 通过。首轮 Ruff 变量名称问题已修复。两轮 P1 50 页离线重放，独立实印样张、旧工程打印和全新三图付费模型各自记录，详见阶段报告。

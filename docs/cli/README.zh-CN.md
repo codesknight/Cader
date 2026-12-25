@@ -1,6 +1,12 @@
 # Cader CLI 使用手册
 
-## P3.26 (2026-12-25) · 小字局部矢量试写与内容复核
+## P3.27 (2026-12-25) · 小字多模型仲裁与局部矢量试写
+
+原有的 `--small-text-trial` 现在会对最多 384 个符合条件的分歧或低分窗口补充本地识别。两个新裁片用于复核同一识别器的稳定性，另用单字、整行模型、实际 AutoCAD 打印训练的独立字形分类器和相邻笔画核对内容。低分同读的纯数字需要专项模型支持。此选项不会向外部服务发送裁片。
+
+`route.small_text_trial.arbitration` 分别给出建议数 `suggested`、可进入几何检查的数量 `eligible` 和实际进入实验图的数量 `inserted`。这三项只计仲裁分支，`added` 是所有分支合计。私有目录下的 `small-text-trial/B<像素摘要前12位>.receipt.json` 以从 0 起算的窗口序号记录建议内容及逐窗结论，文件摘要是 `receipt_sha256`。建议仍可能因导线、字体或笔画归属问题被拦截。使用前须复核。
+
+整图对话重绘对两次 OCR 均支持的文字增加本地字形复核 `print-pair-v1`。字形证据不足可能使正确文字也被降为待复核。旧版回执仍可检查，不能据此通过新版质量验收。实验 DXF 中的候选不会自动合并到对话 DWG。
 
 ```powershell
 pnpm cader drawing --input "sheet.png" --permissions workspace-write --small-text-trial

@@ -109,6 +109,17 @@ def test_isolated_trial_checks(tmp_path, monkeypatch, added, safe, issues, statu
         observed = json.loads((proposals / (item["id"] + ".json")).read_bytes())
         assert observed["source"] == item and observed["model"] == small_review.PINNED
         assert prior != output and item["sha256"] == eng.digest(pixels)
+        eng.write(
+            output / (item["id"] + ".receipt.json"),
+            dict(
+                source=item,
+                engine="content-v3",
+                added=added,
+                arbitration={"0": {"eligible": bool(added)}},
+                outcomes=["trial" if added else "arbitration_review"],
+                observations=eng.digest(proposals / (item["id"] + ".json")),
+            ),
+        )
         if added:
             (output / (item["id"] + ".dxf")).write_bytes(b"trial")
         return added, added
@@ -125,6 +136,7 @@ def test_isolated_trial_checks(tmp_path, monkeypatch, added, safe, issues, statu
     assert result["small_text"]["review_only"] and not report["engineering_verified"]
     info = result["small_text_trial"]
     assert info["status"] == status and not info["printed"] and not info["delivery"]
+    assert info["arbitration"]["suggested"] == 1 and info["arbitration"]["inserted"] == added
     root = pixels.parent
     assert (root / "sheet-1/drawing.dxf").read_bytes() == next(
         (root / "raster/final").glob("*.dxf")

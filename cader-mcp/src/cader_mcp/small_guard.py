@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 
 from .corpus_audit import digest
-from .sheet_benchmark import load_sheet
+from .sheet_benchmark import load_gray, load_sheet
 from .sheet_dxf import flattened, typed_export
 from .sheet_semantics import compare, network
 from .sheet_spotter import isolate_rules
@@ -81,6 +81,13 @@ def validate_text(prior, plan, edits, rows, outcomes, *, corroborated=()):
     for i, e in enumerate(edits, n):
         label = plan["entities"][i]
         row = rows[e["window"]]
+        arbitrated = (
+            "arbitration" in e
+            and e["window"] in corroborated
+            and e["arbitration"]["eligible"] is True
+            and e["arbitration"]["value"] == label["value"]
+            and label["value"] in (row["binary"][0], row["grayscale"][0])
+        )
         # The DXF reader materializes a zero rotation for left-to-right TEXT.
         if (
             label != {"rotation": 0, **e["label"]}
@@ -88,7 +95,8 @@ def validate_text(prior, plan, edits, rows, outcomes, *, corroborated=()):
             or i != e["index"]
             or e["box"] != row["box"]
             or label.get("rotation", 0) != row["rotation"]
-            or not label["value"] == row["binary"][0] == row["grayscale"][0]
+            or ("arbitration" in e and not arbitrated)
+            or not (arbitrated or label["value"] == row["binary"][0] == row["grayscale"][0])
             or row["ambiguity"]
             or (
                 min(row["binary"][1], row["grayscale"][1]) < 0.982
@@ -130,6 +138,7 @@ def verify(
     calibration=None,
     require_local=False,
     require_content=False,
+    require_arbitration=False,
 ):
     ink = load_sheet(inputs, item)
     key = item["id"]
@@ -138,8 +147,12 @@ def verify(
     packet = read(observations)
     if (
         evidence["prior"] != fingerprints(prior, key)
-        or (require_local and evidence.get("engine") not in ("local-v1", "content-v2"))
-        or (require_content and evidence.get("engine") != "content-v2")
+        or (
+            require_local and evidence.get("engine") not in ("local-v1", "content-v2", "content-v3")
+        )
+        or (require_content and evidence.get("engine") not in ("content-v2", "content-v3"))
+        or (require_arbitration and evidence.get("engine") != "content-v3")
+        or (("arbitration" in evidence) != (evidence.get("engine") == "content-v3"))
         or evidence["source"] != item
         or evidence["observations"] != digest(observations)
         or packet["source"] != item
@@ -171,7 +184,7 @@ def verify(
     ):
         raise ValueError("unaccounted trial")
     corroborated = set()
-    if evidence.get("engine") in ("local-v1", "content-v2"):
+    if evidence.get("engine") in ("local-v1", "content-v2", "content-v3"):
         from .local_trial import reconcile
 
         corroborated = reconcile(
@@ -185,6 +198,7 @@ def verify(
             edits,
             evidence,
             calibration,
+            gray=load_gray(inputs, item) if evidence.get("engine") == "content-v3" else None,
         )
     validate_text(
         before, after, edits, packet["rows"], audit["outcomes"], corroborated=corroborated
@@ -206,7 +220,7 @@ def verify(
     fixed = [network(image, source["records"], graph) for image in (old_image, new_image)]
     if fixed[0] != old["output_network"]:
         raise ValueError("prior topology drift")
-    if evidence.get("engine") in ("local-v1", "content-v2") and (
+    if evidence.get("engine") in ("local-v1", "content-v2", "content-v3") and (
         fixed[1] != new["output_network"]
         or new["source_network"] != old["source_network"]
         or read(output / (key + ".graph.json")) != graph

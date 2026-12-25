@@ -59,6 +59,7 @@ async function invoke(root: string, workspace: string, dir: string, args: string
 }
 
 interface TextTrial {
+  arbitration: {suggested:number;eligible:number;inserted:number;receipt_sha256:string};
   status: 'candidate' | 'empty' | 'rejected';
   printed: false; delivery: false; added: number;
   file?: string; sha256?: string; verification_sha256?: string;
@@ -67,13 +68,27 @@ interface TextTrial {
 async function checkTextTrial(dir: string, trial: TextTrial, count: number) {
   if (trial.printed !== false || trial.delivery !== false ||
       !Number.isSafeInteger(trial.added) || trial.added < 0 || trial.added > count) throw Error();
+  const pixels = await hash(await workspacePath(dir, 'pixels.png'));
+  const key='B'+pixels.slice(0,12);
+  const trace=await workspacePath(dir, 'small-text-trial/'+key+'.receipt.json');
+  const detail=trial.arbitration;
+  const raw=await readFile(trace);
+  if(!detail || createHash('sha256').update(raw).digest('hex')!==detail.receipt_sha256)throw Error();
+  const data=JSON.parse(raw.toString('utf8'));
+  const windows=Object.keys(data.arbitration);
+  if(data.engine!=='content-v3'||data.source.id!==key||data.source.sha256!==pixels||
+      data.added!==trial.added||data.outcomes.length!==count||
+      data.observations!==await hash(await workspacePath(dir,'trial-input/'+key+'.json'))||
+      windows.some(i=>! /^(0|[1-9]\d*)$/.test(i)||Number(i)>=count||
+        typeof data.arbitration[i].eligible!=='boolean'||(data.outcomes[i]==='trial'&&!data.arbitration[i].eligible))||
+      detail.suggested!==windows.length||detail.eligible!==windows.filter(i=>data.arbitration[i].eligible).length||
+      detail.inserted!==windows.filter(i=>data.outcomes[i]==='trial').length||detail.inserted>trial.added)throw Error();
   if (trial.status !== 'candidate') {
     if ((trial.status !== 'empty' && trial.status !== 'rejected') ||
         (trial.status === 'empty' && trial.added !== 0) ||
         trial.file !== undefined || trial.sha256 !== undefined || trial.verification_sha256 !== undefined) throw Error();
     return;
   }
-  const pixels = await hash(await workspacePath(dir, 'pixels.png'));
   const audit = await workspacePath(dir, 'small-text-trial/verification.json');
   if (!trial.added || trial.file !== 'small-text-trial/B' + pixels.slice(0,12) + '.dxf' ||
       await hash(await workspacePath(dir, trial.file)) !== trial.sha256 ||

@@ -153,7 +153,23 @@ def classify_pair(value, a, b, whole):
     return "uncertain"
 
 
-def inspect(ink, proof, rows, targets):
+def glyph_check(clean, row, box):
+    """Only downgrade a dual read. Never promote an unknown or conflicting label."""
+    from .text_verifier import evidence
+
+    x, y, r, b = box
+    angle = row.get("rotation", 0)
+    glyph = np.rot90(clean[y:b, x:r], -(angle // 90))
+    match = evidence(glyph, row["value"])
+    # An apparently isolated word can still be the prefix of a larger identifier.
+    if not match or match[0] < 0.20:
+        return "uncertain"
+    if clearance(clean, box, angle) < 0.60 and match[0] < 0.75:
+        return "fragment"
+    return "supported"
+
+
+def inspect(ink, proof, rows, targets, *, verify_glyphs=False):
     """Read back visible text from the original and the reopened plot, without a prompt."""
     from .sheet_glyph_verify import read_images
 
@@ -206,6 +222,10 @@ def inspect(ink, proof, rows, targets):
             flush()
     if images:
         flush()
+    if verify_glyphs:
+        for i, state in enumerate(decisions):
+            if state == "supported":
+                decisions[i] = glyph_check(clean, rows[i], targets[i])
     counts = Counter(decisions)
     summary = {name: counts[name] for name in ("supported", "fragment", "conflict", "uncertain")}
     return dict(total=n, **summary), decisions

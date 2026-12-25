@@ -1,6 +1,12 @@
 # Cader CLI User Guide
 
-## P3.26 (2026-12-25) · Stage a local small-text DXF edit and check spelling
+## P3.27 (2026-12-25) · Arbitrate local OCR results and stage an isolated DXF
+
+The existing `--small-text-trial` option also compares conflicting or low-confidence readings. Up to 384 eligible windows receive additional local recognition. Two alternative crops from the same recognizer test consistency. Character and sequence models, an independent classifier trained on AutoCAD prints, and nearby strokes supply additional evidence. An ambiguous digit string read identically at low confidence requires specialist support. The trial never sends crops to an external service.
+
+Read `route.small_text_trial.arbitration` for the number of suggestions (`suggested`), the subset eligible for geometry checks (`eligible`), and those inserted in the experimental drawing (`inserted`). These counts cover arbitration only. `added` covers all additions. The local `small-text-trial/B<first 12 characters of the pixel hash>.receipt.json` contains the suggested text keyed by zero-based window index and the final outcome for each window. `receipt_sha256` binds that file. A suggestion may still fail line, style or ownership checks. Review all text before use.
+
+The chat redraw uses an additional local visual veto (`print-pair-v1`) on text supported by both OCR readings. Weak glyph evidence can downgrade even a correct label. Legacy receipts can be inspected but cannot pass this quality check. These checks do not automatically merge the trial DXF into the chat DWG.
 
 ```powershell
 pnpm cader drawing --input "sheet.png" --permissions workspace-write --small-text-trial
