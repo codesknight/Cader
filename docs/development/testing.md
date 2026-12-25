@@ -1648,3 +1648,9 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - [#56](https://github.com/codesknight/Cader/issues/56) · `pnpm typecheck`、`pnpm test`（2,234 项）、`pnpm smoke`、`pnpm cader --help` 均通过。此次没有改变 CLI。组件烟测未覆盖真实模型、CAD 或完整 DSH App。
 - `uv run --project cader-mcp --no-sync` 运行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（380 文件）、`pytest -q cader-mcp/tests`（2,182 项）和 `cader-mcp smoke` 均通过。首次定向 Ruff 提示导入顺序与变量命名问题，修复后 `test_ruled_trial.py` 31 项通过。精简环境 `uv run --project cader-mcp --locked --offline pytest -q cader-mcp/tests --tb=short` 通过 394 项，跳过 253 项。
 - [三批实印标样、一个完整诊断副本、两个新付费局部窗](2026-12-26-p329-ruled.md) 与本机离线复核分别计数。本轮未运行新的完整 Agent 交付。另见[短标注](2026-12-26-p329-short-content.md)、[小字预算](2026-12-26-p329-micro-budget.md)和[边界排序](2026-12-26-p329-prefix.md)的私有复验记录。
+
+### P3.29 第十二轮 · 底线保护与新来源预测封存
+
+- [#56](https://github.com/codesknight/Cader/issues/56) · `pnpm typecheck`、`pnpm test`（2,234 项）、`pnpm smoke` 和 `pnpm cader --help` 通过，未修改 CLI 行为。组件烟测不代表完整 Agent 或 CAD 验收。
+- `uv run --project cader-mcp --no-sync` 执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（382 文件）、`pytest -q cader-mcp/tests`（2,208 项）、`cader-mcp smoke` 均通过。首次定向 Ruff 报导入顺序，已修复。加入三图联合复核后，`test_ruled_plate.py` 26 项全通过。精简环境 `uv run --project cader-mcp --locked --offline pytest -q cader-mcp/tests --tb=short` 通过 394 项，跳过 254 项。
+- [显式 AutoCAD 复核](2026-12-26-p329-clearance.md) 在两个标样批次和一个独立整页工作副本实测。另做[同图重复证据](2026-12-26-p329-callout-reuse.md)、[14 页行窗回放](2026-12-26-p329-micro-lines.md)、[新来源登记](2026-12-26-p329-holdout-audit.md)、[成对组码配准](2026-12-26-p329-registration.md)和[四页离线预测与审核](2026-12-26-p329-new-inputs.md)。三页符合后续评分的几何条件。本轮未调用在线服务。
