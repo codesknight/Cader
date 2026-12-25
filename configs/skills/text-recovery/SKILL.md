@@ -5,6 +5,8 @@ description: Inspect difficult CAD text with bounded line and glyph OCR and inde
 
 # 图纸文字复读
 
+逐字排版先核对原文、方向及定位点。仅在同一行内能按墨迹一一分字时比较宽度、笔画和空白。检查 `paragraph.runs` 的数量及复开字串，`bottom` 表示左下附着。字距、轮廓、整页打印和严格命中应分别报告。低清文字旁的贯穿线或未分离笔画需要保留复核。混排后与试印不一致时保留失败记录，不能把单独试印的分数当成交付成绩。
+
 遇到排版失配，将工程锚点、预测中心、复开可见中心与目标中心分别记录。优先核对 `native/typeset.json` 的采纳项与 `report.json` 的摘要、`outside_pixels` 和复开保留数。TEXT 改为 MTEXT 仍须保持原文和上一阶段锚点。不要把空格式段当作文字，不要把局部墨迹改善表述为全图内容或电气验收。低清失配另核对 `recovery.lowres_writeback` 的复读与整图支持证据。
 
 先区分内容缺失、已有同文但锚点不符、印迹偏移。水平小数列检查 RIGHT 与实际字宽，避免重复写字。核对 `recovery.additional_writeback`、`alignment` 和复开打印。有 `native/fidelity.json` 时，分别检查原生位置、试印尺寸、整图得分和复开保留数。没有实测记录时注明未覆盖。视觉改善不能替代工程坐标和电气检查，未经确认的形近字仅列为复核项。

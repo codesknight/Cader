@@ -1,5 +1,13 @@
 # Cader CLI User Guide
 
+## P3.21 (2026-12-25) · Per-character fitting and reopened plots
+
+Chat redraw, `--vector-redraw` and `--sheet-series` use the same local batch engine under the existing permissions. Inspect `alignment` in the private `*.text.json` for decisions based on repeated codes, column ends and cell margins. With matching font measurements, up to 320 disjoint areas can participate in one baseline and up to ten layout plots, superseding the six layout trials described below.
+
+For separable centred characters, the engine estimates individual widths, spacing and differences in stroke weight. Small labels require a clear gutter beyond any grey fringe. In `native/typeset.json`, paragraph `runs` hold individual width and tracking factors and `family` identifies a font trial. With `bottom: true`, MTEXT uses bottom-left attachment at the original left baseline point. Other winning paragraphs use middle attachment. Both preserve the preceding value and insertion point. Clearing inline formatting or opening on a machine with missing fonts can change the appearance.
+
+Check `local_verified` in `native/report.json`. Layout replacements must reproduce the winning pixels after reopening with no changes outside the selected areas. Agent `verification.json` separately records visual review and `quality_accepted`. Saving a DWG and passing local checks alone cannot certify electrical correctness or overall drawing quality. See the [validation record](../development/2026-12-25-p321.md).
+
 ## P3.20 (2026-12-24) · Native paragraph layout
 
 Local redraw checks enclosed digits and identifiers against glyphs, and can separate blurred text from grayscale input. The grayscale pass requires at least eight independently confirmed labels with similar height across multiple rows and columns. See `recovery.residual_writeback` and `recovery.lowres_writeback` in the private `*.text.json`.

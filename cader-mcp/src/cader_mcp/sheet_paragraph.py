@@ -9,8 +9,20 @@ def number(value, low, high):
     return f"{value:.5f}".rstrip("0").rstrip(".")
 
 
+def attachment(row):
+    if "paragraph" not in row:
+        return 1
+    p = row["paragraph"]
+    if "bottom" in p:
+        if p["bottom"] is not True or "runs" not in p or p["head"] != 1:
+            raise ValueError("invalid bottom attachment")
+        return 7
+    return 5
+
+
 def settings(row):
     p = row["paragraph"]
+    attachment(row)
     vertical = p["vertical"]
     if (
         row["type"] != "MTEXT"
@@ -30,11 +42,41 @@ def settings(row):
     )
 
 
+FAMILIES = ("", "SimHei|b1|i0|c134|p2", "SimSun|b0|i0|c134|p2", "Arial|b1|i0|c0|p34")
+
+
+def runs(row):
+    """Only bounded numeric widths and advances, one pair per original character."""
+    p = row["paragraph"]
+    items = p["runs"]
+    family = p["family"]
+    if (
+        type(family) is not int
+        or family not in range(len(FAMILIES))
+        or (family == 3 and not row["value"].isascii())
+        or "tail" in p
+        or not isinstance(items, list)
+        or not 1 <= len(items) == len(row["value"]) <= 8
+        or any(not isinstance(pair, list) or len(pair) != 2 for pair in items)
+    ):
+        raise ValueError("invalid glyph settings")
+    return family, [(number(w, 0.25, 2), number(t, 0.76, 1.4)) for w, t in items]
+
+
 def content(row, *, encoded=False):
     from .sheet_live import literal
 
     escaped = literal(row["value"])
     head, vertical, width, track = settings(row)
+    if "runs" in row["paragraph"]:
+        family, pairs = runs(row)
+        face = rf"\f{FAMILIES[family]};" if family else ""
+        raw = rf"{{\H{head}x;}}\A{vertical};{{" + face
+        for ch, (w, t) in zip(row["value"], pairs, strict=True):
+            raw += rf"\W{w};\T{t};" + ch
+        if len(raw) > 230:
+            raise ValueError("long glyph paragraph")
+        return literal_runs(raw + "}") if encoded else raw + "}"
     prefix = rf"{{\H{head}x;}}\A{vertical};{{\W{width};\T{track};"
     value = escaped if encoded else row["value"]
     if "tail" in row["paragraph"]:
@@ -43,6 +85,13 @@ def content(row, *, encoded=False):
         tail = number(row["paragraph"]["tail"], 0.76, 1.4)
         value = value[:-1] + (r"\\T" if encoded else r"\T") + tail + ";" + value[-1]
     return (prefix.replace("\\", "\\\\") if encoded else prefix) + value + "}"
+
+
+def literal_runs(value):
+    # Formatting is generated above. Input characters have already passed literal().
+    return "".join(
+        (f"\\\\U+{ord(ch):04X}" if ord(ch) >= 128 else ch.replace("\\", "\\\\")) for ch in value
+    )
 
 
 def predict(row):
@@ -55,7 +104,7 @@ def predict(row):
     from .cad_font_metrics import predict as text_metrics
 
     settings(row)
-    if row["paragraph"]["vertical"] != 2:
+    if row["paragraph"]["vertical"] != 2 or attachment(row) != 5:
         return
     # The zero-length leading run measured the same cap box for both
     # native styles on the probe sheet. Preserve the per-style bearings below.

@@ -23,6 +23,8 @@ def read(path):
 
 def final_labels(rows, count, decisions):
     """Replay only same-anchor, same-label paragraph conversions."""
+    from .sheet_paragraph import attachment, content
+
     converted = set()
     for choice in decisions:
         i, row = choice["index"], choice["row"]
@@ -33,9 +35,12 @@ def final_labels(rows, count, decisions):
             or rows[i]["type"] != "TEXT"
             or row["type"] != "MTEXT"
             or "paragraph" not in row
+            or rows[i].get("rotation")
+            or rows[i].get("align") != (None if attachment(row) == 7 else "MIDDLE")
             or any(row[field] != rows[i][field] for field in ("value", "at", "layer"))
         ):
             raise ValueError("invalid paragraph conversion")
+        content(row)
         converted.add(i)
         rows[i] = row
 

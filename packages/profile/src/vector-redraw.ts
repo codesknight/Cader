@@ -112,7 +112,9 @@ export async function verifyBatch(dir:string,digest:string){
     const selected=z.object({accepted:z.array(z.object({index:count,row:z.object({
       type:z.literal('MTEXT'),value:z.string(),layer:z.string(),at:point,
       paragraph:z.object({head:z.number().min(1).max(1.45),track:z.number().min(.76).max(1.4),
-        vertical:z.literal(2),tail:z.number().min(.76).max(1.4).optional()})
+        vertical:z.literal(2),tail:z.number().min(.76).max(1.4).optional(),
+        runs:z.array(z.tuple([z.number().min(.25).max(2),z.number().min(.76).max(1.4)])).min(1).max(8).optional(),
+        family:z.number().int().min(0).max(3).optional(),bottom:z.literal(true).optional()}).strict()
     })})).max(320)}).parse(JSON.parse(layout.toString()));
     const approved=new Map(prior.accepted.map(change=>[change.index,change.at]));
     if(approved.size!==prior.accepted.length||approved.size!==report.retained||
@@ -121,7 +123,13 @@ export async function verifyBatch(dir:string,digest:string){
     for(const {index,row} of selected.accepted){
       const original=rows.entities[index];
       const at=approved.get(index)??original?.at;
-      if(seen.has(index)||!rows.label_targets?.[index]||original?.type!=='TEXT'||original.align!=='MIDDLE'||
+      const p=row.paragraph;
+      if(seen.has(index)||!rows.label_targets?.[index]||original?.type!=='TEXT'||
+        original.align!==(p.bottom?undefined:'MIDDLE')||
+        (p.bottom&&(!p.runs||p.head!==1))||
+        ((p.family!==undefined)!==(p.runs!==undefined))||
+        (p.runs&&(p.runs.length!==row.value.length||p.tail!==undefined))||
+        (p.family===3&&/[^\x20-\x7e]/.test(row.value))||
         original.rotation||original.value!==row.value||original.layer!==row.layer||
         at?.[0]!==row.at[0]||at?.[1]!==row.at[1])throw Error('LAYOUT_REPLACEMENT');
       seen.add(index);

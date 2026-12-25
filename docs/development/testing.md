@@ -1517,3 +1517,10 @@ P3.19 追加验证 · [e83c636 CI](https://github.com/codesknight/Cader/actions/
 - Node 24.9.0 与 pnpm 11.28.5。本机执行 `pnpm typecheck`、`pnpm test`（2,128 项通过）和 `pnpm smoke`（组件通过）。`uv run --project cader-mcp --no-sync ruff check cader-mcp`、`uv run --project cader-mcp --no-sync ruff format --check cader-mcp`（223 文件）、`uv run --project cader-mcp --no-sync pytest -q cader-mcp/tests`（801 项）及 `uv run --project cader-mcp --no-sync cader-mcp smoke` 均通过。
 - 重绘 50 张 P1、6 张开发图及同源标准与降质各 3 张。[批次、命令与比较](2026-12-24-p320.md)。本机显式 `pnpm live-smoke --sheet-series <新批次>/final --inputs <新批次>/inputs --authorize-write` 依次用于 3 张合成图、开发对照、正式 12 张及密集图第二次独立工作图。12 个正式 DWG 均通过原生回读与试印复查，配套 DXF 二次读回，压缩包逐文件核验。未调用外部 API 或完整 DSH app profile。
 - `.cader/runs/p320-20261224/` 中 `finish.py`、`metrics/probe.py bound final`、`node replay.mjs` 分别核对交付、重新计算 165 窗以及本机 Agent 回执。密集表格复开逐像素无外溢，两个独立工作图的打印 PNG、读回和排版记录逐字节一致。两种本机交互页的分页、筛选和图片绑定另做验证。
+
+## P3.21 · 2026-12-25 · [#48](https://github.com/codesknight/Cader/issues/48)
+
+- Node 24.9.0、pnpm 11.28.5。执行 `pnpm typecheck`、`pnpm test`（2,128 项通过，0 失败或跳过）和 `pnpm smoke`。首次受限环境中硬链接等操作出现 EPERM。底部附着夹具切换定位时没有更新回执的输入摘要，已修正。一次正常权限重跑跨本机时钟异常出现 stdio 超时，恢复后完整重跑通过。
+- 运行 `uv run --project cader-mcp --no-sync ruff check cader-mcp`、`uv run --project cader-mcp --no-sync ruff format --check cader-mcp`（231 文件）、`uv run --project cader-mcp --no-sync pytest -q cader-mcp/tests`（846 项）及 `uv run --project cader-mcp --no-sync cader-mcp smoke`，均通过。初版小字测试未在断言前去除上一项模拟贯穿线，修正夹具后复测通过。
+- [命令与成绩](2026-12-25-p321.md)。62 个已有样本和三个独立工程重建。AutoCAD 2026 通过 `pnpm live-smoke --sheet-series` 和 `--chat-redraw` 在独立工作图实测。12 张开发与质量对照完成联合检查。三张新图真实模型及 CAD 实测，一张需独立只读补验，视觉整图质量未通过。未测完整上游 DSH app。
+- `.cader/runs/p321-20261225/` 内的 `replay.mjs` 用真实回执验证 7,913、13,199 和 7,642 个实体的三批次。四个压缩包逐文件核对，汇总页 65 条文件链接存在，`node metrics/verify.cjs p321` 核对 495 个同取景裁片、400 组轮廓和选择、筛选、缩放、分页。

@@ -19,7 +19,7 @@ test('native paragraph counts are bound to the authorized TEXT, correction and l
   const save=(name:string,data:Buffer)=>writeFile(join(dir,name),data);
   const source={sha256:digest}, dwg=Buffer.from('AC1032');
   const original={type:'TEXT',layer:'LABELS',align:'MIDDLE',value:'T1',at:[40,-20]};
-  const batch=encode({source,text_trials:1,entities:[original],blocks:{},label_targets:[[25,10,55,30]]});
+  let batch=encode({source,text_trials:1,entities:[original],blocks:{},label_targets:[[25,10,55,30]]});
   await save('engine/final/'+key+'.cad.json',batch);
   await save('engine/final/'+key+'.semantic.json',encode({source,after:{missing:[],unexpected:[]}}));
   await save('dispatch.json',encode({source:digest,batch:sha(batch),target:'native'}));
@@ -49,4 +49,17 @@ test('native paragraph counts are bound to the authorized TEXT, correction and l
   }
   await setup([item,item]);
   await assert.rejects(verifyBatch(dir,digest),/LAYOUT_REPLACEMENT/);
+  const runs=[[1,1],[.9,.8]];
+  const paragraph={...item.row.paragraph,head:1,runs,family:1};
+  for(const invalid of [{bottom:true},{runs:[runs[0]]},{tail:.95},{family:undefined}]){
+    await setup([{...item,row:{...item.row,paragraph:{...paragraph,...invalid}}}]);
+    await assert.rejects(verifyBatch(dir,digest),/LAYOUT_REPLACEMENT/);
+  }
+  await setup([{...item,row:{...item.row,paragraph}}]);
+  assert.equal((await verifyBatch(dir,digest)).counts.MTEXT,1);
+  batch=encode({...JSON.parse(batch.toString()),entities:[{...original,align:undefined}]});
+  await save('engine/final/'+key+'.cad.json',batch);
+  await save('dispatch.json',encode({source:digest,batch:sha(batch),target:'native'}));
+  await setup([{...item,row:{...item.row,paragraph:{...paragraph,bottom:true}}}]);
+  assert.equal((await verifyBatch(dir,digest)).counts.MTEXT,1);
 });

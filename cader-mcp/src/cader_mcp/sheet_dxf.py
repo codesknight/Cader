@@ -296,6 +296,9 @@ def redraw(job):
                     for edit in calibrate(soft, targets[len(texts) :])
                 )
                 texts.extend(soft)
+                from .sheet_residual_layout import justify as align_residual
+
+                alignment.extend(align_residual(ink, texts, targets))
                 companions = dxf_style(doc, texts, out)
             for style in {s["style"] for s in texts if "style" in s} - {"CADER_HZ"}:
                 doc.styles.add(style, font=OUTPUT_STYLES[style])

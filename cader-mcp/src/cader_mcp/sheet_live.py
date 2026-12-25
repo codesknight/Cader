@@ -117,8 +117,9 @@ def entity(row):
                 f'(50 . {number(angle)}){justify}(100 . "AcDbText"){vertical}'
             )
         else:
-            attachment = 5 if "paragraph" in row else 1
-            attrs = f'(100 . "AcDbMText"){common}(71 . {attachment})(41 . 0.0)'
+            from .sheet_paragraph import attachment
+
+            attrs = f'(100 . "AcDbMText"){common}(71 . {attachment(row)})(41 . 0.0)'
     else:
         raise ValueError("unsupported type")
     return f'((0 . "{kind}")(100 . "AcDbEntity")(8 . "{layer}"){attrs})'
@@ -280,7 +281,9 @@ def verify_entities(folder, rows, layout=False):
                 if styled:
                     same(row.get("style", "CADER"))
                 if layout and paragraphs and row["type"] == "MTEXT":
-                    close(5 if "paragraph" in row else 1)
+                    from .sheet_paragraph import attachment
+
+                    close(attachment(row))
                     close(0)
                 if layout and row["type"] == "TEXT":
                     close(math.radians(row.get("rotation", 0)))

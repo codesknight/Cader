@@ -66,6 +66,7 @@ def test_paragraph_cannot_replace_content_layer_or_anchor(other):
     src, row, spec = fixture()
     row["layer"] = "LABEL"
     changed = dict(row, type="MTEXT", paragraph=dict(head=1.25, track=1, vertical=2))
+    row["align"] = "MIDDLE"
     before = [row]
     with pytest.raises(ValueError, match="conversion"):
         mod.final_labels(before, 1, [dict(index=0, row=dict(changed, **other))])
