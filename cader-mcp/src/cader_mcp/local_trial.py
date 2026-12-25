@@ -65,8 +65,6 @@ def freeze(
     trusted=False,
     reviews=None,
 ):
-    from .small_guard import vectors
-
     key = item["id"]
     evidence = dict(
         source=item,
@@ -90,6 +88,18 @@ def freeze(
         else:
             outcomes[g["window"]] = "style"
     plan, edits, cuts, states = select(ink, before, records, risk, pending, outcomes)
+    _persist(
+        prior, output, key, ink, before, records, evidence, plan, edits, cuts, states, prior_plot
+    )
+    return len(guesses), len(edits)
+
+
+def _persist(
+    prior, output, key, ink, before, records, evidence, plan, edits, cuts, states, prior_plot
+):
+    """Emit the same byte-level splice and geometry evidence for isolated print experiments."""
+    from .small_guard import vectors
+
     evidence.update(outcomes=states, preflight=len(edits), added=len(edits))
     if edits:
         if prior_plot is not None:
@@ -121,7 +131,6 @@ def freeze(
         _write(output / (key + ".metrics.json"), _metrics(ink, image, plan, records, text))
         evidence["files"] = fingerprints(output, key)
     _write(output / (key + ".receipt.json"), evidence)
-    return len(guesses), len(edits)
 
 
 def predict(ink, before, records, risk, rows, model_path):

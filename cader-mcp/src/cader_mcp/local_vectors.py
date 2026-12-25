@@ -89,7 +89,7 @@ def _owned(ink, clean, entities, index, box, *, dense=False, flat=False):
     return "trial", selected
 
 
-def select(ink, plan, records, risk, guesses, outcomes):
+def select(ink, plan, records, risk, guesses, outcomes, *, spaced_proof=False):
     """Derive a disjoint delete/insert set. Never clip, join or re-fit a path."""
     entities = plan["entities"]
     index = _index(entities)
@@ -113,7 +113,7 @@ def select(ink, plan, records, risk, guesses, outcomes):
             entities,
             index,
             g["box"],
-            dense="arbitration" in g,
+            dense="arbitration" in g or spaced_proof,
             flat=g.get("arbitration", {}).get("weight_checked", False),
         )
         outcomes[window] = result

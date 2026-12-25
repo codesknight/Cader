@@ -146,7 +146,8 @@ def verify(
     observations = predictions / (key + ".json")
     packet = read(observations)
     if (
-        evidence["prior"] != fingerprints(prior, key)
+        evidence.get("engine") == "spaced-proof-v1"
+        or evidence["prior"] != fingerprints(prior, key)
         or (
             require_local and evidence.get("engine") not in ("local-v1", "content-v2", "content-v3")
         )
@@ -203,6 +204,11 @@ def verify(
     validate_text(
         before, after, edits, packet["rows"], audit["outcomes"], corroborated=corroborated
     )
+    return audit_geometry(prior, output, key, ink, before, after, edits, source, evidence)
+
+
+def audit_geometry(prior, output, key, ink, before, after, edits, source, evidence):
+    """Rebuild both DXFs and compare the network on the same fixed graph sites."""
     result = dict(
         added=len(edits),
         contact=sum(t["contact"] for t in edits),
@@ -220,7 +226,7 @@ def verify(
     fixed = [network(image, source["records"], graph) for image in (old_image, new_image)]
     if fixed[0] != old["output_network"]:
         raise ValueError("prior topology drift")
-    if evidence.get("engine") in ("local-v1", "content-v2", "content-v3") and (
+    if evidence.get("engine") in ("local-v1", "content-v2", "content-v3", "spaced-proof-v1") and (
         fixed[1] != new["output_network"]
         or new["source_network"] != old["source_network"]
         or read(output / (key + ".graph.json")) != graph

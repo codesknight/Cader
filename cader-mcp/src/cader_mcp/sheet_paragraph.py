@@ -1,6 +1,7 @@
 """Bounded numeric MTEXT layout. Empty formatting runs add no characters."""
 
 import math
+import re
 
 
 def number(value, low, high):
@@ -13,6 +14,21 @@ def attachment(row):
     if "paragraph" not in row:
         return 1
     p = row["paragraph"]
+    if "spaced" in p:
+        if (
+            set(p) != {"head", "vertical", "track", "spaced", "width"}
+            or row.get("factor") != 1
+            or type(p["spaced"]) is not int
+            or p["spaced"] not in (1, 2, 3)
+            or p["head"] != 1
+            or p["vertical"] != 2
+            or row.get("rotation", 0)
+            or row.get("style", "CADER") != "CADER"
+            or len(row["value"]) > 24
+            or not re.fullmatch(r"[\u3400-\u9fff]+(?: {1,4}[\u3400-\u9fff]+)+", row["value"])
+        ):
+            raise ValueError("invalid spaced label")
+        return 7
     if "bottom" in p:
         if p["bottom"] is not True or "runs" not in p or p["head"] != 1:
             raise ValueError("invalid bottom attachment")
@@ -85,6 +101,14 @@ def content(row, *, encoded=False):
 
     escaped = literal(row["value"])
     head, vertical, width, track = settings(row)
+    if "spaced" in row["paragraph"]:
+        # Keep every space in one literal run. Formatting between adjacent
+        # blanks can break editable word selection and alter the advance.
+        face = BOLD_FACES[row["paragraph"]["spaced"]]
+        width = number(row["paragraph"]["width"], 0.25, 2)
+        prefix = rf"{{\H{head}x;}}\A{vertical};{{\f{face};\W{width};\T{track};"
+        raw = prefix + row["value"] + "}"
+        return literal_runs(raw) if encoded else raw
     if "runs" in row["paragraph"]:
         family, pairs = runs(row)
         face = rf"\f{FAMILIES[family]};" if family else ""
