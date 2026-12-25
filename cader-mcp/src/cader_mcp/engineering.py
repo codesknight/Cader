@@ -301,6 +301,8 @@ def build(
                 file=extra_path.name,
                 sha256=digest(extra_path),
                 candidates=len(extra["rows"]),
+                oblique_candidates=len(extra.get("oblique_rows", [])),
+                tall_candidates=len(extra.get("tall_rows", [])),
                 review_only=True,
             )
             if small_text_trial:

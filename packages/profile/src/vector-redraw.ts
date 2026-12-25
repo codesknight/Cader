@@ -2,11 +2,13 @@ import {createHash, randomUUID} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
+import {isDeepStrictEqual} from 'node:util';
 import {z} from 'zod';
 import {loadConfig, loadSkills, workspacePath} from '@cader/config';
 import {jointOcr,lineBudget} from './sheet-joint.js';
 import {sheetWindow,sheetOverview,createLiveRuntime, type ToolDefinition} from '@cader/dsh-adapter';
 import {importReferenceImage} from './reference-input.js';
+import {localTextTrial,type TextTrial,type TrialProcess} from './agent-text-trial.js';
 
 const hash=(data:Buffer)=>createHash('sha256').update(data).digest('hex');
 const observation=z.enum(['consistent','different','uncertain']);
@@ -170,9 +172,10 @@ export async function verifyBatch(dir:string,digest:string){
     unexpected:graph.after.unexpected.length as number};
 }
 
-export async function runVectorRedraw(root:string,input:{image:string;authorizeWrite:boolean;authorizeOcr?:boolean;localOnly?:boolean;workspace?:string;sourceSha?:string;signal?:AbortSignal;canWrite?:()=>boolean;existing?:string;reviewWindow?:[number,number,number,number]},
-    factory:typeof createLiveRuntime=createLiveRuntime, batch= nativeBatch){
+export async function runVectorRedraw(root:string,input:{image:string;authorizeWrite:boolean;authorizeOcr?:boolean;smallTextTrial?:boolean;localOnly?:boolean;workspace?:string;sourceSha?:string;signal?:AbortSignal;canWrite?:()=>boolean;existing?:string;reviewWindow?:[number,number,number,number]},
+    factory:typeof createLiveRuntime=createLiveRuntime, batch= nativeBatch, trialProcess?:TrialProcess){
   if(input.existing?(input.authorizeWrite||input.localOnly):!input.authorizeWrite)throw Error('USAGE_ERROR');
+  if(input.existing&&input.smallTextTrial)throw Error('USAGE_ERROR');
   if(!input.image.toLowerCase().endsWith('.png'))throw Error('USAGE_ERROR');
   const workspace=input.workspace??root;
   if(input.authorizeOcr&&(input.existing||input.localOnly||workspace!==root))throw Error('USAGE_ERROR');
@@ -298,6 +301,23 @@ export async function runVectorRedraw(root:string,input:{image:string;authorizeW
     const reason=/^[A-Z][A-Z_]{2,64}$/.test(message)?message:'FAILED';
     failure=stage==='batch'?'CHECK_PRIVATE_BATCH_NO_AUTOMATIC_RETRY':'VECTOR_'+stage.toUpperCase()+'_'+reason;
   }finally{await runtime?.dispose();}
+  // The model and its budget see only the verified original. The trial never replays CAD.
+  let text_trial:TextTrial|undefined;
+  if(input.smallTextTrial&&!failure&&receipt?.local_verified&&authorized()){
+    const original=receipt;
+    const checkParent=async()=>{
+      if(!isDeepStrictEqual(await verifyBatch(dir,asset.sha256),original))throw Error('BATCH_CHANGED');
+    };
+    try{
+      await checkParent();
+      text_trial=await localTextTrial({root,workspace,dir,source:asset.sha256,parent:original,
+        credentialNames,authorized,signal:input.signal},checkParent,trialProcess);
+    }catch{
+      failure='CHECK_PRIVATE_BATCH_NO_AUTOMATIC_RETRY';
+      receipt=undefined;
+      text_trial=undefined;
+    }
+  }
   const ok=!!receipt&&receipt.local_verified&&!failure;
   const content=receipt?.content;
   const contentSupported=content?.validator==='print-pair-v1'&&content.total>0&&content.total===content.supported&&
@@ -307,7 +327,7 @@ export async function runVectorRedraw(root:string,input:{image:string;authorizeW
     receipt?.missing===0&&receipt.unexpected===0;
   const report={ok,runDirectory:dir,source:asset.sha256,mode:input.existing?'agent-review':input.localOnly?'local':'agent',
     selection,review,steps,review_window:input.reviewWindow,review_resized:!input.reviewWindow&&reviewResized&&!input.localOnly,review_tokens_reserved:reserve,reported_tokens:steps.reduce((sum,s)=>sum+s.tokens,0),
-    failure,receipt,artifact:receipt?join(dir,'native/result.dwg'):null,quality_accepted:quality,engineering_verified:false};
+    failure,receipt,text_trial,artifact:receipt?join(dir,'native/result.dwg'):null,quality_accepted:quality,engineering_verified:false};
   await writeFile(join(dir,'events.jsonl'),events.map(e=>JSON.stringify(e)).join('\n'));
   await writeFile(join(dir,'verification.json'),JSON.stringify(report,null,2));
   return report;

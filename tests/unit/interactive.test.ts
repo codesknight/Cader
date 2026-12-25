@@ -83,13 +83,16 @@ test('plain PNG redraw uses one authorized batch and never replays on continue',
   const f=await setup();
   let calls=0,other=0;
   const chat=await InteractiveSession.create(f.root,f.root,async()=>{other++;throw Error('normal route');},
-    (async(_root:string,input:{canWrite:()=>boolean;localOnly:boolean;sourceSha:string;workspace:string})=>{
+    (async(_root:string,input:{canWrite:()=>boolean;localOnly:boolean;sourceSha:string;workspace:string;smallTextTrial:boolean})=>{
       assert.ok(input.canWrite());
       assert.equal(input.workspace,chat.state.workspace);
       assert.equal(input.sourceSha,chat.state.references[0]!.sha256);
       assert.equal(input.localOnly,true);
+      assert.equal(input.smallTextTrial,true);
       calls++;
-      return {ok:true,receipt:{verified_entities:123,retained:2},artifact:'private/result.dwg',mode:'local',reported_tokens:0};
+      return {ok:true,receipt:{verified_entities:123,retained:2},artifact:'private/result.dwg',mode:'local',reported_tokens:0,
+        runDirectory:'private',text_trial:{status:'ready',file:'text-trial/candidate.dxf',added:2,delivery:false,
+          review_only:{oblique:3,file:'text-trial/review-only.json'}}};
     }) as never);
   try{
     await chat.execute('/open draft.png');
@@ -98,14 +101,34 @@ test('plain PNG redraw uses one authorized batch and never replays on continue',
     assert.equal((await chat.execute('完整重绘这张图',{confirm:async()=>true})).error,true);
     assert.equal(calls,0);
     await chat.execute('/permissions ask');
-    const result=await chat.execute('仅本机完整重绘这张图',{confirm:async message=>message.includes('仅在本机')});
+    const result=await chat.execute('仅本机完整重绘这张图',{confirm:async message=>message.includes('仅在本机')&&message.includes('DXF 副本')});
     assert.match(result.text,/123 个实体/);
+    assert.match(result.text,/试写新增 2 条.*未合并.*candidate\.dxf/);
+    assert.match(result.text,/3 条斜向文字候选.*未写入.*review-only\.json/);
+    assert.doesNotMatch(result.text,/高墨迹/);
     assert.equal(calls,1);
     assert.match((await chat.execute('继续')).text,/未重复/);
     assert.equal(calls,1);
     assert.equal(other,0);
     await assert.rejects(chat.execute('把这张图重绘并保存为 example.dwg'),/normal route/);
     assert.equal(other,1);
+  }finally{await chat.dispose();await f.cleanup();}
+});
+
+for(const oblique of [0,3])test('tall ink remains local in the chat summary, oblique count '+oblique,async()=>{
+  const f=await setup();
+  const chat=await InteractiveSession.create(f.root,f.root,async()=>assert.fail(),
+    (async()=>({ok:true,runDirectory:'private',artifact:'private/result.dwg',mode:'local',reported_tokens:0,
+      text_trial:{status:'empty',added:0,safe:true,delivery:false,
+        review_only:{oblique,tall:5,file:'text-trial/review-only.json'}}})) as never);
+  try{
+    await chat.execute('/open draft.png');
+    const result=await chat.execute('仅本机完整重绘这张图',{confirm:async()=>true});
+    assert.match(result.text,/小字试写未发现可写入的候选/);
+    assert.match(result.text,/5 条高墨迹文字候选，仅供本机复核，未写入。.*review-only\.json/);
+    assert.doesNotMatch(result.text,/试写新增|candidate\.dxf|0 条斜向/);
+    if(oblique)assert.match(result.text,/3 条斜向文字候选、5 条高墨迹文字候选/);
+    else assert.doesNotMatch(result.text,/斜向文字/);
   }finally{await chat.dispose();await f.cleanup();}
 });
 

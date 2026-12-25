@@ -1,5 +1,15 @@
 # Cader CLI 使用手册
 
+## P3.29 (2026-12-26) · 斜向小字检测与对话试写
+
+在 Windows AutoCAD 2026 上，用 `pnpm live-smoke --chat-redraw <sheet.png> --authorize-write --local-only` 验证本机对话重绘。日常对话中授权重绘单张整页 PNG，DWG 复开回读通过且写权限仍有效时，Agent 会在本次任务的私有目录里尝试一次局部小字替换。试写本身不调用在线模型。省略 `--local-only` 时原有整页视觉验收仍可能发送原图和复开打印图并产生费用。
+
+`text-trial-receipt.json` 记录结果。`ready` 表示可检查独立的 `text-trial/candidate.dxf`，`empty` 表示没有新增文字，`held` 或 `unavailable` 表示未通过或环境不具备条件。试写要求本地视觉依赖及固定版本的小字模型。超时或拒绝后不会重放 CAD 操作。几何预检通过的副本仍需逐字核对和独立试印，原 DXF 和已复开的 DWG 均保持不变。
+
+密集说明区内的小角度斜排文字只供复核。对话中有斜向候选时查看 `text-trial/review-only.json`。使用 `drawing --small-text` 或 `--small-text-trial` 时，`route.small_text.candidates` 统计正交窗口，`oblique_candidates` 单列斜向窗口。详情在小字文件的 `oblique_rows` 中。两类窗口共用 960 个名额，试写时共用 1,440 个名额。候选数量不能当作确认文字数。
+
+如还有空余名额，会补查实际墨迹高度为 20–21 像素的区域，上限 96 个。工程摘要的 `tall_candidates` 和对话回执的 `review_only.tall` 单列计数，详情见 `tall_rows`。这些补充候选不进入试写，也不占用原有正交窗口的名额。
+
 ## P3.28 (2026-12-26) · 局部试印时冻结原有排版
 
 对话重绘仅在原图和复开打印图均支持同一读数、字形复核仍存疑或疑似截断时，追加笔画粗细和近形字竞争检查。私有 `content.json` 记录 `stroke_check=weight-contrast-v1`。原图与打印图读数冲突时继续待审。

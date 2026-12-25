@@ -1574,3 +1574,9 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 ### P3.28 最小环境复核 · [#55](https://github.com/codesknight/Cader/issues/55)
 
 首轮基础 CI 在收集字形测试时无法导入可选的 OpenCV。修复后独立设置 `UV_PROJECT_ENVIRONMENT`，用 `uv run --project cader-mcp --locked pytest -q cader-mcp/tests --tb=short` 核对基础环境。另在已装视觉库的环境复跑完整 Python 套件、Ruff 和 smoke，复测及 CI 状态随工作项更新。基础环境的跳过项不计入视觉用例通过数。
+
+## 2026-12-26 · P3.29 小字检测突破与跨工程渲染自适应
+
+关联 [#56](https://github.com/codesknight/Cader/issues/56) · Milestone 3 · [实测报告](2026-12-26-p329.md)。 本机 Node 24、pnpm 11.28.5 下 `pnpm typecheck`、`pnpm test`（2,166 项）及 `pnpm smoke` 通过。smoke 仅覆盖组件。Python 使用 `uv run --project cader-mcp --no-sync` 分别执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`、`pytest -q cader-mcp/tests`（1,456 项）和 `cader-mcp smoke` 通过。独立无视觉依赖环境 `uv run --project cader-mcp --locked --offline pytest -q cader-mcp/tests --tb=short` 通过 151 项，跳过 196 项。将新增视觉测试加入 CI 的 vision 作业。
+
+两张已授权的 `pnpm live-smoke --chat-redraw <PNG> --authorize-write` 经 InteractiveSession、真实 AutoCAD 复开和 DeepSeek 核验。两页几何执行完成，整页质量 0/2。另用本机独立的 `--sheet-series` 对照和 `--sheet-redraw` 校准，真实通过的是 3 处局部增量的相对检查。开发页复跑与独立盲测分列，未验证上游完整 DSH app profile。

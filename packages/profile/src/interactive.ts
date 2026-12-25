@@ -370,7 +370,7 @@ export class InteractiveSession {
       const blocked={text:'矢量重绘未授权或写入已冻结。未启动绘制。',error:true};
       if(!canWrite())return blocked;
       if(permission==='ask'&&!await callbacks.confirm?.(
-        '整图矢量重绘，新建私有 AutoCAD 工作图并保存 DWG。'+(selected.localOnly?'仅在本机执行。':
+        '整图矢量重绘，新建私有 AutoCAD 工作图并保存 DWG。另在本机试写小字 DXF 副本，不合并到 DWG。'+(selected.localOnly?'仅在本机执行。':
         '将原图视图和复开打印图发送给已配置的模型，可能计费。'),workspace))return blocked;
       if(!canWrite())return blocked;
       this.state.pendingRedrawRequest=null;
@@ -379,14 +379,27 @@ export class InteractiveSession {
       await this.store.save(this.state);
       const report=await this.vectorRunner(this.configRoot,{
         workspace,image:image.path,sourceSha:image.sha256,authorizeWrite:true,
-        signal:callbacks.signal,canWrite,localOnly:selected.localOnly});
+        signal:callbacks.signal,canWrite,localOnly:selected.localOnly,smallTextTrial:true});
       const result=report.receipt;
+      const trial=report.text_trial;
+      const review=trial?.review_only;
+      const counts=[
+        ...(review?.oblique?[review.oblique+' 条斜向文字候选']:[]),
+        ...(review?.tall?[review.tall+' 条高墨迹文字候选']:[]),
+      ];
       const summary=this.clean([
         '整图矢量重绘 · '+(report.ok?'流程通过':'待核对 '+(report.failure??'局部复核失败')),
         result?'复开核验 '+result.verified_entities+' 个实体，保留 '+result.retained+' 处排版修正。':'未取得完整原生回执。',
         result?.content?'文字复读支持 '+result.content.supported+'/'+result.content.total+' 条，疑似截断 '+
           result.content.fragment+' 条，内容冲突 '+result.content.conflict+' 条，未确认 '+result.content.uncertain+' 条。':'未取得逐条文字复读证据。',
         report.artifact?'DWG '+report.artifact:'运行目录 '+report.runDirectory,
+        ...(trial?[trial.status==='ready'&&trial.file?
+          '独立小字试写新增 '+trial.added+' 条，几何预检通过。内容和打印效果待复核，未合并至原 DWG。副本 '+join(report.runDirectory,trial.file):
+          trial.status==='empty'?'小字试写未发现可写入的候选。':
+          trial.status==='unavailable'?'本机小字试写资源不可用，已保留原 DWG。':
+          '小字试写未通过或未完成，已保留原 DWG，未自动重试。']:[]),
+        ...(review&&counts.length?['另有 '+counts.join('、')+'，仅供本机复核，未写入。'+
+          join(report.runDirectory,review.file)]:[]),
         selected.localOnly?'本机模式未调用视觉模型。':report.quality_accepted?'视觉与内部检查通过。':'视觉或内部检查尚未通过。',
         '工程文字、接线及比例仍需独立复核。'
       ].join('\n'));

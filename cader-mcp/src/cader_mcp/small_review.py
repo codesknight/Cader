@@ -32,7 +32,8 @@ def review(image, source_hash, model, *, limit=None):
     import numpy as np
 
     from .small_font_adapt import adapt
-    from .small_read import detect
+    from .small_oblique import propose, recognize
+    from .small_read import detect_review
 
     # Match the benchmark decoder on the transposed, flattened snapshot.
     raw = image.read_bytes()
@@ -41,7 +42,14 @@ def review(image, source_hash, model, *, limit=None):
         raise ValueError("invalid raster snapshot")
     if np.median(gray[np.ix_([0, -1], [0, -1])]) < 128:
         gray = 255 - gray
-    rows = detect(gray, model) if limit is None else detect(gray, model, limit=limit)
+    budget = 960 if limit is None else limit
+    if type(budget) is not int or not 0 < budget <= 2400 or gray.size > 64000000:
+        raise ValueError("invalid small-text request")
+    # Quarantine non-orthogonal proposals: the writer and font adaptor operate
+    # in cardinal directions only. Both detectors share the same OCR budget.
+    extra = propose(gray, min(160, budget // 8))
+    rows, tall = detect_review(gray, model, limit=budget - len(extra))
+    oblique = recognize(gray, extra)
     adaptation = adapt(gray, rows)
     return dict(
         schema="cader.small-text.v1",
@@ -52,6 +60,8 @@ def review(image, source_hash, model, *, limit=None):
         size=[gray.shape[1], gray.shape[0]],
         page_origin="top-left",
         rows=rows,
+        oblique_rows=oblique,
+        tall_rows=tall,
         adaptation=adaptation,
         review_only=True,
     )

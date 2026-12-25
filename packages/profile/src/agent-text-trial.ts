@@ -1,0 +1,137 @@
+import {execFile} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {createReadStream} from 'node:fs';
+import {lstat,readFile,realpath,writeFile} from 'node:fs/promises';
+import {basename,dirname,join,resolve} from 'node:path';
+import {promisify} from 'node:util';
+import {workspacePath} from '@cader/config';
+import {z} from 'zod';
+
+const digest=z.string().regex(/^[a-f0-9]{64}$/);
+const count=z.number().int().min(0).max(1440);
+const response=z.discriminatedUnion('status',[
+  z.strictObject({status:z.literal('ready'),added:count.positive(),safe:z.literal(true),
+    delivery:z.literal(false),sha256:digest}),
+  z.strictObject({status:z.literal('empty'),added:z.literal(0),safe:z.boolean(),delivery:z.literal(false)}),
+  z.strictObject({status:z.literal('unavailable'),added:z.literal(0),safe:z.literal(false),delivery:z.literal(false)}),
+  z.strictObject({status:z.literal('held'),added:count,safe:z.literal(false),delivery:z.literal(false)}),
+]);
+
+interface TrialInput {
+  root:string; workspace:string; dir:string; source:string;
+  parent:{batch_sha256:string;dwg_sha256:string;proof_sha256:string};
+  credentialNames:string[]; authorized:()=>boolean; signal?:AbortSignal;
+}
+export type TrialProcess=(options:TrialInput,signal:AbortSignal)=>Promise<string>;
+export type TextTrial=z.infer<typeof response> & {
+  file?:string; reason?:'cancelled'|'timeout'|'unverified';
+  review_only?:{oblique:number;tall:number;file:string;sha256:string};
+};
+
+const invoke:TrialProcess=async({root,workspace,dir,source,credentialNames},signal)=>{
+  const secrets=new Set(credentialNames.map(k=>k.toUpperCase()));
+  const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>
+    !secrets.has(k.toUpperCase())&&!/KEY|TOKEN|SECRET|PASSWORD/i.test(k)));
+  // Keep the pinned model bundle at the project root, separate from the authorized job.
+  const python=resolve(root,'cader-mcp/.venv/Scripts/python.exe');
+  const {stdout}=await promisify(execFile)(python,[
+    '-I','-m','cader_mcp.agent_text_trial','--workspace',workspace,'--job',dir,'--source',source,
+  ],{cwd:root,encoding:'utf8',env,windowsHide:true,signal,maxBuffer:65536});
+  return stdout;
+};
+
+async function privateFile(dir:string,file:string,maxSize:number){
+  const path=await workspacePath(dir,file);
+  const info=await lstat(path);
+  if(path!==join(dir,file)||!info.isFile()||info.nlink!==1||!info.size||info.size>maxSize)
+    throw Error('INVALID_TRIAL_FILE');
+  return path;
+}
+
+async function dxfDigest(dir:string,file:string){
+  const path=await privateFile(dir,file,256*1024**2);
+  const hash=createHash('sha256');
+  for await (const chunk of createReadStream(path))hash.update(chunk);
+  return hash.digest('hex');
+}
+
+// Only the counts, digest and fixed private path leave the review-only packet.
+async function localReview(dir:string,source:string,added:number){
+  const proof=await privateFile(dir,'text-trial/verification.json',65536);
+  const verification=z.object({
+    printed:z.literal(false),delivery:z.literal(false),content_review_required:z.literal(true),
+    checks:z.object({added:z.literal(added),safe:z.literal(true),issues:z.array(z.never()).length(0)}),
+    review_only_sha256:digest,
+  }).parse(JSON.parse(await readFile(proof,'utf8')));
+  const file='text-trial/review-only.json';
+  const raw=await readFile(await privateFile(dir,file,4*1024**2));
+  const sha256=createHash('sha256').update(raw).digest('hex');
+  if(sha256!==verification.review_only_sha256)throw Error('TRIAL_REVIEW_CHANGED');
+  const packet=z.object({
+    source:z.object({sha256:z.literal(source),id:z.literal('B'+source.slice(0,12))}),
+    delivery:z.literal(false),review_only:z.literal(true),limit:z.literal(1440),orthogonal:count,
+    oblique_rows:z.array(z.object({review_only:z.literal(true)})).max(160),
+    tall_rows:z.array(z.object({review_only:z.literal(true),kind:z.literal('tall_ink').optional()}))
+      .max(96).default([]),
+  }).parse(JSON.parse(raw.toString()));
+  const oblique=packet.oblique_rows.length;
+  const tall=packet.tall_rows.length;
+  if(packet.orthogonal<added||packet.orthogonal+oblique+tall>packet.limit)throw Error('TRIAL_REVIEW_BUDGET');
+  if(oblique||tall)return {oblique,tall,file,sha256};
+}
+
+async function claim(input:TrialInput,allowed:()=>boolean){
+  const {dir,source,parent}=input;
+  const workspace=await realpath(input.workspace);
+  const runs=join(workspace,'.cader','runs');
+  if(dirname(dir)!==runs||await workspacePath(runs,dir)!==dir||
+      !/^vector-[a-f0-9-]{36}$/.test(basename(dir))||!digest.safeParse(source).success)
+    throw Error('INVALID_TRIAL_BINDING');
+  const drawing=join('engine','final','B'+source.slice(0,12)+'.dxf');
+  const original=await dxfDigest(dir,drawing);
+  const binding={source,batch:parent.batch_sha256,dwg:parent.dwg_sha256,proof:parent.proof_sha256,original};
+  if(!allowed())throw Error('TRIAL_DENIED');
+  await writeFile(join(dir,'text-trial-claim.json'),JSON.stringify(binding),{flag:'wx'});
+  return {binding,workspace,drawing};
+}
+
+/** A separate, bounded DXF diagnostic. No CAD process, model review or automatic promotion. */
+export async function localTextTrial(input:TrialInput,checkParent:()=>Promise<void>,run:TrialProcess=invoke):Promise<TextTrial>{
+  const {dir,authorized}=input;
+  const timeout=AbortSignal.timeout(300_000);
+  const revoked=new AbortController();
+  const signal=AbortSignal.any([timeout,revoked.signal,...(input.signal?[input.signal]:[])]);
+  const allowed=()=>!signal.aborted&&authorized();
+  const held=():TextTrial=>({status:'held',added:0,safe:false,delivery:false,
+    reason:timeout.aborted?'timeout':!allowed()?'cancelled':'unverified'});
+  if(!allowed())return held();
+  const attempt=await claim(input,allowed).catch(()=>undefined);
+  if(!attempt||!allowed())return held();
+  const {workspace,binding,drawing}=attempt;
+  let result:TextTrial;
+  const watch=setInterval(()=>{if(!authorized())revoked.abort();},1000);
+  watch.unref();
+  try{
+    const reply=(await run({...input,workspace},signal)).trim();
+    if(!allowed()||/[\r\n]/.test(reply)||Buffer.byteLength(reply)>4096)throw Error();
+    result=response.parse(JSON.parse(reply));
+    if(binding.original!==await dxfDigest(dir,drawing))throw Error();
+    if(result.status==='ready'){
+      const file='text-trial/candidate.dxf';
+      if(result.sha256!==await dxfDigest(dir,file)||result.sha256===binding.original)throw Error();
+      result.file=file;
+    }
+    if(result.status==='ready'||result.status==='empty'){
+      const review=await localReview(dir,input.source,result.added);
+      if(review)result.review_only=review;
+    }
+  }catch{result=held();}
+  finally{clearInterval(watch);}
+  // Even a failed process may have changed the parent. Never publish a stale success.
+  await checkParent();
+  try{
+    if(!allowed())return held();
+    await writeFile(join(dir,'text-trial-receipt.json'),JSON.stringify({...binding,...result}),{flag:'wx'});
+    return allowed()?result:held();
+  }catch{return held();}
+}

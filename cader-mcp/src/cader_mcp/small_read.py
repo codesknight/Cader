@@ -14,6 +14,24 @@ from .small_regions import character_boxes, score_rows, upright, without_rules
 from .small_transfer import scores
 
 
+def _claim(occupied, box, *, check=True):
+    """Index occupied pixels by 32 px tiles, suppressing overlapping proposals."""
+    x, y, r, b = box
+    cells = [
+        (a, c) for a in range(x // 32, (r - 1) // 32 + 1) for c in range(y // 32, (b - 1) // 32 + 1)
+    ]
+    if check and any(
+        max(0, min(r, d) - max(x, a)) * max(0, min(b, e) - max(y, c))
+        > 0.34 * min((r - x) * (b - y), (d - a) * (e - c))
+        for cell in cells
+        for a, c, d, e in occupied.get(cell, ())
+    ):
+        return False
+    for cell in cells:
+        occupied.setdefault(cell, []).append(box)
+    return True
+
+
 def select(rows, model, limit):
     if not rows:
         return []
@@ -38,21 +56,8 @@ def select(rows, model, limit):
     selected = []
     for _, i in sorted(ranked):
         row = rows[i]
-        x, y, r, b = row["box"]
-        cells = [
-            (a, c)
-            for a in range(x // 32, (r - 1) // 32 + 1)
-            for c in range(y // 32, (b - 1) // 32 + 1)
-        ]
-        if any(
-            max(0, min(r, d) - max(x, a)) * max(0, min(b, e) - max(y, c))
-            > 0.34 * min((r - x) * (b - y), (d - a) * (e - c))
-            for cell in cells
-            for a, c, d, e in occupied.get(cell, ())
-        ):
+        if not _claim(occupied, row["box"]):
             continue
-        for cell in cells:
-            occupied.setdefault(cell, []).append((x, y, r, b))
         selected.append(
             dict(
                 box=row["box"],
@@ -135,7 +140,47 @@ def recognize(gray, clean, selected):
     return selected
 
 
-def detect(gray, model, limit=960, cached=None):
+def tall_windows(rows, selected, model, remaining):
+    """Spend only spare OCR slots on visibly tall ink. Never rerank the primary list."""
+    if remaining <= 0:
+        return []
+    candidates = []
+    for row in rows:
+        x, y, r, b = row["box"]
+        h, w = (r - x, b - y) if row["rotation"] else (b - y, r - x)
+        if 20 <= h <= 21 and w >= 1.15 * h:
+            candidates.append((row, min(1.0, w / h / 2)))
+    if not candidates:
+        return []
+    likelihood = scores([row["features"] for row, _ in candidates], model)
+    ranked = sorted(
+        (-(float(q) + 0.055 * row["hits"] + 0.19 * aspect), i)
+        for i, ((row, aspect), q) in enumerate(zip(candidates, likelihood, strict=True))
+        if q >= 0.18
+    )
+    occupied = {0: {}, 90: {}}
+    for row in selected:
+        _claim(occupied[row["rotation"] % 180], row["box"], check=False)
+    result = []
+    for _, i in ranked:
+        row = candidates[i][0]
+        if _claim(occupied[row["rotation"] % 180], row["box"]):
+            result.append(
+                dict(
+                    box=row["box"],
+                    rotation=row["rotation"],
+                    detector=float(likelihood[i]),
+                    hits=row["hits"],
+                    review_only=True,
+                    kind="tall_ink",
+                )
+            )
+            if len(result) >= min(96, remaining):
+                break
+    return result
+
+
+def _detect(gray, model, limit, cached, tall):
     if (
         gray.ndim != 2
         or not 0 < gray.size <= 64000000
@@ -146,7 +191,18 @@ def detect(gray, model, limit=960, cached=None):
         raise ValueError("invalid small-text request")
     clean = without_rules((gray < 224).astype("uint8"))
     rows = cached if cached is not None else list(score_rows(clean))
-    return recognize(gray, clean, select(rows, model, limit))
+    primary = recognize(gray, clean, select(rows, model, limit))
+    extra = tall_windows(rows, primary, model, limit - len(primary)) if tall else []
+    return primary, recognize(gray, clean, extra) if extra else []
+
+
+def detect(gray, model, limit=960, cached=None):
+    return _detect(gray, model, limit, cached, False)[0]
+
+
+def detect_review(gray, model, *, limit):
+    """Keep supplementary rows out of regular observations and downstream writers."""
+    return _detect(gray, model, limit, None, True)
 
 
 def one(job):

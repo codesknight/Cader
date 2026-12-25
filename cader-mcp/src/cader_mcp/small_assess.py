@@ -55,6 +55,47 @@ def pair(reference, candidates):
         yield i, partner
 
 
+def oriented_pairs(reference, candidates):
+    """Additional geometry-only diagnostic on oblique text. Keep pair() unchanged.
+
+    A label is eligible only inside its oriented rectangle plus the original
+    five-pixel margin. Match by anchor position without consulting spellings.
+    """
+    import cv2
+    import numpy as np
+
+    proposals = {}
+    for i, t in enumerate(reference["labels"]):
+        angle = round(t["rotation"]) % 360
+        if angle % 90 == 0 or not 10 <= abs(t["height"] * reference["transform"][0]) < 15:
+            continue
+        x, y = projected(t["anchor"], reference["transform"])
+        options = []
+        for j, e in enumerate(candidates):
+            if e["rotation"] != angle or "polygon" not in e:
+                continue
+            poly = np.asarray(e["polygon"], dtype=np.float32)
+            if poly.shape != (4, 2) or not np.isfinite(poly).all():
+                raise ValueError("invalid polygon")
+            if cv2.pointPolygonTest(poly, (x, y), True) < -5:
+                continue
+            origin = poly[3]
+            if t.get("alignment") == "CENTER":
+                origin = (poly[2] + poly[3]) / 2
+            if t.get("alignment") == "RIGHT":
+                origin = poly[2]
+            options.append((math.dist((x, y), origin), j))
+        proposals[i] = sorted(options)
+    assigned = {}
+    occupied = set()
+    for _, i, j in sorted((cost, i, j) for i, opts in proposals.items() for cost, j in opts):
+        if i not in assigned and j not in occupied:
+            assigned[i] = candidates[j]
+            occupied.add(j)
+    for i in proposals:
+        yield i, assigned.get(i)
+
+
 def compare(reference, candidates, baseline, after=None):
     totals = defaultdict(Counter)
     for i, row in pair(reference, candidates):

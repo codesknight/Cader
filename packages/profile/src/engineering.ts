@@ -4,6 +4,7 @@ import { constants, createReadStream } from 'node:fs';
 import { copyFile, lstat, mkdir, open, readFile, realpath } from 'node:fs/promises';
 import { extname, join, parse, resolve } from 'node:path';
 import { workspacePath } from '@cader/config';
+import { z } from 'zod';
 import { privateDirectory } from './session-store.js';
 
 interface ImportOptions {
@@ -98,12 +99,27 @@ async function checkTextTrial(dir: string, trial: TextTrial, count: number) {
       !Array.isArray(checks.issues) || checks.issues.length) throw Error();
 }
 
+// The CLI manifest contains counts only. Review-only rows stay in the local file.
+const smallTextReview = z.strictObject({
+  file: z.literal('small-text.json'), sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  review_only: z.literal(true), candidates: z.number().int().nonnegative(),
+  oblique_candidates: z.number().int().min(0).max(160).optional(),
+  tall_candidates: z.number().int().min(0).max(96).optional(),
+});
+
+export function checkSmallTextReview(value: unknown, trial: boolean) {
+  const review = smallTextReview.parse(value);
+  const total = review.candidates + (review.oblique_candidates ?? 0) + (review.tall_candidates ?? 0);
+  if (total > (trial ? 1440 : 960)) throw Error('SMALL_TEXT_REVIEW_BUDGET');
+  return review;
+}
+
 interface Sheet {
   directory: string; dxf_sha256: string; model_sha256: string; dwg_sha256: string | null;
   network_passed: boolean | null;
   entities: number; text_entities: number; route: {strategy: string; ocr: boolean; review: boolean;
     small_text_trial?: TextTrial;
-    small_text?: {file: string; sha256: string; review_only: boolean; candidates: number}};
+    small_text?: z.infer<typeof smallTextReview>};
 }
 
 /** Check inverse plans against their own edited file, including a direct DWG result. */
@@ -171,11 +187,10 @@ export async function runEngineering(root: string, opts: ImportOptions) {
           sheet.network_passed !== (net ? true : null) ||
           !!sheet.dwg_sha256 !== !!(opts.saveDwg || ext === '.dwg' && plan)) throw Error();
       seen.add(sheet.directory);
-      const review=sheet.route.small_text;
-      if (!!review !== smallText || (review && (review.file!=='small-text.json' ||
-          !Number.isSafeInteger(review.candidates) || review.candidates<0 ||
-          review.candidates>(opts.smallTextTrial ? 1440 : 960) ||
-          review.review_only!==true || await hash(await workspacePath(dir,review.file))!==review.sha256))) throw Error();
+      const review=sheet.route.small_text===undefined ? undefined :
+        checkSmallTextReview(sheet.route.small_text, !!opts.smallTextTrial);
+      if (!!review !== smallText || (review &&
+          await hash(await workspacePath(dir,review.file))!==review.sha256)) throw Error();
       const trial=sheet.route.small_text_trial;
       if (!!trial !== !!opts.smallTextTrial) throw Error();
       if (trial && review) await checkTextTrial(dir,trial,review.candidates);

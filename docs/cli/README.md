@@ -1,5 +1,15 @@
 # Cader CLI User Guide
 
+## P3.29 (2026-12-26) · Inclined small print and chat trials
+
+On Windows with AutoCAD 2026, run `pnpm live-smoke --chat-redraw <sheet.png> --authorize-write --local-only` to exercise local chat redraw. For an authorized single, full-sheet PNG in chat, the Agent attempts a single local text trial after DWG reopening and readback if write access still holds. The trial runs offline. Without `--local-only`, the usual full-page review may send the source and the reopened plot to the configured model and incur charges.
+
+Check `text-trial-receipt.json` in the private job directory. With `ready`, inspect the separate `text-trial/candidate.dxf`. An `empty` result has no additions. A trial can be `held` or `unavailable` when checks fail or local dependencies are missing. It needs the vision dependencies and pinned small-text models. A timeout or rejection never replays CAD operations. Check the spelling and print a separate proof before using a candidate that passed the geometry checks. Both the parent DXF and the verified DWG stay unchanged.
+
+Shallow inclines in dense notes are review only. In chat, see `text-trial/review-only.json` for any inclined suggestions. With `drawing --small-text` or `--small-text-trial`, `route.small_text.candidates` counts orthogonal windows. See `oblique_candidates` for the additional count and `oblique_rows` in the small-text file for details. They share the same budget of 960 windows, or 1,440 for a trial. Counts include unconfirmed windows.
+
+Up to 96 unused slots can capture lettering with 20–21 pixels of visible ink height. Check `tall_candidates` in the engineering summary, `review_only.tall` in the chat receipt and `tall_rows` for details. These extra suggestions never displace primary windows or enter a trial drawing.
+
 ## P3.28 (2026-12-26) · Frozen local print trials
 
 The existing chat redraw checks stroke weight on uncertain or possibly truncated glyphs only after the source and reopened plot agreed. The private `content.json` records `stroke_check=weight-contrast-v1`. This can recover a vetoed reading. Conflicting OCR results remain under review.

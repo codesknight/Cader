@@ -221,12 +221,13 @@ def test_review_writes_source_bound_evidence_without_editing_dxf(monkeypatch, tm
     monkeypatch.setattr(engineering, "raster_dxf", lambda *_: material)
     monkeypatch.setattr(review, "load_model", lambda: {"test": 1})
 
-    def detect(gray, model):
+    def detect(gray, model, *, limit):
+        assert limit == 960
         assert np.array_equal(gray, 255 - mask() * 255)
         assert model == {"test": 1}
-        return []
+        return [], []
 
-    monkeypatch.setattr(read, "detect", detect)
+    monkeypatch.setattr(read, "detect_review", detect)
     digest = engineering.digest(source)
     run = engineering.build(source, tmp_path, digest, small_text=True)
     file = tmp_path / "small-text.json"
@@ -235,6 +236,8 @@ def test_review_writes_source_bound_evidence_without_editing_dxf(monkeypatch, tm
     assert result["source_sha256"] == digest
     assert result["pixels_sha256"] == engineering.digest(tmp_path / "pixels.png")
     assert meta["review_only"] and result["review_only"] and meta["candidates"] == 0
+    assert meta["oblique_candidates"] == 0 and not result["oblique_rows"]
+    assert meta["tall_candidates"] == 0 and not result["tall_rows"]
     assert meta["sha256"] == engineering.digest(file)
     assert (tmp_path / "sheet-1" / "drawing.dxf").read_bytes() == original
 
