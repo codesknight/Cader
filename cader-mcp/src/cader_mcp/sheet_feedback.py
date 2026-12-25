@@ -266,7 +266,9 @@ def respond(folder, name, commands):
     staging.rename(folder / (name + ".dat"))
 
 
-def feedback(folder, source, rows, targets, wait, *, calibrate_page=False, compete=False):
+def feedback(
+    folder, source, rows, targets, wait, *, calibrate_page=False, compete=False, prior_plot=None
+):
     """One bounded proposal round, with actual replotted evidence before accepting."""
     size = source.shape[::-1]
     wait("draft")
@@ -275,7 +277,7 @@ def feedback(folder, source, rows, targets, wait, *, calibrate_page=False, compe
     if calibrate_page:
         from .sheet_plot_calibration import calibrate
 
-        draft, window = calibrate(folder, source, draft, targets, wait)
+        draft, window = calibrate(folder, source, draft, targets, wait, prior=prior_plot)
     changes = list(islice(proposals(source, draft, rows, targets), 256))
     respond(folder, "changes", changes)
     wait("trial")

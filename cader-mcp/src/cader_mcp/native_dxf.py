@@ -1,17 +1,17 @@
 """DXF document operations. Preserve the drawing, never rebuild from a view or raster."""
 
 import hashlib
-import math
 import shutil
 import tempfile
 from pathlib import Path
 
-from .native_dxf_view import anchor, describe, editable, members, tables
+from . import native_revision
+from .native_dxf_view import describe, tables
 
 __all__ = ["describe", "native_copy", "write_verified"]
 
 
-def _fingerprint(doc):
+def _fingerprint(doc, excluded=()):
     """Canonical export attributes, including polyline vertices, attached attributes and XDATA.
 
     Use optional=False to compare the same semantics when a DXF writer omits
@@ -37,6 +37,8 @@ def _fingerprint(doc):
             )
         )
         for e in block:
+            if e.dxf.handle in excluded:
+                continue
             tags = TagCollector(dxfversion=doc.dxfversion, optional=False)
             e.export_dxf(tags)
             if not tags.tags:
@@ -44,11 +46,31 @@ def _fingerprint(doc):
             values = tags.tags
             if e.dxftype() in ("INSERT", "POLYLINE"):
                 values = _linked_tags(e, values)
+            if e.dxftype() == "INSERT" and any(a.dxf.handle in excluded for a in e.attribs):
+                values = _without_attributes(values, excluded)
             digest.update(repr((e.dxf.handle, values)).encode("utf8", "surrogatepass"))
             count += 1
             if e.dxftype() == "INSERT":
-                count += len(e.attribs)
+                count += sum(a.dxf.handle not in excluded for a in e.attribs)
     return count, digest.hexdigest()
+
+
+def _without_attributes(tags, excluded):
+    """Keep the parent INSERT, sibling ATTRIBs and SEQEND in the untouched digest."""
+    retained = []
+    offset, kind = 0, None
+    discard = False
+    for code, value in tags:
+        if code == 0:
+            offset = len(retained)
+            kind = value
+            discard = False
+        if kind == "ATTRIB" and code == 5 and value in excluded:
+            del retained[offset:]
+            discard = True
+        if not discard:
+            retained.append((code, value))
+    return retained
 
 
 def _linked_tags(e, tags):
@@ -68,74 +90,12 @@ def _linked_tags(e, tags):
     return result
 
 
-def _point(value):
-    if (
-        not isinstance(value, list)
-        or len(value) not in (2, 3)
-        or any(type(n) not in (int, float) or not math.isfinite(n) for n in value)
-    ):
-        raise ValueError("expected finite coordinates")
-    return [*value, 0.0] if len(value) == 2 else value
-
-
-def _edit(doc, edits):
-    if not isinstance(edits, list) or len(edits) > 5000:
-        raise ValueError("invalid edit list")
-    keys = set()
-    for cmd in edits:
-        if not isinstance(cmd, dict) or set(cmd) not in (
-            {"handle", "expected", "text"},
-            {"handle", "expected", "move"},
-        ):
-            raise ValueError("invalid edit")
-        key = cmd["handle"]
-        if not isinstance(key, str) or key in keys or not key:
-            raise ValueError("invalid or repeated handle")
-        keys.add(key)
-    targets = {e.dxf.handle: (e, parent) for e, parent in members(doc) if e.dxf.handle in keys}
-    if keys != set(targets):
-        raise ValueError("unknown handle")
-    for e, _ in targets.values():
-        if e.dxftype() == "INSERT" and any(a.dxf.handle in keys for a in e.attribs):
-            raise ValueError("overlapping INSERT and attribute edits")
-    for cmd in edits:
-        e, parent = targets[cmd["handle"]]
-        permitted = editable(e, parent)
-        if "text" in cmd:
-            new = cmd["text"]
-            if (
-                "text" not in permitted
-                or e.dxf.text != cmd["expected"]
-                or not isinstance(new, str)
-                or not new.strip()
-                or not new.isprintable()
-                or len(new) > 255
-                or any(c in new for c in ("\\", "{", "}", "%%", "%<", ">%"))
-            ):
-                raise ValueError("unsafe or stale text edit")
-            e.dxf.text = new
-            if e.dxf.text != new:
-                raise ValueError("unrepresentable text")
-        else:
-            current = anchor(e)
-            if "move" not in permitted or current is None or current != _point(cmd["expected"]):
-                raise ValueError("unsafe or stale anchor edit")
-            delta = _point(cmd["move"])
-            proposed = [a + b for a, b in zip(current, delta, strict=True)]
-            if not all(map(math.isfinite, proposed)) or proposed == current:
-                raise ValueError("invalid translation")
-            e.translate(*delta)
-            moved = anchor(e)
-            if moved is None or math.dist(moved, proposed) > 1e-8:
-                raise ValueError("anchor mismatch")
-
-
 def write_verified(doc, dest: Path):
     """Publish a new DXF only after a separate parse has verified the model."""
     return _save(doc, dest)
 
 
-def _save(doc, dest, source=None, edits=None):
+def _save(doc, dest, source=None, edits=None, revision=None):
     import ezdxf
     from ezdxf.lldxf.const import DXFValueError
 
@@ -147,6 +107,8 @@ def _save(doc, dest, source=None, edits=None):
     if dest.exists() or dest.is_symlink():
         raise FileExistsError("destination already exists")
     original = _fingerprint(doc)
+    if revision and revision.restore is not None and revision.restore != original[1]:
+        raise ValueError("restored entity fingerprint mismatch")
     fallback = False
     with tempfile.TemporaryDirectory(dir=dest.parent) as scratch:
         file = Path(scratch) / "candidate.dxf"
@@ -163,6 +125,16 @@ def _save(doc, dest, source=None, edits=None):
             native_legacy.check_targets(other, edits)
         if _fingerprint(other) != original:
             raise ValueError("native DXF readback mismatch")
+        if revision:
+            if _fingerprint(other, revision.handles) != revision.untouched:
+                raise ValueError("unselected DXF entities changed")
+            # Run the inverse on the separately parsed candidate, never the source.
+            targets, handles = native_revision.targets_for(other, revision.inverse)
+            if handles != revision.handles:
+                raise ValueError("rollback scope changed")
+            native_revision.apply(targets, revision.inverse)
+            if _fingerprint(other) != revision.before:
+                raise ValueError("DXF edit cannot be reversed exactly")
         with file.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
             stream.seek(0)
@@ -174,10 +146,22 @@ def _save(doc, dest, source=None, edits=None):
     result = dict(verified=True, count=original[0], sha256=digest, edits=0)
     if fallback:
         result["method"] = "legacy-text-patch"
+    if revision:
+        result["revision"] = dict(
+            before=revision.before[1],
+            after=original[1],
+            scoped_entities=len(revision.handles),
+            unchanged_entities=revision.untouched[0],
+            unchanged_sha256=revision.untouched[1],
+            inverse_checked=True,
+            rollback_verified=bool(revision.restore),
+        )
     return result
 
 
-def native_copy(source: Path, dest: Path, edits: list[dict] | None = None):
+def native_copy(
+    source: Path, dest: Path, edits: list[dict] | None = None, *, restore=None, rollback=None
+):
     import ezdxf
 
     from .native_dim_arrows import restore_dim_arrows
@@ -187,8 +171,20 @@ def native_copy(source: Path, dest: Path, edits: list[dict] | None = None):
         raise ValueError("expected DXF source")
     doc = ezdxf.readfile(source)
     restore_dim_arrows(doc, source)
+    revision = None
     if edits is not None:
-        _edit(doc, edits)
-    result = _save(doc, dest, source, edits)
+        targets, handles = native_revision.targets_for(doc, edits)
+        before = _fingerprint(doc)
+        untouched = _fingerprint(doc, handles)
+        revision = native_revision.Revision(
+            handles, before, untouched, native_revision.apply(targets, edits), restore
+        )
+        if rollback:
+            revision.check_plan(rollback)
+    elif restore or rollback:
+        raise ValueError("a revision requires edits")
+    result = _save(doc, dest, source, edits, revision)
+    if rollback:
+        revision.publish(rollback, result)
     result["edits"] = len(edits or ())
     return result

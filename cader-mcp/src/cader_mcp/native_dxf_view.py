@@ -155,6 +155,23 @@ def _unlocked(e):
     return e.dxf.layer in layers and not layers.get(e.dxf.layer).is_locked()
 
 
+def wire_endpoints(e):
+    """Two distinct WCS ends. Do not silently flatten a closed, curved or tilted path."""
+    if e.dxftype() == "LINE":
+        ends = [list(e.dxf.start), list(e.dxf.end)]
+    elif (
+        e.dxftype() == "LWPOLYLINE"
+        and len(e) >= 2
+        and not e.closed
+        and not e.has_arc
+        and e.dxf.extrusion == (0, 0, 1)
+    ):
+        ends = [[float(e[i][0]), float(e[i][1]), e.dxf.elevation] for i in (0, -1)]
+    else:
+        return None
+    return ends if ends[0] != ends[1] else None
+
+
 def editable(e, parent=None):
     """Only allow plain content and unambiguous placement edits in real layouts."""
     typ = e.dxftype()
@@ -171,7 +188,10 @@ def editable(e, parent=None):
         if (
             block is None
             or block.block.dxf.flags & 12
-            or any(not _unlocked(a) or a.has_embedded_mtext_entity for a in e.attribs)
+            or any(
+                not _unlocked(a) or a.has_embedded_mtext_entity or a.has_extension_dict
+                for a in e.attribs
+            )
         ):
             return []
     if typ in ("ATTRIB", "ATTDEF") and e.has_embedded_mtext_entity:
@@ -187,6 +207,8 @@ def editable(e, parent=None):
             choices.append("text")
     if anchor(e) is not None and not (typ == "ATTRIB" and e.dxf.lock_position):
         choices.append("move")
+    if wire_endpoints(e):
+        choices.append("endpoint")
     return choices
 
 
@@ -309,6 +331,8 @@ def describe(doc):
         point = anchor(e)
         if point is not None:
             row["anchor"] = point
+        if "endpoint" in row["editable"]:
+            row["endpoints"] = wire_endpoints(e)
         if kind in TEXT:
             row.update(text=d.text, plain_text=e.plain_text(), style=d.style)
             if kind in ("ATTRIB", "ATTDEF"):

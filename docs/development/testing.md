@@ -1548,3 +1548,7 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - 现有 corpus、vision 环境通过 `uv run --project cader-mcp --no-sync` 运行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（285 个文件）、`pytest -q cader-mcp/tests`（1,094 通过）及 `cader-mcp smoke` 的发现、往返与错误传播。
 - `pnpm cader drawing --input <合成图> --permissions workspace-write --small-text-trial` 实测 0 新增。以 `node apps/cli/dist/index.js drawing` 对 P1 局部图做同参数试写，198 框，11 条新增，通过结构检查，离线预览下降约 0.00765 个百分点，主 DXF 字节未改，无正式交付。原小字复核模式仍可用。
 - 实机通过 `pnpm live-smoke --sheet-series <目录>/final --inputs <目录>/inputs --authorize-write` 调用 AutoCAD 2026 Core Console。记录按独立目录留在 `.cader/runs/p324-20261225/`。分组、真实打印与复现程序见[阶段记录](2026-12-25-p324.md)。
+
+## 2026-12-25 · P3.25 局部矢量编辑与文字替换
+
+关联 [#52](https://github.com/codesknight/Cader/issues/52) · Milestone 3 · [实测报告](2026-12-25-p325.md)。`pnpm typecheck`、`pnpm test`（2,129 项）、`pnpm smoke` 通过。`uv run --project cader-mcp --no-sync` 分别执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`、`pytest -q cader-mcp/tests`（1,164 项）、`cader-mcp smoke` 均通过。首轮有 1 处 B905 和 1 个文件空格格式失败，修正后复跑通过。真实本机 OCR 和 CLI 试写 11 条，50 张离线重放无新增端口损失。显式 `pnpm live-smoke --sheet-series` 新建并复开 44 份 DWG，10 张中 7 张相对通过，严格内容仅确认 32/54。9 张原生混合编辑有 7 张通过回滚。无付费视觉、完整 DSH app 或新工程独立网表实测。证据在 `.cader/runs/p325-20261225/`。

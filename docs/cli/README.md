@@ -1,6 +1,6 @@
 # Cader CLI User Guide
 
-## P3.24 (2026-12-25) · Stage a separate small-text DXF
+## P3.25 (2026-12-25) · Stage a local small-text DXF edit
 
 ```powershell
 pnpm cader drawing --input "sheet.png" --permissions workspace-write --small-text-trial
@@ -8,6 +8,8 @@ pnpm live-smoke --engineering "sheet.jpg" --authorize-write --small-text-trial
 ```
 
 This option accepts PNG, JPG and JPEG. It includes the review below and raises its limit to 1,440 windows per image. Standalone `--small-text` keeps its 960-window limit. Staging also requires `.cader/skills/cad-small-text/single.bin` with the digest pinned in `small_replay.py`. Missing or unverified models stop the run. Allow extra local processing time for analysis, redraw and reopening.
+
+The trial replaces only complete strokes owned by the proposed text on Cader’s `TEXT_HINT` and `OUTLINES` layers. It preserves the original handles and bytes of every other entity. It skips shared strokes, protected leads and ambiguous regions. Additional candidates require evidence from glyphs, repeated text or the local recognizer. Reopening checks the edit journal, baseline entities, wiring, fixed port connections and vector changes outside each box plus a two-pixel margin.
 
 The standard drawing stays at `runDirectory/sheet-1/drawing.dxf`. Any DWG export uses only that standard drawing. The local experiment runs in a separate directory. Inspect `sheets[0].route.small_text_trial` in `manifest.json`.
 
@@ -51,6 +53,20 @@ Use workspace UTF-8 JSON files for edits and independent network checks on DXF/D
 ```json
 {"sha256":"64 lowercase hex characters","edits":[{"handle":"3A","expected":"QF-1","text":"QF-2"},{"handle":"40","expected":[10,20,0],"move":[2,0,0]}]}
 ```
+
+Moving an INSERT also moves its attached attributes. To change one attribute, use its ATTRIB handle with `text` and leave the parent out of the batch. For a LINE or a straight open horizontal-plane LWPOLYLINE with `endpoint` in `editable`, copy the indexed `endpoints` to `expected`. Supply an absolute WCS coordinate for either `start` or `end`. An omitted Z means zero. Keep the original polyline elevation.
+
+```json
+{"sha256":"64 lowercase hex characters","edits":[{"handle":"51","expected":[[0,0,0],[8,0,0]],"endpoint":{"end":[10,0,0]}}]}
+```
+
+The editor checks untouched entities and rehearses the inverse on the reopened DXF. It rejects operations that cannot restore the exact entity fingerprint, including some translations with floating-point rounding. Find the receipt in `sheet-1/model.json` under `verification.revision`. Keep the adjacent `rollback.json` private because it contains the old values. Replace `RUN` below with the successful edit's `runDirectory` to restore a separate copy.
+
+```sh
+pnpm cader drawing --input "RUN/sheet-1/drawing.dxf" --edits "RUN/sheet-1/rollback.json" --permissions workspace-write
+```
+
+Rollback checks the edited file digest and the restored entity fingerprint. Confirm `verification.revision.rollback_verified` is true. Verification covers normalized DXF entities and indexed table fields. Byte identity, DWG fidelity and print quality require separate checks. Endpoint edits can change connectivity. For network validation, supply `--network` separately for each run with that run's input digest. See [validation and limits](../development/2026-12-25-p325-edit.md).
 
 The optional network file specifies offsets from block base points and independent groups of insertion handles and port names. Checks cover model-space LINE and straight open LWPOLYLINE wires on named layers. Endpoint contacts and T connections join. Internal crossings require explicit WCS junctions. Unresolved inserts, open ends, missing and extra connections block acceptance.
 

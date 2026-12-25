@@ -1,6 +1,6 @@
 # Cader CLI 使用手册
 
-## P3.24 (2026-12-25) · 小字隔离试写
+## P3.25 (2026-12-25) · 小字局部矢量试写
 
 ```powershell
 pnpm cader drawing --input "sheet.png" --permissions workspace-write --small-text-trial
@@ -8,6 +8,8 @@ pnpm live-smoke --engineering "sheet.jpg" --authorize-write --small-text-trial
 ```
 
 此选项只接受 PNG、JPG、JPEG，自动包含下节的小字复核，每图最多 1,440 个窗口。原有 `--small-text` 单独使用时仍为 960 个窗口。除本机 OCR 和排序器外，试写还需 `.cader/skills/cad-small-text/single.bin`，由 `small_replay.py` 中的固定摘要校验。模型缺失或摘要不符会停止。试写会增加本机分析、绘图与复开时间。
+
+试写仅替换 Cader 的 `TEXT_HINT` 和 `OUTLINES` 层中可归属给候选文字的完整笔画。其余实体保留原句柄和原始字节。遇到共享笔画、受保护的引线或归属不明的区域会跳过。新增复核候选须有逐字拟合、重复文字或本机识别模型的佐证。复开时核对编辑记录、原有实体、导线、固定端口连接，以及文字框外扩 2 像素以外的矢量变化。
 
 标准结果始终是 `runDirectory/sheet-1/drawing.dxf`，另存 DWG 也仅使用该标准结果。额外试写保留在本机独立子目录。查看 `manifest.json` 中的 `sheets[0].route.small_text_trial`。
 
@@ -51,6 +53,20 @@ pnpm live-smoke --engineering "sheet.dwg" --authorize-write --edits plan.json
 ```json
 {"sha256":"源文件的64位小写摘要","edits":[{"handle":"3A","expected":"QF-1","text":"QF-2"},{"handle":"40","expected":[10,20,0],"move":[2,0,0]}]}
 ```
+
+`move` 作用于 INSERT 时会同步移动该实例的附加属性。要单独改一条属性的内容，请用该 ATTRIB 的句柄和 `text`。同批不能再改父实例。对 `editable` 含 `endpoint` 的 LINE 或水平面内无弧开放 LWPOLYLINE，复制索引的 `endpoints` 作为 `expected`，用 WCS 绝对坐标指定 `start` 或 `end` 其中一端。省略 Z 表示 0，多段线必须保留原标高。
+
+```json
+{"sha256":"源文件的64位小写摘要","edits":[{"handle":"51","expected":[[0,0,0],[8,0,0]],"endpoint":{"end":[10,0,0]}}]}
+```
+
+编辑会核对未选实体并在复读的 DXF 上试做逆操作。无法精确恢复实体指纹时会拒绝，包括部分有浮点舍入的平移。完成后在 `sheet-1/model.json` 查看 `verification.revision`，在同目录获取含原值的私有 `rollback.json`。下例将 `RUN` 换成成功编辑返回的 `runDirectory`，以那次的 DXF 为输入，生成另一份恢复副本。
+
+```sh
+pnpm cader drawing --input "RUN/sheet-1/drawing.dxf" --edits "RUN/sheet-1/rollback.json" --permissions workspace-write
+```
+
+回滚会校验输入文件摘要和恢复后的实体指纹，成功时 `verification.revision.rollback_verified` 为真。校验范围是规范化的 DXF 实体和索引表项，文件字节、DWG 和打印效果另行验收。端点编辑可能改变连接关系。若要验证连接，编辑和回滚各自提供绑定当次输入摘要的 `--network`。[实测与限制](../development/2026-12-25-p325-edit.md)
 
 可选独立网表以块基点为端口偏移原点，按插入句柄和端口名分组。仅核对模型空间指定图层的 LINE 与无弧开放 LWPOLYLINE。端点接触、T 接连通，内部交叉仅按显式 WCS 结点连通。未知插入、悬空或漏接误接都会阻止通过。
 

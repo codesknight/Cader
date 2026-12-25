@@ -64,13 +64,20 @@ def patch(path, source_hash):
     data = json.loads(path.read_text(encoding="utf-8-sig"))
     if (
         not isinstance(data, dict)
-        or set(data) != {"sha256", "edits"}
+        or set(data) not in ({"sha256", "edits"}, {"sha256", "edits", "restore"})
+        or (
+            "restore" in data
+            and (
+                not isinstance(data["restore"], str)
+                or not re.fullmatch("[a-f0-9]{64}", data["restore"])
+            )
+        )
         or data["sha256"] != source_hash
         or not isinstance(data["edits"], list)
         or not 1 <= len(data["edits"]) <= 1000
     ):
         raise ValueError("edits must bind this input")
-    return data["edits"]
+    return data
 
 
 def raster_dxf(image, directory):
@@ -212,7 +219,10 @@ def build(
         raise ValueError("invalid PDF page")
     if (edits or network) and kind not in ("dxf", "dwg"):
         raise ValueError("edit the verified DXF for inferred input")
-    operations = patch(edits, expected)
+    plan = patch(edits, expected)
+    operations = plan["edits"] if plan else None
+    if plan and "restore" in plan and kind != "dxf":
+        raise ValueError("rollback requires the edited DXF")
     if small_text or small_text_trial:
         if kind not in ("png", "jpeg"):
             raise ValueError("small-text review requires an image")
@@ -229,7 +239,13 @@ def build(
         if native and operations:
             from .native_dxf import native_copy
 
-            result = native_copy(material, target, operations)
+            result = native_copy(
+                material,
+                target,
+                operations,
+                restore=plan.get("restore"),
+                rollback=dest / "rollback.json",
+            )
             if not result["verified"] or result["sha256"] != digest(target):
                 raise ValueError("native roundtrip unverified")
         else:

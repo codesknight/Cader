@@ -532,7 +532,14 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None):
         def on_plot(wait):
             nonlocal window
             window = feedback(
-                folder, ink, rows, data["label_targets"], wait, calibrate_page=True, compete=compete
+                folder,
+                ink,
+                rows,
+                data["label_targets"],
+                wait,
+                calibrate_page=True,
+                compete=compete,
+                prior_plot=data.get("prior_plot"),
             )
             if regions:
                 refine(folder, ink, rows, regions, wait)

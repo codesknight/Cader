@@ -56,7 +56,7 @@ def changes(ink, previous, current, boxes):
     )
 
 
-def validate_text(prior, plan, edits, rows, outcomes):
+def validate_text(prior, plan, edits, rows, outcomes, *, corroborated=()):
     n = len(prior["label_targets"])
     if (
         prior["entities"][:n] != plan["entities"][:n]
@@ -78,7 +78,10 @@ def validate_text(prior, plan, edits, rows, outcomes):
             or label.get("rotation", 0) != row["rotation"]
             or not label["value"] == row["binary"][0] == row["grayscale"][0]
             or row["ambiguity"]
-            or min(row["binary"][1], row["grayscale"][1]) < 0.982
+            or (
+                min(row["binary"][1], row["grayscale"][1]) < 0.982
+                and e["window"] not in corroborated
+            )
         ):
             raise ValueError("unconfirmed content")
 
@@ -105,7 +108,7 @@ def lead_loss(records, before, after):
     return missing
 
 
-def verify(inputs, prior, predictions, output, item):
+def verify(inputs, prior, predictions, output, item, *, calibration=None, require_local=False):
     ink = load_sheet(inputs, item)
     key = item["id"]
     evidence = read(output / (key + ".receipt.json"))
@@ -113,6 +116,7 @@ def verify(inputs, prior, predictions, output, item):
     packet = read(observations)
     if (
         evidence["prior"] != fingerprints(prior, key)
+        or (require_local and evidence.get("engine") != "local-v1")
         or evidence["source"] != item
         or evidence["observations"] != digest(observations)
         or packet["source"] != item
@@ -143,7 +147,25 @@ def verify(inputs, prior, predictions, output, item):
         or ("allow" in evidence and any(e["window"] not in evidence["allow"] for e in edits))
     ):
         raise ValueError("unaccounted trial")
-    validate_text(before, after, edits, packet["rows"], audit["outcomes"])
+    corroborated = set()
+    if evidence.get("engine") == "local-v1":
+        from .local_trial import reconcile
+
+        corroborated = reconcile(
+            prior,
+            key,
+            ink,
+            before,
+            after,
+            source["records"],
+            packet["rows"],
+            edits,
+            evidence,
+            calibration,
+        )
+    validate_text(
+        before, after, edits, packet["rows"], audit["outcomes"], corroborated=corroborated
+    )
     result = dict(
         added=len(edits),
         contact=sum(t["contact"] for t in edits),
@@ -161,6 +183,12 @@ def verify(inputs, prior, predictions, output, item):
     fixed = [network(image, source["records"], graph) for image in (old_image, new_image)]
     if fixed[0] != old["output_network"]:
         raise ValueError("prior topology drift")
+    if evidence.get("engine") == "local-v1" and (
+        fixed[1] != new["output_network"]
+        or new["source_network"] != old["source_network"]
+        or read(output / (key + ".graph.json")) != graph
+    ):
+        raise ValueError("trial topology drift")
     delta = compare(*fixed)
     issues = [k for k in ("outside", "line_loss") if result[k]]
     if devices(before, old) != devices(after, new):

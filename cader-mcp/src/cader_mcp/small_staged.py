@@ -10,7 +10,7 @@ MODEL = Path(".cader/skills/cad-small-text/single.bin")
 
 
 def _replay(*args):
-    from .small_replay import replay
+    from .local_trial import replay
 
     return replay(*args)
 
@@ -18,7 +18,7 @@ def _replay(*args):
 def _verify(*args):
     from .small_guard import verify
 
-    return verify(*args)
+    return verify(*args, require_local=True)
 
 
 def stage(folder, material, expected, review):

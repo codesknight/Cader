@@ -93,12 +93,34 @@ def send(folder, name, values):
     tmp.rename(folder / (name + ".dat"))
 
 
-def calibrate(folder, source, draft, targets, wait):
+def stable_window(size, proposal, prior):
+    """Use a measured prior only when both estimates agree at all page corners."""
+    if prior is None:
+        return proposal
+    if (
+        not isinstance(prior, list)
+        or len(prior) != 3
+        or any(type(x) not in (float, int) or not -10 <= x <= 10 for x in prior)
+        or abs(prior[2]) > 0.002
+    ):
+        raise ValueError("invalid prior print window")
+    if proposal is None:
+        return None
+    delta = np.abs(np.asarray(prior) - proposal)
+    corners = delta[:2] + delta[2] * np.array(size) / 2
+    if np.linalg.norm(corners) > 0.1:
+        return proposal
+    return tuple(prior)
+
+
+def calibrate(folder, source, draft, targets, wait, *, prior=None):
     samples = list(controls(source, draft, targets))
-    proposal = estimate(source.shape[::-1], samples)
+    measured = estimate(source.shape[::-1], samples)
+    proposal = stable_window(source.shape[::-1], measured, prior)
     send(folder, "window", proposal or NEUTRAL)
     report = dict(
         controls=len(samples),
+        measured=measured,
         proposed=proposal,
         accepted=False,
         original=coverage(source, draft),

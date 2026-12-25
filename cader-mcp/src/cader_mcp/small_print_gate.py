@@ -44,6 +44,11 @@ def review(before, trial, experiments, item):
     key = item["id"]
     first = receipt(before, key)
     second = receipt(trial, key)
+    return compare_receipts(first, second, experiments, item)
+
+
+def compare_receipts(first, second, experiments, item):
+    key = item["id"]
     ink, original, prior, old_hash = first
     other, after, current, new_hash = second
     trace = read(experiments / (key + ".receipt.json"))
