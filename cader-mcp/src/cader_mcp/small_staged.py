@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from .engineering import digest, write
-from .small_review import PINNED
+from .small_review import PINNED, supplements
 
 MODEL = Path(".cader/skills/cad-small-text/single.bin")
 
@@ -29,6 +29,7 @@ def stage(folder, material, expected, review):
     key = "B" + pixels[:12]
     item = dict(id=key, sha256=pixels)
     name = key + ".dxf"
+    supplements(review, 1440)
     if (
         review["source_sha256"] != expected
         or review["pixels_sha256"] != pixels

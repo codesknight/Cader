@@ -290,12 +290,13 @@ def build(
     else:
         path, route = image_plan(source, folder)
         if small_text or small_text_trial:
-            from .small_review import review
+            from .small_review import review, supplements
 
             extra = review(
                 folder / "pixels.png", expected, ranker, limit=1440 if small_text_trial else None
             )
             extra_path = folder / "small-text.json"
+            diagnostic = supplements(extra, 1440 if small_text_trial else 960)
             write(extra_path, extra)
             route["small_text"] = dict(
                 file=extra_path.name,
@@ -303,6 +304,9 @@ def build(
                 candidates=len(extra["rows"]),
                 oblique_candidates=len(extra.get("oblique_rows", [])),
                 tall_candidates=len(extra.get("tall_rows", [])),
+                code_candidates=len(diagnostic["code_rows"]),
+                repeat_candidates=len(diagnostic["repeat_rows"]),
+                review_attempts=diagnostic["review_attempts"],
                 review_only=True,
             )
             if small_text_trial:

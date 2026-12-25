@@ -5,6 +5,7 @@ import { copyFile, lstat, mkdir, open, readFile, realpath } from 'node:fs/promis
 import { extname, join, parse, resolve } from 'node:path';
 import { workspacePath } from '@cader/config';
 import { z } from 'zod';
+import { checkReviewBudget } from './agent-text-trial.js';
 import { privateDirectory } from './session-store.js';
 
 interface ImportOptions {
@@ -105,12 +106,19 @@ const smallTextReview = z.strictObject({
   review_only: z.literal(true), candidates: z.number().int().nonnegative(),
   oblique_candidates: z.number().int().min(0).max(160).optional(),
   tall_candidates: z.number().int().min(0).max(96).optional(),
+  code_candidates: z.number().optional(),
+  repeat_candidates: z.number().optional(),
+  review_attempts: z.number().optional(),
 });
 
 export function checkSmallTextReview(value: unknown, trial: boolean) {
   const review = smallTextReview.parse(value);
+  for (const key of ['code_candidates','repeat_candidates','review_attempts'] as const) {
+    if (Object.hasOwn(review,key) && review[key]===undefined) throw Error('MISSING_REVIEW_COUNT');
+  }
   const total = review.candidates + (review.oblique_candidates ?? 0) + (review.tall_candidates ?? 0);
-  if (total > (trial ? 1440 : 960)) throw Error('SMALL_TEXT_REVIEW_BUDGET');
+  checkReviewBudget(total, trial ? 1440 : 960,
+    review.code_candidates, review.repeat_candidates, review.review_attempts);
   return review;
 }
 

@@ -9,6 +9,10 @@ import {z} from 'zod';
 
 const digest=z.string().regex(/^[a-f0-9]{64}$/);
 const count=z.number().int().min(0).max(1440);
+const reviewRows=z.array(z.object({review_only:z.literal(true)}));
+const extraCounts=z.strictObject({
+  code:count.max(192),repeat:count.max(192),review_attempts:count,
+});
 const response=z.discriminatedUnion('status',[
   z.strictObject({status:z.literal('ready'),added:count.positive(),safe:z.literal(true),
     delivery:z.literal(false),sha256:digest}),
@@ -25,8 +29,19 @@ interface TrialInput {
 export type TrialProcess=(options:TrialInput,signal:AbortSignal)=>Promise<string>;
 export type TextTrial=z.infer<typeof response> & {
   file?:string; reason?:'cancelled'|'timeout'|'unverified';
-  review_only?:{oblique:number;tall:number;file:string;sha256:string};
+  review_only?:{oblique:number;tall:number;file:string;sha256:string} & Partial<z.infer<typeof extraCounts>>;
 };
+
+/** Both manifests count discarded reads as attempts. Only legacy packets omit all three fields. */
+export function checkReviewBudget(retained:number,limit:960|1440,
+    code:number|undefined,repeat:number|undefined,attempts:number|undefined){
+  if(!Number.isSafeInteger(retained)||retained<0||retained>limit)throw Error('TRIAL_REVIEW_BUDGET');
+  if(code===undefined&&repeat===undefined&&attempts===undefined)return;
+  const extra=extraCounts.parse({code,repeat,review_attempts:attempts});
+  if(retained+extra.code+extra.repeat>extra.review_attempts||extra.review_attempts>limit)
+    throw Error('TRIAL_REVIEW_BUDGET');
+  return extra;
+}
 
 const invoke:TrialProcess=async({root,workspace,dir,source,credentialNames},signal)=>{
   const secrets=new Set(credentialNames.map(k=>k.toUpperCase()));
@@ -70,14 +85,19 @@ async function localReview(dir:string,source:string,added:number){
   const packet=z.object({
     source:z.object({sha256:z.literal(source),id:z.literal('B'+source.slice(0,12))}),
     delivery:z.literal(false),review_only:z.literal(true),limit:z.literal(1440),orthogonal:count,
-    oblique_rows:z.array(z.object({review_only:z.literal(true)})).max(160),
+    oblique_rows:reviewRows.max(160),
     tall_rows:z.array(z.object({review_only:z.literal(true),kind:z.literal('tall_ink').optional()}))
       .max(96).default([]),
+    code_rows:reviewRows.max(192).optional(),
+    repeat_rows:reviewRows.max(192).optional(),
+    review_attempts:count.optional(),
   }).parse(JSON.parse(raw.toString()));
   const oblique=packet.oblique_rows.length;
   const tall=packet.tall_rows.length;
-  if(packet.orthogonal<added||packet.orthogonal+oblique+tall>packet.limit)throw Error('TRIAL_REVIEW_BUDGET');
-  if(oblique||tall)return {oblique,tall,file,sha256};
+  if(packet.orthogonal<added)throw Error('TRIAL_REVIEW_BUDGET');
+  const extra=checkReviewBudget(packet.orthogonal+oblique+tall,packet.limit,
+    packet.code_rows?.length,packet.repeat_rows?.length,packet.review_attempts);
+  if(oblique||tall||extra?.code||extra?.repeat)return {oblique,tall,...extra,file,sha256};
 }
 
 async function claim(input:TrialInput,allowed:()=>boolean){

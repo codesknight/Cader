@@ -52,12 +52,12 @@ async function candidate(dir:string){
   await writeFile(join(dir,'text-trial/candidate.dxf'),copy);
 }
 
-async function observation(dir:string,source:string,added:number){
+async function observation(dir:string,source:string,added:number,counts:Record<string,unknown>={}){
   const folder=join(dir,'text-trial');
   await mkdir(folder,{recursive:true});
   const review=Buffer.from(JSON.stringify({
     source:{sha256:source,id:'B'+source.slice(0,12)},delivery:false,review_only:true,
-    limit:1440,orthogonal:1,oblique_rows:[],
+    limit:1440,orthogonal:1,oblique_rows:[],...counts,
   }));
   await writeFile(join(folder,'review-only.json'),review);
   await writeFile(join(folder,'verification.json'),JSON.stringify({
@@ -129,6 +129,9 @@ for(const fault of ['none','digest','oversize','writable']){
     assert.equal(report.text_trial?.status,fault==='none'?'empty':'held');
     assert.equal(report.text_trial?.review_only?.oblique,fault==='none'?1:undefined);
     assert.equal(report.text_trial?.review_only?.tall,fault==='none'?0:undefined);
+    assert.equal(report.text_trial?.review_only?.code,undefined);
+    assert.equal(report.text_trial?.review_only?.repeat,undefined);
+    assert.equal(report.text_trial?.review_only?.review_attempts,undefined);
     assert.equal(report.text_trial?.file,undefined);
     assert.ok(!JSON.stringify(report).includes('fixture-private'));
   });
@@ -170,10 +173,66 @@ for(const fault of ['none','mixed','over-budget','over-count','writable','unknow
   });
 }
 
+const reviewItems=(n:number)=>Array(n).fill({review_only:true,text:'review-only-private'});
+for(const [code,repeat,attempts]of [[0,0,0],[1,0,39],[0,13,77],[192,192,1440]] as const){
+  test('code review reports only local counts, including discarded reads in its budget: '+code+'/'+repeat,async()=>{
+    const full=attempts===1440;
+    const report=await runVectorRedraw(root,await input(),async()=>assert.fail(),batch,async({dir,source})=>{
+      if(full)await candidate(dir);
+      await observation(dir,source,full?1:0,{
+        orthogonal:full?800:0,oblique_rows:reviewItems(full?160:0),tall_rows:reviewItems(full?96:0),
+        code_rows:reviewItems(code),repeat_rows:reviewItems(repeat),review_attempts:attempts,
+      });
+      return JSON.stringify(full?ready:{status:'empty',added:0,safe:true,delivery:false});
+    });
+    assert.equal(report.ok,true);
+    assert.equal(report.text_trial?.status,full?'ready':'empty');
+    assert.equal(report.text_trial?.added,full?1:0);
+    assert.equal(report.text_trial?.delivery,false);
+    const review=report.text_trial?.review_only;
+    if(code||repeat){
+      assert.equal(review?.code,code);
+      assert.equal(review?.repeat,repeat);
+      assert.equal(review?.review_attempts,attempts);
+      assert.equal(review?.file,'text-trial/review-only.json');
+    }else assert.equal(review,undefined);
+    assert.equal(report.reported_tokens,0);
+    const raw=await readFile(join(report.runDirectory,'text-trial-receipt.json'),'utf8');
+    assert.doesNotMatch(raw+JSON.stringify(report),/review-only-private|code_rows|repeat_rows/);
+  });
+}
+
+const packetFaults={
+  missingCode:{code_rows:undefined},missingRepeat:{repeat_rows:undefined},missingAttempts:{review_attempts:undefined},
+  attemptsOnly:{code_rows:undefined,repeat_rows:undefined},overflow:{review_attempts:1441},
+  discarded:{review_attempts:4},fraction:{review_attempts:6.5},nullable:{review_attempts:null},
+  codeCap:{code_rows:reviewItems(193)},repeatCap:{repeat_rows:reviewItems(193)},
+  obliqueCap:{oblique_rows:reviewItems(161)},merged:{orthogonal:0},
+  codeWritable:{code_rows:[{review_only:false}]},repeatUnknown:{repeat_rows:[{}]},
+};
+for(const [name,change]of Object.entries(packetFaults)){
+  test('code review rejects incomplete or unsafe accounting: '+name,async()=>{
+    const report=await runVectorRedraw(root,await input(),async()=>assert.fail(),batch,async({dir,source})=>{
+      await candidate(dir);
+      await observation(dir,source,1,{
+        orthogonal:1,oblique_rows:reviewItems(1),tall_rows:reviewItems(1),
+        code_rows:reviewItems(1),repeat_rows:reviewItems(1),review_attempts:1440,...change,
+      });
+      return JSON.stringify(ready);
+    });
+    assert.equal(report.ok,true);
+    assert.equal(report.artifact,join(report.runDirectory,'native/result.dwg'));
+    assert.equal(report.text_trial?.status,'held');
+    assert.equal(report.text_trial?.file,undefined);
+    assert.equal(report.text_trial?.review_only,undefined);
+  });
+}
+
 test('engineering review shares the detection budget without raising the writable count',async()=>{
   const {checkSmallTextReview}=await import(pathToFileURL(resolve('packages/profile/dist/engineering.js')).href);
   const legacy={file:'small-text.json',sha256:hash(copy),review_only:true,candidates:960};
   assert.deepEqual(checkSmallTextReview(legacy,false),legacy);
+  assert.throws(()=>checkSmallTextReview({...legacy,code_candidates:undefined},false));
   for(const trial of [false,true]){
     const candidates=(trial?1440:960)-96-10;
     const current={...legacy,candidates,tall_candidates:96,oblique_candidates:10};
@@ -184,6 +243,23 @@ test('engineering review shares the detection budget without raising the writabl
     }
     assert.throws(()=>checkSmallTextReview({...current,review_only:false},trial));
     assert.throws(()=>checkSmallTextReview({...current,tall_rows:[{text:'private'}]},trial));
+    const limit=trial?1440:960;
+    const full={...current,candidates:candidates-384,code_candidates:192,repeat_candidates:192,
+      review_attempts:limit};
+    assert.deepEqual(checkSmallTextReview(full,trial),full);
+    const sparse={...full,candidates:1};
+    assert.deepEqual(checkSmallTextReview(sparse,trial),sparse);
+    assert.throws(()=>checkSmallTextReview({...full,review_attempts:limit-1},trial));
+    assert.throws(()=>checkSmallTextReview({...sparse,review_attempts:limit+1},trial));
+    for(const field of ['code_candidates','repeat_candidates','review_attempts']){
+      const missing=Object.fromEntries(Object.entries(full).filter(([k])=>k!==field));
+      assert.throws(()=>checkSmallTextReview(missing,trial));
+      for(const bad of [-1,null,'2',2.5]){
+        assert.throws(()=>checkSmallTextReview({...sparse,[field]:bad},trial));
+      }
+      if(field!=='review_attempts')assert.throws(()=>checkSmallTextReview({...sparse,[field]:193},trial));
+    }
+    assert.throws(()=>checkSmallTextReview({...sparse,code_rows:reviewItems(1)},trial));
   }
 });
 

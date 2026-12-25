@@ -10,6 +10,17 @@
 
 如还有空余名额，会补查实际墨迹高度为 20–21 像素的区域，上限 96 个。工程摘要的 `tall_candidates` 和对话回执的 `review_only.tall` 单列计数，详情见 `tall_rows`。这些补充候选不进入试写，也不占用原有正交窗口的名额。
 
+剩余名额还可用于复核疑似断开的编号、跨方向数字及同图重复短码。稀疏页面有明显倾斜长线时，系统在长线附近校正约 5°–20° 的局部图块，分离导线后复读中文短标签。结果仅供检查，主识别列表不变。适合先用 `pnpm cader drawing --input "sheet.png" --permissions workspace-write --small-text` 查看。
+
+| 本机结果 | 工程摘要字段 | 详细记录 |
+| --- | --- | --- |
+| 编号复核 | `code_candidates` | `code_rows`，拆分建议的 `covered` 指向原正交队列的零起始序号 |
+| 重复短码 | `repeat_candidates` | `repeat_rows`，检查原图两侧是否还有相邻字符 |
+| 局部倾斜中文 | 计入 `oblique_candidates` | `oblique_rows` 中的 `steep_local` |
+| 总尝试数 | `review_attempts` | 包含尝试后舍弃的窗口，不能按保留数量推算剩余名额 |
+
+编号和短码各最多尝试 192 个窗口，较大角度的复核最多使用 20 个图块和 104 个窗口，仍受共用上限限制。有新增复核结果时，聊天回执中的 `review_only.code` 和 `review_only.repeat` 记录数量，不会增加 `added`。复核提示保留在本机聊天记录中，后续发送给模型的对话历史及 `/compact` 摘要请求会略去这一行。旧回执可缺少新增字段。
+
 ## P3.28 (2026-12-26) · 局部试印时冻结原有排版
 
 对话重绘仅在原图和复开打印图均支持同一读数、字形复核仍存疑或疑似截断时，追加笔画粗细和近形字竞争检查。私有 `content.json` 记录 `stroke_check=weight-contrast-v1`。原图与打印图读数冲突时继续待审。

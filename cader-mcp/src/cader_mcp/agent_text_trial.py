@@ -150,33 +150,19 @@ def _models():
 def _review(image, item, model):
     review = small_review.review(image, item["sha256"], model, limit=MAX_WINDOWS)
     rows = review["rows"]
-    oblique = review.get("oblique_rows", [])
-    tall = review.get("tall_rows", [])
-    # Oblique diagnostics are not orthogonal write authorizations.
+    extra = small_review.supplements(review, MAX_WINDOWS)
+    # Keep all diagnostic observations outside the primary writer input.
     if (
         review["source_sha256"] != item["sha256"]
         or review["pixels_sha256"] != item["sha256"]
         or review["model_sha256"] != small_review.PINNED
         or review["review_only"] is not True
-        or not isinstance(rows, list)
-        or not isinstance(oblique, list)
-        or not isinstance(tall, list)
-        or len(tall) > 96
-        or len(oblique) > 160
-        or len(rows) + len(oblique) + len(tall) > MAX_WINDOWS
-        or any(row.get("review_only") is not True or row.get("kind") != "tall_ink" for row in tall)
-        or any(row.get("review_only") is not True for row in oblique)
         or any(
-            type(row["rotation"]) is not int
-            or row["rotation"] not in (0, 90, 270)
-            or row.get("review_only")
-            or "deskew" in row
-            or "polygon" in row
-            for row in rows
+            type(row["rotation"]) is not int or row["rotation"] not in (0, 90, 270) for row in rows
         )
     ):
         raise ValueError("unbound or nonorthogonal OCR observations")
-    return dict(source=item, model=small_review.PINNED, rows=rows, limit=MAX_WINDOWS), oblique, tall
+    return dict(source=item, model=small_review.PINNED, rows=rows, limit=MAX_WINDOWS), extra
 
 
 def _result(status, added=0):
@@ -201,7 +187,7 @@ def _attempt(workspace, job, source):
     predictions.mkdir()
     image = inputs / (key + ".png")
     _copy(job / "source.png", image, source)
-    packet, oblique, tall = _review(image, item, model)
+    packet, extra = _review(image, item, model)
     evidence = output / "review-only.json"
     write(
         evidence,
@@ -212,8 +198,7 @@ def _attempt(workspace, job, source):
             delivery=False,
             limit=MAX_WINDOWS,
             orthogonal=len(packet["rows"]),
-            oblique_rows=oblique,
-            tall_rows=tall,
+            **extra,
         ),
     )
     evidence_hash = digest(evidence)

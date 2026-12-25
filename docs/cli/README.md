@@ -10,6 +10,17 @@ Shallow inclines in dense notes are review only. In chat, see `text-trial/review
 
 Up to 96 unused slots can capture lettering with 20–21 pixels of visible ink height. Check `tall_candidates` in the engineering summary, `review_only.tall` in the chat receipt and `tall_rows` for details. These extra suggestions never displace primary windows or enter a trial drawing.
 
+Spare slots can also check fragmented codes, digits with conflicting orientations and recurring short codes on the same page. On sparse sheets, a strong line direction around 5°–20° triggers local deskewing and line removal near those segments to reread short Chinese labels. Suggestions stay separate from the primary list. Start with `pnpm cader drawing --input "sheet.png" --permissions workspace-write --small-text`.
+
+| Local evidence | Engineering summary | Details |
+| --- | --- | --- |
+| Code review | `code_candidates` | `code_rows` with zero-based primary indices in `covered` for proposed splits |
+| Recurring short codes | `repeat_candidates` | `repeat_rows`. Check both edges for adjacent characters |
+| Inclined Chinese labels | Included in `oblique_candidates` | `steep_local` in `oblique_rows` |
+| Attempts | `review_attempts` | Includes discarded windows. Retained counts alone do not measure budget use |
+
+Code and recurrence checks each use at most 192 windows. The steeper-angle pass can use up to 20 tiles and 104 windows. The shared limit still applies. When there are suggestions, chat receipts report `review_only.code` and `review_only.repeat` separately from `added`. The review notice stays in the local transcript. Subsequent dialogue and `/compact` requests omit it from model history. Older receipts may lack the new fields.
+
 ## P3.28 (2026-12-26) · Frozen local print trials
 
 The existing chat redraw checks stroke weight on uncertain or possibly truncated glyphs only after the source and reopened plot agreed. The private `content.json` records `stroke_check=weight-contrast-v1`. This can recover a vetoed reading. Conflicting OCR results remain under review.

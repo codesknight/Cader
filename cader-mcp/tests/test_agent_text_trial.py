@@ -219,7 +219,22 @@ def test_parent_binding_checked_before_reading_text(case, problem, monkeypatch):
     assert not case.output.exists() and case.replays == 0
 
 
-@pytest.mark.parametrize("problem", ["tilt", "deskew", "flag", "budget", "stale", "unmarked"])
+@pytest.mark.parametrize(
+    "problem",
+    [
+        "tilt",
+        "deskew",
+        "flag",
+        "budget",
+        "stale",
+        "unmarked",
+        "primary-repeat",
+        "partial",
+        "inconsistent",
+        "excess",
+        "writable",
+    ],
+)
 def test_quarantine_oblique_or_unbound_evidence(case, problem):
     row = case.review["rows"][0]
     if problem == "tilt":
@@ -234,6 +249,16 @@ def test_quarantine_oblique_or_unbound_evidence(case, problem):
         case.review["pixels_sha256"] = "1" * 64
     if problem == "unmarked":
         case.review["oblique_rows"][0]["review_only"] = False
+    if problem == "primary-repeat":
+        row["kind"] = "repeated_code"
+    if problem == "partial":
+        case.review["review_attempts"] = 2
+    if problem in ("inconsistent", "excess", "writable"):
+        case.review.update(
+            review_attempts={"inconsistent": 2, "excess": 1441, "writable": 3}[problem],
+            code_rows=[dict(review_only=problem != "writable")],
+            repeat_rows=[],
+        )
     assert case.run()["status"] == "held" and case.replays == 0
 
 

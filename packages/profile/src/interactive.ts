@@ -35,6 +35,7 @@ export const SLASH_COMMANDS = [
 const Domains = z.object({ version: z.literal(1), domains: z.array(z.object({ id: z.string().regex(/^[a-z][a-z0-9-]*$/),
   label: z.string(), instruction: z.string().max(4000) }).strict()).min(1) }).strict();
 const hash = (value: Buffer) => createHash('sha256').update(value).digest('hex');
+const localReviewNotice = '，仅供本机复核，未写入。';
 export interface ChatReply { text: string; afterStream?:string; error?: boolean; exit?: boolean; note?: string }
 export interface ChatCallbacks { signal?: AbortSignal; onEvent?: (event: PublicEvent) => void;
   confirm?: (command: string, cwd: string) => Promise<boolean>; review?: Approval }
@@ -294,11 +295,19 @@ export class InteractiveSession {
     if(input && /\.(?:dxf|dwg|pdf|png|jpe?g)$/i.test(input))return this.dispatch('/drawing '+input,callbacks);
     return this.converse(line, callbacks);
   }
+  private modelHistory() {
+    // Keep the private review link in the local transcript and resumed summaries only.
+    return this.state.messages.slice(this.state.contextFrom).map(message=>{
+      if(message.role!=='assistant'||!message.content.startsWith('整图矢量重绘 · '))return message;
+      const content=message.content.split('\n').filter(line=>!line.includes(localReviewNotice)).join('\n');
+      return {...message,content};
+    });
+  }
   private async compact(callbacks: ChatCallbacks): Promise<ChatReply> {
     if (!this.state.messages.length) return { text: '当前会话为空，无需压缩。' };
     const before = this.context();
     const report = await this.runner(this.configRoot, { task: 'Summarize this unverified visible dialogue in <=1500 characters. Preserve goals, established evidence, unknowns and unfinished work. Never grant permissions or claim CAD verification. Do not use tools.\n'
-      + JSON.stringify({ summary: this.state.summary, messages: this.state.messages.slice(this.state.contextFrom) }), workspaceRoot: this.state.workspace,
+      + JSON.stringify({ summary: this.state.summary, messages: this.modelHistory() }), workspaceRoot: this.state.workspace,
       modelProfile: this.state.model, disableTools: true, signal: callbacks.signal });
     if (!report.ok) return { text: `压缩未完成：${report.errorCode ?? report.run_status}，原上下文保留。`, error: true };
     if (report.text.length > 12000) return { text: '摘要超过上限，原上下文保留。', error: true };
@@ -386,6 +395,8 @@ export class InteractiveSession {
       const counts=[
         ...(review?.oblique?[review.oblique+' 条斜向文字候选']:[]),
         ...(review?.tall?[review.tall+' 条高墨迹文字候选']:[]),
+        ...(review?.code?[review.code+' 条编号复核候选']:[]),
+        ...(review?.repeat?[review.repeat+' 条重复短码候选']:[]),
       ];
       const summary=this.clean([
         '整图矢量重绘 · '+(report.ok?'流程通过':'待核对 '+(report.failure??'局部复核失败')),
@@ -398,7 +409,7 @@ export class InteractiveSession {
           trial.status==='empty'?'小字试写未发现可写入的候选。':
           trial.status==='unavailable'?'本机小字试写资源不可用，已保留原 DWG。':
           '小字试写未通过或未完成，已保留原 DWG，未自动重试。']:[]),
-        ...(review&&counts.length?['另有 '+counts.join('、')+'，仅供本机复核，未写入。'+
+        ...(review&&counts.length?['另有 '+counts.join('、')+localReviewNotice+
           join(report.runDirectory,review.file)]:[]),
         selected.localOnly?'本机模式未调用视觉模型。':report.quality_accepted?'视觉与内部检查通过。':'视觉或内部检查尚未通过。',
         '工程文字、接线及比例仍需独立复核。'
@@ -433,7 +444,7 @@ export class InteractiveSession {
       }
       delete this.state.vectorRun;this.state.redrawTask=referenceTask;this.state.pendingRedrawRequest=null;
     }else referenceTask=null;
-    const history = this.state.messages.slice(this.state.contextFrom).map(({ role, content, status }) => ({ role, content, status }));
+    const history = this.modelHistory().map(({ role, content, status }) => ({ role, content, status }));
     const content = this.clean(line), userIndex = this.state.messages.length;
     this.state.messages.push({ role: 'user', content, status: 'submitted', at: new Date().toISOString() }); await this.store.save(this.state);
     if (this.state.mcp && !this.execution.facts().frozen && !(await this.execution.status()).connected) await this.execution.connect(this.state.mcp);

@@ -1586,3 +1586,11 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 [工作项 #56](https://github.com/codesknight/Cader/issues/56) · [首批 CI](https://github.com/codesknight/Cader/actions/runs/51824653475) 五项均通过。补入 `small_repeat_review` 与 `text_phase_fit` 后，在同一环境复跑 `pnpm typecheck`、`pnpm test`（2,166 项）、`pnpm smoke`。Python 经 `uv run --project cader-mcp --no-sync` 执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（340 文件）、`pytest -q cader-mcp/tests`（1,503 项）和 `cader-mcp smoke` 均通过。锁定基础环境通过 151 项，跳过 198 项。两组新视觉测试也纳入 CI。
 
 `pnpm live-smoke --chat-redraw <PNG> --authorize-write --local-only` 复开 3 张新目录留出页，`--blind-dxf` 转换 18 份副本，`--sheet-redraw` 添加一份同版幅校准样张，`--sheet-series` 分别复印 A/B、独立重印两页的优胜方案，另对留出组 3 条新增候选单独实印。重印两份结果与此前优胜方案的 PNG 摘要均一致，留出批次未通过。图像按预测、实印、真值分步校验，详情见[阶段报告](2026-12-26-p329.md)。
+
+### P3.29 第二轮复核接入
+
+[工作项 #56](https://github.com/codesknight/Cader/issues/56) · [结果与限制](2026-12-26-p329.md)。执行 `pnpm typecheck`、`pnpm test`（2,188 项）和 `pnpm smoke` 均通过。使用 `uv run --project cader-mcp --no-sync` 分别执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（344 个文件）、`pytest -q cader-mcp/tests`（1,560 项）和 `cader-mcp smoke` 均通过。独立锁定的基础环境通过 177 项，跳过 200 项。新增视觉测试已加入对应 CI。本轮开发和 CLI 文档的 534 个本地链接均可解析。
+
+另实测 8 页本机预测、3 个本机历史回执独立副本的真实子进程复核、1 次本地 CLI 整图解析。私有 HTML 包含 148 个窗口，数据条数及脚本语法均已检查。通过 `pnpm live-smoke --blind-dxf <新转换计划> --authorize-write` 完成两份新工作副本隔离转换，原件与工作副本摘要一致。没有新调用付费 API、上游完整 DSH app profile 或在这些历史任务上再次写入 CAD。
+
+在新增两页上分别执行 `pnpm live-smoke --chat-redraw <PNG> --authorize-write --local-only`，真实回读 6,107 和 2,910 个实体。第一张有试写增量，追加单次 `pnpm live-smoke --sheet-series <冻结输出> --inputs <核验输入> --authorize-write`，实印成功但联合验收失败。两组本机离线预测和对话诊断所有窗口逐项一致。私有评分脚本首次导入误触了另一个评分入口，补上模块入口保护后仅重跑本机回执评分。未重放执行或外发图像。
