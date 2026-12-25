@@ -1,11 +1,14 @@
 """Synthetic shape fixtures. The unit suite does not require installed CAD fonts."""
 
-import cv2
-import numpy as np
+import importlib
+
 import pytest
 
-from cader_mcp import sheet_glyph_verify, text_trust
-from cader_mcp import text_corroborate as check
+cv2 = pytest.importorskip("cv2")
+np = pytest.importorskip("numpy")
+sheet_glyph_verify = importlib.import_module("cader_mcp.sheet_glyph_verify")
+text_trust = importlib.import_module("cader_mcp.text_trust")
+check = importlib.import_module("cader_mcp.text_corroborate")
 
 
 def _mask():

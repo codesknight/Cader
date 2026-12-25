@@ -1570,3 +1570,7 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 ## 2026-12-25 · P3.28 原生文字渲染保真与无损写回
 
 关联 [#55](https://github.com/codesknight/Cader/issues/55) · Milestone 3 · [实测报告](2026-12-25-p328.md)。 12 月 26 日，`pnpm typecheck`、`pnpm test`（2,133 项）、`pnpm smoke` 均通过。`uv run --project cader-mcp --no-sync` 分别执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（324 个文件）、`pytest -q cader-mcp/tests`（1,331 项）及 `cader-mcp smoke`，均通过。组件 smoke 无模型或 CAD。真实 AutoCAD、DeepSeek 及首张只读对账独立见报告。旧图 12 项重复通过，新图仅单项补测通过。整页 0/3，未测上游完整 DSH app profile。
+
+### P3.28 最小环境复核 · [#55](https://github.com/codesknight/Cader/issues/55)
+
+首轮基础 CI 在收集字形测试时无法导入可选的 OpenCV。修复后独立设置 `UV_PROJECT_ENVIRONMENT`，用 `uv run --project cader-mcp --locked pytest -q cader-mcp/tests --tb=short` 核对基础环境。另在已装视觉库的环境复跑完整 Python 套件、Ruff 和 smoke，复测及 CI 状态随工作项更新。基础环境的跳过项不计入视觉用例通过数。
