@@ -1,5 +1,13 @@
 # Cader CLI User Guide
 
+## P3.28 (2026-12-26) · Frozen local print trials
+
+The existing chat redraw checks stroke weight on uncertain or possibly truncated glyphs only after the source and reopened plot agreed. The private `content.json` records `stroke_check=weight-contrast-v1`. This can recover a vetoed reading. Conflicting OCR results remain under review.
+
+For a prepared research trial, run `pnpm live-smoke --sheet-series <trial/final> --inputs <trial/inputs> --authorize-write`. The local Python helper `cader_mcp.frozen_render.stage` prepares the private inputs and a matching `<id>.freeze.json` from a verified parent and a separately checked splice. Keep both source directories available under `.cader/runs/`. The runner rechecks the bindings, uses the parent’s final text and print window, skips page-wide layout changes and reopens a new DWG. A control uses no splice. Regular exports without this file retain the usual feedback passes.
+
+Check the proof with `frozen_render.inspect_trial` before evaluating content independently. A successful CAD run alone does not certify a print or authorize delivery. Font tests, including 270° MTEXT, stay in work copies. A round-cap preview warning can trigger an isolated diagnostic print and still blocks automatic acceptance.
+
 ## P3.27 (2026-12-25) · Arbitrate local OCR results and stage an isolated DXF
 
 The existing `--small-text-trial` option also compares conflicting or low-confidence readings. Up to 384 eligible windows receive additional local recognition. Two alternative crops from the same recognizer test consistency. Character and sequence models, an independent classifier trained on AutoCAD prints, and nearby strokes supply additional evidence. An ambiguous digit string read identically at low confidence requires specialist support. The trial never sends crops to an external service.

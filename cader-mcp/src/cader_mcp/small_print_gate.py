@@ -58,6 +58,7 @@ def compare_receipts(first, second, experiments, item):
         or current["source"] != item
         or trace["source"] != item
         or old_hash["batch"] != trace["prior"][".cad.json"]
+        or new_hash.get("frozen", old_hash) != old_hash
         or new_hash["batch"] != trace["files"][".cad.json"]
         or digest(experiments / (key + ".text.json")) != trace["files"][".text.json"]
     ):

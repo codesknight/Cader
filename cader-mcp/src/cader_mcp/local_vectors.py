@@ -27,7 +27,9 @@ def _contained(pts, pen, glyph):
     return bool(line.any() and not (line & (1 - glyph)).any())
 
 
-def _owned(ink, clean, entities, index, box, *, dense=False):
+def _owned(ink, clean, entities, index, box, *, dense=False, flat=False):
+    from .text_stroke_trial import flat_envelope
+
     x, y, r, b = box
     area = np.s_[y - 2 : b + 2, x - 2 : r + 2]
     glyph = ink[area].copy()
@@ -52,7 +54,21 @@ def _owned(ink, clean, entities, index, box, *, dense=False):
             and (pts >= 2).all()
             and (pts < [r - x + 2, b - y + 2]).all()
             and glyph[pts[:, 1], pts[:, 0]].all()
-            and (e["width"] <= 3 or (not e["closed"] and _contained(pts, pen, glyph)))
+            and (
+                e["width"] <= 3
+                or (
+                    not e["closed"]
+                    and (
+                        _contained(pts, pen, glyph)
+                        or (
+                            flat
+                            and dense
+                            and np.array_equal(e["points"], np.rint(e["points"]))
+                            and flat_envelope(pts, e["width"], glyph)
+                        )
+                    )
+                )
+            )
         )
         if local:
             selected.append(i)
@@ -91,7 +107,15 @@ def select(ink, plan, records, risk, guesses, outcomes):
         if blocked[y - 2 : b + 2, x - 2 : r + 2].any():
             outcomes[window] = "protected"
             continue
-        result, ids = _owned(ink, clean, entities, index, g["box"], dense="arbitration" in g)
+        result, ids = _owned(
+            ink,
+            clean,
+            entities,
+            index,
+            g["box"],
+            dense="arbitration" in g,
+            flat=g.get("arbitration", {}).get("weight_checked", False),
+        )
         outcomes[window] = result
         if result == "trial":
             if any(i in cuts for i in ids):

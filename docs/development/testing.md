@@ -1566,3 +1566,7 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 关联 [#54](https://github.com/codesknight/Cader/issues/54) · Milestone 3 · [实测报告](2026-12-25-p327.md)。
 
 `pnpm typecheck`、`pnpm test`（2,133 通过）、`pnpm smoke` 和 `uv run --project cader-mcp --no-sync` 下的 `ruff check cader-mcp`、`ruff format --check cader-mcp`（318 文件）、`pytest -q cader-mcp/tests`（1,288 通过）及 `cader-mcp smoke` 通过。首轮 Ruff 变量名称问题已修复。两轮 P1 50 页离线重放，独立实印样张、旧工程打印和全新三图付费模型各自记录，详见阶段报告。
+
+## 2026-12-25 · P3.28 原生文字渲染保真与无损写回
+
+关联 [#55](https://github.com/codesknight/Cader/issues/55) · Milestone 3 · [实测报告](2026-12-25-p328.md)。 12 月 26 日，`pnpm typecheck`、`pnpm test`（2,133 项）、`pnpm smoke` 均通过。`uv run --project cader-mcp --no-sync` 分别执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（324 个文件）、`pytest -q cader-mcp/tests`（1,331 项）及 `cader-mcp smoke`，均通过。组件 smoke 无模型或 CAD。真实 AutoCAD、DeepSeek 及首张只读对账独立见报告。旧图 12 项重复通过，新图仅单项补测通过。整页 0/3，未测上游完整 DSH app profile。

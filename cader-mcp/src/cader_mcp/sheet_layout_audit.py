@@ -90,6 +90,10 @@ def receipt(folder, key):
         )
     ):
         raise ValueError("unverified DWG or source")
+    if "frozen" in report:
+        from .frozen_render import restore
+
+        parent = restore(native, data, report)
     rows = data["entities"]
     changes = read(native / "changes.json")["accepted"]
     if len(changes) != report["retained"] or len(rows) != report["verified_entities"]:
@@ -117,6 +121,8 @@ def receipt(folder, key):
     hashes = dict(
         source=source["sha256"], batch=digest(file), dwg=report["dwg_sha256"], proof=digest(proof)
     )
+    if "frozen" in report:
+        hashes["frozen"] = parent
     return source_ink, ink, data, hashes
 
 

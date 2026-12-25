@@ -179,7 +179,7 @@ def decide(row, signals):
     )
 
 
-def extend(gray, ink, before, records, risk, rows, guesses, states):
+def extend(gray, ink, before, records, risk, rows, guesses, states, *, weighted=False):
     from .sheet_fonts import fit
     from .sheet_recovery import Candidate
     from .sheet_writeback import reserve
@@ -200,6 +200,12 @@ def extend(gray, ink, before, records, risk, rows, guesses, states):
         decision = decide(row, signals)
         if not decision:
             continue
+        if weighted:
+            from .text_stroke_trial import weight_vote
+
+            decision["weight_checked"] = True
+            if not decision["eligible"] and weight_vote(clean, row, decision):
+                decision.update(eligible=True, weight_recovered=True)
         reports[str(i)] = decision
         reasons[i] = "arbitration_review"
         if not decision["eligible"]:

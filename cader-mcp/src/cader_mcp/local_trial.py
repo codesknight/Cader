@@ -138,7 +138,7 @@ def predict(ink, before, records, risk, rows, model_path):
     return sorted(guesses, key=lambda q: q["window"]), states
 
 
-def trusted_predict(ink, before, records, risk, rows, model_path, *, gray=None):
+def trusted_predict(ink, before, records, risk, rows, model_path, *, gray=None, weighted=False):
     from .small_recover import propose as recover
     from .text_trust import filter_content
 
@@ -155,11 +155,21 @@ def trusted_predict(ink, before, records, risk, rows, model_path, *, gray=None):
     from .text_reinstate import reinstate
 
     accepted, reasons = reinstate(*args, ordered, accepted, reasons)
-    return extend(gray, *args, accepted, reasons)
+    return extend(gray, *args, accepted, reasons, weighted=weighted)
 
 
 def replay(
-    inputs, prior, predictions, ocr, model_path, output, item, *, trusted=False, arbitration=False
+    inputs,
+    prior,
+    predictions,
+    ocr,
+    model_path,
+    output,
+    item,
+    *,
+    trusted=False,
+    arbitration=False,
+    weighted=False,
 ):
     from .sheet_benchmark import load_gray, load_sheet
     from .small_review import PINNED
@@ -179,7 +189,7 @@ def replay(
     args = ink, before, raw["records"], risk["preflight"]
     if arbitration:
         guesses, states, reviews = trusted_predict(
-            *args, packet["rows"], model_path, gray=load_gray(inputs, item)
+            *args, packet["rows"], model_path, gray=load_gray(inputs, item), weighted=weighted
         )
         return freeze(prior, predictions, output, item, *args, guesses, states, reviews=reviews)
     guesses, states = (trusted_predict if trusted else predict)(*args, packet["rows"], model_path)
@@ -198,7 +208,10 @@ def reconcile(
     if evidence["engine"] == "content-v3":
         if gray is None:
             raise ValueError("missing grayscale for arbitration")
-        candidates, states, reviews = trusted_predict(*args, rows, MODEL, gray=gray)
+        weighted = any(q.get("weight_checked") for q in evidence["arbitration"].values())
+        candidates, states, reviews = trusted_predict(
+            *args, rows, MODEL, gray=gray, weighted=weighted
+        )
         if reviews != evidence["arbitration"]:
             raise ValueError("unconfirmed arbitration")
     else:
@@ -215,7 +228,11 @@ def reconcile(
         if "rescue" in g or "recover" in g or "arbitration" in g:
             rescued.add(i)
         calibrated = calibration is not None and evidence["engine"] in ("content-v2", "content-v3")
-        if "glyph_pair" in edit and calibrated:
+        if "bold" in edit and calibrated:
+            from .text_atlas import bold
+
+            g = dict(g, bold=edit["bold"], label=bold(g["label"], *edit["bold"]))
+        elif "glyph_pair" in edit and calibrated:
             from .text_atlas import middle, paragraph
 
             g = dict(

@@ -117,7 +117,7 @@ def typed_export(doc, source):
                     **alignment,
                     height=d.height if kind == "TEXT" else d.char_height,
                     factor=d.width if kind == "TEXT" else 1,
-                    rotation=d.get("rotation", 0),
+                    rotation=d.get("rotation", 0) if kind == "TEXT" else e.get_rotation() % 360,
                     **({"style": d.style} if d.style != "CADER" else {}),
                 )
             )

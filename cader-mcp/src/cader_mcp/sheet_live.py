@@ -120,6 +120,10 @@ def entity(row):
             from .sheet_paragraph import attachment
 
             attrs = f'(100 . "AcDbMText"){common}(71 . {attachment(row)})(41 . 0.0)'
+            if row.get("rotation"):
+                if "paragraph" not in row or row["rotation"] != 270:
+                    raise ValueError("unsupported paragraph direction")
+                attrs += "(11 0.0 -1.0 0.0)"
     else:
         raise ValueError("unsupported type")
     return f'((0 . "{kind}")(100 . "AcDbEntity")(8 . "{layer}"){attrs})'
@@ -247,6 +251,7 @@ def run(script, folder, console, mode, expected=None, on_plot=None):
 
 
 def verify_entities(folder, rows, layout=False):
+    angled = any(row["type"] == "MTEXT" and row.get("rotation") for row in rows)
     styled = any("style" in row for row in rows)
     aligned = any("align" in row for row in rows)
     paragraphs = any("paragraph" in row for row in rows)
@@ -285,6 +290,10 @@ def verify_entities(folder, rows, layout=False):
 
                     close(attachment(row))
                     close(0)
+                    if angled:
+                        close(0 if row.get("rotation") else 1)
+                        close(-1 if row.get("rotation") else 0)
+                        close(0)
                 if layout and row["type"] == "TEXT":
                     close(math.radians(row.get("rotation", 0)))
                     close(row["factor"])
@@ -434,7 +443,16 @@ def correction_script(page, *, compete=False, fidelity=False, typeset=False):
     return script
 
 
-def execute(source, *, page=None, expected_sha=None, target=None, ink=None, verify_content=False):
+def execute(
+    source,
+    *,
+    page=None,
+    expected_sha=None,
+    target=None,
+    ink=None,
+    verify_content=False,
+    frozen=None,
+):
     import winreg
 
     root = (Path.cwd() / ".cader/runs").resolve(strict=True)
@@ -456,6 +474,19 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None, veri
     if page:
         plot_page(*page)
     data = json.loads(raw)
+    window = (0.0, 0.0, 0.0)
+    if frozen is not None:
+        from .frozen_render import apply
+
+        if (
+            ink is None
+            or verify_content
+            or not expected_sha
+            or not target
+            or ink.shape[::-1] != page
+        ):
+            raise ValueError("frozen renders require a bound local series")
+        window = apply(data, frozen, expected_sha, page)
     rows = data["entities"]
     blocks = data.get("blocks", {})
     if {row["name"] for row in rows if row["type"] == "INSERT"} != set(blocks):
@@ -510,8 +541,7 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None, veri
         )
     on_plot = None
     layout = []
-    window = (0.0, 0.0, 0.0)
-    if ink is not None:
+    if ink is not None and frozen is None:
         from .sheet_feedback import feedback
 
         if ink.shape[::-1] != page or not expected_sha or not target:
@@ -558,6 +588,7 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None, veri
     script = ['(setq f (open "counts.txt" "w"))', '(write-line (getvar "DWGNAME") f)']
     aligned = any("align" in row for row in rows)
     paragraphs = any("paragraph" in row for row in rows)
+    angled = any(row["type"] == "MTEXT" and row.get("rotation") for row in rows)
     for kind in counts:
         script.append(
             f'(write-line (itoa (sslength (ssget "_X" \'((0 . "{kind}")(410 . "Model"))))) f)'
@@ -579,6 +610,7 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None, veri
                     if paragraphs
                     else ""
                 )
+                + ('(if (= k "MTEXT") (foreach v (cdr (assoc 11 d)) (num v))) ' if angled else "")
                 + '(if (= k "TEXT") (progn (num (cdr (assoc 50 d))) (num (cdr (assoc 41 d))) '
                 + ("(num (cdr (assoc 72 d))) (num (cdr (assoc 73 d))) " if aligned else "")
                 + ")))) "
@@ -627,10 +659,26 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None, veri
         verified_blocks=len(blocks),
         edited_and_restored=list(counts),
         redraw_passes=1,
-        correction_passes=int(ink is not None),
+        correction_passes=int(ink is not None and frozen is None),
         quality_accepted=False,
     )
-    if ink is not None:
+    if frozen is not None:
+        from .sheet_feedback import coverage, raster
+
+        final = raster(folder, "proof", page)
+        payload = json.dumps(frozen).encode()
+        (folder / "frozen.json").write_bytes(payload)
+        (folder / "changes.json").write_text(json.dumps(dict(accepted=[], proposed=[])))
+        report.update(
+            frozen=dict(sha256=hashlib.sha256(payload).hexdigest(), existing=len(frozen["labels"])),
+            calibration=dict(accepted=any(window), proposed=window),
+            after=coverage(ink, final),
+            proposed=0,
+            corrected=0,
+            retained=0,
+            local_verified=True,
+        )
+    elif ink is not None:
         from .sheet_feedback import accepted, coverage, raster
         from .sheet_inspection import rank
 
@@ -665,9 +713,12 @@ def execute(source, *, page=None, expected_sha=None, target=None, ink=None, veri
         if verify_content:
             from .text_trust import inspect
 
-            summary, states = inspect(ink, final, rows, data["label_targets"], verify_glyphs=True)
+            summary, states = inspect(
+                ink, final, rows, data["label_targets"], verify_glyphs=True, check_weight=True
+            )
             audit = dict(
                 validator="print-pair-v1",
+                stroke_check="weight-contrast-v1",
                 source=data["source"]["sha256"],
                 batch=report["batch_sha256"],
                 dwg=report["dwg_sha256"],

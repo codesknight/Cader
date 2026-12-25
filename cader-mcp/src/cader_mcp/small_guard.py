@@ -91,7 +91,7 @@ def validate_text(prior, plan, edits, rows, outcomes, *, corroborated=()):
         # The DXF reader materializes a zero rotation for left-to-right TEXT.
         if (
             label != {"rotation": 0, **e["label"]}
-            or label["type"] != ("MTEXT" if "glyph_pair" in e else "TEXT")
+            or label["type"] != ("MTEXT" if "glyph_pair" in e or "bold" in e else "TEXT")
             or i != e["index"]
             or e["box"] != row["box"]
             or label.get("rotation", 0) != row["rotation"]
@@ -228,6 +228,10 @@ def verify(
         raise ValueError("trial topology drift")
     delta = compare(*fixed)
     issues = [k for k in ("outside", "line_loss") if result[k]]
+    if result["outside"] and any(e.get("arbitration", {}).get("weight_checked") for e in edits):
+        from .text_stroke_trial import cap_preview
+
+        result["round_cap_preview"] = cap_preview(ink, old_image, new_image, before, edits)
     if devices(before, old) != devices(after, new):
         issues.append("device")
     if delta["missing"] or delta["unexpected"] or old["after"] != new["after"]:

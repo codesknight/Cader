@@ -55,8 +55,17 @@ def assess(inputs, folder, output, item):
     with (run / "dispatch.json").open("x") as f:
         json.dump(dict(source=item["sha256"], batch=digest, target="native"), f)
     print("Dispatch", key, flush=True)
+    lock = folder / (key + ".freeze.json")
+    options = {}
+    if lock.exists():
+        if lock.resolve(strict=True).parent != folder or lock.stat().st_size > 64000000:
+            raise ValueError("invalid frozen state")
+        from .frozen_render import validate
+
+        options["frozen"] = json.loads(lock.read_bytes())
+        validate(options["frozen"], item)
     report = execute(
-        batch, page=ink.shape[::-1], expected_sha=digest, target=run / "native", ink=ink
+        batch, page=ink.shape[::-1], expected_sha=digest, target=run / "native", ink=ink, **options
     )
     if (
         report["verified_entities"] != len(data["entities"])

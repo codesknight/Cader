@@ -149,6 +149,7 @@ export async function verifyBatch(dir:string,digest:string){
     const states=['supported','fragment','conflict','uncertain'] as const;
     const audit=z.object({source:z.literal(digest),batch:z.literal(hash(batch)),dwg:z.literal(hash(dwg)),
       validator:z.literal('print-pair-v1').optional(),
+      stroke_check:z.literal('weight-contrast-v1').optional(),
       proof:z.literal(hash(proof)),decisions:z.array(z.enum(states)).max(150000)}).strict().parse(JSON.parse(raw.toString()));
     const evidence=report.content;
     if(hash(raw)!==evidence.sha256||audit.validator!==evidence.validator||evidence.total!==(counts.TEXT??0)+(counts.MTEXT??0)||

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdir,mkdtemp,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,writeFile} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import test from 'node:test';
@@ -41,6 +41,17 @@ test('native paragraph counts are bound to the authorized TEXT, correction and l
   }
   await setup([item]);
   assert.equal((await verifyBatch(dir,digest)).counts.MTEXT,1);
+  const originalReport=JSON.parse((await readFile(join(dir,'native/report.json'))).toString());
+  for(const check of ['weight-contrast-v1','unknown']){
+    const audit=encode({source:digest,dwg:sha(dwg),batch:sha(batch),proof:sha(png),
+      validator:'print-pair-v1',stroke_check:check,decisions:['uncertain']});
+    const content={validator:'print-pair-v1',sha256:sha(audit),total:1,uncertain:1,supported:0,fragment:0,conflict:0};
+    await save('native/content.json',audit);
+    await save('native/report.json',encode({...originalReport,content}));
+    if(check==='unknown')await assert.rejects(verifyBatch(dir,digest));
+    else assert.equal((await verifyBatch(dir,digest)).content?.uncertain,1);
+  }
+  await setup([item]);
   await save('native/typeset.json',Buffer.from('{}'));
   await assert.rejects(verifyBatch(dir,digest),/LAYOUT_BINDING/);
   for(const patch of [{value:'T2'},{layer:'WIRE'},{at:[40,-20]}]){

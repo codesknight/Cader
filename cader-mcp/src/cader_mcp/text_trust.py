@@ -169,7 +169,7 @@ def glyph_check(clean, row, box):
     return "supported"
 
 
-def inspect(ink, proof, rows, targets, *, verify_glyphs=False):
+def inspect(ink, proof, rows, targets, *, verify_glyphs=False, check_weight=False):
     """Read back visible text from the original and the reopened plot, without a prompt."""
     from .sheet_glyph_verify import read_images
 
@@ -223,9 +223,13 @@ def inspect(ink, proof, rows, targets, *, verify_glyphs=False):
     if images:
         flush()
     if verify_glyphs:
+        from .text_corroborate import corroborate as check_strokes
+
         for i, state in enumerate(decisions):
             if state == "supported":
                 decisions[i] = glyph_check(clean, rows[i], targets[i])
+                if check_weight and decisions[i] in ("uncertain", "fragment"):
+                    decisions[i] = check_strokes(clean, rows[i], targets[i], decisions[i])
     counts = Counter(decisions)
     summary = {name: counts[name] for name in ("supported", "fragment", "conflict", "uncertain")}
     return dict(total=n, **summary), decisions

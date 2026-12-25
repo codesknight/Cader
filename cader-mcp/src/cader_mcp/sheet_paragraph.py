@@ -26,7 +26,12 @@ def settings(row):
     vertical = p["vertical"]
     if (
         row["type"] != "MTEXT"
-        or row.get("rotation")
+        or (
+            row.get("rotation", 0) != 0
+            and not (
+                row["rotation"] == 270 and "bold" in p and "runs" in p and attachment(row) == 7
+            )
+        )
         or row.get("align")
         or type(vertical) is not int
         or vertical not in (0, 1, 2)
@@ -43,6 +48,18 @@ def settings(row):
 
 
 FAMILIES = ("", "SimHei|b1|i0|c134|p2", "SimSun|b0|i0|c134|p2", "Arial|b1|i0|c0|p34")
+
+# Local, bottom-attached specimens use an explicitly bound face. These codes
+# do not extend the positional family indices in the live substitution protocol.
+BOLD_FACES = {
+    1: "SimHei|b1|i0|c134|p2",
+    2: "Microsoft YaHei|b1|i0|c134|p2",
+    3: "DengXian|b1|i0|c134|p2",
+    4: "Arial|b1|i0|c0|p34",
+    5: "Arial Black|b0|i0|c0|p34",
+    6: "Verdana|b1|i0|c0|p34",
+    7: "Segoe UI|b1|i0|c0|p34",
+}
 
 
 def runs(row):
@@ -71,6 +88,17 @@ def content(row, *, encoded=False):
     if "runs" in row["paragraph"]:
         family, pairs = runs(row)
         face = rf"\f{FAMILIES[family]};" if family else ""
+        if "bold" in row["paragraph"]:
+            code = row["paragraph"]["bold"]
+            if (
+                type(code) is not int
+                or code not in BOLD_FACES
+                or family != 1
+                or attachment(row) != 7
+                or (code >= 4 and not row["value"].isascii())
+            ):
+                raise ValueError("unsupported specimen face")
+            face = rf"\f{BOLD_FACES[code]};"
         raw = rf"{{\H{head}x;}}\A{vertical};{{" + face
         for ch, (w, t) in zip(row["value"], pairs, strict=True):
             raw += rf"\W{w};\T{t};" + ch

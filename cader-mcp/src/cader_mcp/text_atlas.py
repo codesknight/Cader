@@ -16,6 +16,33 @@ PITCH = 68
 SIZE = (9362, 6622)
 
 
+def bold(label, family, height, runs, dx, dy):
+    """Restore weight and individual advances on a single editable string."""
+    from .sheet_paragraph import content
+
+    if (
+        label["type"] != "TEXT"
+        or label.get("rotation", 0) not in (0, 270)
+        or label.get("align")
+        or not 2 <= len(label["value"]) <= 8
+        or not label["value"].isalnum()
+        or type(height) not in (float, int)
+        or not 0.75 * label["height"] <= height <= 1.25 * label["height"]
+    ):
+        raise ValueError("invalid bold glyph layout")
+    result = dict(
+        layout(label, 1, 1, dx, dy),
+        type="MTEXT",
+        height=height,
+        factor=1,
+        paragraph=dict(head=1, vertical=2, bottom=True, family=1, bold=family, track=1, runs=runs),
+    )
+    content(result)
+    if any(not 0.44 * label["factor"] <= w <= 1.6 * label["factor"] for w, _ in runs):
+        raise ValueError("excess advance adjustment")
+    return result
+
+
 def paragraph(label, height, first, tracking, last, dx, dy, family=0):
     """Bounded two-glyph layout. Never take raw MTEXT or formatting codes as input."""
     from .sheet_paragraph import content

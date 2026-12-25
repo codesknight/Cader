@@ -216,7 +216,11 @@ def review(before, experiments, item):
 
 def _rebuild(source, chosen):
     """Replay the numeric parameters against the independently recovered string."""
-    if "atlas" in chosen:
+    if "bold" in chosen:
+        result = dict(
+            source, bold=chosen["bold"], label=atlas.bold(source["label"], *chosen["bold"])
+        )
+    elif "atlas" in chosen:
         h, f, dx, dy = chosen["atlas"]
         result = variant(source, ("atlas", [h, f], None), dx, dy)
     elif "glyph_pair" in chosen:
@@ -261,7 +265,11 @@ def freeze_selection(inputs, prior, predictions, baseline, output, item, choices
         from .sheet_benchmark import load_gray
 
         proposals, states, reviews = trusted_predict(
-            *args, packet["rows"], MODEL, gray=load_gray(inputs, item)
+            *args,
+            packet["rows"],
+            MODEL,
+            gray=load_gray(inputs, item),
+            weighted=any(e.get("arbitration", {}).get("weight_checked") for e in choices),
         )
     else:
         proposals, states = trusted_predict(*args, packet["rows"], MODEL)
