@@ -1580,3 +1580,9 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 关联 [#56](https://github.com/codesknight/Cader/issues/56) · Milestone 3 · [实测报告](2026-12-26-p329.md)。 本机 Node 24、pnpm 11.28.5 下 `pnpm typecheck`、`pnpm test`（2,166 项）及 `pnpm smoke` 通过。smoke 仅覆盖组件。Python 使用 `uv run --project cader-mcp --no-sync` 分别执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`、`pytest -q cader-mcp/tests`（1,456 项）和 `cader-mcp smoke` 通过。独立无视觉依赖环境 `uv run --project cader-mcp --locked --offline pytest -q cader-mcp/tests --tb=short` 通过 151 项，跳过 196 项。将新增视觉测试加入 CI 的 vision 作业。
 
 两张已授权的 `pnpm live-smoke --chat-redraw <PNG> --authorize-write` 经 InteractiveSession、真实 AutoCAD 复开和 DeepSeek 核验。两页几何执行完成，整页质量 0/2。另用本机独立的 `--sheet-series` 对照和 `--sheet-redraw` 校准，真实通过的是 3 处局部增量的相对检查。开发页复跑与独立盲测分列，未验证上游完整 DSH app profile。
+
+### P3.29 同分辨率补偿和编号复用
+
+[工作项 #56](https://github.com/codesknight/Cader/issues/56) · [首批 CI](https://github.com/codesknight/Cader/actions/runs/51824653475) 五项均通过。补入 `small_repeat_review` 与 `text_phase_fit` 后，在同一环境复跑 `pnpm typecheck`、`pnpm test`（2,166 项）、`pnpm smoke`。Python 经 `uv run --project cader-mcp --no-sync` 执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（340 文件）、`pytest -q cader-mcp/tests`（1,503 项）和 `cader-mcp smoke` 均通过。锁定基础环境通过 151 项，跳过 198 项。两组新视觉测试也纳入 CI。
+
+`pnpm live-smoke --chat-redraw <PNG> --authorize-write --local-only` 复开 3 张新目录留出页，`--blind-dxf` 转换 18 份副本，`--sheet-redraw` 添加一份同版幅校准样张，`--sheet-series` 分别复印 A/B、独立重印两页的优胜方案，另对留出组 3 条新增候选单独实印。重印两份结果与此前优胜方案的 PNG 摘要均一致，留出批次未通过。图像按预测、实印、真值分步校验，详情见[阶段报告](2026-12-26-p329.md)。
