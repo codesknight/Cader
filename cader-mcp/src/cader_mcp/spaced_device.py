@@ -1,8 +1,8 @@
 """Compare CID glyph placements inside a verified AutoCAD A3 proof.
 
 A nominally identical glyph can rasterize differently at another sample site.
-The PDF text matrix supplies a second *prediction*. Only a fresh, same-site,
-whole-sheet comparison can certify an unchanged print.
+The searchable text matrix may be invisible (3 Tr). It only predicts position.
+Use spaced_outline for filled polygons, then verify the entire same-site print.
 """
 
 import hashlib

@@ -1618,3 +1618,9 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - `pnpm typecheck`、`pnpm test`（2,196 项）、`pnpm smoke` 通过。组件 smoke 不包含真实模型、CAD 和完整应用。
 - `uv run --project cader-mcp --no-sync` 依次执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（360 文件）、`pytest -q cader-mcp/tests`（1,848 项）、`cader-mcp smoke` 均通过。精简环境 `uv run --project cader-mcp --locked --offline pytest -q cader-mcp/tests --tb=short` 通过 245 项、跳过 247 项。首次定向 Ruff 提示 I001，修正导入顺序后全局检查通过。
 - 真实 AutoCAD 1,931 个标样与四个独立整页工作图完成校验。私有 `audit6.py` 重算通过。[预算复核](2026-12-26-p329-budget.md)另用本机模型测试，未使用付费模型。
+
+### P3.29 第七轮 · [#56](https://github.com/codesknight/Cader/issues/56)
+
+- `pnpm typecheck`、`pnpm test`（2,196 项）和 `pnpm smoke` 通过，组件 smoke 不包含完整应用、真实模型或 CAD。
+- `uv run --project cader-mcp --no-sync` 执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（366 个文件）、`pytest -q cader-mcp/tests`（1,924 项）、`cader-mcp smoke` 均通过。定向 Ruff 首次发现未使用变量，移除后全局复查通过。精简环境 `uv run --project cader-mcp --locked --offline pytest -q cader-mcp/tests --tb=short` 通过 275 项，跳过 249 项。
+- [实机校准](2026-12-26-p329-outline.md) 新增 225 个标样和四张工作图。五份标样复算及整页回读复验通过。合成测试另计 25 项轮廓、30 项路由、21 项图块，均已加入 CI。
