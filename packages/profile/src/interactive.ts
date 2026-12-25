@@ -397,6 +397,7 @@ export class InteractiveSession {
         ...(review?.tall?[review.tall+' 条高墨迹文字候选']:[]),
         ...(review?.code?[review.code+' 条编号复核候选']:[]),
         ...(review?.repeat?[review.repeat+' 条重复短码候选']:[]),
+        ...(review?.spaced?[review.spaced+' 条宽字距中文候选']:[]),
       ];
       const summary=this.clean([
         '整图矢量重绘 · '+(report.ok?'流程通过':'待核对 '+(report.failure??'局部复核失败')),

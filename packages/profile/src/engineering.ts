@@ -108,17 +108,18 @@ const smallTextReview = z.strictObject({
   tall_candidates: z.number().int().min(0).max(96).optional(),
   code_candidates: z.number().optional(),
   repeat_candidates: z.number().optional(),
+  spaced_candidates: z.number().optional(),
   review_attempts: z.number().optional(),
 });
 
 export function checkSmallTextReview(value: unknown, trial: boolean) {
   const review = smallTextReview.parse(value);
-  for (const key of ['code_candidates','repeat_candidates','review_attempts'] as const) {
+  for (const key of ['code_candidates','repeat_candidates','spaced_candidates','review_attempts'] as const) {
     if (Object.hasOwn(review,key) && review[key]===undefined) throw Error('MISSING_REVIEW_COUNT');
   }
   const total = review.candidates + (review.oblique_candidates ?? 0) + (review.tall_candidates ?? 0);
   checkReviewBudget(total, trial ? 1440 : 960,
-    review.code_candidates, review.repeat_candidates, review.review_attempts);
+    review.code_candidates, review.repeat_candidates, review.review_attempts, review.spaced_candidates);
   return review;
 }
 

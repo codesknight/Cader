@@ -135,6 +135,31 @@ def case(tmp_path, monkeypatch):
     return state
 
 
+@pytest.mark.parametrize(
+    "version", ["absent", "weight-contrast-v1", "weight-gray-v2", None, "unknown"]
+)
+def test_receipt_rejects_unknown_stroke_check(case, version):
+    proof = case.job / "native" / "content.json"
+    audit = read(proof)
+    if version == "absent":
+        del audit["stroke_check"]
+    else:
+        audit["stroke_check"] = version
+    proof.write_text(json.dumps(audit))
+    case.report["content"]["sha256"] = digest(proof)
+    (case.job / "native/report.json").write_text(json.dumps(case.report))
+    assert case.run()["status"] == ("held" if version in (None, "unknown") else "ready")
+
+
+def test_spaced_label_stays_outside_editable_observations(case):
+    row = dict(kind="spaced_han", review_only=True, proposal="电  流")
+    case.review.update(spaced_rows=[row], code_rows=[], repeat_rows=[], review_attempts=3)
+    assert case.run()["status"] == "ready"
+    report = read(case.output / "review-only.json")
+    assert report["spaced_rows"] == [row] and report["orthogonal"] == 1
+    assert case.replays == 1
+
+
 @pytest.mark.parametrize("oblique", [True, False])
 def test_isolated_candidate_requires_verification_and_cannot_repeat(case, oblique):
     if not oblique:
@@ -229,6 +254,7 @@ def test_parent_binding_checked_before_reading_text(case, problem, monkeypatch):
         "stale",
         "unmarked",
         "primary-repeat",
+        "primary-spaced",
         "partial",
         "inconsistent",
         "excess",
@@ -251,6 +277,8 @@ def test_quarantine_oblique_or_unbound_evidence(case, problem):
         case.review["oblique_rows"][0]["review_only"] = False
     if problem == "primary-repeat":
         row["kind"] = "repeated_code"
+    if problem == "primary-spaced":
+        row["kind"] = "spaced_han"
     if problem == "partial":
         case.review["review_attempts"] = 2
     if problem in ("inconsistent", "excess", "writable"):

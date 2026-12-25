@@ -109,7 +109,8 @@ def _snapshot(job, item):
         or report["verified_entities"] != len(data["entities"])
         or summary["validator"] != "print-pair-v1"
         or audit["validator"] != summary["validator"]
-        or audit.get("stroke_check") not in (None, "weight-contrast-v1")
+        or audit.get("stroke_check", "weight-contrast-v1")
+        not in ("weight-contrast-v1", "weight-gray-v2")
         or digest(native / "content.json") != summary["sha256"]
         or any(audit[k] != binding[k] for k in ("source", "dwg", "batch", "proof"))
         or not isinstance(decisions, list)

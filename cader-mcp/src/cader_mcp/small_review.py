@@ -30,10 +30,10 @@ def load_model():
 def supplements(packet, budget):
     """Validate the bound between the primary queue and the non-writing evidence."""
     primary = packet["rows"]
-    fields = ("oblique_rows", "tall_rows", "code_rows", "repeat_rows")
+    fields = ("oblique_rows", "tall_rows", "code_rows", "repeat_rows", "spaced_rows")
     groups = [packet.get(field, []) for field in fields]
     modern = ("code_rows", "repeat_rows", "review_attempts")
-    if any(k in packet for k in modern) and not all(k in packet for k in modern):
+    if any(k in packet for k in (*modern, "spaced_rows")) and not all(k in packet for k in modern):
         raise ValueError("incomplete supplemental evidence")
     if not isinstance(primary, list) or any(not isinstance(group, list) for group in groups):
         raise ValueError("invalid small-text queues")
@@ -42,7 +42,7 @@ def supplements(packet, budget):
     if (
         type(attempts) is not int
         or not kept <= attempts <= budget
-        or any(len(group) > cap for group, cap in zip(groups, (160, 96, 192, 192), strict=True))
+        or any(len(group) > cap for group, cap in zip(groups, (160, 96, 192, 192, 96), strict=True))
         or any(
             not isinstance(q, dict) or q.get("review_only") is not True
             for group in groups
@@ -50,6 +50,7 @@ def supplements(packet, budget):
         )
         or any(q.get("kind") != "tall_ink" for q in groups[1])
         or any(q.get("kind") != "repeated_code" for q in groups[3])
+        or any(q.get("kind") != "spaced_han" for q in groups[4])
         or any(
             not isinstance(q, dict)
             or q.get("review_only")
@@ -63,6 +64,7 @@ def supplements(packet, budget):
                 "number_prefix",
                 "tall_ink",
                 "steep_local",
+                "spaced_han",
             )
             for q in primary
         )
@@ -73,7 +75,7 @@ def supplements(packet, budget):
 
 def _extend(gray, packet, model, budget):
     """Spend only unclaimed slots. Never replace a row in the editable input."""
-    from . import small_number_review, small_repeat_review, small_steep
+    from . import small_number_review, small_repeat_review, small_spaced, small_steep
 
     oblique = packet["oblique_rows"]
     used = len(packet["rows"]) + len(oblique) + len(packet["tall_rows"])
@@ -91,13 +93,16 @@ def _extend(gray, packet, model, budget):
         used = extra["total_attempts"]
     free = min(budget - used, min(160, budget // 8) - len(oblique), small_steep.MAX_WINDOWS)
     steep, stats = small_steep.detect(gray, limit=free)
+    used += stats["attempts"]
+    spaced, tried = small_spaced.detect(gray, packet["rows"], limit=budget - used)
     result = dict(
         packet,
         oblique_rows=oblique + steep,
         steep=stats,
         code_rows=codes,
         repeat_rows=repeats,
-        review_attempts=used + stats["attempts"],
+        spaced_rows=spaced,
+        review_attempts=used + tried,
     )
     supplements(result, budget)
     return result

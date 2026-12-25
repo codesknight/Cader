@@ -169,10 +169,53 @@ def glyph_check(clean, row, box):
     return "supported"
 
 
-def inspect(ink, proof, rows, targets, *, verify_glyphs=False, check_weight=False):
-    """Read back visible text from the original and the reopened plot, without a prompt."""
+_LEGACY = object()
+
+
+def validate_source(ink, source_gray):
+    """Check that the authenticated source decodes to this exact engineering mask."""
+    if (
+        not isinstance(source_gray, np.ndarray)
+        or source_gray.ndim != 2
+        or source_gray.dtype != np.uint8
+        or not source_gray.size
+        or not isinstance(ink, np.ndarray)
+        or ink.dtype != np.uint8
+        or source_gray.shape != ink.shape
+        or not np.array_equal(source_gray < 224, ink)
+    ):
+        raise ValueError("unbound grayscale source")
+
+
+def _confirm_recoveries(gray, rows, targets, recoveries, decisions):
+    """A corroborated print cannot replace evidence lost during source binarization."""
+    from .text_trial_content import _cell, _gray_votes, _score
+
+    pending = []
+    for i in recoveries:
+        box, angle = targets[i], rows[i].get("rotation", 0)
+        if _cell(gray, box, angle):
+            pending.append((i, (box, angle)))
+    votes = _gray_votes(gray, [cell for _, cell in pending])
+    for (i, _), readings in zip(pending, votes, strict=True):
+        state = _score(rows[i]["value"], readings)
+        if state == "match":
+            decisions[i] = "supported"
+        elif state == "conflict":
+            decisions[i] = "conflict"
+        # Absent or uncertain evidence leaves the initial glyph veto in place.
+
+
+def inspect(
+    ink, proof, rows, targets, *, verify_glyphs=False, check_weight=False, source_gray=_LEGACY
+):
+    """Read the original and reopened plot. Omit source_gray only for historical replay."""
     from .sheet_glyph_verify import read_images
 
+    if source_gray is not _LEGACY:
+        validate_source(ink, source_gray)
+        if not verify_glyphs or not check_weight:
+            raise ValueError("incomplete source review")
     n = len(targets)
     if (
         ink.shape != proof.shape
@@ -225,11 +268,18 @@ def inspect(ink, proof, rows, targets, *, verify_glyphs=False, check_weight=Fals
     if verify_glyphs:
         from .text_corroborate import corroborate as check_strokes
 
+        recoveries = []
         for i, state in enumerate(decisions):
             if state == "supported":
                 decisions[i] = glyph_check(clean, rows[i], targets[i])
                 if check_weight and decisions[i] in ("uncertain", "fragment"):
-                    decisions[i] = check_strokes(clean, rows[i], targets[i], decisions[i])
+                    checked = check_strokes(clean, rows[i], targets[i], decisions[i])
+                    if checked == "supported" and source_gray is not _LEGACY:
+                        recoveries.append(i)
+                    else:
+                        decisions[i] = checked
+        if recoveries:
+            _confirm_recoveries(source_gray, rows, targets, recoveries, decisions)
     counts = Counter(decisions)
     summary = {name: counts[name] for name in ("supported", "fragment", "conflict", "uncertain")}
     return dict(total=n, **summary), decisions

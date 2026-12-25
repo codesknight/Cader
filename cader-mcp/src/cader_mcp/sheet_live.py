@@ -443,6 +443,31 @@ def correction_script(page, *, compete=False, fidelity=False, typeset=False):
     return script
 
 
+def _review_source(batch, item, ink, page):
+    """Reopen the exact PNG named by the bound batch, never a reconstructed binary image."""
+    from .sheet_benchmark import load_gray
+    from .text_trust import validate_source
+
+    if (
+        not isinstance(item, dict)
+        or not isinstance(item.get("sha256"), str)
+        or not re.fullmatch("[0-9a-f]{64}", item["sha256"])
+        or item.get("id") != "B" + item["sha256"][:12]
+        or batch.name != item["id"] + ".cad.json"
+        or batch.parent.name != "final"
+    ):
+        raise ValueError("unbound source for text review")
+    inputs = batch.parent.parent / "inputs"
+    image = inputs / (item["id"] + ".png")
+    if image.resolve(strict=True) != image:
+        raise ValueError("unexpected text review source path")
+    gray = load_gray(inputs, item)
+    validate_source(ink, gray)
+    if gray.shape[::-1] != page:
+        raise ValueError("changed review page dimensions")
+    return gray
+
+
 def execute(
     source,
     *,
@@ -474,6 +499,10 @@ def execute(
     if page:
         plot_page(*page)
     data = json.loads(raw)
+    if verify_content:
+        if not expected_sha or ink is None or frozen is not None:
+            raise ValueError("unbound text review")
+        source_gray = _review_source(file, data.get("source"), ink, page)
     window = (0.0, 0.0, 0.0)
     if frozen is not None:
         from .frozen_render import apply
@@ -714,11 +743,17 @@ def execute(
             from .text_trust import inspect
 
             summary, states = inspect(
-                ink, final, rows, data["label_targets"], verify_glyphs=True, check_weight=True
+                ink,
+                final,
+                rows,
+                data["label_targets"],
+                verify_glyphs=True,
+                check_weight=True,
+                source_gray=source_gray,
             )
             audit = dict(
                 validator="print-pair-v1",
-                stroke_check="weight-contrast-v1",
+                stroke_check="weight-gray-v2",
                 source=data["source"]["sha256"],
                 batch=report["batch_sha256"],
                 dwg=report["dwg_sha256"],

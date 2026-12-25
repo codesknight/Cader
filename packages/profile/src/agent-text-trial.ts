@@ -11,7 +11,7 @@ const digest=z.string().regex(/^[a-f0-9]{64}$/);
 const count=z.number().int().min(0).max(1440);
 const reviewRows=z.array(z.object({review_only:z.literal(true)}));
 const extraCounts=z.strictObject({
-  code:count.max(192),repeat:count.max(192),review_attempts:count,
+  code:count.max(192),repeat:count.max(192),spaced:count.max(96).optional(),review_attempts:count,
 });
 const response=z.discriminatedUnion('status',[
   z.strictObject({status:z.literal('ready'),added:count.positive(),safe:z.literal(true),
@@ -32,13 +32,13 @@ export type TextTrial=z.infer<typeof response> & {
   review_only?:{oblique:number;tall:number;file:string;sha256:string} & Partial<z.infer<typeof extraCounts>>;
 };
 
-/** Both manifests count discarded reads as attempts. Only legacy packets omit all three fields. */
+/** Discarded reads also cost slots. Older code-review receipts can omit spacing. */
 export function checkReviewBudget(retained:number,limit:960|1440,
-    code:number|undefined,repeat:number|undefined,attempts:number|undefined){
+    code:number|undefined,repeat:number|undefined,attempts:number|undefined,spaced?:number){
   if(!Number.isSafeInteger(retained)||retained<0||retained>limit)throw Error('TRIAL_REVIEW_BUDGET');
-  if(code===undefined&&repeat===undefined&&attempts===undefined)return;
-  const extra=extraCounts.parse({code,repeat,review_attempts:attempts});
-  if(retained+extra.code+extra.repeat>extra.review_attempts||extra.review_attempts>limit)
+  if(code===undefined&&repeat===undefined&&attempts===undefined&&spaced===undefined)return;
+  const extra=extraCounts.parse({code,repeat,review_attempts:attempts,...(spaced===undefined?{}:{spaced})});
+  if(retained+extra.code+extra.repeat+(extra.spaced??0)>extra.review_attempts||extra.review_attempts>limit)
     throw Error('TRIAL_REVIEW_BUDGET');
   return extra;
 }
@@ -90,14 +90,16 @@ async function localReview(dir:string,source:string,added:number){
       .max(96).default([]),
     code_rows:reviewRows.max(192).optional(),
     repeat_rows:reviewRows.max(192).optional(),
+    spaced_rows:z.array(z.object({review_only:z.literal(true),kind:z.literal('spaced_han')}))
+      .max(96).optional(),
     review_attempts:count.optional(),
   }).parse(JSON.parse(raw.toString()));
   const oblique=packet.oblique_rows.length;
   const tall=packet.tall_rows.length;
   if(packet.orthogonal<added)throw Error('TRIAL_REVIEW_BUDGET');
   const extra=checkReviewBudget(packet.orthogonal+oblique+tall,packet.limit,
-    packet.code_rows?.length,packet.repeat_rows?.length,packet.review_attempts);
-  if(oblique||tall||extra?.code||extra?.repeat)return {oblique,tall,...extra,file,sha256};
+    packet.code_rows?.length,packet.repeat_rows?.length,packet.review_attempts,packet.spaced_rows?.length);
+  if(oblique||tall||extra?.code||extra?.repeat||extra?.spaced)return {oblique,tall,...extra,file,sha256};
 }
 
 async function claim(input:TrialInput,allowed:()=>boolean){

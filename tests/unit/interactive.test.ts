@@ -132,8 +132,8 @@ for(const oblique of [0,3])test('tall ink remains local in the chat summary, obl
   }finally{await chat.dispose();await f.cleanup();}
 });
 
-for(const [code,repeat]of [[0,0],[3,0],[0,5],[3,5]] as const){
-  test('code review notice is local and skips zero counts: '+code+'/'+repeat,async()=>{
+for(const [code,repeat,spaced]of [[0,0,0],[3,0,0],[0,5,0],[3,5,0],[0,0,7],[3,5,7]] as const){
+  test('code review notice is local and skips zero counts: '+code+'/'+repeat+'/'+spaced,async()=>{
     const f=await setup();
     const sent:string[]=[];
     const runner:TaskRunner=async(_root,input)=>{
@@ -143,25 +143,26 @@ for(const [code,repeat]of [[0,0],[3,0],[0,5],[3,5]] as const){
     const chat=await InteractiveSession.create(f.root,f.root,runner,
       (async()=>({ok:true,runDirectory:'private',artifact:'private/result.dwg',mode:'local',reported_tokens:0,
         text_trial:{status:'empty',added:0,safe:true,delivery:false,
-          review_only:{oblique:0,tall:0,code,repeat,review_attempts:987,file:'text-trial/review-only.json'}}})) as never);
+          review_only:{oblique:0,tall:0,code,repeat,spaced,review_attempts:987,file:'text-trial/review-only.json'}}})) as never);
     try{
       await chat.execute('/open draft.png');
       const result=await chat.execute('仅本机完整重绘这张图',{confirm:async()=>true});
       assert.equal(result.text.includes('3 条编号复核候选'),Boolean(code));
       assert.equal(result.text.includes('5 条重复短码候选'),Boolean(repeat));
-      assert.equal(result.text.includes('仅供本机复核，未写入。'),Boolean(code||repeat));
-      assert.equal(result.text.includes('review-only.json'),Boolean(code||repeat));
+      assert.equal(result.text.includes('7 条宽字距中文候选'),Boolean(spaced));
+      assert.equal(result.text.includes('仅供本机复核，未写入。'),Boolean(code||repeat||spaced));
+      assert.equal(result.text.includes('review-only.json'),Boolean(code||repeat||spaced));
       assert.doesNotMatch(result.text,/0 条|987|试写新增/);
       const resume=await chat.execute('继续');
-      assert.equal(resume.text.includes('review-only.json'),Boolean(code||repeat));
+      assert.equal(resume.text.includes('review-only.json'),Boolean(code||repeat||spaced));
       assert.equal(sent.length,0);
-      if(code&&repeat){
+      if((code&&repeat)||spaced){
         await assert.rejects(chat.execute('/compact'),/model-stub/);
         await assert.rejects(chat.execute('普通问答'),/model-stub/);
         assert.equal(sent.length,2);
         for(const data of sent){
           assert.match(data,/整图矢量重绘/);
-          assert.doesNotMatch(data,/review-only\.json|编号复核候选|重复短码候选/);
+          assert.doesNotMatch(data,/review-only\.json|编号复核候选|重复短码候选|宽字距中文候选/);
         }
       }
     }finally{await chat.dispose();await f.cleanup();}

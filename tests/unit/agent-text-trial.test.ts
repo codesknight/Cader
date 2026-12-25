@@ -202,7 +202,24 @@ for(const [code,repeat,attempts]of [[0,0,0],[1,0,39],[0,13,77],[192,192,1440]] a
   });
 }
 
+const label={kind:'spaced_han',review_only:true,proposal:'review-only-private'};
+test('spaced labels are summarized without exposing suggestions or incrementing added',async()=>{
+  const report=await runVectorRedraw(root,await input(),undefined,batch,async({dir,source})=>{
+    await observation(dir,source,0,{orthogonal:1344,oblique_rows:[],code_rows:[],repeat_rows:[],
+      spaced_rows:Array(96).fill(label),review_attempts:1440});
+    return JSON.stringify({status:'empty',added:0,safe:true,delivery:false});
+  });
+  assert.equal(report.text_trial?.review_only?.spaced,96);
+  assert.equal(report.text_trial?.added,0);
+  assert.doesNotMatch(JSON.stringify(report),/spaced_rows|review-only-private/);
+});
+
 const packetFaults={
+  wrongSpaced:{spaced_rows:[{...label,kind:'repeated_code'}]},
+  writableSpaced:{spaced_rows:[{...label,review_only:false}]},
+  overSpaced:{spaced_rows:Array(97).fill(label)},
+  missingSpacedAttempts:{spaced_rows:[label],review_attempts:5},
+  onlySpaced:{spaced_rows:[label],code_rows:undefined,repeat_rows:undefined,review_attempts:undefined},
   missingCode:{code_rows:undefined},missingRepeat:{repeat_rows:undefined},missingAttempts:{review_attempts:undefined},
   attemptsOnly:{code_rows:undefined,repeat_rows:undefined},overflow:{review_attempts:1441},
   discarded:{review_attempts:4},fraction:{review_attempts:6.5},nullable:{review_attempts:null},
@@ -249,6 +266,11 @@ test('engineering review shares the detection budget without raising the writabl
     assert.deepEqual(checkSmallTextReview(full,trial),full);
     const sparse={...full,candidates:1};
     assert.deepEqual(checkSmallTextReview(sparse,trial),sparse);
+    assert.throws(()=>checkSmallTextReview({...legacy,spaced_candidates:0},trial));
+    assert.throws(()=>checkSmallTextReview({...full,spaced_candidates:1},trial));
+    assert.throws(()=>checkSmallTextReview({...sparse,spaced_candidates:97},trial));
+    const labels={...sparse,spaced_candidates:96};
+    assert.deepEqual(checkSmallTextReview(labels,trial),labels);
     assert.throws(()=>checkSmallTextReview({...full,review_attempts:limit-1},trial));
     assert.throws(()=>checkSmallTextReview({...sparse,review_attempts:limit+1},trial));
     for(const field of ['code_candidates','repeat_candidates','review_attempts']){

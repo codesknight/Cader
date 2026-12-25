@@ -16,10 +16,15 @@ Spare slots can also check fragmented codes, digits with conflicting orientation
 | --- | --- | --- |
 | Code review | `code_candidates` | `code_rows` with zero-based primary indices in `covered` for proposed splits |
 | Recurring short codes | `repeat_candidates` | `repeat_rows`. Check both edges for adjacent characters |
+| Widely spaced Chinese | `spaced_candidates` | `spaced_rows` preserves both readings. Check `proposal` for inferred spaces and `fragments` for indices into the orthogonal queue |
 | Inclined Chinese labels | Included in `oblique_candidates` | `steep_local` in `oblique_rows` |
 | Attempts | `review_attempts` | Includes discarded windows. Retained counts alone do not measure budget use |
 
 Code and recurrence checks each use at most 192 windows. The steeper-angle pass can use up to 20 tiles and 104 windows. The shared limit still applies. When there are suggestions, chat receipts report `review_only.code` and `review_only.repeat` separately from `added`. The review notice stays in the local transcript. Subsequent dialogue and `/compact` requests omit it from model history. Older receipts may lack the new fields.
+
+The spacing check uses up to 96 spare slots. It estimates character advance from at least three distinct compact Chinese words on the same page, then checks horizontal and 90° labels. Compare `pitch` in pixels and `witnesses` (calibration word count) with the image. Gaps can also come from different width factors, separate entities or table columns. Chat receipts count suggestions under `review_only.spaced`. Trial drawings exclude these inferred spaces and joins.
+
+After a chat redraw, inspect `stroke_check` in the run's `native/content.json`. With `weight-gray-v2`, labels supported only after fitting heavier strokes also need matching grayscale readings of the original crop and a two-pixel margin. A high-confidence disagreement is marked `conflict`. Cader does not write the alternative reading to the DWG. Older receipts retain their original decisions.
 
 ## P3.28 (2026-12-26) · Frozen local print trials
 

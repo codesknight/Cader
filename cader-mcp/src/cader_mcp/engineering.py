@@ -306,6 +306,7 @@ def build(
                 tall_candidates=len(extra.get("tall_rows", [])),
                 code_candidates=len(diagnostic["code_rows"]),
                 repeat_candidates=len(diagnostic["repeat_rows"]),
+                spaced_candidates=len(diagnostic["spaced_rows"]),
                 review_attempts=diagnostic["review_attempts"],
                 review_only=True,
             )

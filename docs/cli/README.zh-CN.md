@@ -16,10 +16,15 @@
 | --- | --- | --- |
 | 编号复核 | `code_candidates` | `code_rows`，拆分建议的 `covered` 指向原正交队列的零起始序号 |
 | 重复短码 | `repeat_candidates` | `repeat_rows`，检查原图两侧是否还有相邻字符 |
+| 宽字距中文 | `spaced_candidates` | `spaced_rows` 保留两路读数，`proposal` 是含推测空格的建议，`fragments` 指向正交窗口 |
 | 局部倾斜中文 | 计入 `oblique_candidates` | `oblique_rows` 中的 `steep_local` |
 | 总尝试数 | `review_attempts` | 包含尝试后舍弃的窗口，不能按保留数量推算剩余名额 |
 
 编号和短码各最多尝试 192 个窗口，较大角度的复核最多使用 20 个图块和 104 个窗口，仍受共用上限限制。有新增复核结果时，聊天回执中的 `review_only.code` 和 `review_only.repeat` 记录数量，不会增加 `added`。复核提示保留在本机聊天记录中，后续发送给模型的对话历史及 `/compact` 摘要请求会略去这一行。旧回执可缺少新增字段。
+
+宽字距复核最多用剩余的 96 个名额。它从同页至少三个不同的紧排中文词估算每字占宽，检查水平及 90° 标注。请对照 `pitch`（像素）、`witnesses`（校准词数）和原图确认分隔位置。空白也可能来自字宽、不同实体或表格列。聊天回执的 `review_only.spaced` 只统计复核建议，试写不采用这些推测的空格或合并结果。
+
+对话重绘后，可在本次工作目录的 `native/content.json` 核对 `stroke_check`。新版 `weight-gray-v2` 对原本字形证据不足、仅靠粗笔画拟合恢复支持的文字，额外复读原图灰度紧框及外扩两像素的区域。两次读数都支持时才恢复该项。高置信异文会标为 `conflict`，不会把替代读数自动写进 DWG。旧记录保留原判定。
 
 ## P3.28 (2026-12-26) · 局部试印时冻结原有排版
 
