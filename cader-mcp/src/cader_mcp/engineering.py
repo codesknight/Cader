@@ -190,7 +190,16 @@ def page_model(path, folder, source, route, audit, save_dwg, network):
 
 
 def build(
-    source, folder, expected, *, edits=None, network=None, page=None, autocad=False, save_dwg=False
+    source,
+    folder,
+    expected,
+    *,
+    edits=None,
+    network=None,
+    page=None,
+    autocad=False,
+    save_dwg=False,
+    small_text=False,
 ):
     """Source is a private immutable snapshot. Never write to a supplied source path."""
     kind = identify(source)
@@ -203,6 +212,12 @@ def build(
     if (edits or network) and kind not in ("dxf", "dwg"):
         raise ValueError("edit the verified DXF for inferred input")
     operations = patch(edits, expected)
+    if small_text:
+        if kind not in ("png", "jpeg"):
+            raise ValueError("small-text review requires an image")
+        from .small_review import load_model
+
+        ranker = load_model()
     meta = dict(format=kind, sha256=expected)
     results = []
 
@@ -251,7 +266,20 @@ def build(
         for index, path, route in convert(source, folder, page):
             produce(index, path, route)
     else:
-        produce(1, *image_plan(source, folder))
+        path, route = image_plan(source, folder)
+        if small_text:
+            from .small_review import review
+
+            extra = review(folder / "pixels.png", expected, ranker)
+            extra_path = folder / "small-text.json"
+            write(extra_path, extra)
+            route["small_text"] = dict(
+                file=extra_path.name,
+                sha256=digest(extra_path),
+                candidates=len(extra["rows"]),
+                review_only=True,
+            )
+        produce(1, path, route)
     if not results or digest(source) != expected:
         raise ValueError("unverified run")
     report = dict(
@@ -275,6 +303,7 @@ def main():
     parser.add_argument("--save-dwg", action="store_true")
     parser.add_argument("--edits", action="store_true")
     parser.add_argument("--network", action="store_true")
+    parser.add_argument("--small-text", action="store_true")
     parser.add_argument("--page", type=int)
     args = parser.parse_args()
     root = (Path.cwd() / ".cader/runs").resolve(strict=True)
@@ -303,6 +332,7 @@ def main():
             args.digest,
             edits=edits,
             network=network,
+            small_text=args.small_text,
             page=args.page,
             autocad=args.autocad,
             save_dwg=args.save_dwg,

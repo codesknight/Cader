@@ -286,6 +286,9 @@ def test_legacy_partial_or_ambiguous_write_is_never_published(tmp_path, failure)
     elif failure == "stale":
         edits[0]["expected"] = "旧值X"
     elif failure == "mtext":
+        # One logical text split across two DXF groups is not a literal patch.
+        field = b"  1\r\nplain\r\n"
+        src.write_bytes(src.read_bytes().replace(field, b"  3\r\npl\r\n  1\r\nain\r\n", 1))
         edits.append(dict(handle=other, expected="plain", text="another"))
     elif failure == "move":
         edits = [dict(handle=first, expected=[0, 0], move=[1, 0])]
@@ -317,4 +320,21 @@ def test_legacy_reopen_checks_target_and_entire_fingerprint(tmp_path, monkeypatc
         ValueError, match="legacy text readback" if change_target else "DXF readback"
     ):
         native_copy(src, dst, [dict(handle=first, expected="旧值", text="新编号")])
+    assert not dst.exists()
+
+
+def test_legacy_single_literal_mtext_patches_one_group(tmp_path):
+    src, dst = tmp_path / "in.dxf", tmp_path / "out.dxf"
+    _, _, handle = legacy_source(src)
+    result = native_copy(src, dst, [dict(handle=handle, expected="plain", text="新标注")])
+    assert result["method"] == "legacy-text-patch"
+    assert dst.read_bytes() == src.read_bytes().replace(b"plain", "新标注".encode("gbk"), 1)
+
+
+@pytest.mark.parametrize("text", ["%%d", "^I", "%<FIELD>%", r"\P2", "{label}", "新" * 125])
+def test_legacy_mtext_refuses_fields_long_lines_and_formatting(tmp_path, text):
+    src, dst = tmp_path / "in.dxf", tmp_path / "out.dxf"
+    _, _, handle = legacy_source(src)
+    with pytest.raises(ValueError):
+        native_copy(src, dst, [dict(handle=handle, expected="plain", text=text)])
     assert not dst.exists()

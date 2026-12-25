@@ -1,5 +1,18 @@
 # Cader CLI 使用手册
 
+## P3.23 (2026-12-25) · 图片小字复核
+
+```powershell
+pnpm cader drawing --input "sheet.png" --permissions workspace-write --small-text
+pnpm live-smoke --engineering "sheet.png" --authorize-write --small-text
+```
+
+在仓库根目录使用下节 Python 环境。此可选项只接受 PNG、JPG、JPEG，要求本地已配置 OCR 权重及 `.cader/skills/cad-small-text/ranker.json`。排名模型来自[本地训练](../development/2026-12-25-p323.md)，本机已安装，仓库不分发。缺失或与 `small_review.py` 固定的 SHA-256 不符时停止。省略该选项可使用原有绘图流程。每图额外处理最多 960 个窗口，对密集图耗时会增加。
+
+在返回的 `runDirectory` 打开 `small-text.json`。结果含原始文件和标准化 PNG 摘要、左上原点的左闭右开像素框、方向、估计字符框、二值和灰度读数。同图建议 `adaptation.readings` 按 `rows` 的顺序排列。`route.small_text` 提供文件名、摘要及窗口数。`review_only` 表示该步骤只输出复核证据，保留原有 CAD 重建结果。文件可能含有工程原文，请留在本机。
+
+下节 `--network` 的 JSON 可增加 `"reference_attribute":"REFDES"`，用位号组成端口名，如 `"R1:p"`。属性标签匹配忽略大小写，每个受检 INSERT 需有唯一的同名属性，位号非空、唯一并与预期精确匹配。字段或歧义会阻止通过。省略时按句柄匹配。
+
 ## P3.22 (2026-12-25) · 解析原图与编辑副本
 
 已有 DXF 或 DWG 时优先提供原件。仓库根目录用 `uv sync --project cader-mcp --locked --group corpus --extra vision` 准备 Python 环境。下列命令在本机处理，没有付费模型请求。DWG 读写和 `--save-dwg` 会启动 Windows AutoCAD 2026 Core Console，只应使用可信文件。输入为单个本地常规文件，最大 256 MiB，扩展名与文件头必须一致。
@@ -17,7 +30,7 @@ pnpm live-smoke --engineering "sheet.dwg" --authorize-write --edits plan.json
 - 矢量 PDF 提取文字、线和曲线。混合页对嵌图区域调用本机 OCR 并遮挡已读文字。轮廓字保留线条，识别建议单独存放。扫描页、PNG 和 JPG/JPEG 走像素重建。PDF 默认处理全部页，超过 50 页用从 1 开始的 `--page` 指定单页。图纸毫米与像素都不代表实际工程尺寸。字体替代、重叠内容、填充和纸面比例需要复核。
 - 查看返回的 `runDirectory`。成功时 `manifest.json` 绑定源摘要与每页文件摘要。`sheet-N/model.json` 的 `drawing.entities` 含 `handle`、`type`、`layer`、`geometry`、`editable` 等字段。每页有 `drawing.dxf`，另存的 DWG 在 `dwg-save/result.dwg`。图片或 PDF 要继续编辑时，以上一步的 DXF 为新输入，绑定 `backing.sha256`。模糊处查 `route.review` 和 `route.warnings`，不自动上传视觉服务。
 
-编辑和网表文件均为工作区内 UTF-8 JSON，只用于 DXF/DWG。下例的摘要、句柄、原文及坐标须从当前输入的索引替换。每个句柄只允许一个操作。新文字为简单纯文本。平移按当前 `anchor` 和同单位增量执行。锁定层、复杂格式、块定义内文字、未确认旧值及不支持的操作会拒绝。旧式 AC1015 箭头缺块时，仅简单 TEXT 和 ATTRIB 可尝试原始组码替换。
+编辑和网表文件均为工作区内 UTF-8 JSON，只用于 DXF/DWG。下例的摘要、句柄、原文及坐标须从当前输入的索引替换。每个句柄只允许一个操作。新文字为简单纯文本。平移按当前 `anchor` 和同单位增量执行。锁定层、复杂格式、块定义内文字、未确认旧值及不支持的操作会拒绝。旧式 AC1015 箭头缺块时，简单 TEXT、ATTRIB 及短单行纯文本 MTEXT 可尝试原始组码替换。MTEXT 新旧值按原编码均须短于 250 字节，仅一条组码 1，无组码 3、分栏或格式。
 
 ```json
 {"sha256":"源文件的64位小写摘要","edits":[{"handle":"3A","expected":"QF-1","text":"QF-2"},{"handle":"40","expected":[10,20,0],"move":[2,0,0]}]}

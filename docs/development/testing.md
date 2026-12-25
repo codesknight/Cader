@@ -1530,3 +1530,14 @@ P3.19 追加验证 · [e83c636 CI](https://github.com/codesknight/Cader/actions/
 - Node 24.9.0、pnpm 11.28.5。执行 `pnpm typecheck`、`pnpm test`（2,129 通过）、`pnpm smoke` 通过。smoke 为 DSH 组件。交互端测试确认默认 ask、只读拒绝、本地路由和无回执拒绝。独立测试工作区完成两页 PDF 导入。
 - `uv sync --project cader-mcp --locked --extra vision --group corpus --inexact` 后执行 `uv run --project cader-mcp --no-sync` 分别接 `ruff check cader-mcp`、`ruff format --check cader-mcp`（247 文件）、`pytest -q cader-mcp/tests`（942 通过）和 `cader-mcp smoke` 全部通过。此前一次 940 通过、1 失败，测试作用域已修复。
 - `pnpm cader drawing --input <文件> --permissions workspace-write` 实测 DXF、PNG、矢量 PDF 指定页、混合和扫描 PDF。正确的 `--edits <计划> --network <网表>` 成功，故意错误网表拒绝。真实 AutoCAD 均经 `pnpm live-smoke --engineering <文件> --authorize-write`，含两张真实 DWG 和一张独立合成网表图。未使用付费模型或完整 DSH app profile。全量 DXF、字段差异、端口检查、两轮本地识别及限制见[记录](2026-12-25-p322.md)。
+
+## 2026-12-25 · [#50](https://github.com/codesknight/Cader/issues/50) · P3.23
+
+Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于已有 corpus 与 vision 的锁定环境。原始数据留在 `.cader/runs/p323-20261225/`。
+
+- `pnpm typecheck`、`pnpm test`（2,129 通过）、`pnpm smoke` 通过。最后一项为 DSH 组件检查。真实模型、真实 CAD、完整 app profile 均未在此项执行。
+- `uv run --project cader-mcp --no-sync` 分别运行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（265 文件）、`pytest -q cader-mcp/tests`（1,001 通过）和 `cader-mcp smoke`（发现、往返、错误传播）均通过。定向 `test_small_transfer.py` 前期暴露两例旋转错误，修正后加上最后阶段归因等共 20 项通过。
+- `pnpm cader drawing --input .cader/runs/p322-20261225/circuit.png --permissions workspace-write --small-text` 使用本地模型和合成图跑通，4 个窗口，清单摘要核验成功，`review_only=true`、`engineering_verified=false`。CLI 双语手册同步更新。私有样本预览程序逐个验证了 5,465 张 PNG、旋转后框范围、JSON 条数及内嵌脚本语法和 CSP 摘要。未做浏览器外观验收。
+- 真实原件目录 1,887 对，训练配准 5,465 对。P1 50 张在相同 4,738 个窗口下几何配对从 566 到 978、二值内容一致从 393 到 628。训练、分割、同图字体、旧图和独立子网的命令及统计分列[阶段报告](2026-12-25-p323.md)及所附三份专项记录。本轮未调用付费视觉服务或真实 AutoCAD。
+
+50 张校正后使用 `small_trial` 与 `small_assess --previous … --trial …` 完成，27 张保留原产物，23 张新写 DXF 复开。6,429 条参考小字中严格命中从 1,072 增至 1,262，未配对从 4,826 降至 4,595。每页最多 1,440 个窗口的附加识别对照只评估候选。已检查阶段报告、配套开发文档和 CLI 手册的相对链接。

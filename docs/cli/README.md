@@ -1,5 +1,18 @@
 # Cader CLI User Guide
 
+## P3.23 (2026-12-25) · Review small labels in images
+
+```powershell
+pnpm cader drawing --input "sheet.png" --permissions workspace-write --small-text
+pnpm live-smoke --engineering "sheet.png" --authorize-write --small-text
+```
+
+Use the Python environment below from the repository root. This option accepts PNG, JPG and JPEG. It requires local OCR weights and the private [locally trained](../development/2026-12-25-p323.md) ranker at `.cader/skills/cad-small-text/ranker.json`. The ranker is installed on the development machine and excluded from source control. A missing file or a mismatch with the SHA-256 pinned in `small_review.py` stops the run. Omit the option to keep the standard drawing workflow. Reviewing up to 960 extra windows per image can add significant time on dense drawings.
+
+Open `small-text.json` in the returned `runDirectory`. It includes hashes of the source and normalized PNG, half-open pixel bounds from the top left, rotations, estimated character boxes, and binary and grayscale readings. Same-sheet suggestions in `adaptation.readings` follow the order of `rows`. The manifest records the file, digest and window count in `route.small_text`. The `review_only` step preserves the existing CAD reconstruction. Keep the file private as it can contain engineering text.
+
+In the optional `--network` JSON below, set `"reference_attribute":"REFDES"` to identify ports by designator, for example `"R1:p"`. Each checked INSERT needs exactly one attribute with that tag (case insensitive) and a unique nonempty value matching the reference exactly. Ambiguous values and fields block verification. Omit this option to use insertion handles.
+
 ## P3.22 (2026-12-25) · Read drawings and edit a copy
 
 Supply the original DXF or DWG when available. Run `uv sync --project cader-mcp --locked --group corpus --extra vision` from the repository root. Processing is local without paid model calls. DWG input and `--save-dwg` launch AutoCAD 2026 Core Console on Windows. Use trusted files only. Select one regular local file up to 256 MiB with a matching extension and signature.
@@ -17,7 +30,7 @@ Use explicit `workspace-write` or `full-access` with `drawing`. For integration 
 - Vector PDF pages use text, lines and curves. Mixed pages mask decoded labels before local OCR of embedded image regions. Outlined lettering retains paths with separate OCR proposals. Scans, PNG and JPEG use pixel reconstruction. All pages run by default. For documents over 50 pages select one with one-based `--page`. Paper millimetres and pixels do not establish model dimensions. Check substituted fonts, overlapping objects, fills and scale.
 - Find `manifest.json` under the returned `runDirectory`. It binds source and output digests. Inspect `drawing.entities` in `sheet-N/model.json` for `handle`, `type`, `layer`, `geometry` and `editable`. Each sheet contains `drawing.dxf` and optionally `dwg-save/result.dwg`. For PDF or image edits, use that DXF as the new input with its `backing.sha256`. Review `route.review` and `route.warnings` locally. No automatic vision upload occurs.
 
-Use workspace UTF-8 JSON files for edits and independent network checks on DXF/DWG only. Replace the example digest, handles, raw text and coordinates with values for your input. Each handle accepts one permitted operation. Use plain text replacements or a translation from the current `anchor` in drawing units. Locked layers, complex formatting, shared definition content, stale values and unsupported operations are blocked. AC1015 drawings with missing arrow blocks may use a restricted group-value replacement for simple TEXT and ATTRIB only.
+Use workspace UTF-8 JSON files for edits and independent network checks on DXF/DWG only. Replace the example digest, handles, raw text and coordinates with values for your input. Each handle accepts one permitted operation. Use plain text replacements or a translation from the current `anchor` in drawing units. Locked layers, complex formatting, shared definition content, stale values and unsupported operations are blocked. AC1015 drawings with missing arrow blocks may use a restricted group-value replacement for simple TEXT, ATTRIB or a short, plain single-line MTEXT. For MTEXT both values must encode to fewer than 250 bytes each with one group 1, no group 3, no columns and no formatting.
 
 ```json
 {"sha256":"64 lowercase hex characters","edits":[{"handle":"3A","expected":"QF-1","text":"QF-2"},{"handle":"40","expected":[10,20,0],"move":[2,0,0]}]}

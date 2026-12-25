@@ -206,3 +206,46 @@ def test_zero_spacing_array_is_not_a_single_insert_and_bad_templates_are_rejecte
     invalid = PARAMS["block_ports"] | {"spare": {"pin": [float("inf"), 0]}}
     with pytest.raises(ValueError):
         check(doc, nets, block_ports=invalid)
+
+
+def test_reference_tags_resolve_ids_across_renumbered_handles(tmp_path):
+    for index in [0, 2]:
+        doc = drawing()
+        model = doc.modelspace()
+        for n in range(index):
+            model.add_point((n, 0))
+        model.add_line((0, 0), (5, 0), dxfattribs=WIRE)
+        for name, x in [("J1", 0), ("J2", 5)]:
+            ref = model.add_blockref("Terminal", (x - 1, 0))
+            ref.add_attrib("refdes", name, (x - 1, 0))
+        out = tmp_path / f"{index}.dxf"
+        doc.saveas(out)
+        report = check(ezdxf.readfile(out), [["J1:A", "J2:A"]], reference_attribute="REFDES")
+        assert report["passed"] and report["ports"]["J2:A"] == [5, 0, 0]
+        if index == 0:
+            first = report["reference_handles"]
+        else:
+            assert first["J1"] != report["reference_handles"]["J1"]
+
+
+@pytest.mark.parametrize(
+    "case", ["empty", "ambiguous", "duplicate", "wrong_case", "field", "missing"]
+)
+def test_reference_attribute_does_not_guess(case):
+    doc = drawing()
+    model = doc.modelspace()
+    model.add_line((0, 0), (5, 0), dxfattribs=WIRE)
+    first = model.add_blockref("Terminal", (-1, 0))
+    second = model.add_blockref("Terminal", (4, 0))
+    first.add_attrib("REF", "J1", (0, 0))
+    if case != "missing":
+        label = {"empty": "", "duplicate": "j1", "wrong_case": "j2", "field": "%<value>%"}.get(
+            case, "J2"
+        )
+        second.add_attrib("REF", label, (5, 0))
+    if case == "ambiguous":
+        second.add_attrib("ref", "J2", (5, 0))
+    report = check(doc, [["J1:A", "J2:A"]], reference_attribute="REF")
+    assert not report["passed"]
+    assert "missing_port" in codes(report)
+    assert codes(report) & {"unresolved_reference", "duplicate_reference", "unlabelled_port"}

@@ -41,7 +41,39 @@ def _truth(nets):
     return labels
 
 
-def _collect(doc, layers, definitions, tol, issues):
+def _reference_ids(layout, tag, issues):
+    """Use only unique literal INSERT attributes, never entity order or proximity."""
+    if not isinstance(tag, str) or not tag or tag.strip() != tag:
+        raise ValueError("invalid reference attribute")
+    labels = {}
+    occurrences = defaultdict(list)
+    for entity in layout:
+        if entity.dxftype() != "INSERT":
+            continue
+        matches = [a for a in entity.attribs if a.dxf.tag.casefold() == tag.casefold()]
+        name = matches[0].dxf.text if len(matches) == 1 else ""
+        handle = entity.dxf.handle
+        if (
+            not name
+            or name.strip() != name
+            or not name.isprintable()
+            or any(c in name for c in (":", "%<", ">%", "\\", "{", "}"))
+            or matches[0].has_embedded_mtext_entity
+            or matches[0].plain_text() != name
+        ):
+            issues.append(dict(code="unresolved_reference", handle=handle))
+            continue
+        labels[handle] = name
+        occurrences[name.casefold()].append(handle)
+    for handles in occurrences.values():
+        if len(handles) > 1:
+            issues.append(dict(code="duplicate_reference", handles=sorted(handles)))
+            for handle in handles:
+                del labels[handle]
+    return labels
+
+
+def _collect(doc, layers, definitions, tol, issues, references):
     from ezdxf.math import Vec3
 
     wires = {}
@@ -52,6 +84,9 @@ def _collect(doc, layers, definitions, tol, issues):
         kind = entity.dxftype()
         handle = d.handle
         if kind == "INSERT":
+            if references is not None and handle not in references:
+                continue
+            ref = references[handle] if references is not None else handle
             spec = definitions.get(d.name.casefold())
             block = entity.block()
             if (
@@ -69,7 +104,7 @@ def _collect(doc, layers, definitions, tol, issues):
                 point = matrix.transform(base + offset)
                 if not all(map(math.isfinite, point)):
                     raise ValueError("invalid INSERT transformation")
-                ports[f"{handle}:{name}"] = point
+                ports[f"{ref}:{name}"] = point
             continue
         layer = getattr(d, "layer", None)
         if layer is None:
@@ -150,11 +185,13 @@ def verify_connections(
     expected_nets: list[list[str]],
     junctions: list[list[float]] | None = None,
     tolerance: float = 1e-6,
+    reference_attribute: str | None = None,
 ):
     """Inspect model-space LINE and open straight LWPOLYLINE conductors.
 
     Block port vectors are relative to the definition base point. Junctions
-    are WCS points. Reference groups use "INSERT-handle:port" identifiers.
+    are WCS points. Reference groups use "INSERT-handle:port" identifiers,
+    or "reference:port" when a unique attribute tag is explicitly selected.
     A port on an unmarked crossover is ambiguous and cannot join two nets.
     """
     if type(tolerance) not in (int, float) or not math.isfinite(tolerance) or tolerance <= 0:
@@ -175,7 +212,10 @@ def verify_connections(
         definitions[block_name.casefold()] = {k: _point(v) for k, v in spec.items()}
     truth = _truth(expected_nets)
     issues = []
-    wires, ports = _collect(doc, layers, definitions, tolerance, issues)
+    references = None
+    if reference_attribute is not None:
+        references = _reference_ids(doc.modelspace(), reference_attribute, issues)
+    wires, ports = _collect(doc, layers, definitions, tolerance, issues, references)
     if not truth or not wires or not ports:
         issues.append(dict(code="incomplete_inputs"))
     for name in sorted(truth.keys() - ports.keys()):
@@ -238,6 +278,8 @@ def verify_connections(
     return dict(
         scope="dxf-modelspace-explicit-ports",
         tolerance=tolerance,
+        reference_attribute=reference_attribute,
+        reference_handles={name: handle for handle, name in (references or {}).items()},
         passed=not (issues or missed or false),
         issues=issues,
         ports={k: list(p) for k, p in ports.items()},

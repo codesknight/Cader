@@ -27,6 +27,7 @@ test('local engineering import enforces permissions and never sends drawing path
     await assert.rejects(runEngineering(f.root,{authorizeWrite:false,input:'draft.png'}),/WRITE_DENIED/);
     await assert.rejects(runEngineering(f.root,{authorizeWrite:true,input:'draft.png',edits:'plan.json'}),/USAGE_ERROR/);
     await assert.rejects(runEngineering(f.root,{authorizeWrite:true,input:'draft.png',page:1}),/USAGE_ERROR/);
+    await assert.rejects(runEngineering(f.root,{authorizeWrite:true,input:'draft.dxf',smallText:true}),/USAGE_ERROR/);
     await assert.rejects(runEngineering(f.root,{authorizeWrite:true,input:'document.txt'}),/USAGE_ERROR/);
     assert.match((await chat.execute('/help')).text,/\/drawing/);
     assert.match((await chat.execute('/drawing draft.png')).text,/WRITE_DENIED/);

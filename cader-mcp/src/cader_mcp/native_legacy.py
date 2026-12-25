@@ -35,8 +35,16 @@ def patch_text(doc, source, scratch, edits):
     targets = {}
     for cmd in edits:
         entity = doc.entitydb[cmd["handle"]]
-        if "text" not in cmd or entity.dxftype() not in {"TEXT", "ATTRIB"}:
-            raise ValueError("legacy fallback requires simple TEXT or ATTRIB edits")
+        if "text" not in cmd or entity.dxftype() not in {"TEXT", "ATTRIB", "MTEXT"}:
+            raise ValueError("legacy fallback requires simple text edits")
+        if entity.dxftype() == "MTEXT":
+            # A single short literal only. Never reflow chunked content,
+            # columns, fields, control sequences or rich text.
+            if entity.has_columns or any(
+                not s.strip() or not s.isprintable() or any(c in s for c in "\\{}^%")
+                for s in (cmd["expected"], cmd["text"])
+            ):
+                raise ValueError("unsafe legacy MTEXT edit")
         targets[cmd["handle"].encode("ascii").upper()] = (entity.dxftype().encode("ascii"), cmd)
     if not targets or len(targets) != len(edits):
         raise ValueError("missing or ambiguous legacy edits")
@@ -79,6 +87,14 @@ def patch_text(doc, source, scratch, edits):
                 if (
                     not raw.endswith(newline)
                     or original != cmd["expected"]
+                    or (
+                        kind == b"MTEXT"
+                        and (
+                            any(c == 3 for c, _, _ in record)
+                            or len(raw) - len(newline) >= 250
+                            or len(encoded) >= 250
+                        )
+                    )
                     or len(encoded) > 255
                     or roundtrip != cmd["text"]
                     or b"\r" in encoded
