@@ -117,13 +117,17 @@ def entity(row):
                 f'(50 . {number(angle)}){justify}(100 . "AcDbText"){vertical}'
             )
         else:
-            from .sheet_paragraph import attachment
+            from .sheet_paragraph import attachment, inclined
 
             attrs = f'(100 . "AcDbMText"){common}(71 . {attachment(row)})(41 . 0.0)'
             if row.get("rotation"):
-                if "paragraph" not in row or row["rotation"] != 270:
+                if "paragraph" in row and inclined(row):
+                    angle = math.radians(row["rotation"])
+                    attrs += f"(11 {number(math.cos(angle))} {number(math.sin(angle))} 0.0)"
+                elif "paragraph" not in row or row["rotation"] != 270:
                     raise ValueError("unsupported paragraph direction")
-                attrs += "(11 0.0 -1.0 0.0)"
+                else:
+                    attrs += "(11 0.0 -1.0 0.0)"
     else:
         raise ValueError("unsupported type")
     return f'((0 . "{kind}")(100 . "AcDbEntity")(8 . "{layer}"){attrs})'
@@ -291,8 +295,9 @@ def verify_entities(folder, rows, layout=False):
                     close(attachment(row))
                     close(0)
                     if angled:
-                        close(0 if row.get("rotation") else 1)
-                        close(-1 if row.get("rotation") else 0)
+                        angle = math.radians(row.get("rotation", 0))
+                        close(math.cos(angle))
+                        close(math.sin(angle))
                         close(0)
                 if layout and row["type"] == "TEXT":
                     close(math.radians(row.get("rotation", 0)))

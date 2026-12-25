@@ -1,4 +1,4 @@
-"""Experimental, isolated TEXT splices for corroborated shallow-angle Han labels.
+"""Experimental, isolated text splices for corroborated shallow-angle Han labels.
 
 A trusted caller freezes local observations with independently verified OCR
 receipts. No model, network or CAD write is dispatched here. A successful
@@ -36,9 +36,19 @@ def _index(i):
 
 
 def validate_edit(edit):
-    """Only left-baseline, unformatted TEXT at the observed fractional angle."""
+    """Left-baseline TEXT, or one measured bottom-attached run at the same angle."""
     fields = {"label", "window", "box", "deskew", "contact", "witness", "corroborated_by"}
     label = edit["label"]
+    if label.get("type") == "MTEXT":
+        from .sheet_paragraph import content, inclined
+
+        if "paragraph" not in label or not inclined(label):
+            raise ValueError("unmarked inclined paragraph")
+        content(label)
+        if any(not 0.4 <= width <= 1.6 for width, _ in label["paragraph"]["runs"]):
+            raise ValueError("unbounded inclined width")
+        label = dict(label, type="TEXT")
+        del label["paragraph"]
     x, y, r, b = box = edit["box"]
     a, c = label["at"]
     theta = edit["deskew"]

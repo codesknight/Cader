@@ -249,6 +249,12 @@ def paint_text(canvas, row):
     else:
         pixels = cv2.resize(np.asarray(sample), (w, h), interpolation=cv2.INTER_AREA) > 100
     rotation = row.get("rotation", 0)
+    if rotation % 90 and row.get("paragraph", {}).get("inclined"):
+        runs = row["paragraph"]["runs"]
+        advance = sum(scale * track for scale, track in runs) / len(runs)
+        mask = cv2.resize(pixels.astype(np.uint8), (max(1, round(w * advance)), h))
+        _inclined_preview(canvas, mask, row["at"], rotation)
+        return
     if rotation % 90 and row["type"] == "TEXT" and "align" not in row:
         _inclined_preview(canvas, pixels, row["at"], rotation)
         return

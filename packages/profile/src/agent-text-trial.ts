@@ -70,11 +70,15 @@ async function dxfDigest(dir:string,file:string){
   return hash.digest('hex');
 }
 
+const geometryCheck=z.strictObject({
+  reason:z.enum(['double_chevron','left_bar']),at:count.max(127),reference:count.max(159),
+});
 const noteChecks=z.strictObject({
-  schema:z.literal('cader.inclined-notes.v1'),review_only:z.literal(true),delivery:z.literal(false),
+  schema:z.enum(['cader.inclined-notes.v1','cader.inclined-notes.v2']),review_only:z.literal(true),delivery:z.literal(false),
   additional_attempts:z.literal(0),bindings_sha256:digest,
   checks:z.array(z.strictObject({
     index:count.max(159),spaces_after_marker:z.number().int().min(0).max(12).nullable(),
+    geometry:geometryCheck.optional(),
     review_only:z.literal(true),content_disagreement:z.boolean(),identifier_disagreement:z.boolean(),
   })).min(1).max(160),
 });
@@ -85,10 +89,49 @@ const noteRow=z.object({
   frame:noteBox,interval:noteBox,box:noteBox,grayscale:noteReading,binary:noteReading,
 });
 
-/** Rebind spacing deltas to the exact original readings without exporting their strings. */
-function verifyNotes(raw:unknown,source:string,expected:string|undefined){
+function verifyGeometry(hint:z.infer<typeof geometryCheck>,row:z.infer<typeof noteRow>,
+    observations:unknown[],index:number){
+  const {reason,at,reference}=hint;
+  const [text,confidence]=row.grayscale;
+  const [other,score]=row.binary;
+  const chars=Array.from(text);
+  const height=row.interval[3]!-row.interval[1]!;
+  if(height<8||height>28||chars.length>128)throw Error('TRIAL_NOTES_SIZE');
+  if(reason==='double_chevron'){
+    // Offsets are Unicode code points, including when supplementary glyphs precede the marker.
+    const anchor=chars.slice(at+1,at+3).join('');
+    const second=Array.from(other).slice(at).join('');
+    const rebuilt=[...chars.slice(0,at),'<',...chars.slice(at)].join('');
+    if(row.kind!=='paragraph'||chars.length>=128||chars[at]!=='<'||
+       chars[reference]!=='<'||chars[reference+1]!=='<'||at===reference||at===reference+1||
+       (at>0&&!'：:、，。；（( \u3000'.includes(chars[at-1]!))||score<.7||
+       !/^[\u3400-\u9fff]{2}$/u.test(anchor)||
+       (!second.startsWith('《'+anchor)&&!second.startsWith('<<'+anchor))||
+       chars.filter(c=>c==='<').length!==3||chars.filter(c=>c==='>').length!==4||
+       (rebuilt.match(/<<[^<>]{2,30}>>/gu)?.length??0)!==2)
+      throw Error('TRIAL_NOTES_CHEVRON');
+  }else{
+    const peer=noteRow.parse(observations[reference]);
+    const [x,y,r,b]=row.box as [number,number,number,number];
+    const [l,t,u,v]=peer.box as [number,number,number,number];
+    if(at!==0||index===reference||row.kind!=='callout'||peer.kind!=='callout'||
+       !/^[\u3400-\u9fff]{5,12}$/u.test(text)||'一二三四五六七八九十百千万两壹贰叁肆伍陆柒捌玖拾零'.includes(chars[0]!)||
+       confidence<.65||confidence>=.95||score<.65||other.includes(chars[0]!)||
+       new Set(chars.slice(1).filter(c=>other.includes(c))).size<2||
+       peer.grayscale[0]!==chars.slice(1).join('')||peer.grayscale[1]<.95||
+       (Math.min(r,u)>Math.max(x,l)&&Math.min(b,v)>Math.max(y,t)))
+      throw Error('TRIAL_NOTES_EDGE');
+  }
+  return [reason,at,reference];
+}
+
+/** Rebind local hints to the exact original readings without exporting their strings. */
+function verifyNotes(raw:unknown,source:string,expected:string|undefined,pinned:boolean){
   const packet=z.object({inclined_notes:noteChecks.optional()}).parse(raw);
   const notes=packet.inclined_notes;
+  if(pinned!==(notes?.schema==='cader.inclined-notes.v2')||
+      Boolean(notes?.checks.some(check=>check.geometry))!==pinned)
+    throw Error('TRIAL_NOTES_VERSION');
   if(!notes&&!expected)return;
   if(!notes||notes.bindings_sha256!==expected)throw Error('TRIAL_NOTES_UNBOUND');
   const {oblique_rows:rows,review_attempts:attempts}=z.object({
@@ -106,17 +149,21 @@ function verifyNotes(raw:unknown,source:string,expected:string|undefined){
       if(row.kind!=='paragraph'||Array.from(text).length<16||!marker||marker[1]!.length===slots)
         throw Error('TRIAL_NOTES_MARKER');
     }
-    return [i,row.kind,row.frame,row.interval,row.box,row.grayscale[0],row.binary[0],slots,
+    const entry:unknown[]=[i,row.kind,row.frame,row.interval,row.box,row.grayscale[0],row.binary[0],slots,
       check.content_disagreement,check.identifier_disagreement];
+    if(check.geometry&&slots!==null)throw Error('TRIAL_NOTES_CONFLICT');
+    if(pinned)entry.push(check.geometry?verifyGeometry(check.geometry,row,rows,i):null);
+    return entry;
   });
   z.array(z.object({kind:z.literal('steep_local'),review_only:z.literal(true)}))
     .parse(rows.slice(bound.length));
-  const hash=createHash('sha256').update(JSON.stringify([source,attempts,bound])).digest('hex');
+  const data=pinned?[notes.schema,source,attempts,bound]:[source,attempts,bound];
+  const hash=createHash('sha256').update(JSON.stringify(data)).digest('hex');
   if(hash!==expected)throw Error('TRIAL_NOTES_CHANGED');
 }
 
 // Only the counts, digest and fixed private path leave the review-only packet.
-async function localReview(dir:string,source:string,added:number){
+async function localReview(dir:string,source:string,added:number,pin?:string){
   const proof=await privateFile(dir,'text-trial/verification.json',65536);
   const verification=z.object({
     printed:z.literal(false),delivery:z.literal(false),content_review_required:z.literal(true),
@@ -126,9 +173,10 @@ async function localReview(dir:string,source:string,added:number){
   const file='text-trial/review-only.json';
   const raw=await readFile(await privateFile(dir,file,4*1024**2));
   const sha256=createHash('sha256').update(raw).digest('hex');
-  if(sha256!==verification.review_only_sha256)throw Error('TRIAL_REVIEW_CHANGED');
+  if(sha256!==verification.review_only_sha256||pin!==undefined&&pin!==sha256)
+    throw Error('TRIAL_REVIEW_CHANGED');
   const decoded:unknown=JSON.parse(raw.toString());
-  verifyNotes(decoded,source,verification.inclined_notes_sha256);
+  verifyNotes(decoded,source,verification.inclined_notes_sha256,pin!==undefined);
   const packet=z.object({
     source:z.object({sha256:z.literal(source),id:z.literal('B'+source.slice(0,12))}),
     delivery:z.literal(false),review_only:z.literal(true),limit:z.literal(1440),orthogonal:count,
@@ -183,7 +231,12 @@ export async function localTextTrial(input:TrialInput,checkParent:()=>Promise<vo
   try{
     const reply=(await run({...input,workspace},signal)).trim();
     if(!allowed()||/[\r\n]/.test(reply)||Buffer.byteLength(reply)>4096)throw Error();
-    result=response.parse(JSON.parse(reply));
+    // Consume the v2 process pin here. It must match the private file even if
+    // both on-disk JSON files were replaced with consistent legacy receipts.
+    const {note_v2_sha256:pin,...bounded}=z.looseObject({note_v2_sha256:digest.optional()})
+      .parse(JSON.parse(reply));
+    result=response.parse(bounded);
+    if(pin!==undefined&&result.status!=='ready'&&result.status!=='empty')throw Error();
     if(binding.original!==await dxfDigest(dir,drawing))throw Error();
     if(result.status==='ready'){
       const file='text-trial/candidate.dxf';
@@ -191,7 +244,7 @@ export async function localTextTrial(input:TrialInput,checkParent:()=>Promise<vo
       result.file=file;
     }
     if(result.status==='ready'||result.status==='empty'){
-      const review=await localReview(dir,input.source,result.added);
+      const review=await localReview(dir,input.source,result.added,pin);
       if(review)result.review_only=review;
     }
   }catch{result=held();}

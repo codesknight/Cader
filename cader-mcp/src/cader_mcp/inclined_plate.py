@@ -26,6 +26,8 @@ class _Sample:
 
 def _layout(edit, size, window, dpi, points):
     validate_edit(edit)
+    if edit["label"]["type"] != "TEXT":
+        raise ValueError("uniform width grid requires TEXT")
     _device(size, dpi, points)
     # For a shifted/scaled plot the printer phase must first be remeasured.
     if len(window) != 3 or any(type(v) not in (int, float) or v != 0 for v in window):

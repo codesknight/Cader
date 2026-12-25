@@ -199,6 +199,179 @@ def notes_case(case, monkeypatch):
     return case
 
 
+@pytest.fixture
+def geometry_case(notes_case, monkeypatch):
+    """Mock only the offline stroke detector, which has its own pixel-level tests."""
+    package = trial.agent_note_spacing
+    route = package.route
+    packet = notes_case.review
+    original = "要求：<导线安装>>另见<<QF-01>>。"
+    labels = [
+        ("paragraph", original, original.replace("<导线", "《导线"), 0.99),
+        ("callout", "川电压测量表", "电压测量表", 0.81),
+        ("callout", "电压测量表", "电压测量表", 0.98),
+    ]
+    boxes = []
+    observations = []
+    for i, (kind, text, binary, confidence) in enumerate(labels):
+        bounds = [0, i * 24, 180 if not i else 84, i * 24 + 16]
+        box = dict(
+            kind=kind,
+            review_only=True,
+            frame=[0, 0, 200, 90],
+            box=bounds,
+            interval=bounds,
+            rotation=358,
+            deskew=2,
+        )
+        boxes.append(box)
+        observations.append(dict(box, grayscale=[text, confidence], binary=[binary, 0.87]))
+    packet["oblique_rows"] = observations
+    packet["size"] = [200, 90]
+    monkeypatch.setattr(
+        route.full, "_page", lambda *args: (SimpleNamespace(shape=(90, 200)), boxes)
+    )
+    monkeypatch.setattr(
+        route.full, "_crops", lambda gray, rows: [MagicMock(shape=(26, 190)) for _ in rows]
+    )
+    monkeypatch.setattr(
+        package.geometry,
+        "_bracket",
+        lambda *args: (original.replace("<导线", "<<导线"), dict(at=original.index("<"))),
+    )
+    monkeypatch.setattr(
+        package.geometry,
+        "_edge",
+        lambda rows, i, img: ("电压测量表", dict(at=0, peers=[2])) if i == 1 else None,
+    )
+    return notes_case
+
+
+@pytest.mark.parametrize("added", [0, 1])
+def test_geometry_hints_are_process_bound_and_never_replayed(geometry_case, added):
+    case = geometry_case
+    case.added = case.checks["added"] = added
+    before = json.dumps(case.review, sort_keys=True)
+    result = case.run()
+    assert result["status"] == ("ready" if added else "empty")
+    assert result["note_v2_sha256"] == digest(case.output / "review-only.json")
+    assert json.dumps(case.review, sort_keys=True) == before
+    packet = read(case.output / "review-only.json")
+    notes = packet["inclined_notes"]
+    assert notes["schema"] == "cader.inclined-notes.v2" and notes["additional_attempts"] == 0
+    title, bar, peer = notes["checks"]
+    assert title["geometry"] == dict(reason="double_chevron", at=3, reference=12)
+    assert bar["geometry"] == dict(reason="left_bar", at=0, reference=2)
+    assert "geometry" not in peer
+    assert "电压测量表" not in json.dumps(notes, ensure_ascii=False)
+    assert packet["oblique_rows"] == case.review["oblique_rows"]
+    bound = []
+    for i, (row, check) in enumerate(zip(packet["oblique_rows"], notes["checks"], strict=True)):
+        hint = check.get("geometry")
+        bound.append(
+            [
+                i,
+                row["kind"],
+                row["frame"],
+                row["interval"],
+                row["box"],
+                row["grayscale"][0],
+                row["binary"][0],
+                None,
+                check["content_disagreement"],
+                check["identifier_disagreement"],
+                [hint["reason"], hint["at"], hint["reference"]] if hint else None,
+            ]
+        )
+    encoded = json.dumps(
+        [notes["schema"], case.source, 1440, bound], ensure_ascii=False, separators=(",", ":")
+    ).encode()
+    assert sha256(encoded).hexdigest() == notes["bindings_sha256"]
+    assert (
+        read(case.output / "verification.json")["inclined_notes_sha256"] == notes["bindings_sha256"]
+    )
+    assert case.replays == case.verified == 1
+
+
+def test_no_geometry_overlay_on_prior_spacing_or_content_suggestion(geometry_case, monkeypatch):
+    case = geometry_case
+    route = trial.agent_note_spacing.route
+    monkeypatch.setattr(route, "_layout", lambda row, *args: row["grayscale"][0] + " ")
+    assert "note_v2_sha256" not in case.run()
+    hints = read(case.output / "review-only.json")["inclined_notes"]
+    assert hints["schema"] == "cader.inclined-notes.v1"
+    assert not any("geometry" in check for check in hints["checks"])
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "source",
+        "signature",
+        "delivery",
+        "extra_cost",
+        "changed_packet",
+        "unreviewed",
+        "index",
+        "window",
+        "drop_number",
+        "marker",
+        "binary",
+        "digest",
+        "peer",
+        "prior",
+        "duplicate",
+        "text",
+    ],
+)
+def test_geometry_tampering_stops_before_writer(geometry_case, monkeypatch, fault):
+    case = geometry_case
+    package = trial.agent_note_spacing
+    original = package.geometry.review
+
+    def changed(*args, **kwargs):
+        data = original(*args, **kwargs)
+        a, b = data["alternatives"]
+        if fault == "source":
+            data["source_sha256"] = "b" * 64
+        if fault == "signature":
+            data["packet_sha256"] = "b" * 64
+        if fault == "delivery":
+            data["delivery"] = True
+        if fault == "extra_cost":
+            data["attempts"] = 1
+        if fault == "changed_packet":
+            args[1]["rows"].clear()
+        if fault == "unreviewed":
+            a["review_only"] = False
+        if fault == "index":
+            a["index"] = False
+        if fault == "window":
+            a["window"] = b["window"]
+        if fault == "drop_number":
+            a["alternative"] = a["alternative"].replace("01", "02")
+        if fault == "marker":
+            a["evidence"]["at"] = 0
+        if fault == "binary":
+            b["binary"] = b["original"]
+        if fault == "peer":
+            b["evidence"]["peers"] = [1]
+        if fault == "prior":
+            b["original"] = "其他文字"
+        if fault == "duplicate":
+            data["alternatives"].append(b)
+        if fault == "text":
+            b["alternative"] = "其他文字"
+        data["alternatives_sha256"] = package.adapt.digest(data["alternatives"])
+        if fault == "digest":
+            data["alternatives_sha256"] = "0" * 64
+        return data
+
+    monkeypatch.setattr(package.geometry, "review", changed)
+    assert case.run()["status"] == "held"
+    assert case.replays == case.verified == 0
+
+
 def test_note_indices_and_only_space_counts_are_persisted(notes_case):
     case = notes_case
     assert case.run()["status"] == "ready"

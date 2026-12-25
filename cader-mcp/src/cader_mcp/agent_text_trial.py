@@ -271,14 +271,19 @@ def _attempt(workspace, job, source):
     )
     if not checks["safe"] or checks["issues"]:
         return _result("held", added)
+    # A v2 subprocess pin prevents an on-disk downgrade to a legacy spacing-only
+    # receipt. The TypeScript boundary consumes it before returning the result.
+    pin = {}
+    if extra.get("inclined_notes", {}).get("schema") == "cader.inclined-notes.v2":
+        pin["note_v2_sha256"] = evidence_hash
     if not added:
-        return _result("empty")
+        return dict(_result("empty"), **pin)
     checksum = receipt["files"][".dxf"]
     if checksum == before["binding"]["original"] or digest(_file(artifact)) != checksum:
         raise ValueError("changed candidate")
     identify(artifact)
     _copy(artifact, output / "candidate.dxf", checksum)
-    return dict(_result("ready", added), sha256=checksum)
+    return dict(_result("ready", added), sha256=checksum, **pin)
 
 
 def run(workspace, job, source):

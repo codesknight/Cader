@@ -104,6 +104,72 @@ for(const fault of ['none','mixed','extra','bad-index','stale-window','missing',
   });
 }
 
+for(const fault of ['none','empty','missing-pin','wrong-pin','changed-binding','stale-peer','renumbered',
+    'self-peer','bar-at-one','unknown','marker','absent','strip','downgrade','overlap','writable',
+    'expanded','dropped','changed-score','prior-space','weak-reference','binary-denial']){
+  test('private geometry pin and source binding: '+fault,async()=>{
+    const valid=fault==='none'||fault==='empty';
+    const added=fault==='empty'?0:1;
+    const report=await runVectorRedraw(root,await input(),undefined,batch,async({dir,source})=>{
+      if(added)await candidate(dir);
+      const title='𠀀要：<导线安装>>另见<<QF-01>>。';
+      const label=(fault==='renumbered'?'2':'川')+'电压测量表';
+      const peer=fault==='stale-peer'?'其他参考行':'电压测量表';
+      const rows=[title,label,peer].map((text,i)=>{
+        const bounds=[0,30*i,84,30*i+16];
+        const other=i===0?title.replace('<导','《导'):fault==='binary-denial'?label:peer;
+        const q=i===1?.83:i===2&&fault==='weak-reference'?.8:.99;
+        return {kind:i===0?'paragraph':'callout',review_only:true,
+          frame:[0,0,200,100],interval:bounds,box:i===2&&fault==='overlap'?[1,30,84,46]:bounds,
+          grayscale:[text,q],binary:[other,.81]};
+      });
+      const geometry=[
+        {reason:'double_chevron',at:fault==='marker'?4:3,reference:12},
+        {reason:fault==='unknown'?'delete':'left_bar',at:fault==='bar-at-one'?1:0,
+          reference:fault==='self-peer'?1:2,...(fault==='expanded'?{text:peer}:{})},
+      ];
+      const legacy=fault==='downgrade';
+      const schema=legacy?'cader.inclined-notes.v1':'cader.inclined-notes.v2';
+      const checks=rows.map((_,i)=>({
+        index:i,review_only:fault!=='writable',content_disagreement:i===1,identifier_disagreement:false,
+        spaces_after_marker:fault==='prior-space'&&i===0?2:null,
+        geometry:legacy||fault==='absent'?undefined:geometry[i],
+      }));
+      const links=rows.map((row,i)=>{
+        const g=checks[i]!.geometry;
+        return [i,row.kind,row.frame,row.interval,row.box,row.grayscale[0],row.binary[0],
+          checks[i]!.spaces_after_marker,i===1,false,...(legacy?[]:[g?[g.reason,g.at,g.reference]:null])];
+      });
+      const signature=hash(Buffer.from(JSON.stringify([...(legacy?[]:[schema]),source,1440,links])));
+      const notes={schema,review_only:true,delivery:false,additional_attempts:0,checks,
+        bindings_sha256:signature};
+      if(fault==='dropped')delete checks[1]!.geometry;
+      const folder=join(dir,'text-trial');
+      await observation(dir,source,added,{oblique_rows:rows,code_rows:[],repeat_rows:[],spaced_rows:[],
+        review_attempts:1440,inclined_notes:fault==='strip'?undefined:notes},
+        fault==='strip'?undefined:fault==='changed-binding'?hash(copy):signature);
+      const bytes=await readFile(join(folder,'review-only.json'));
+      if(fault==='changed-score'){
+        rows[0]!.grayscale[1]=.93;
+        await observation(dir,source,added,{oblique_rows:rows,code_rows:[],repeat_rows:[],spaced_rows:[],
+          review_attempts:1440,inclined_notes:notes},signature);
+      }
+      return JSON.stringify({
+        ...(added?ready:{status:'empty',safe:true,added:0,delivery:false}),
+        note_v2_sha256:fault==='missing-pin'?undefined:fault==='wrong-pin'?hash(copy):hash(bytes),
+      });
+    });
+    assert.equal(report.text_trial?.status,valid?(added?'ready':'empty'):'held');
+    assert.equal(report.text_trial?.added,valid?added:0);
+    assert.equal(report.quality_accepted,false);
+    assert.equal(report.artifact,join(report.runDirectory,'native/result.dwg'));
+    const receipt=await readFile(join(report.runDirectory,'text-trial-receipt.json'),'utf8');
+    for(const value of [JSON.stringify(report),receipt]){
+      assert.doesNotMatch(value,/note_v2_sha256|inclined_notes|left_bar|geometry|电压测量表|导线安装/);
+    }
+  });
+}
+
 test('local text trial keeps the reviewed DWG, binding and independent receipt',async()=>{
   const request=await input();
   let calls=0;

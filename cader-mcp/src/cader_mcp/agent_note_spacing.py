@@ -1,4 +1,4 @@
-"""Store private, indexed spacing hints from an existing Agent review.
+"""Store private, indexed spacing and geometry hints from an existing Agent review.
 
 No new OCR requests, cache reads, text strings or writable candidates. The
 TypeScript boundary recomputes the association with each observed window.
@@ -9,6 +9,7 @@ import json
 import re
 
 from . import small_notes_adapt as adapt
+from . import small_notes_geometry as geometry
 from . import small_notes_review as notes
 from . import small_notes_route as route
 
@@ -48,6 +49,90 @@ def _supported(rows):
     return volume <= 2_000_000
 
 
+def _geometry(raw, packet, source, signature, rows, suggestions):
+    """Retain only a reason and two offsets. Never persist alternative text."""
+    if not any(row["kind"] == "callout" or "<" in row["grayscale"][0] for row in rows):
+        return {}
+    report = geometry.review(raw, packet, expected_sha256=source, packet_sha256=signature)
+    entries = report["alternatives"]
+    if (
+        report["schema"] != "cader.notes-geometry.v1"
+        or report["source_sha256"] != source
+        or report["packet_sha256"] != signature
+        or report["review_only"] is not True
+        or report["delivery"] is not False
+        or type(report["attempts"]) is not int
+        or report["attempts"] != 0
+        or report["total_attempts"] != packet["review_attempts"]
+        or report["checked"] != len(rows)
+        or report["alternatives_sha256"] != adapt.digest(entries)
+        or signature != adapt.digest(packet)
+    ):
+        raise ValueError("unverified note geometry")
+    result = {}
+    last = -1
+    for entry in entries:
+        i = entry["index"]
+        if type(i) is not int or not last < i < len(rows):
+            raise ValueError("unordered note geometry")
+        last = i
+        row = rows[i]
+        text, binary = row["grayscale"][0], row["binary"][0]
+        candidate = entry["alternative"]
+        reason = entry["reason"]
+        evidence = entry["evidence"]
+        at = evidence["at"]
+        if (
+            type(at) is not int
+            or not 0 <= at < len(text)
+            or entry["review_only"] is not True
+            or entry["window"] != notes.window_key(packet, row)
+            or entry["original"] != text
+            or entry["binary"] != binary
+            or entry["content_changed"] is not (notes._letters(candidate) != notes._letters(text))
+            or entry["identifier_disagreement"]
+            is not (notes._protected(binary) != notes._protected(text))
+            or not adapt._text(candidate)
+            or notes._protected(text) != notes._protected(candidate)
+        ):
+            raise ValueError("unbound note geometry")
+        if reason == "double_chevron":
+            reference = text.find("<<")
+            if (
+                row["kind"] != "paragraph"
+                or reference < 0
+                or text[at] != "<"
+                or at in (reference, reference + 1)
+                or text.count("<") != 3
+                or text.count(">") != 4
+                or candidate != text[:at] + "<" + text[at:]
+                or not notes._balanced(candidate)
+            ):
+                raise ValueError("invalid double chevron")
+        elif reason == "left_bar":
+            reference = evidence["peers"][0]
+            if (
+                row["kind"] != "callout"
+                or at != 0
+                or candidate != text[1:]
+                or not geometry._HAN_LABEL.fullmatch(text)
+                or text[0] in geometry._NUMERAL
+                or type(reference) is not int
+                or not 0 <= reference < len(rows)
+                or rows[reference]["kind"] != "callout"
+                or rows[reference]["grayscale"][0] != candidate
+                or rows[reference]["grayscale"][1] < 0.95
+                or not adapt._disjoint(row, rows[reference])
+            ):
+                raise ValueError("invalid edge bar")
+        else:
+            raise ValueError("unknown note geometry")
+        # Never stack a content change on an existing spacing or punctuation proposal.
+        if suggestions[i]["conservative"] == text:
+            result[i] = dict(reason=reason, at=at, reference=reference)
+    return result
+
+
 def evidence(image, packet, source):
     rows = [r for r in packet.get("oblique_rows", []) if r.get("kind") in ("paragraph", "callout")]
     if (
@@ -58,9 +143,8 @@ def evidence(image, packet, source):
     ):
         return None
     signature = adapt.digest(packet)
-    report = route.review(
-        image.read_bytes(), packet, expected_sha256=source, packet_sha256=signature
-    )
+    raw = image.read_bytes()
+    report = route.review(raw, packet, expected_sha256=source, packet_sha256=signature)
     attempts = packet["review_attempts"]
     if (
         report["source_sha256"] != source
@@ -76,6 +160,7 @@ def evidence(image, packet, source):
         or signature != adapt.digest(packet)
     ):
         raise ValueError("unverified notes review")
+    offers = _geometry(raw, packet, source, signature, rows, report["suggestions"])
     checks = []
     bound = []
     for i, (row, entry) in enumerate(zip(rows, report["suggestions"], strict=True)):
@@ -117,11 +202,19 @@ def evidence(image, packet, source):
                 identifier,
             ]
         )
-    raw = json.dumps([source, attempts, bound], ensure_ascii=False, separators=(",", ":")).encode(
-        "utf8"
-    )
+    schema = "cader.inclined-notes.v1"
+    payload = [source, attempts, bound]
+    if offers:
+        schema = "cader.inclined-notes.v2"
+        payload.insert(0, schema)
+        for i, link in enumerate(bound):
+            offer = offers.get(i)
+            if offer:
+                checks[i]["geometry"] = offer
+            link.append([offer["reason"], offer["at"], offer["reference"]] if offer else None)
+    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf8")
     return dict(
-        schema="cader.inclined-notes.v1",
+        schema=schema,
         review_only=True,
         delivery=False,
         additional_attempts=0,

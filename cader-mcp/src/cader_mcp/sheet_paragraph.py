@@ -41,14 +41,45 @@ def attachment(row):
     return 5
 
 
+def inclined(row):
+    """A separately tagged left-bottom proof run, never raw formatting."""
+    p = row["paragraph"]
+    if "inclined" not in p:
+        return False
+    angle = row.get("rotation")
+    if (
+        set(p) != {"inclined", "bottom", "head", "vertical", "family", "bold", "track", "runs"}
+        or p["inclined"] is not True
+        or p["bottom"] is not True
+        or p["vertical"] != 2
+        or p["family"] != 1
+        or p["bold"] not in (1, 2, 3)
+        or p["track"] != 1
+        or p["head"] != 1
+        or type(angle) not in (float, int)
+        or not 0 <= angle < 360
+        or not 0.65 <= min(angle, 360 - angle) <= 4
+        or row["type"] != "MTEXT"
+        or row.get("layer") != "LABELS"
+        or "align" in row
+        or "style" in row
+        or row["factor"] != 1
+        or not re.fullmatch(r"[\u3400-\u9fff]{2,8}[:：]?", row["value"])
+    ):
+        raise ValueError("unsupported inclined specimen")
+    return True
+
+
 def settings(row):
     p = row["paragraph"]
     attachment(row)
+    slope = inclined(row)
     vertical = p["vertical"]
     if (
         row["type"] != "MTEXT"
         or (
             row.get("rotation", 0) != 0
+            and not slope
             and not (
                 row["rotation"] == 270 and "bold" in p and "runs" in p and attachment(row) == 7
             )

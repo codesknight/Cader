@@ -30,7 +30,7 @@ def _label(row, handle, owner, newline):
                 style=row.get("style", "CADER"),
                 char_height=row["height"],
                 attachment_point=attachment(row),
-                **({"rotation": 270} if row.get("rotation") == 270 else {}),
+                **({"rotation": row["rotation"]} if row.get("rotation") else {}),
             ),
         )
         entity.text = content(row)
