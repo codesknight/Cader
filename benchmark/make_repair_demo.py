@@ -45,6 +45,7 @@ def drawing(case):
         "same-net",
         "joint",
         "mixed",
+        "chains",
     ):
         raise ValueError("unknown fixture")
     doc = ezdxf.new("R2018", units=4)
@@ -119,7 +120,7 @@ def drawing(case):
     line((54, 211), (366, 211), "WIRE")
     for j, x in enumerate((108, 176, 244, 312), 2):
         place("MODULE", f"X{j:02}", (x, 169), 90, (x - 5, 142))
-        open_here = (j == 3 and case in ("branch", "multiple", "mixed")) or (
+        open_here = (j == 3 and case in ("branch", "multiple", "mixed", "chains")) or (
             case == "same-net" and j in (3, 4)
         )
         line((x, 169), (x, 205 if open_here else 211), "WIRE")
@@ -145,10 +146,16 @@ def drawing(case):
         line((54, 93), (144, 93), "WIRE")
         line((150, 89), (150, 64), "WIRE")
         ms.add_circle((150, 93), 1.3, dxfattribs={"layer": "NODE"})
-    elif case == "mixed":
+    elif case in ("mixed", "chains"):
         line((54, 93), (135, 93), "WIRE")
         for x in (80, 135):
-            line((x, 93), (x, 211), "WIRE")
+            ys = (
+                [93, 211]
+                if case == "mixed"
+                else ([211, 160, 93] if x == 80 else [93, 137, 171, 211])
+            )
+            for low, high in zip(ys, ys[1:], strict=False):
+                line((x, low), (x, high), "WIRE")
         ms.add_lwpolyline(
             [(366, 93), (279, 93), (279, 86), (210, 86)], dxfattribs={"layer": "WIRE"}
         )
@@ -158,9 +165,11 @@ def drawing(case):
     else:
         ms.add_lwpolyline([end, (54, 93)], dxfattribs={"layer": "WIRE"})
     text(
-        {"joint": "OPEN AT MARKED PIN", "mixed": "CHECK BOTH BRIDGES"}.get(
-            case, "CROSSING WITHOUT JUNCTION"
-        ),
+        {
+            "joint": "OPEN AT MARKED PIN",
+            "mixed": "CHECK BOTH BRIDGES",
+            "chains": "CHECK BOTH CHAINS",
+        }.get(case, "CROSSING WITHOUT JUNCTION"),
         23,
         54,
         2.8,
@@ -221,6 +230,7 @@ def generate(folder: Path):
         "same-net",
         "joint",
         "mixed",
+        "chains",
     ):
         file = folder / (case + ".dxf")
         drawing(case).saveas(file)

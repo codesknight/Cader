@@ -1831,3 +1831,16 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 通过，`uv run --project cader-mcp pytest -q cader-mcp/tests` 3057 通过。单跑 test_repair_demo.py 52 通过，test_schematic_joint.py 6 通过。三份 benchmark 入口通过 Ruff 检查。
 - `pnpm cader --help` 退出 0。[手册](../cli/README.zh-CN.md) 的 joint 与 mixed 执行结果分别为 0、1。mixed 留下 2 条桥线和 1 个跨网接点，未输出修改图。实机 `pnpm live-smoke --engineering` 带 `--authorize-write`，在自建图先 `--save-dwg`，将网表绑定到新摘要后 `--repair-multiple 7`，再按 `--edits` 使用 DWG 逆补丁。三版均执行 `--proof-window 0,0,420,297 --proof-monochrome`。独立比较复开线段、端口、块、实体和 A3 校样，16 → 19 → 16 对，74 个模型空间对象仅 2 个改变。216 dpi 差分 393 像素，区外与撤销差分均 0。另对 18 份现场候选副本执行无编辑的实机读取，其中 1 份被外部依赖检查拦截。
 - 按 [公开工程复现命令](../../benchmark/README.md) 运行 walrus_sheet.py --matrix 与 eagle_holdout.py 两组。49 个原输入摘要一致，7 例旧拒绝全部恢复。第一批 4 张基线初次全拒，回放 179/179。第二批冻结首测 3/5 张进入试验，28/30 精确恢复。揭盲后复测 5/5 张进入，198/200 恢复，原 3 张的结果未变。复测不计入盲测。[阶段证据](atlas/06-engineering.md)。
+
+## 2026-12-27 · P3.45 路径追踪与引脚复核
+
+- `pnpm typecheck`、`pnpm test` 2429 项、`pnpm smoke` 和 `uv run --project cader-mcp cader-mcp smoke` 通过。未运行真实模型和完整 DSH app profile。
+- `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests` 3073 通过。test_contact_chains.py 14 项和 test_schematic_joint.py 8 项单跑通过。4 个相关 benchmark 文件 Ruff 检查通过。
+- `pnpm cader --help` 退出 0。按 CLI 手册运行 `pnpm cader drawing` 的 chains 示例退出 1，诊断文件有 6 对漏接、7 对误接、两条 chain 和一处 contact。真实 AutoCAD 用 `pnpm live-smoke --engineering <隔离副本> --authorize-write` 不带编辑选项读取 9 份，7 份通过。未把读入当作工程验收。
+- [公开图命令](../../benchmark/README.md) 的 walrus_sheet.py --matrix 49/49，eagle_holdout.py 第一批 179/179，--holdout 复测 199/200，均为已揭盲回放。eagle_campaign.py --sizes 2 3 4 --sample 5 正常结束，枚举结果另记。
+
+## 2026-12-27 · P3.46 清册回放与多段 DWG 拒绝验证
+
+按 [离线说明](../../benchmark/README.md) 以本地清册结构测试比对器。运行 `uv run --project cader-mcp pytest -q cader-mcp/tests/test_cable_schedule.py` 10 通过。Ruff 检查及格式核对通过，`uv run --project cader-mcp pytest -q cader-mcp/tests` 3083 通过。按同一流程读取 7 组实机及存档 DXF。2 组有表，单值记录 44 加 1 行按序一致。其余 5 组未提取表格，不能推断原图无清册。外部 CSV 匹配和错误输入使用合成记录。
+
+P3.45 追加实机 `pnpm live-smoke --engineering` 带 `--authorize-write` 在自建 chains 图先另存和校样，按实际 DWG 摘要绑定设计后执行 `--network` 与 `--repair-multiple 7`。退出 1，原件摘要一致，诊断 6 对漏接、7 对误接，未输出修改图。

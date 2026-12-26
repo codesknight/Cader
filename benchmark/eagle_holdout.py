@@ -81,8 +81,7 @@ def reference(board):
     return devices, pads, graphics
 
 
-def measure(folder, cases):
-    results = {}
+def inputs(folder, cases):
     for name, expected in cases.items():
         sch, board = (read(folder / (name + ext)) for ext in (".sch", ".brd"))
         require((sha(sch), sha(board)) == expected, "unfrozen input")
@@ -91,6 +90,12 @@ def measure(folder, cases):
         omitted = sorted(set(graphics) - parts.keys())
         for key in omitted:
             devices.pop(key)
+        yield name, sch, devices, pads, omitted
+
+
+def measure(folder, cases):
+    results = {}
+    for name, sch, devices, pads, omitted in inputs(folder, cases):
         row = results[name] = dict(
             devices=len(devices), pads=len(pads), board_graphics=omitted
         )

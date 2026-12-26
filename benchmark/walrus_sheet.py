@@ -263,14 +263,22 @@ def inspect_sheet(data, devices, pads):
             # A free label or a dot on its own is not a physical anchor.
             physical = [pin for pin, pt in pins.items() if pt == spot]
             supplies = [key for key in local_supply if pin_map[key] == spot]
+            paired = (
+                len(physical) == 2
+                and not supplies
+                and len({pin[0] for pin in physical}) == 2
+                and all(pads[pin] == name for pin in physical)
+            )
             require(
-                len(physical) + len(supplies) == 1
-                and list(pin_map.values()).count(spot) == 1
+                (len(physical) + len(supplies) == 1 or paired)
+                and list(pin_map.values()).count(spot) == len(physical) + len(supplies)
                 and not any(contains(w, spot) for w in wires),
                 "floating junction without unique pin",
             )
             for pin in physical:
-                observed[pin] = (name, ordinal, pin)
+                # Two coincident pads in the same explicit segment stay in contact
+                # with each other even when the wire to the rest of the net is open.
+                observed[pin] = (name, ordinal, spot)
         for group in groups:
             ends = {p for i in group for p in wires[i]}
             # EAGLE uses the containing net for disconnected labelled segments.
@@ -380,6 +388,17 @@ def plan(snapshot, limit):
         groups = components(wires, segment[1])
         found = list(candidates(wires, segment, points, limit))
         loose = segment[4] - {p for i in segment[1] for p in wires[i]}
+        if loose:
+            for a, b in combinations(segment[1], 2):
+                first, second = wires[a], wires[b]
+                for axis in (0, 1):
+                    if len({p[1 - axis] for p in (*first, *second)}) != 1:
+                        continue
+                    lower = max(min(p[axis] for p in line) for line in (first, second))
+                    upper = min(max(p[axis] for p in line) for line in (first, second))
+                    require(
+                        lower >= upper, "overlapping conductors at detached junction"
+                    )
         require(
             len(found) == len(groups) + len(loose) - 1,
             "not every break has a unique target",
@@ -390,7 +409,10 @@ def plan(snapshot, limit):
                 for i, side, _, dest in found
                 if dest == spot
             ]
-            validate_joint(arms, spot, limit)
+            if sum(pt == spot for pt in segment[2].values()) == 2:
+                require(len(arms) == 1, "expected one lead at coincident device pins")
+            else:
+                validate_joint(arms, spot, limit)
         for i, side, axis, dest in found:
             tip = wires[i][side]
             require(
@@ -448,9 +470,13 @@ def repair(damaged, devices, pads, limit):
     return fixed, edits, snapshot[0], result
 
 
-def pair_matrix(original, devices, pads):
-    """Exercise all pairs of different wires terminating at marks of one named net."""
-    _, wires, segments, _ = inspect_sheet(original, devices, pads)
+def shortfalls(original, devices, pads):
+    """Enumerate endpoint perturbations only on a checked, intact sheet."""
+    proof, wires, segments, _ = inspect_sheet(original, devices, pads)
+    require(
+        not any(proof[k] for k in ("faults", "missing", "unexpected")),
+        "invalid baseline",
+    )
     options = defaultdict(list)
     for name, indices, _, _, marks in segments:
         for i in indices:
@@ -464,6 +490,12 @@ def pair_matrix(original, devices, pads):
                 changed = tip[axis] + (offset if delta > 0 else -offset)
                 field = "xy"[axis] + str(side + 1)
                 options[name].append((i, (field, str(tip[axis]), str(changed))))
+    return options
+
+
+def pair_matrix(original, devices, pads):
+    """Exercise all pairs of different wires terminating at marks of one named net."""
+    options = shortfalls(original, devices, pads)
     rows = []
     for name, choices in options.items():
         for a, b in combinations(choices, 2):

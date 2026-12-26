@@ -204,6 +204,43 @@ def _fault_groups(expected, actual, networks, truth):
     return faults
 
 
+def _trace_chains(owners, links, spans, blocked):
+    """Trace simple anonymous runs only. Stop at a branch, cycle or conflicting anchor."""
+    visited = set()
+    for first in sorted(spans):
+        if first in visited or first not in links or len(spans[first]) != 1:
+            continue
+        route = []
+        points = []
+        start = spans[first][0]
+        previous = None
+        current = first
+        while current not in visited and current not in blocked:
+            visited.add(current)
+            route.append(current)
+            edges = links[current]
+            if len(edges) + len(spans[current]) != 2:
+                break
+            if previous is not None and spans[current]:
+                end = spans[current][0]
+                if end["net"] == start["net"]:
+                    break
+                if end["net"] < start["net"]:
+                    route.reverse()
+                    points.reverse()
+                    start, end = end, start
+                owners[first]["contact_evidence"].append(
+                    dict(kind="chain", wires=route, contacts=[start, end], via=points)
+                )
+                break
+            onward = [(at, h) for at, h in edges if h != previous]
+            if len(onward) != 1:
+                break
+            at, nxt = onward[0]
+            points.append(list(at))
+            previous, current = current, nxt
+
+
 def _conflicts(faults, ports, truth, touches, joints):
     """Local witnesses only. Never infer a deletion or count paths as physical shorts."""
     merged = [f for f in faults if f["code"] == "merged_nets"]
@@ -223,11 +260,20 @@ def _conflicts(faults, ports, truth, touches, joints):
             if len(direct[h]) > 1:
                 f["contact_evidence"].append(dict(kind="wire", handle=h, nets=sorted(direct[h])))
     spans = defaultdict(list)
+    links = defaultdict(list)
+    blocked = set()
     for at in sorted(joints, key=tuple):
         hits = sorted(touches[at])
         if len(hits) < 2 or hits[0] not in owners:
             continue
         nets = sorted({next(iter(direct[h])) for h in hits if len(direct[h]) == 1})
+        anonymous = [h for h in hits if not direct[h]]
+        if len(anonymous) == len(hits) == 2:
+            a, b = anonymous
+            links[a].append((at, b))
+            links[b].append((at, a))
+        elif len(nets) != 1 or any(len(direct[h]) > 1 for h in hits):
+            blocked.update(anonymous)
         if len(nets) > 1:
             owners[hits[0]]["contact_evidence"].append(
                 dict(kind="contact", point=list(at), wires=hits, nets=nets)
@@ -239,6 +285,7 @@ def _conflicts(faults, ports, truth, touches, joints):
     for h, ends in sorted(spans.items()):
         if len({e["net"] for e in ends}) > 1:
             owners[h]["contact_evidence"].append(dict(kind="bridge", handle=h, contacts=ends))
+    _trace_chains(owners, links, spans, blocked)
 
 
 def verify_connections(

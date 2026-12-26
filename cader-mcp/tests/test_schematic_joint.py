@@ -73,3 +73,45 @@ def test_detached_mark_is_not_blanket_permission():
 def test_independent_approach_rays_only(other):
     with pytest.raises(ValueError):
         validate_joint([((0, 10), (9, 10)), other], (10, 10), 2)
+
+
+def test_two_coincident_pads_require_board_agreement_and_one_clear_lead():
+    data = (
+        sheet()
+        .replace(b"</parts>", b'<part name="D" library="L" deviceset="D" device=""/></parts>')
+        .replace(b"</instances>", b'<instance part="D" gate="G" x="10" y="0"/></instances>')
+        .replace(
+            b"<segment>", b'<segment><pinref part="D" gate="G" pin="P"/><junction x="10" y="0"/>'
+        )
+        .replace(b'y1="9"', b'y1="10"')
+        .replace(b'y2="0"', b'y2="1"')
+    )
+    devices = {k: {"Package": "K"} for k in "ABCD"}
+    pads = {(k, "1"): "N" for k in devices}
+    result, edits, before, after = api["repair"](data, devices, pads, api["D"]("2"))
+    assert result == data.replace(b'x2="9"', b'x2="10"').replace(b'y2="1"', b'y2="0"')
+    assert len(edits) == 2 and after["matched_pairs"] == 6
+    assert before["matched_pairs"] == 1 and (("B", "1"), ("D", "1")) not in before["missing"]
+    with pytest.raises(ValueError, match="assignments"):
+        api["repair"](data, devices, {**pads, ("D", "1"): "M"}, api["D"]("2"))
+    with pytest.raises(ValueError, match="pin off conductor"):
+        api["repair"](data.replace(b'<junction x="10" y="0"/>', b""), devices, pads, api["D"]("2"))
+    with pytest.raises(ValueError, match="unique target"):
+        api["repair"](
+            data.replace(b'part="D" gate="G" x="10"', b'part="D" gate="G" x="0"').replace(
+                b'<junction x="10" y="0"/>', b'<junction x="10" y="0"/><junction x="0" y="0"/>'
+            ),
+            devices,
+            pads,
+            api["D"]("2"),
+        )
+
+
+def test_overlapping_arms_are_not_two_repairable_breaks():
+    data = (
+        sheet()
+        .replace(b'part="B" gate="G" x="10" y="0"', b'part="B" gate="G" x="3" y="10"')
+        .replace(b'x1="10" y1="9" x2="10" y2="0"', b'x1="8" y1="10" x2="3" y2="10"')
+    )
+    with pytest.raises(ValueError, match="overlapping conductors"):
+        repair(data)

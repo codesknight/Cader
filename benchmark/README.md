@@ -6,7 +6,7 @@
 
 ## 可编辑的接线纠错样图
 
-[生成器](make_repair_demo.py) 在新目录生成 8 组自建 A3 样图。每组含 DXF 和绑定该文件的 JSON 网表。三组端口来自事先定义的接线要求。无需客户资料或付费模型，已有目录会被拒绝。
+[生成器](make_repair_demo.py) 在新目录生成 9 组自建 A3 样图。每组含 DXF 和绑定该文件的 JSON 网表。三组端口来自事先定义的接线要求。无需客户资料或付费模型，已有目录会被拒绝。
 
 ```powershell
 uv run --project cader-mcp --locked --group corpus python benchmark/make_repair_demo.py .cader/runs/demo-new
@@ -25,6 +25,7 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 | multiple | 少 6 对 | 两种单故障模式拒绝。多故障模式应同时恢复两处断线 |
 | same-net | 少 9 对 | 同网三组端口由两条分支分别接回同一干线，去重后恢复 17/17 |
 | joint | 少 3 对 | 两条独立直线回到有接点标记的第三个引脚，恢复 19/19 |
+| chains | 少 6 对，多 7 对 | 两条跨网路径各含 2 和 3 根导线，核对路径次序，拒绝写入 |
 | mixed | 少 6 对，多 7 对 | 两条桥线和一处误接触点，拒绝整批修复 |
 | short | 多 4 对 | 水平线在交点断成两段造成误接，三种模式均应拒绝 |
 
@@ -40,6 +41,7 @@ pnpm cader drawing --input "$d/multiple.dxf" --network "$d/multiple-equipment.js
 pnpm cader drawing --input "$d/same-net.dxf" --network "$d/same-net-equipment.json" --repair-multiple 7 --permissions workspace-write
 pnpm cader drawing --input "$d/joint.dxf" --network "$d/joint.json" --repair-multiple 7 --permissions workspace-write
 pnpm cader drawing --input "$d/mixed.dxf" --network "$d/mixed.json" --repair-multiple 7 --permissions workspace-write
+pnpm cader drawing --input "$d/chains.dxf" --network "$d/chains.json" --repair-multiple 7 --permissions workspace-write
 ```
 
 `multiple-equipment.json` 已包含相同的 `equipment.prototypes` 数组。用其他工程测试时需替换目标资料族、位号和类别表、端口表、网表及相应摘要，保留独立来源记录。试验中双故障从 11/17 恢复为 17/17。原型冲突、类别错误、同源证据或任何未解决的断线都会阻止整批修复。
@@ -142,3 +144,24 @@ uv run --project cader-mcp --locked --group corpus python benchmark/eagle_holdou
 ```
 
 先检查原图，再对同网显式接点做与 Walrus 相同的组合试验。两条线同时离开标记时必须有共点的独立引脚或电源符号支持。直接相碰的两个裸引脚须有同一位置、独立器件、无第三个引脚且板上该网恰好只含这两个焊盘。恢复后要求整图核对且文件逐字节还原。保留集首测的两张拒绝图保留在统计中。当前版本重跑属于揭盲后回放。四个仓库同属一个发布方，变体共享设计，不能将试验次数视作独立工程数。
+
+## 多段跨网路径和多处断线枚举
+
+`chains.dxf` 与 mixed 使用相同的网络和故障位置。两条桥线分别拆为两段和三段，反转部分线的绘制方向。多故障模式须拒绝自动改线，输出的两条 chain 分别含 1 和 2 个 via，另保留独立 contact。
+
+指定 Walrus 目录、上表四个仓库的共同父目录和新的本地 JSONL 文件。参数 --sample 按每张图、每个故障数限制样本，用固定种子做蓄水池抽样。--all 枚举所有组合，故障数较大时可能运行数小时。仅在本地运行。每次改变不同导线的一个端点，选择同网或跨网的 2 至 8 条线。输入由已核对的完整图生成，求解时无原图坐标提示。任何被接受的结果须同时还原原文件及完整逆编辑集合。误接、漏解或不支持的原图不得按成功统计。
+
+```powershell
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_campaign.py .cader/runs/walrus .cader/runs/boards .cader/runs/pilot.jsonl --sizes 2 3 4 --sample 5
+```
+
+## 原生电缆表只读核对
+
+[cable_schedule.py](cable_schedule.py) 从本地 DXF 的模型或布局空间查找水平中文表头“电缆编号”“起点”“终点”。只支持轴对齐 LINE 或无圆弧轻量多段线表格和单个 TEXT / MTEXT 锚点。表格列须有贯穿竖边，横边须跨越三列。旋转数据、多项、缺项、重复编号和边界行需复核。不递归进入块，不解析图片或签章。原生 DWG 应先通过授权的工程读取生成副本。报告包含本地原文和句柄，只保存在私有目录，拒绝覆盖。
+
+```powershell
+uv run --project cader-mcp --locked --group corpus python benchmark/cable_schedule.py "$sheet/drawing.dxf" "$d/review.json"
+uv run --project cader-mcp --locked --group corpus python benchmark/cable_schedule.py "$sheet/drawing.dxf" "$d/compared.json" --register "$d/register.csv" --register-sha256 $frozenRegisterHash
+```
+
+可选的外部清册为带表头 `code,start,end` 的 UTF-8 CSV。使用独立资料交付时冻结的 SHA-256。按区分大小写的有向端点比较，标记匹配、反向、错接、额外项及未核到的编号。运行成功只表示报告生成。摘要用于防止文件版本混用，不能验证签名。所有结果仅供核对，禁止将电缆起止文字当作引脚分网。
