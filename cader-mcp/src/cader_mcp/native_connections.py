@@ -204,6 +204,43 @@ def _fault_groups(expected, actual, networks, truth):
     return faults
 
 
+def _conflicts(faults, ports, truth, touches, joints):
+    """Local witnesses only. Never infer a deletion or count paths as physical shorts."""
+    merged = [f for f in faults if f["code"] == "merged_nets"]
+    if not merged:
+        return
+    owners = {h: f for f in merged for h in f["wires"]}
+    direct = defaultdict(set)
+    for name, at in ports.items():
+        hits = touches[at]
+        if name in truth and len(hits) == 1:
+            direct[next(iter(hits))].add(truth[name])
+    split = {f["net"] for f in faults if f["code"] == "split_net"}
+    for f in merged:
+        f["split_members"] = sorted(split.intersection(f["nets"]))
+        f["contact_evidence"] = []
+        for h in f["wires"]:
+            if len(direct[h]) > 1:
+                f["contact_evidence"].append(dict(kind="wire", handle=h, nets=sorted(direct[h])))
+    spans = defaultdict(list)
+    for at in sorted(joints, key=tuple):
+        hits = sorted(touches[at])
+        if len(hits) < 2 or hits[0] not in owners:
+            continue
+        nets = sorted({next(iter(direct[h])) for h in hits if len(direct[h]) == 1})
+        if len(nets) > 1:
+            owners[hits[0]]["contact_evidence"].append(
+                dict(kind="contact", point=list(at), wires=hits, nets=nets)
+            )
+        elif len(nets) == 1:
+            for h in hits:
+                if not direct[h]:
+                    spans[h].append(dict(point=list(at), net=nets[0]))
+    for h, ends in sorted(spans.items()):
+        if len({e["net"] for e in ends}) > 1:
+            owners[h]["contact_evidence"].append(dict(kind="bridge", handle=h, contacts=ends))
+
+
 def verify_connections(
     doc,
     *,
@@ -308,6 +345,8 @@ def verify_connections(
     nets = sorted(n["ports"] for n in networks if n["ports"])
     missed, missed_pairs = _disagreements(expected_nets, actual)
     false, false_pairs = _disagreements(nets, truth)
+    faults = _fault_groups(expected_nets, actual, networks, truth)
+    _conflicts(faults, ports, truth, touches, endpoints | dots)
     return dict(
         scope="dxf-modelspace-explicit-ports",
         tolerance=tolerance,
@@ -324,6 +363,6 @@ def verify_connections(
         false_pair_count=false,
         false_pairs=false_pairs,
         pair_example_limit=PAIR_LIMIT,
-        fault_groups=_fault_groups(expected_nets, actual, networks, truth),
+        fault_groups=faults,
         **evidence,
     )

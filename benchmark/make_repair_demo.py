@@ -25,11 +25,27 @@ SETTINGS = {
 
 
 def reference(path: Path):
+    if path.stem == "joint":
+        return {
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            **SETTINGS,
+            "expected_nets": [NETS[0], [*NETS[1], "Y05:p"], NETS[2]],
+            "junctions": [[150, 93, 0]],
+        }
     return {"sha256": hashlib.sha256(path.read_bytes()).hexdigest(), **SETTINGS}
 
 
 def drawing(case):
-    if case not in ("nominal", "branch", "terminal", "multiple", "short", "same-net"):
+    if case not in (
+        "nominal",
+        "branch",
+        "terminal",
+        "multiple",
+        "short",
+        "same-net",
+        "joint",
+        "mixed",
+    ):
         raise ValueError("unknown fixture")
     doc = ezdxf.new("R2018", units=4)
     doc.set_modelspace_vport(height=320, center=(210, 148.5))
@@ -103,7 +119,7 @@ def drawing(case):
     line((54, 211), (366, 211), "WIRE")
     for j, x in enumerate((108, 176, 244, 312), 2):
         place("MODULE", f"X{j:02}", (x, 169), 90, (x - 5, 142))
-        open_here = (j == 3 and case in ("branch", "multiple")) or (
+        open_here = (j == 3 and case in ("branch", "multiple", "mixed")) or (
             case == "same-net" and j in (3, 4)
         )
         line((x, 169), (x, 205 if open_here else 211), "WIRE")
@@ -111,22 +127,44 @@ def drawing(case):
         ms.add_circle((x, 211), 1.3, dxfattribs={"layer": "NODE"})
 
     text("02", 23, 128, 4.2, "NODE")
-    text("INDEPENDENT PAIRS", 38, 128, 4.2)
-    text("N2  +  N3    /    4 PORTS", 319, 128, 3.1)
+    text("MARKED PIN" if case == "joint" else "INDEPENDENT PAIRS", 38, 128, 4.2)
+    text(f"N2  +  N3    /    {5 if case == 'joint' else 4} PORTS", 319, 128, 3.1)
     line((22, 123), (177, 123))
     line((243, 123), (398, 123))
     place("MODULE", "Y01", (54, 93), 0, (35, 78))
-    place("MODULE", "Y02", (366, 93), 180, (370, 78))
+    if case == "joint":
+        place("ROUND", "Y02", (150, 93), 225, (169, 105))
+        place("ROUND", "Y05", (150, 64), 90, (158, 53))
+    else:
+        place("MODULE", "Y02", (366, 93), 180, (370, 78))
     place("ROUND", "Y03", (210, 112), 270, (222, 122))
     place("ROUND", "Y04", (210, 74), 90, (222, 60))
     line((210, 112), (210, 74), "WIRE")
     end = (360 if case in ("terminal", "multiple") else 366, 93)
-    if case == "short":
+    if case == "joint":
+        line((54, 93), (144, 93), "WIRE")
+        line((150, 89), (150, 64), "WIRE")
+        ms.add_circle((150, 93), 1.3, dxfattribs={"layer": "NODE"})
+    elif case == "mixed":
+        line((54, 93), (135, 93), "WIRE")
+        for x in (80, 135):
+            line((x, 93), (x, 211), "WIRE")
+        ms.add_lwpolyline(
+            [(366, 93), (279, 93), (279, 86), (210, 86)], dxfattribs={"layer": "WIRE"}
+        )
+    elif case == "short":
         line((54, 93), (210, 93), "WIRE")
         line((210, 93), end, "WIRE")
     else:
         ms.add_lwpolyline([end, (54, 93)], dxfattribs={"layer": "WIRE"})
-    text("CROSSING WITHOUT JUNCTION", 23, 54, 2.8)
+    text(
+        {"joint": "OPEN AT MARKED PIN", "mixed": "CHECK BOTH BRIDGES"}.get(
+            case, "CROSSING WITHOUT JUNCTION"
+        ),
+        23,
+        54,
+        2.8,
+    )
     text("TEST CIRCUIT", 23, 31, 3.4, "NODE")
     text("DIRECT LEADS AND T BRANCHES", 23, 18, 4)
     text("REFERENCE", 237, 31, 2.8)
@@ -174,7 +212,16 @@ def generate(folder: Path):
             **dict.fromkeys(["X02", "X03", "X04", "X05", "Y01", "Y02"], "module"),
         },
     }
-    for case in ("nominal", "branch", "terminal", "multiple", "short", "same-net"):
+    for case in (
+        "nominal",
+        "branch",
+        "terminal",
+        "multiple",
+        "short",
+        "same-net",
+        "joint",
+        "mixed",
+    ):
         file = folder / (case + ".dxf")
         drawing(case).saveas(file)
         file.with_suffix(".json").write_text(

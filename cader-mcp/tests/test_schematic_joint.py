@@ -1,0 +1,75 @@
+"""In-memory XML fixtures independent of the public project and AutoCAD."""
+
+import runpy
+from pathlib import Path
+
+import pytest
+
+from cader_mcp.native_joint import validate_joint
+
+api = runpy.run_path(str(Path(__file__).resolve().parents[2] / "benchmark/walrus_sheet.py"))
+
+
+def sheet():
+    def parts(name):
+        return f'<part name="{name}" library="L" deviceset="D" device=""/>'
+
+    def place(name, x, y):
+        return f'<instance part="{name}" gate="G" x="{x}" y="{y}"/>'
+
+    def pin(name):
+        return f'<pinref part="{name}" gate="G" pin="P"/>'
+
+    return f"""<eagle><drawing><schematic>
+<libraries><library name="L"><symbols><symbol name="S">
+<pin name="P" x="0" y="0"/></symbol></symbols>
+<devicesets><deviceset name="D"><gates><gate name="G" symbol="S"/></gates>
+<devices><device name="" package="K"><connects>
+<connect gate="G" pin="P" pad="1"/></connects></device></devices></deviceset></devicesets>
+</library></libraries>
+<parts>{"".join(map(parts, "ABC"))}</parts>
+<sheets><sheet><instances>{place("A", 0, 10)}{place("B", 10, 0)}{place("C", 10, 10)}</instances>
+<nets><net name="N"><segment>
+{"".join(map(pin, "ABC"))}<junction x="10" y="10"/>
+<wire x1="0" y1="10" x2="9" y2="10" layer="91"/>
+<wire x1="10" y1="9" x2="10" y2="0" layer="91"/>
+</segment></net></nets></sheet></sheets></schematic></drawing></eagle>""".encode()
+
+
+def repair(data, extra=None):
+    devices = {k: {"Package": "K"} for k in "ABC"}
+    pads = {(k, "1"): "N" for k in devices}
+    return api["repair"](data, devices, {**pads, **(extra or {})}, api["D"]("2"))
+
+
+def test_repair_marked_pin_and_compare_all_bytes():
+    data = sheet()
+    result, edits, before, after = repair(data)
+    assert len(edits) == 2 and result == data.replace(b'="9"', b'="10"')
+    assert before["faults"][0]["detached_marks"] == 1
+    assert len(before["missing"]) == 3 and after["matched_pairs"] == 3
+    assert not after["faults"] and not after["unexpected"]
+
+
+def test_detached_mark_is_not_blanket_permission():
+    data = sheet()
+    with pytest.raises(ValueError, match="assignments"):
+        repair(data, {("C", "1"): "M"})
+    with pytest.raises(ValueError, match="pin off conductor"):
+        repair(data.replace(b'<junction x="10" y="10"/>', b""))
+    with pytest.raises(ValueError, match="unique pin"):
+        api["inspect_sheet"](
+            data.replace(b'<pinref part="C" gate="G" pin="P"/>', b""),
+            {k: {"Package": "K"} for k in "ABC"},
+            {(k, "1"): "N" for k in "AB"},
+        )
+    with pytest.raises(ValueError, match="unique target"):
+        repair(data.replace(b'x2="9"', b'x2="4"'))
+
+
+@pytest.mark.parametrize(
+    "other", [((-2, 10), (8, 10)), ((10, 20), (10, 21)), ((10, 0), (10, 7)), ((0, 0), (9, 9))]
+)
+def test_independent_approach_rays_only(other):
+    with pytest.raises(ValueError):
+        validate_joint([((0, 10), (9, 10)), other], (10, 10), 2)

@@ -12,6 +12,8 @@ from decimal import Decimal
 from itertools import combinations
 from pathlib import Path
 
+from cader_mcp.native_joint import validate_joint
+
 PREFIX = "TPDH-Walrus_HardMount"
 BOARD = "2c4d0e996c62b00dde41c3f9d45cb423973c133c4f3fe556b87671102fcc97f7"
 BOM = "69404865941f0e21a74b289368bcda31b9f4cbafd81b146fbee32883b2648ed9"
@@ -52,7 +54,7 @@ def xy(e, side=""):
 def transform(instance, point):
     x, y = point
     rotation = instance.get("rot", "R0")
-    require(rotation in {"R0", "R90", "R180", "R270", "MR270"}, "unknown transform")
+    require(re.fullmatch(r"M?R(0|90|180|270)", rotation), "unknown transform")
     for _ in range(int(rotation.split("R")[1]) // 90):
         x, y = -y, x
     if rotation.startswith("M"):
@@ -122,7 +124,7 @@ def ports(schematic, sheet, devices):
                 require(key in points and key not in physical, "bad mapping")
                 physical[key] = contact.attrib["pad"].split()
     require(placed == parts.keys() and devices.keys() <= placed, "missing device")
-    return points, physical, supply
+    return points, physical, supply - physical.keys()
 
 
 def collect(schematic, devices, reference_pads):
@@ -147,6 +149,7 @@ def collect(schematic, devices, reference_pads):
                     require(key[2] == name, "wrong supply")
                     entries.add(points[key])
                 else:
+                    require(key in physical, "pin without a physical pad")
                     for pad in physical[key]:
                         terminal = key[0], pad
                         require(terminal not in observed, "duplicate board pad")
@@ -215,14 +218,59 @@ def inspect_sheet(data, devices, pads):
     require(b"<!ENTITY" not in data and b"<![CDATA" not in data, "unexpected XML")
     scheme = ET.fromstring(data).find("drawing/schematic")
     wires, segments, points = collect(scheme, devices, pads)
+    pin_map, _, supply = ports(scheme, scheme.find("sheets/sheet"), devices)
     observed = {}
     faults = []
+    elements = scheme.findall("sheets/sheet/nets/net/segment")
     for ordinal, (name, indices, pins, entries, marks) in enumerate(segments):
+        local_supply = {
+            (ref.attrib["part"], ref.attrib["gate"], ref.attrib["pin"])
+            for ref in elements[ordinal].findall("pinref")
+        } & supply
         groups = components(wires, indices)
-        require(groups, "empty segment")
+        if not groups:
+            direct = set(pins.values())
+            # Two bare pins may touch without any connecting wire only if the board
+            # independently identifies exactly that pair and no third endpoint.
+            direct_pair = (
+                not entries
+                and not local_supply
+                and len(pins) == 2
+                and {p for p, net in pads.items() if net == name} == pins.keys()
+                and len(elements[ordinal].findall("pinref")) == 2
+                and len({p[0] for p in pins}) == 2
+                and sum(pt in direct for pt in pin_map.values()) == 2
+            )
+            require(
+                len(direct) == 1
+                and not marks
+                and (
+                    direct_pair
+                    or (
+                        direct == entries
+                        and len(local_supply) == 1
+                        and {pin_map[k] for k in local_supply} == direct
+                    )
+                ),
+                "unsupported segment without wires",
+            )
+            observed.update(dict.fromkeys(pins, name))
+            continue
         endpoints = {p for i in indices for p in wires[i]}
-        require(set(pins.values()) <= endpoints, "pin off conductor")
-        require(marks <= endpoints, "floating junction")
+        loose = marks - endpoints
+        require(set(pins.values()) - endpoints <= loose, "pin off conductor")
+        for spot in loose:
+            # A free label or a dot on its own is not a physical anchor.
+            physical = [pin for pin, pt in pins.items() if pt == spot]
+            supplies = [key for key in local_supply if pin_map[key] == spot]
+            require(
+                len(physical) + len(supplies) == 1
+                and list(pin_map.values()).count(spot) == 1
+                and not any(contains(w, spot) for w in wires),
+                "floating junction without unique pin",
+            )
+            for pin in physical:
+                observed[pin] = (name, ordinal, pin)
         for group in groups:
             ends = {p for i in group for p in wires[i]}
             # EAGLE uses the containing net for disconnected labelled segments.
@@ -233,8 +281,15 @@ def inspect_sheet(data, devices, pads):
             for pad, pt in pins.items():
                 if pt in ends:
                     observed[pad] = name if connected else (name, ordinal, min(group))
-        if len(groups) > 1:
-            faults.append(dict(net=name, segment=ordinal, components=len(groups)))
+        if len(groups) > 1 or loose:
+            faults.append(
+                dict(
+                    net=name,
+                    segment=ordinal,
+                    components=len(groups) + len(loose),
+                    detached_marks=len(loose),
+                )
+            )
     require(observed.keys() == pads.keys(), "incomplete pad coverage")
     required, actual = pairs(pads), pairs(observed)
     proof = dict(
@@ -283,9 +338,7 @@ def candidates(wires, segment, points, limit):
                     for j, w in enumerate(wires)
                     if j != i and intersects(w, extension)
                 ]
-                if not hits or any(
-                    j not in indices or dest not in wires[j] for j in hits
-                ):
+                if any(j not in indices or dest not in wires[j] for j in hits):
                     continue
                 if any(
                     contains(wires[j], tip)
@@ -300,7 +353,7 @@ def candidates(wires, segment, points, limit):
 
 
 def compatible(segment, tip, dest, previous):
-    """Two arms may meet only at the same still-anchored mark in one segment."""
+    """Two arms may meet only at the same witnessed mark in one segment."""
     for other, start, end in previous:
         if not intersects((tip, dest), (start, end)):
             continue
@@ -326,7 +379,18 @@ def plan(snapshot, limit):
         segment = segments[fault["segment"]]
         groups = components(wires, segment[1])
         found = list(candidates(wires, segment, points, limit))
-        require(len(found) == len(groups) - 1, "not every break has a unique target")
+        loose = segment[4] - {p for i in segment[1] for p in wires[i]}
+        require(
+            len(found) == len(groups) + len(loose) - 1,
+            "not every break has a unique target",
+        )
+        for spot in loose:
+            arms = [
+                (wires[i][1 - side], wires[i][side])
+                for i, side, _, dest in found
+                if dest == spot
+            ]
+            validate_joint(arms, spot, limit)
         for i, side, axis, dest in found:
             tip = wires[i][side]
             require(
@@ -349,9 +413,18 @@ WIRE = re.compile(rb'(?m)^<wire [^>\n]*layer="91"[^>\n]*>')
 
 def patch(data, changes):
     rows = list(WIRE.finditer(data))
-    require(len(rows) == 133, "unexpected wiring revision")
+    xml_wires = ET.fromstring(data).findall(
+        "drawing/schematic/sheets/sheet/nets/net/segment/wire"
+    )
+    require(
+        len(rows) == len(xml_wires) and all(0 <= i < len(rows) for i in changes),
+        "unexpected wiring revision",
+    )
     for i, (key, old, new) in sorted(changes.items(), reverse=True):
         match = rows[i]
+        require(
+            ET.fromstring(match[0]).attrib == xml_wires[i].attrib, "wire index mismatch"
+        )
         previous = f'{key}="{old}"'.encode()
         replacement = f'{key}="{new}"'.encode()
         require(match[0].count(previous) == 1, "stale coordinate")

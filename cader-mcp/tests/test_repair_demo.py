@@ -430,3 +430,72 @@ def test_only_same_segment_different_arms_can_meet_at_an_anchored_junction():
     assert not compatible(1, (0, 4), (0, 0), prior)
     assert not compatible(0, (2, 0), (0, 0), prior)
     assert not compatible(0, (2, 1), (2, -1), prior)
+
+
+def test_joint_requires_two_independent_wire_tips_and_matching_mark(samples, tmp_path):
+    source = samples / "joint.dxf"
+    network = source.with_suffix(".json")
+    before = check_network(ezdxf.readfile(source), network, digest(source))
+    assert before["missed_pair_count"] == 3 and before["false_pair_count"] == 0
+    assert sorted(i["code"] for i in before["issues"]) == [
+        "open_port",
+        "open_wire_end",
+        "open_wire_end",
+        "unresolved_junction",
+    ]
+    result = build(source, tmp_path, digest(source), network=network, repair_multiple=7)
+    assert result["edits"] == 2 and result["sheets"][0]["network_passed"]
+    proof = json.loads((tmp_path / "sheet-1/multiple-repair.json").read_bytes())
+    assert {r["kind"] for r in proof["resolutions"]} == {"joint"}
+    assert {r["terminal"] for r in proof["resolutions"]} == {"Y02:p"}
+    assert sorted(r["gap"] for r in proof["resolutions"]) == [4, 6]
+    assert proof["simulated"]["passed"]
+
+
+@pytest.mark.parametrize(
+    "change", ["no_mark", "moved", "limit", "obstruction", "missing_pin", "swap"]
+)
+def test_joint_refuses_uncertain_evidence(samples, tmp_path, change):
+    from cader_mcp.native_multiple_repair import plan_multiple
+
+    src = samples / "joint.dxf"
+    params = json.loads(src.with_suffix(".json").read_bytes())
+    del params["sha256"]
+    if change == "no_mark":
+        params["junctions"] = []
+    if change == "moved":
+        params["junctions"] = [[151, 93, 0]]
+    if change == "swap":
+        a, b = params["expected_nets"][1:]
+        a[1], b[0] = b[0], a[1]
+    if change in {"obstruction", "missing_pin"}:
+        doc = ezdxf.readfile(src)
+        if change == "obstruction":
+            doc.modelspace().add_line((147, 88), (147, 100), dxfattribs={"layer": "WIRE"})
+        else:
+            block = doc.blocks["ROUND"]
+            block.delete_entity(block.query("LINE").first)
+        src = tmp_path / "bad.dxf"
+        doc.saveas(src)
+    with pytest.raises(ValueError):
+        plan_multiple(src, params, max_gap=5 if change == "limit" else 7)
+
+
+def test_mixed_fault_separates_two_bridges_from_a_wrong_terminal(samples, tmp_path):
+    source = samples / "mixed.dxf"
+    original = digest(source)
+    with pytest.raises(ValueError):
+        build(source, tmp_path, original, network=source.with_suffix(".json"), repair_multiple=7)
+    assert not (tmp_path / "sheet-1").exists() and digest(source) == original
+    result = json.loads((tmp_path / "network-diagnostic.json").read_bytes())
+    assert (result["missed_pair_count"], result["false_pair_count"]) == (6, 7)
+    faults = result["fault_groups"]
+    assert [f["net"] for f in faults if f["code"] == "split_net"] == [0, 1]
+    bridges, wrong = [f for f in faults if f["code"] == "merged_nets"]
+    assert bridges["split_members"] == [0, 1] and wrong["split_members"] == [1]
+    found = bridges["contact_evidence"]
+    assert len(found) == 2 and {e["kind"] for e in found} == {"bridge"}
+    assert {e["contacts"][0]["point"][0] for e in found} == {80, 135}
+    assert all([c["net"] for c in e["contacts"]] == [1, 0] for e in found)
+    (site,) = wrong["contact_evidence"]
+    assert site["kind"] == "contact" and site["point"] == [210, 86, 0] and site["nets"] == [1, 2]

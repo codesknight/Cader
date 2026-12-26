@@ -1824,3 +1824,10 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 通过。对 benchmark 的 make_repair_demo、walrus_sheet、walrus_cad 也做了 Ruff 检查及格式核验。 `uv run --project cader-mcp pytest -q cader-mcp/tests` 3043 通过，专项组合 315 通过。
 - `pnpm cader drawing --help` 退出 2，使用根 `pnpm cader --help` 退出 0 并显示新边界。[手册](../cli/README.zh-CN.md) 的 same-net 样图不带修复退出 1，加 `--repair-multiple 7` 退出 0。真实 `pnpm live-smoke --engineering` 使用 `--authorize-write`，另存 DWG 后按新摘要绑定网表，修复和撤销各复开，三次 A3 校样 216 dpi 改变 462 像素，范围外及撤销差分均 0。
 - [固定版本复现命令](../../benchmark/README.md) 中 `walrus_sheet.py --matrix` 在同一工程精确恢复 42/49，拒绝 7，交换分网、移除清单项均拒绝。另一次 VIN+ 双断线试验用 `walrus_cad.py` 投影与绑定，真实 AutoCAD 另存、按编辑表绘改、按 rollback 撤销及三次打印均成功。三次 `--check-copy` 匹配全部导线。432 dpi 两处差分各 39 和 30 像素，区域外 0，撤销 0。详见 [阶段档案](atlas/06-engineering.md)。
+
+## 2026-12-26 · P3.44 原生接点和混合故障
+
+- `pnpm typecheck` 通过，`pnpm test` 2429 通过，`node --test tests/unit/multiple-repair.test.ts` 4 通过。`pnpm smoke`、`uv run --project cader-mcp cader-mcp smoke` 退出 0。未测真实模型与完整 DSH app profile。
+- `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 通过，`uv run --project cader-mcp pytest -q cader-mcp/tests` 3057 通过。单跑 test_repair_demo.py 52 通过，test_schematic_joint.py 6 通过。三份 benchmark 入口通过 Ruff 检查。
+- `pnpm cader --help` 退出 0。[手册](../cli/README.zh-CN.md) 的 joint 与 mixed 执行结果分别为 0、1。mixed 留下 2 条桥线和 1 个跨网接点，未输出修改图。实机 `pnpm live-smoke --engineering` 带 `--authorize-write`，在自建图先 `--save-dwg`，将网表绑定到新摘要后 `--repair-multiple 7`，再按 `--edits` 使用 DWG 逆补丁。三版均执行 `--proof-window 0,0,420,297 --proof-monochrome`。独立比较复开线段、端口、块、实体和 A3 校样，16 → 19 → 16 对，74 个模型空间对象仅 2 个改变。216 dpi 差分 393 像素，区外与撤销差分均 0。另对 18 份现场候选副本执行无编辑的实机读取，其中 1 份被外部依赖检查拦截。
+- 按 [公开工程复现命令](../../benchmark/README.md) 运行 walrus_sheet.py --matrix 与 eagle_holdout.py 两组。49 个原输入摘要一致，7 例旧拒绝全部恢复。第一批 4 张基线初次全拒，回放 179/179。第二批冻结首测 3/5 张进入试验，28/30 精确恢复。揭盲后复测 5/5 张进入，198/200 恢复，原 3 张的结果未变。复测不计入盲测。[阶段证据](atlas/06-engineering.md)。

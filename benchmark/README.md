@@ -6,7 +6,7 @@
 
 ## 可编辑的接线纠错样图
 
-[生成器](make_repair_demo.py) 在新目录生成 6 组自建 A3 样图。每组含 DXF 和绑定该文件的 JSON 网表。三组端口来自事先定义的接线要求。无需客户资料或付费模型，已有目录会被拒绝。
+[生成器](make_repair_demo.py) 在新目录生成 8 组自建 A3 样图。每组含 DXF 和绑定该文件的 JSON 网表。三组端口来自事先定义的接线要求。无需客户资料或付费模型，已有目录会被拒绝。
 
 ```powershell
 uv run --project cader-mcp --locked --group corpus python benchmark/make_repair_demo.py .cader/runs/demo-new
@@ -24,6 +24,8 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 | terminal | Y02 少 1 对 | 反向轻量多段线起点向右延伸 6 mm 至端子 |
 | multiple | 少 6 对 | 两种单故障模式拒绝。多故障模式应同时恢复两处断线 |
 | same-net | 少 9 对 | 同网三组端口由两条分支分别接回同一干线，去重后恢复 17/17 |
+| joint | 少 3 对 | 两条独立直线回到有接点标记的第三个引脚，恢复 19/19 |
+| mixed | 少 6 对，多 7 对 | 两条桥线和一处误接触点，拒绝整批修复 |
 | short | 多 4 对 | 水平线在交点断成两段造成误接，三种模式均应拒绝 |
 
 这里的上限 7 仅为测试参数。每处修复只改一个端点。对照 [CLI 手册](../docs/cli/README.zh-CN.md) 复开和撤销，DWG 另存后应独立核对网表及输入摘要。图纸只用于验证限定接线规则，不能用于施工。
@@ -36,6 +38,8 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 uv run --project cader-mcp --locked --group corpus python benchmark/build_equipment_catalog.py "$d/library.dxf" "$d/labels.json" "$d/catalog.json"
 pnpm cader drawing --input "$d/multiple.dxf" --network "$d/multiple-equipment.json" --repair-multiple 7 --permissions workspace-write
 pnpm cader drawing --input "$d/same-net.dxf" --network "$d/same-net-equipment.json" --repair-multiple 7 --permissions workspace-write
+pnpm cader drawing --input "$d/joint.dxf" --network "$d/joint.json" --repair-multiple 7 --permissions workspace-write
+pnpm cader drawing --input "$d/mixed.dxf" --network "$d/mixed.json" --repair-multiple 7 --permissions workspace-write
 ```
 
 `multiple-equipment.json` 已包含相同的 `equipment.prototypes` 数组。用其他工程测试时需替换目标资料族、位号和类别表、端口表、网表及相应摘要，保留独立来源记录。试验中双故障从 11/17 恢复为 17/17。原型冲突、类别错误、同源证据或任何未解决的断线都会阻止整批修复。
@@ -119,3 +123,22 @@ foreach ($version in 'before','fixed','restored') {
 ```
 
 DXF 投影简化了图框、文字及填充。DWG 复开后按原导线顺序、句柄和端点核对 133 条导线，预期三版匹配 512、529、512 对。打印差分需单独核对。该样例使用绑定副本的 `--edits`，原生 `--repair-multiple` 的验证见上方独立样图。所有结果均为开发试验。
+
+## 跨工程同网双断线回放
+
+按下表将各仓库根目录成对的 .sch 和 .brd 原名保存到对应子目录，遵循原项目许可。脚本严格匹配版本摘要，输出文件必须不存在。板文件提供器件与分网，两者共用上游设计，未另附签认 BOM。仅排除板上未在原理图放置、无值、无焊盘、无连接且只含图形的封装。位号、封装和信号归属仍须一致。
+
+| 目录 | 固定版本 | 分组 |
+|---|---|---|
+| bme | [Adafruit BME280](https://github.com/adafruit/Adafruit-BME280-Breakout-PCB/tree/93e2b97928ba906ba19b265e9f2d0024d29472f0) | 第一批 1 张 |
+| ina | [Adafruit INA219](https://github.com/adafruit/Adafruit-INA219-Current-Sensor-PCB/tree/f7ef6a540648572549d64ff2b9b1932f17173e40) | 第一批 3 张 |
+| ina260 | [Adafruit INA260](https://github.com/adafruit/Adafruit-INA260-PCB/tree/6fbc2f2fd8afe26760e791ae2f3d00977a3f1d6b) | 保留集 1 张 |
+| ads | [Adafruit ADS1X15](https://github.com/adafruit/ADS1X15-Breakout-Board-PCBs/tree/5aa7dbfdd92692a7751740b0f622606c2ff9ca55) | 保留集 4 张 |
+
+```powershell
+$d = ".cader/runs/boards"
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_holdout.py $d "$d/development.json"
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_holdout.py $d "$d/replay.json" --holdout
+```
+
+先检查原图，再对同网显式接点做与 Walrus 相同的组合试验。两条线同时离开标记时必须有共点的独立引脚或电源符号支持。直接相碰的两个裸引脚须有同一位置、独立器件、无第三个引脚且板上该网恰好只含这两个焊盘。恢复后要求整图核对且文件逐字节还原。保留集首测的两张拒绝图保留在统计中。当前版本重跑属于揭盲后回放。四个仓库同属一个发布方，变体共享设计，不能将试验次数视作独立工程数。

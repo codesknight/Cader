@@ -219,13 +219,14 @@ export async function checkEndpointRepair(folder: string, summary: unknown, sour
   return {edits};
 }
 
-/** Reconcile every edit with one distinct design net, original gap and inverse. */
+/** Reconcile every edit with its design partition, original gap and inverse. */
 async function checkMultipleRepair(folder:string, value:unknown) {
   const item = z.object({net:z.number().int().nonnegative(),handle:z.string(),anchor:z.string(),
     gap:z.number().positive()});
   const resolutions = z.discriminatedUnion('kind',[
     item.extend({kind:z.literal('terminal'),terminal:z.string()}).strict(),
     item.extend({kind:z.literal('branch'),host:z.string()}).strict(),
+    item.extend({kind:z.literal('joint'),terminal:z.string()}).strict(),
   ]);
   const snapshot = z.object({
     ports:z.record(z.string(),point), reference_handles:z.record(z.string(),z.string()),
@@ -239,6 +240,7 @@ async function checkMultipleRepair(folder:string, value:unknown) {
       issues:z.array(z.discriminatedUnion('code',[
         z.object({code:z.literal('open_port'),port:z.string()}),
         z.object({code:z.literal('open_wire_end'),point}),
+        z.object({code:z.literal('unresolved_junction'),point}),
       ])),
       fault_groups:z.array(z.object({code:z.literal('split_net'),net:z.number().int(),
         groups:z.array(z.array(z.string()).nonempty()).min(2).max(9),unknown:z.array(z.never()).max(0)})),
@@ -248,7 +250,8 @@ async function checkMultipleRepair(folder:string, value:unknown) {
   }).parse(value);
   const netRaw=await readFile(await workspacePath(resolve(folder,'..'),'network.json'));
   if(createHash('sha256').update(netRaw).digest('hex')!==proof.network_sha256)throw Error();
-  const design=z.object({expected_nets:z.array(z.array(z.string()))})
+  const design=z.object({expected_nets:z.array(z.array(z.string())),
+    junctions:z.array(z.union([point,z.tuple([z.number(),z.number()])])).nullish()})
     .parse(JSON.parse(netRaw.toString('utf8').replace(/^\uFEFF/u,'')));
   const {edits,before,simulated}=proof;
   if (edits.length!==proof.resolutions.length ||
@@ -270,6 +273,38 @@ async function checkMultipleRepair(folder:string, value:unknown) {
     for(const group of fault.groups){
       missing+=previous*group.length;
       previous+=group.length;
+    }
+    const arms=fixes.filter(r=>r.kind==='joint');
+    if(arms.length){
+      const target=arms[0]!.terminal;
+      const at=before.ports[target];
+      if(!at || intended.length!==3 || arms.length!==2 || fixes.length!==2 ||
+         !arms.every(a=>a.terminal===target) ||
+         !isDeepStrictEqual(new Set([target,...arms.map(a=>a.anchor)]),new Set(intended)) ||
+         new Set(intended.map(p=>p.split(':')[0])).size!==3 ||
+         !design.junctions?.some(([x,y,z=0])=>isDeepStrictEqual([x,y,z],at)))throw Error();
+      const directions=new Set<string>();
+      for(const arm of arms){
+        const edit=edits[proof.resolutions.indexOf(arm)]!;
+        const index='start' in edit.endpoint?0:1;
+        const tip=edit.expected[index],fixed=edit.expected[1-index]!;
+        const axis=fixed[0]===tip[0]?1:0;
+        const length=tip[axis]-fixed[axis],delta=at[axis]-tip[axis];
+        const src=before.networks.find(n=>n.wires.includes(arm.handle));
+        if(src?.wires.length!==1 || !isDeepStrictEqual(src.ports,[arm.anchor]) ||
+           !isDeepStrictEqual(before.ports[arm.anchor],fixed) ||
+           tip.some((v,j)=>j!==axis&&(v!==fixed[j]||v!==at[j])) ||
+           delta*length<=0 || Math.abs(delta)>Math.abs(length)/4)throw Error();
+        directions.add(axis+' '+Math.sign(delta));
+      }
+      if(directions.size!==2)throw Error();
+      const open=issues.findIndex(i=>i.code==='open_port'&&i.port===target);
+      if(open<0)throw Error();
+      issues.splice(open,1);
+      const mark=issues.findIndex(i=>i.code==='unresolved_junction'&&isDeepStrictEqual(i.point,at));
+      if(mark<0)throw Error();
+      issues.splice(mark,1);
+      continue;
     }
     const branches=fixes.filter(r=>r.kind==='branch');
     if(!branches.length)continue;
@@ -304,7 +339,9 @@ async function checkMultipleRepair(folder:string, value:unknown) {
     const open=issues.findIndex(v=>v.code==='open_wire_end'&&isDeepStrictEqual(v.point,old));
     if(open<0||Math.abs(distance-r.gap)>r.gap*1e-12)throw Error();
     issues.splice(open,1);
-    if(r.kind==='terminal'){
+    if(r.kind==='joint'){
+      if(!isDeepStrictEqual(next,before.ports[r.terminal]))throw Error();
+    }else if(r.kind==='terminal'){
       const target=issues.findIndex(v=>v.code==='open_port'&&v.port===r.terminal);
       if(target<0||intended.length!==2||!intended.includes(r.terminal)||r.terminal===r.anchor||
           !isDeepStrictEqual(next,before.ports[r.terminal]))throw Error();

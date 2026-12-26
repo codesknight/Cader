@@ -4,10 +4,11 @@ from itertools import combinations
 
 from .native_branch_repair import repair_inputs
 from .native_connections import _contacts, _point, verify_connections
+from .native_joint import validate_joint
 from .native_revision import apply, targets_for
 from .native_spans import DeviceSpans, _crosses
 from .native_tees import TeeIndex
-from .native_terminal_repair import _check_bodies, terminal_candidate
+from .native_terminal_repair import _check_bodies, _facing_pin, terminal_candidate
 
 
 def _separate(a, b, c, d, tol):
@@ -50,6 +51,59 @@ def _branches(doc, view, candidates, component, fault):
     return plans
 
 
+def _joint(doc, view, before, target, anchors, tips, limit):
+    """Two isolated lines, an explicit junction and a uniquely drawn open pin."""
+    ports = {name: _point(pt) for name, pt in before["ports"].items()}
+    dest = ports[target]
+    pins = [pin for pin, pt in view.points.items() if pt.distance(dest) <= view.tol]
+    if len(pins) != 1 or pins[0][0] != before["reference_handles"][target.split(":")[0]]:
+        raise ValueError("joint without a unique physical pin")
+    if len({name.split(":")[0] for name in [target, *anchors]}) != 3:
+        raise ValueError("expected independent devices")
+    plans, arms = [], []
+    for anchor in sorted(anchors):
+        net = next((n for n in before["networks"] if anchor in n["ports"]), None)
+        if not net or net["ports"] != [anchor] or len(net["wires"]) != 1:
+            raise ValueError("expected one wire per joint arm")
+        handle = net["wires"][0]
+        if handle not in view.lines:
+            raise ValueError("expected straight joint arm")
+        wire = view.wires[handle]
+        ends = tips.intersection(wire)
+        if len(ends) != 1:
+            raise ValueError("ambiguous joint tip")
+        tip = ends.pop()
+        side = wire.index(tip)
+        fixed = wire[1 - side]
+        gap = tip.distance(dest)
+        if (
+            fixed.distance(ports[anchor]) > view.tol
+            or gap <= view.tol
+            or fixed.z != tip.z
+            or tip.z != dest.z
+            or not view._clear(handle, tip, dest, pins[0])
+            or any(
+                _contacts(
+                    [pt for name, pt in ports.items() if name != target],
+                    {handle: [tip, dest]},
+                    view.tol,
+                ).values()
+            )
+        ):
+            raise ValueError("obstructed joint arm")
+        _facing_pin(doc, view, before, anchor, fixed, (tip - fixed).normalize())
+        _check_bodies(doc, tip, dest, view.tol)
+        arms.append((fixed, tip))
+        edit = dict(
+            handle=handle,
+            expected=list(map(list, wire)),
+            endpoint={("start", "end")[side]: list(dest)},
+        )
+        plans.append((edit, dict(kind="joint", anchor=anchor, terminal=target, gap=gap)))
+    validate_joint(arms, dest, limit)
+    return plans
+
+
 def plan_multiple(material, params, *, max_gap):
     """Resolve each split on the original snapshot. No edit may depend on an earlier edit."""
     doc, before = repair_inputs(material, params, max_gap)
@@ -60,12 +114,13 @@ def plan_multiple(material, params, *, max_gap):
     required = sum(len(f["groups"]) - 1 for f in faults)
     if not 2 <= required <= 8:
         raise ValueError("expected two to eight independent extensions")
-    if any(i["code"] not in ("open_wire_end", "open_port") for i in issues):
+    if any(i["code"] not in ("open_wire_end", "open_port", "unresolved_junction") for i in issues):
         raise ValueError("unresolved devices or wires")
+    loose = {_point(i["point"]) for i in issues if i["code"] == "unresolved_junction"}
     tips = {_point(i["point"]) for i in issues if i["code"] == "open_wire_end"}
     vacant = {i["port"] for i in issues if i["code"] == "open_port"}
     if len(tips) != required:
-        raise ValueError("expected one open wire per split net")
+        raise ValueError("expected one open wire per extension")
 
     options = dict(wire_layers=params["wire_layers"], tolerance=before["tolerance"])
     view = DeviceSpans(doc, **options)
@@ -78,7 +133,15 @@ def plan_multiple(material, params, *, max_gap):
         group = set(params["expected_nets"][fault["net"]])
         dangling = vacant & group
         relevant = [c for c in tees if c["anchor"] in group]
-        if dangling:
+        if len(dangling) == 1 and len(group) == 3 and not relevant:
+            target = next(iter(dangling))
+            dest = _point(before["ports"][target])
+            if dest not in loose:
+                raise ValueError("expected an explicit detached junction")
+            plans = _joint(doc, view, before, target, group - dangling, tips, max_gap)
+            loose.remove(dest)
+            vacant.remove(target)
+        elif dangling:
             if len(dangling) != 1 or len(group) != 2 or relevant:
                 raise ValueError("ambiguous terminal fault")
             target = next(iter(dangling))
@@ -104,9 +167,11 @@ def plan_multiple(material, params, *, max_gap):
             tips.remove(tip)
             edits.append(edit)
             resolutions.append(dict(net=fault["net"], handle=edit["handle"], **detail))
-    if tips or vacant or len({e["handle"] for e in edits}) != len(edits):
+    if tips or vacant or loose or len({e["handle"] for e in edits}) != len(edits):
         raise ValueError("incomplete repair scope")
-    for first, second in combinations(edits, 2):
+    for (first, a), (second, b) in combinations(zip(edits, resolutions, strict=True), 2):
+        if a["kind"] == b["kind"] == "joint" and a["net"] == b["net"]:
+            continue  # The two distinct rays meet at the validated physical pin.
         if not _separate(*_extension(first), *_extension(second), view.tol):
             raise ValueError("interacting extensions")
 
