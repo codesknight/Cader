@@ -304,6 +304,64 @@ def test_no_geometry_overlay_on_prior_spacing_or_content_suggestion(geometry_cas
 
 
 @pytest.mark.parametrize(
+    "fault", ["none", "prior", "identifier", "altered", "duplicate", "boolean", "extra", "digest"]
+)
+def test_triplet_points_to_sources_without_promoting_readings(geometry_case, monkeypatch, fault):
+    case = geometry_case
+    package = trial.agent_note_spacing
+    rows = case.review["oblique_rows"]
+    bounds = [0, 72, 84, 88]
+    rows.append(dict(rows[2], box=bounds, interval=bounds, grayscale=["电压测童表", 0.98]))
+    if fault == "identifier":
+        rows[-1]["binary"] = ["电压测量表A1", 0.85]
+    boxes = [{k: v for k, v in row.items() if k not in ("grayscale", "binary")} for row in rows]
+    monkeypatch.setattr(
+        package.route.full, "_page", lambda *args: (SimpleNamespace(shape=(90, 200)), boxes)
+    )
+    monkeypatch.setattr(package.triplet, "_tile", lambda *args: (1,))
+    monkeypatch.setattr(package.triplet, "_linked", lambda *args: True)
+    original = package.geometry.review
+
+    def altered(*args, **kwargs):
+        proof = original(*args, **kwargs)
+        refs = proof["triplets"]
+        assert refs == [dict(index=3, at=3, literal=2, bar=1)]
+        if fault == "altered":
+            refs[0]["at"] = 1
+        if fault == "duplicate":
+            refs.append(dict(refs[0]))
+        if fault == "boolean":
+            refs[0]["bar"] = True
+        if fault == "extra":
+            refs[0]["text"] = "电压测量表"
+        proof["triplets_sha256"] = "1" * 64 if fault == "digest" else package.adapt.digest(refs)
+        return proof
+
+    monkeypatch.setattr(package.geometry, "review", altered)
+    if fault == "prior":
+        monkeypatch.setattr(
+            package.route, "_layout", lambda row, *_: row["grayscale"][0].replace("童", "同")
+        )
+    before = package.adapt.digest(rows)
+    result = case.run()
+    if fault not in ("none", "prior", "identifier"):
+        assert result["status"] == "held" and case.replays == case.verified == 0
+        return
+    assert result["status"] == "ready" and case.replays == case.verified == 1
+    assert result["note_v2_sha256"] == digest(case.output / "review-only.json")
+    packet = read(case.output / "review-only.json")
+    assert before == package.adapt.digest(packet["oblique_rows"]) == package.adapt.digest(rows)
+    assert packet["review_attempts"] == 1440 and packet["orthogonal"] == 1
+    checks = packet["inclined_notes"]["checks"]
+    assert all("triplet" not in check for check in checks[:3])
+    if fault == "none":
+        assert checks[3]["triplet"] == dict(at=3, literal=2, bar=1)
+    else:
+        assert "triplet" not in checks[3]
+    assert "电压" not in json.dumps(checks, ensure_ascii=False)
+
+
+@pytest.mark.parametrize(
     "fault",
     [
         "source",

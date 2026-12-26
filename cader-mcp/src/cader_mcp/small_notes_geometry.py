@@ -11,6 +11,7 @@ from statistics import median
 from . import small_notes_adapt as adapt
 from . import small_notes_review as notes
 from . import small_notes_route as route
+from . import small_notes_triplet as triplet
 
 _TITLES = re.compile(r"(?<!<)(<{1,2})([^<>\r\n]{2,30})>>(?!>)")
 _HAN_LABEL = re.compile(r"[\u3400-\u9fff]{5,12}")
@@ -219,7 +220,7 @@ def _edge(rows, i, patch):
     )
 
 
-def review(raw, packet, *, expected_sha256, packet_sha256):
+def review(raw, packet, *, expected_sha256, packet_sha256, with_triplets=False):
     """Verify current PNG and packet, then return independent review-only offers.
 
     No recognizer is loaded. The caller supplies trusted digests. Alternatives are
@@ -253,7 +254,7 @@ def review(raw, packet, *, expected_sha256, packet_sha256):
                     review_only=True,
                 )
             )
-        return dict(
+        report = dict(
             schema="cader.notes-geometry.v1",
             source_sha256=expected_sha256,
             packet_sha256=packet_sha256,
@@ -265,5 +266,14 @@ def review(raw, packet, *, expected_sha256, packet_sha256):
             review_only=True,
             delivery=False,
         )
+        if with_triplets:
+            edges = {
+                item["index"]: item["evidence"]["peers"][0]
+                for item in alternatives
+                if item["reason"] == "left_bar"
+            }
+            groups = triplet.compare(rows, patches, edges)
+            report.update(triplets=groups, triplets_sha256=adapt.digest(groups))
+        return report
     except (KeyError, IndexError, TypeError, AttributeError, OverflowError) as exc:
         raise ValueError("invalid notes geometry observations") from exc

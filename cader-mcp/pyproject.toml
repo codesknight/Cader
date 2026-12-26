@@ -24,6 +24,7 @@ vision = [
     "onnxruntime>=1.32.0",
     "rapidocr>=3.10.0",
     "scikit-image>=0.26.0",
+    "scipy>=1.11.4",
 ]
 
 [build-system]

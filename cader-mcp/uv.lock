@@ -53,6 +53,8 @@ vision = [
     { name = "pillow" },
     { name = "rapidocr" },
     { name = "scikit-image" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 
 [package.dev-dependencies]
@@ -78,6 +80,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.11,<3" },
     { name = "rapidocr", marker = "extra == 'vision'", specifier = ">=3.10.0" },
     { name = "scikit-image", marker = "extra == 'vision'", specifier = ">=0.26.0" },
+    { name = "scipy", marker = "extra == 'vision'", specifier = ">=1.11.4" },
 ]
 provides-extras = ["vision"]
 

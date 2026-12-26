@@ -170,6 +170,54 @@ for(const fault of ['none','empty','missing-pin','wrong-pin','changed-binding','
   });
 }
 
+for(const fault of ['none','same','second','wrong-at','overlap','same-frame','bad-box','angle','weak','symbol',
+    'number','protected','self','different-peer','wrong-bar','legacy','write','extra','drop','no-pin']){
+  test('indexed three-region comparison: '+fault,async()=>{
+    const valid=fault==='none';
+    const report=await runVectorRedraw(root,await input(),undefined,batch,async({dir,source})=>{
+      await candidate(dir);
+      const target=fault==='number'?'电压测两表':fault==='symbol'?'电压测\u4dc0表':fault==='same'?'电压测量表':
+        fault==='second'?'电流测童表':'电压测童表';
+      const peer='电压测量表';
+      const rows=[target,peer,'川'+peer,peer].map((text,i)=>{
+        const region=[0,30*i,84,30*i+16];
+        return {kind:'callout',review_only:true,frame:[0,0,200,150],
+          deskew:i===0&&fault==='angle'?4:1,interval:i===0&&fault==='same-frame'?[0,30,84,46]:region,
+          box:i===0&&fault==='overlap'?[0,30,84,46]:i===0&&fault==='bad-box'?[0,0,0,16]:region,
+          grayscale:[text,i===2?.82:i===1&&fault==='weak'?.9499:.98],binary:[peer,.85]};
+      });
+      const legacy=fault==='legacy';
+      const schema=legacy?'cader.inclined-notes.v1':'cader.inclined-notes.v2';
+      const checks=rows.map((_,i)=>({
+        index:i,review_only:fault!=='write',content_disagreement:i===0||i===2,
+        identifier_disagreement:i===0&&fault==='protected',spaces_after_marker:null,
+        geometry:!legacy&&i===2?{reason:'left_bar',at:0,reference:1}:undefined,
+        triplet:i===0?{at:fault==='wrong-at'?2:3,literal:fault==='self'?0:fault==='different-peer'?3:1,
+          bar:fault==='wrong-bar'?3:2,...(fault==='extra'?{text:peer}:{})}:undefined,
+      }));
+      const links=rows.map((row,i)=>{
+        const {geometry:g,triplet:t,identifier_disagreement,content_disagreement}=checks[i]!;
+        return [i,row.kind,row.frame,row.interval,row.box,row.grayscale[0],row.binary[0],null,
+          content_disagreement,identifier_disagreement,...(legacy?[]:[g?[g.reason,g.at,g.reference]:null]),
+          ...(t&&!legacy?[[t.at,t.literal,t.bar]]:[])];
+      });
+      const signature=hash(Buffer.from(JSON.stringify([...(legacy?[]:[schema]),source,1440,links])));
+      if(fault==='drop')delete checks[0]!.triplet;
+      const notes={schema,review_only:true,delivery:false,additional_attempts:0,checks,bindings_sha256:signature};
+      await observation(dir,source,1,{oblique_rows:rows,code_rows:[],repeat_rows:[],spaced_rows:[],
+        review_attempts:1440,inclined_notes:notes},signature);
+      const pin=hash(await readFile(join(dir,'text-trial/review-only.json')));
+      return JSON.stringify({...ready,note_v2_sha256:legacy||fault==='no-pin'?undefined:pin});
+    });
+    assert.equal(report.text_trial?.status,valid?'ready':'held');
+    assert.equal(report.text_trial?.added,valid?1:0);
+    assert.equal(report.quality_accepted,false);
+    assert.equal(report.artifact,join(report.runDirectory,'native/result.dwg'));
+    const receipt=await readFile(join(report.runDirectory,'text-trial-receipt.json'),'utf8');
+    assert.doesNotMatch(receipt+JSON.stringify(report),/triplet|literal|电压测|inclined_notes|note_v2_sha256/);
+  });
+}
+
 test('local text trial keeps the reviewed DWG, binding and independent receipt',async()=>{
   const request=await input();
   let calls=0;

@@ -73,12 +73,13 @@ async function dxfDigest(dir:string,file:string){
 const geometryCheck=z.strictObject({
   reason:z.enum(['double_chevron','left_bar']),at:count.max(127),reference:count.max(159),
 });
+const tripletCheck=z.strictObject({at:count.max(10),literal:count.max(159),bar:count.max(159)});
 const noteChecks=z.strictObject({
   schema:z.enum(['cader.inclined-notes.v1','cader.inclined-notes.v2']),review_only:z.literal(true),delivery:z.literal(false),
   additional_attempts:z.literal(0),bindings_sha256:digest,
   checks:z.array(z.strictObject({
     index:count.max(159),spaces_after_marker:z.number().int().min(0).max(12).nullable(),
-    geometry:geometryCheck.optional(),
+    geometry:geometryCheck.optional(),triplet:tripletCheck.optional(),
     review_only:z.literal(true),content_disagreement:z.boolean(),identifier_disagreement:z.boolean(),
   })).min(1).max(160),
 });
@@ -125,6 +126,43 @@ function verifyGeometry(hint:z.infer<typeof geometryCheck>,row:z.infer<typeof no
   return [reason,at,reference];
 }
 
+const calloutRow=noteRow.extend({kind:z.literal('callout'),deskew:z.number()});
+function verifyTriplet(hint:z.infer<typeof tripletCheck>,checks:z.infer<typeof noteChecks>['checks'],
+    observations:unknown[],index:number,used:Set<number>){
+  const {at,literal,bar}=hint;
+  const edge=checks[bar]?.geometry;
+  if(edge?.reason!=='left_bar'||edge.reference!==literal||checks[index]!.geometry||
+     checks[literal]?.geometry||checks[literal]?.triplet||checks[bar]?.triplet||used.size>=24)
+    throw Error('TRIAL_TRIPLET_SOURCE');
+  const [target,peer,strip]=[index,literal,bar].map(i=>{
+    const check=checks[i];
+    if(!check||check.spaces_after_marker!==null||check.identifier_disagreement||used.has(i))
+      throw Error('TRIAL_TRIPLET_CONFLICT');
+    used.add(i);
+    const row=calloutRow.parse(observations[i]);
+    if([row.interval,row.frame,row.box].some(box=>box[0]!>=box[2]!||box[1]!>=box[3]!))
+      throw Error('TRIAL_TRIPLET_SIZE');
+    // Match small_notes_triplet.py. CPython 3.11 (Unicode 14), U+3400..U+9FFF, c.isnumeric() or c=="两".
+    if(!/^[\u3400-\u4dbf\u4e00-\u9fff]{4,12}$/u.test(row.grayscale[0])||
+       /[㐅㒃㠪㭍一七万三两九二五亖亿什仟仨伍佰億兆兩八六十千卄卅卌叁参參叄四壱壹幺廾廿弌弍弎弐拾捌柒漆玖百肆萬貮貳贰阡陆陌陸零]/u.test(row.grayscale[0]))
+      throw Error('TRIAL_TRIPLET_NUMBER');
+    return row;
+  });
+  const overlaps=(a:number[],b:number[])=>Math.min(a[2]!,b[2]!)>Math.max(a[0]!,b[0]!)&&
+    Math.min(a[3]!,b[3]!)>Math.max(a[1]!,b[1]!);
+  for(const [a,b] of [[target!,peer!],[target!,strip!],[peer!,strip!]] as const){
+    if(Math.abs(a.deskew-b.deskew)>2||overlaps(a.box,b.box)||
+       (a.deskew===b.deskew&&a.frame.every((n,k)=>n===b.frame[k])&&overlaps(a.interval,b.interval)))
+      throw Error('TRIAL_TRIPLET_LOCATION');
+  }
+  const text=target!.grayscale[0];
+  const word=peer!.grayscale[0];
+  if(peer!.grayscale[1]<.95||word!==strip!.grayscale[0].slice(1)||text.length!==word.length||at>=text.length||
+     text[at]===word[at]||text.slice(0,at)+word[at]+text.slice(at+1)!==word)
+    throw Error('TRIAL_TRIPLET_DIFF');
+  return [at,literal,bar];
+}
+
 /** Rebind local hints to the exact original readings without exporting their strings. */
 function verifyNotes(raw:unknown,source:string,expected:string|undefined,pinned:boolean){
   const packet=z.object({inclined_notes:noteChecks.optional()}).parse(raw);
@@ -138,6 +176,7 @@ function verifyNotes(raw:unknown,source:string,expected:string|undefined,pinned:
     oblique_rows:z.array(z.unknown()).max(160),review_attempts:count,
   }).parse(raw);
   // Shallow windows precede any steep local views. They share the existing budget.
+  const used=new Set<number>();
   const bound=notes.checks.map((check,i)=>{
     const row=noteRow.parse(rows[i]);
     const slots=check.spaces_after_marker;
@@ -153,6 +192,10 @@ function verifyNotes(raw:unknown,source:string,expected:string|undefined,pinned:
       check.content_disagreement,check.identifier_disagreement];
     if(check.geometry&&slots!==null)throw Error('TRIAL_NOTES_CONFLICT');
     if(pinned)entry.push(check.geometry?verifyGeometry(check.geometry,row,rows,i):null);
+    if(check.triplet){
+      if(!pinned)throw Error('TRIAL_TRIPLET_VERSION');
+      entry.push(verifyTriplet(check.triplet,notes.checks,rows,i,used));
+    }
     return entry;
   });
   z.array(z.object({kind:z.literal('steep_local'),review_only:z.literal(true)}))

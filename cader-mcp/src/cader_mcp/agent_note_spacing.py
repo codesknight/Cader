@@ -12,6 +12,7 @@ from . import small_notes_adapt as adapt
 from . import small_notes_geometry as geometry
 from . import small_notes_review as notes
 from . import small_notes_route as route
+from . import small_notes_triplet as triplet
 
 _MARKER = re.compile(r"^([0-9]+[.．、])( *)(\S.*)$")
 
@@ -50,10 +51,12 @@ def _supported(rows):
 
 
 def _geometry(raw, packet, source, signature, rows, suggestions):
-    """Retain only a reason and two offsets. Never persist alternative text."""
+    """Retain only reasons and offsets. Never persist alternative text."""
     if not any(row["kind"] == "callout" or "<" in row["grayscale"][0] for row in rows):
-        return {}
-    report = geometry.review(raw, packet, expected_sha256=source, packet_sha256=signature)
+        return {}, {}
+    report = geometry.review(
+        raw, packet, expected_sha256=source, packet_sha256=signature, with_triplets=True
+    )
     entries = report["alternatives"]
     if (
         report["schema"] != "cader.notes-geometry.v1"
@@ -66,6 +69,7 @@ def _geometry(raw, packet, source, signature, rows, suggestions):
         or report["total_attempts"] != packet["review_attempts"]
         or report["checked"] != len(rows)
         or report["alternatives_sha256"] != adapt.digest(entries)
+        or report["triplets_sha256"] != adapt.digest(report["triplets"])
         or signature != adapt.digest(packet)
     ):
         raise ValueError("unverified note geometry")
@@ -130,7 +134,30 @@ def _geometry(raw, packet, source, signature, rows, suggestions):
         # Never stack a content change on an existing spacing or punctuation proposal.
         if suggestions[i]["conservative"] == text:
             result[i] = dict(reason=reason, at=at, reference=reference)
-    return result
+    edges = {
+        item["index"]: item["evidence"]["peers"][0]
+        for item in entries
+        if item["reason"] == "left_bar"
+    }
+    eligible = triplet.candidates(rows, edges)
+    agreed = {}
+    seen = set()
+    for group in report["triplets"]:
+        if (
+            group not in eligible
+            or any(type(v) is not int for v in group.values())
+            or group["index"] in seen
+        ):
+            raise ValueError("unbound note triplet")
+        i, literal, bar = group["index"], group["literal"], group["bar"]
+        seen.add(i)
+        if bar in result and all(
+            suggestions[j]["conservative"] == rows[j]["grayscale"][0]
+            and not suggestions[j]["identifier_disagreement"]
+            for j in (i, literal, bar)
+        ):
+            agreed[i] = dict(at=group["at"], literal=literal, bar=bar)
+    return result, agreed
 
 
 def evidence(image, packet, source):
@@ -160,7 +187,7 @@ def evidence(image, packet, source):
         or signature != adapt.digest(packet)
     ):
         raise ValueError("unverified notes review")
-    offers = _geometry(raw, packet, source, signature, rows, report["suggestions"])
+    offers, groups = _geometry(raw, packet, source, signature, rows, report["suggestions"])
     checks = []
     bound = []
     for i, (row, entry) in enumerate(zip(rows, report["suggestions"], strict=True)):
@@ -212,6 +239,11 @@ def evidence(image, packet, source):
             if offer:
                 checks[i]["geometry"] = offer
             link.append([offer["reason"], offer["at"], offer["reference"]] if offer else None)
+            # Only extend affected tuples. Historical v2 digests stay byte-identical.
+            if i in groups:
+                hint = groups[i]
+                checks[i]["triplet"] = hint
+                link.append([hint["at"], hint["literal"], hint["bar"]])
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf8")
     return dict(
         schema=schema,
