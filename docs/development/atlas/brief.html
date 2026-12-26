@@ -1,0 +1,156 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Cader 工程图纸研发报告 · P0 至 P3.29</title>
+<style>
+@page{size:A4;margin:0}
+*{box-sizing:border-box;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+:root{--dark:#10333b;--ink:#19343d;--teal:#007364;--light:#e5f3ed;--orange:#a94d19;--rule:#d6e1df;--soft:#557078}
+body{margin:0;background:#dce5e3;color:var(--ink);font:10.3pt/1.65 "Microsoft YaHei","Noto Sans CJK SC",sans-serif}
+.page{margin:7mm auto;width:210mm;height:296.8mm;padding:15mm 16mm 21mm;background:white;position:relative;break-after:page}
+.page:last-child{break-after:auto}.page:nth-of-type(4) .bar{margin:0.78mm 0}.page:nth-of-type(6) td:nth-child(2){white-space:nowrap}.page:nth-of-type(6) table{font-size:9.15pt}
+@media print{body{background:white}.page{margin:0}}
+header,footer,.spread{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{font:700 9pt "Segoe UI",sans-serif;letter-spacing:1px;padding-bottom:3mm;border-bottom:1px solid #b9cfcc;color:var(--teal)}
+footer{position:absolute;left:16mm;right:16mm;bottom:9mm;border-top:1px solid var(--rule);padding-top:2mm;font-size:8.3pt;color:var(--soft)}
+header b{color:var(--dark);font-size:14pt;letter-spacing:2px}footer b{white-space:nowrap;font:600 10pt Consolas}
+h1,h2,h3,p{margin:0}h1{font-size:24.5pt;line-height:1.35;letter-spacing:-.8pt;margin:7mm 0 3mm}h2{font-size:14pt;line-height:1.5;margin:5.7mm 0 2mm}h3{font-size:11pt;margin:0 0 1.2mm}
+p{margin-bottom:2.4mm}strong{color:var(--teal)}.intro{font-size:11.4pt;color:#466069;margin-bottom:5mm}.note{color:var(--soft);font-size:9pt;margin:2mm 0 0}
+.tip{padding:3.5mm 4mm;background:#fff4e5;border-left:1.2mm solid #c0712c;color:#713d19;margin:4mm 0 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:4mm;margin:4mm 0}.panel{padding:4mm;background:#f0f5f4;border-radius:2mm}.panel p:last-child{margin:0}
+.stats{display:flex;gap:3mm;margin:4mm 0}.stat{background:var(--light);padding:3.5mm;flex:1;border-radius:1.8mm}
+.stat b{font:650 21pt/1.3 "Segoe UI",sans-serif;display:block;color:var(--teal);letter-spacing:-.7pt}
+.stat i{font-style:normal;font-size:9pt;color:#436360}
+table{width:100%;border-spacing:0;border-collapse:collapse;line-height:1.45;margin-top:2.6mm;font-size:9.35pt;font-variant-numeric:tabular-nums}
+th,td{text-align:left;vertical-align:top;border-bottom:1px solid var(--rule);padding:2.1mm 2.2mm}th{background:var(--dark);color:white;font-weight:500}
+tbody tr:nth-child(even){background:#f2f6f5}td:first-child{font-weight:600;white-space:nowrap}.n{white-space:nowrap}
+.bars{padding:3mm 4mm;border:1px solid var(--rule);border-radius:2mm;margin:3mm 0}
+.bar{display:grid;grid-template-columns:var(--label,28mm) 1fr var(--val,33mm);gap:3mm;align-items:center;margin:1.45mm 0;font-size:9pt}
+.bar b{text-align:right;white-space:nowrap;font:600 9.5pt/1.55 "Segoe UI"} .bar span{background:#e6eeec;height:3mm;border-radius:.7mm}.bar i{display:block;background:#168174;height:100%;border-radius:.7mm}.bar.bad i{background:#bc6c32}.bar.alt i{background:#416c89}
+.lead{font-size:14pt;color:var(--teal);line-height:1.55;font-weight:600}
+.hero{background:var(--dark);padding:10mm 8mm;margin:6mm 0 5mm;border-radius:2mm;color:white}
+.hero h1{font-size:28pt;margin:3mm 0 4mm}.hero p{margin-bottom:0;color:#d3e6e6;font-size:11.5pt;line-height:1.8}
+.kicker{font:bold 9pt "Segoe UI";letter-spacing:2px;color:#8ce2c3}
+.steps{display:flex;margin:4.5mm 0;gap:1.5mm}
+.steps div{flex:1;background:#e3f0ea;border-radius:1mm;padding:2.3mm 1.5mm;text-align:center;font-size:9pt}
+.steps b{display:block;font:600 16pt "Segoe UI";color:var(--teal)}
+code{font:9pt/1.5 Consolas,"Microsoft YaHei";overflow-wrap:anywhere;color:#18515c}.strong{font-weight:650;color:var(--teal)}
+</style></head><body>
+<script>
+const pages=[];
+const stats=a=>'<div class="stats">'+a.map(([k,v])=>'<div class="stat"><b>'+k+'</b><i>'+v+'</i></div>').join('')+'</div>';
+const table=(h,rows)=>'<table><thead><tr>'+h.split('|').map(s=>'<th>'+s+'</th>').join('')+'</tr></thead><tbody>'+rows.map(t=>'<tr>'+t.split('|').map(s=>'<td>'+s+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+const bars=(data,max,left=30,right=35)=>'<div class="bars" style="--label:'+left+'mm;--val:'+right+'mm">'+data.map(([k,v,val,c])=>'<div class="bar '+(c||'')+'"><div>'+k+'</div><span><i style="width:'+(v/max*100)+'%"></i></span><b>'+val+'</b></div>').join('')+'</div>';
+const title=(h,t)=>'<h1>'+h+'</h1><p class="intro">'+t+'</p>';
+const panel=(a,b,c,d)=>'<div class="grid"><div class="panel"><h3>'+a+'</h3>'+b+'</div><div class="panel"><h3>'+c+'</h3>'+d+'</div></div>';
+function sheet(s,source,body){pages.push({s,source,body})}
+sheet('研发汇报　/　2026.12.22 – 12.26','依据　#24–56 阶段报告、P3.29 首次留出审计与复开回执。',`
+<div class="hero"><div class="kicker">ELECTRICAL DRAWINGS　/　P0 — P3.29</div>
+<h1>工程图纸理解、编辑<br>与反向重建</h1>
+<p>Cader 能从原生 CAD 直接读取文字和工程实体，也能将图片变成可编辑图纸。当前最主要的交付风险，是小字内容、工程锚点和保留导线无法同时满足验收条件。</p></div>
+`+stats([['1,887','去重候选图纸'],['2,092,674','原生文字与属性记录'],['1,167,225','P3.7 实机复开实体']])+`
+<h2>三个可复核的变化</h2>`+table('方向|起点|结果|怎样解读',[
+'工程重绘|13 条直线|1,842 个实体|同一工程图接入确定性引擎后的实际 Agent 成果。',
+'文字严格匹配|3.77%|21.01%|P3.7 到 P3.21，固定 50 张、44,024 条参考，增加 7,588 条。',
+'密集页定位|0/29|矩形 27/29<br>斜框 29/29|斜框另计。日常主图严格 0 条，研究副本 3 条。'])+`
+<h2>项目现在可以怎样使用</h2>
+<p>有 DXF、DWG 时先走原生解析和副本编辑。只有图像时由本机引擎提取和批量绘制，结合 OCR、字体度量及实印复核。日常对话可以生成独立文字候选和只读疑点。</p>
+<div class="tip"><b>交付边界</b>　P3.29 在线整页评审 0/2 通过。保留原图和重绘主图，未把实验副本自动合并。真实电气网表仍缺独立核验。</div>
+<h2>阅读路线</h2>
+<p>02 数据资产　 ·　03 引擎和符号　 ·　04 固定集指标　 ·　05 训练和模型<br>06 原生解析和精确编辑　 ·　07 密集图与字体　 ·　08 盲测和后续工作</p>`);
+sheet('数据资产　/　P0 · P1 · P2 · P3.23','依据　#24–26 数据审计、分组与分层报告　·　#50 原生目录和切分。',title('先把图纸、参考和训练样本分开','候选按文件及实体序列去重。评测按工程族隔离。训练前还要确认原生坐标能准确投影到可见像素。')+`
+<div class="steps"><div>原始 DWG<b>38,908</b></div><div>原始 DXF<b>1,210</b></div><div>暂存记录<b>2,099</b></div><div>重复 / 隔离<b>144 / 68</b></div><div>去重候选<b>1,887</b></div></div>
+<p class="note">原始文件是资产盘点数。暂存记录来自已关联的批次，只有后面三项属于同一次筛选。未删除任何源文件。</p>
+<h2>50 张基准图与 708 张训练备选</h2>
+<p>固定基准来自 50 个不同族。为防止近重复泄漏，一并排除同族后，1,887 张中有 1,179 张留出、708 张供 P2 筛选。后续反复调优后，P1 用作固定集回归。</p>`+
+table('P3.7 复开分组|图纸|实体|文字严格命中|打印 F1 修正前后',[
+'文字密集|13|372,519|419 / 17,958|69.10% → 69.22%',
+'复杂接线|13|318,217|402 / 11,706|69.38% → 69.54%',
+'重复符号|12|230,712|393 / 5,836|71.10% → 71.25%',
+'综合工程|12|245,777|447 / 8,524|68.30% → 68.54%',
+'合计|50|1,167,225|1,661 / 44,024|69.46% → 69.63%'])+
+panel('P2 · 符号原型','708 张中 448 张完成模型空间提取，339 张通过配准。最终有 12 类、143 个原型和 3,188 个实例，68 个原型获原图局部支持。','P2 · 文字分层','211 张图、59 个族提供 3,500 组样本。去重后 2,972 组，保留原图、文字、几何与混合视图。')+`
+<h2>原生目录再次收紧训练资格</h2>`+
+table('切分|图数|文字与属性|可进入配准的记录',[
+'P1 家族隔离|1,179|1,331,593|0','按工程来源再隔离|656|655,822|0','训练输入|52|105,259|64,771'])+
+`<p class="note">原生记录按源文件的实体句柄计数。块定义中的文字用局部坐标保存一次，实例投影和遮挡还要另行处理。</p>`);
+sheet('工程能力　/　P3 – P3.7','依据　#27–34　·　P3.1–3.3 几何预检、P3.5–3.7 实机与视觉记录。',title('让 Agent 调用确定性绘图引擎','最早的工程图对照发现，同一输入离线可画出 1,842 个可编辑实体，交互任务只留下 13 条线。改造重点从逐个规划实体转到整批绘制和复开核查。')+
+`<h2>符号重建的三个评价范围</h2>`+
+table('任务|改造前|改造后|评价边界',[
+'返回几何形状|28/1,451|191/1,451|排除本族的真实裁片，先分离接线、复用同图结构。',
+'固定 191 组预检|18/191|177 → 189/191|加入端口与局部拓扑，再修补路径。最后仍有 2 组未过。',
+'跨族无同形原型|124/433|195/433|已知裁片上的结构重建，尚未包含全图寻找器件的难度。',
+'全部已知裁片|732/1,451|937/1,451|复杂边界和端点处理改善。器件类别还需独立语义确认。'])+
+`<h2>同图实际 Agent 前后对照</h2>`+bars([['P3.5 保存实体',13,'13','alt'],['P3.6 保存实体',1842,'1,842']],1842,40,24)+
+table('指标|P3.5|P3.6',[
+'模型报告 tokens|1,865,931|10,151，减少约 99.46%',
+'有效视觉评审 / 修正|0 次 / 0 轮|1 次 / 1 轮，保留 10 项',
+'复开内容|13 条 LINE|1,812 条轻量多段线、12 个块引用、18 个 MTEXT',
+'打印墨迹|仅保留局部直线|同次修正前后 80.54% → 85.34%'])+
+`<p class="note">两次的后端、任务组织和输出内容均有变化。数值只适用于这一次同图对照。</p>
+<h2>扩大到 50 张真实工程图</h2>
+<p>最终 50 张均完成本机实体回读。177 项排版试改保留 175 项，回滚 2 项。视觉文字判定为 2 张一致、17 张有差异、31 张不确定。疑似漏接 6 对、误接 3 对仍需外部真值。</p>
+<div class="tip">只有 2 张达到当时内部联合标准，严格文字分别仅 38/807 和 7/206。视觉意见不能单独证明工程内容正确。</div>`);
+sheet('文字恢复　/　固定 P1 回归','依据　#31、#32、#34–48　·　50 页各版本 review.json 的逐图严格计数。',title('44,024 条参考文字怎样逐步找回','同一批 50 张图。严格命中要求整串内容相同、取整方向一致、锚点距离不超过 5 像素，按一对一配对。每条柱形右端给出命中数及占比。')+
+bars([['P3.4',400],['P3.5',1412],['P3.7',1661],['P3.8',2769],['P3.9',3971],['P3.10',5224],['P3.11',5382],['P3.12',5843],['P3.13',6467],['P3.14',7653],['P3.15',7661],['P3.16',7661],['P3.17',8866],['P3.18',9220],['P3.19–21',9249]].map(([id,v])=>[id,v,v.toLocaleString('en-US')+'  /  '+(v/44024*100).toFixed(2)+'%',v<1662?'alt':'']),10000,25,36)+
+`<p class="note">横轴上限 10,000 条，比例均以 44,024 为分母。只列具有整批记录的版本。P3.6 另做单图验证。P3.7 后本表采用离线 DXF 对照，未把全部 50 张重跑为在线交付。</p>
+<h2>几个需要在汇报中单独解释的增量</h2>`+
+table('阶段|净增严格命中|动作与约束',[
+'P3.8 → P3.10|+2,455|单行和单字复读、分离导线、追踪已识别却丢失的候选。',
+'P3.12 → P3.14|+1,810|水平与旋转对齐推断、基线校准和局部原像素复读。',
+'P3.15 → P3.16|0|训练和实例分割有收益，整页严格命中没有同步提高。',
+'P3.16 → P3.17|+1,205|实印训练、双路读数和实例候选联合改动，不能全归于模型。',
+'P3.18 → P3.21|+29|重点转到安全写回和视觉保真。最后两轮总命中持平。'])+
+`<div class="tip">固定集从 P3.7 的 1,661 到 P3.21 的 9,249，增加 17.24 个百分点。该集已用于分析和调优，陌生工程在第 8 页另列。</div>`);
+
+sheet('专项训练　/　P3.8 – P3.17','依据　#35–39、#42–44　·　OCR 窗口、真实打印、序列与实例分割实验。',title('把定位、读字和字体核验分开','单字分类只需在已切出的字符中作选择。整行还要处理粘连、旋转、截断、字表覆盖和空格。最终 CAD 还需正确的方向、插入点和可编辑字体。')+
+stats([['60,272','专项字符框'],['5,685','合格 AutoCAD 实印窗'],['4,513','字体包记录，含配套文件']])+
+`<h2>任务不同，准确率不能互相替换</h2>`+table('检测或识别实验|改造前|改造后|结果解释',[
+'未见字体单字首选|—|2,063/2,150|95.95%，冻结门槛仅接收 515 项。',
+'合成测试字符定位|8,308/8,600|8,520/8,600|边界框正确不保证整串转录正确。',
+'P2 混合块整行|46/452|179/452|相同模型分离导线后净增 133，仍损失 19 个旧命中。',
+'增加双路及本机复读|179/452|266/452|同组叠加 RapidOCR，不能外推至全图。',
+'独立实印整行|35/94|76/94|实印微调后字符错误率 30.95% → 9.92%。同组 RapidOCR 为 89/94。',
+'旧 P2 净字整行|205/346|196/346|实印微调在旧分布上退化，保留原权重。'])+
+`<h2>同一组 12 个困难 P1 裁片</h2>`+bars([['本地 RapidOCR',4,'4 / 12'],['百度千帆',3,'3 / 12','alt'],['缓存 DeepSeek',6,'6 / 12'],['专项序列模型',0,'0 / 12','alt']],12,41,22)+
+`<p>百度独有正确 1 个。编号页的排版、抽样与窗口边界会影响表现，因此保留为可选诊断。百度共 6 次请求，只有 1 页包含真实 P1 局部图块，未发送整张 P1 工程图。</p>
+<div class="tip">P3.8 的 136 个版式窗口中有 126 个完整返回。在相同候选上移除云端支持时，严格命中仅由 2,769 降到 2,768。应优先改进文字定位、分割和可靠写回。</div>`);
+sheet('原生路径　/　P3.22 – P3.28','依据　#49–55　·　DXF 往返基准、原生目录、试写与受保护实体检查。',title('有 CAD 时直接读取，改图只在副本完成','DXF 和 DWG 直接提取原生工程信息。PDF 先检查文本与矢量路径，位图区域需要独立识别。统一模型保留源摘要、实体、图层、样式、布局和属性归属。')+
+`<h2>1,887 张候选的原生读写结果</h2>`+
+table('检查|结果|范围',[
+'统一实体索引|1,887 / 1,887|9,301,996 条记录、120,665 个非布局块、310,115 个 INSERT。109 页触发复核。',
+'独立 DXF 写盘与复开|1,886 / 1,887|1,571 直接通过，315 需实验性旧箭头名称推断。1 张只索引。',
+'原生文字和属性|2,092,674|1,737,321 TEXT、275,923 MTEXT、65,689 ATTRIB、13,741 ATTDEF。',
+'申请替换的候选|1,535,593|仍需检查新值、编辑资格、其他实体不变和独立复开。'])+
+`<p class="note">往返基准另统计旧式多段线的 100,700 个顶点，计 9,402,696 条。读写基准采用同一底层库，未逐份执行真实 AutoCAD 打印。</p>
+<h2>6,429 条小字的写回结果</h2>`+
+bars([['P3.21 基准',1072,'1,072 · 16.67%','alt'],['P3.23 试写',1262,'1,262 · 19.63%'],['P3.24 安全回退后',1325,'1,325 · 20.61%'],['P3.25 局部替换',1390,'1,390 · 21.62%'],['P3.26 收紧验字',1347,'1,347 · 20.95%','bad'],['P3.27 仲裁',1422,'1,422 · 22.12%']],1600,42,34)+
+`<p>仅统计投影字高 10 至不足 15 px 的小字，横轴上限 1,600 条。P3.24 全试写为 1,378，结构拦截后回退至 1,325。P3.26 该子集减少 43 条，全字号新增严格命中减少 173 条，分母不同。</p>
+<div class="tip"><b>为何要冻结原实体</b>　P3.28 同一批 30 条试写，旧文字变化 3 → 0，选区外变化 1,196 → 0 像素。但 25 条内容和位置达标的文字仍未通过局部实印。另选 12 个旋转 MTEXT 复验后，旧页严格命中由 16/456 升到 28/456。</div>`);
+sheet('密集图　/　P3.29 同页分解','依据　#56　·　dense-audit、transfer、clearance、digit-catalog 与实印回执。',title('29 行能定位，哪些能成为可编辑文字？','原来全部漏检的页面有 19 行接近 359°、10 行接近 358°。总预算保持 1,440 个窗口，其中 160 个用于斜向只读核对。每行独立查看原始读数、实印和原生参照。')+
+bars([['原正交方案',0,'0 / 29','alt'],['增加斜向，矩形配对',27,'27 / 29'],['改用实际斜框配对',29,'29 / 29'],['至少一路读对',11,'11 / 29','alt'],['逐处人工核对模拟',19,'19 / 29','bad'],['日常 DWG 严格',0,'0 / 29','alt'],['研究副本严格',3,'3 / 29','alt']],29,50,20)+
+`<p class="note">每行均用 29 作分母。位置与内容、模拟与真实写回分别计分，不能顺次相乘。两版实印早于最近的提示，模拟新增的 9 条没有写入。</p>`+
+panel('先复核 7 个已读对的位置','灰度读对 10 行，研究副本严格 3 行。余 7 行含 3 个段落和 4 个短标注。观察 20 两路均对，122 需要核实相邻数字边界。','保留 10 条未解决的段落','模拟采纳后还剩 10 条，两路原读数均错。观察 4 的两路读数完全相同却都错，需独立字形或原件依据。')+
+`<h2>自适应字体让字宽更准，也有局部代价</h2>`+
+table('同内容比较|固定基线|自适应或修正后',[
+'四张开发图局部精确 F1|73.54%|80.19%，20 组中 17 升、3 降。',
+'全部 37 组尺寸误差|宽 3.24，高 0.24 px|宽 0.69，高 0.80 px。纵向误差增大。',
+'一处五字 MTEXT|锚点误差 4.138 px|1.893 px。保护轴线重叠从 124 减为 0 px。',
+'同一处局部精确 F1|89.57%|88.41%，另有 44 px 与保留路径重叠。'])+
+`<div class="tip">独立数字复核从 13 种扩至 32 种 SHX 模板，在另留的 50 种字体上，支持数 52 → 62/500，形近字母误报 0/500。尚有 438 个数字不获支持，只可作为核对依据。</div>`);
+sheet('陌生工程　/　验收与后续','依据　#48、#53–56　·　各批 blind 记录、project-audit、回执与 #57 工作档案。',title('跨工程表现与当前决策','每组图纸的文字密度、有效字高和参考范围不同。下表保留首次成绩，不沿用调优后的新分数。P3.29 一行只列在线核验的两页。')+
+table('首次实测|张数|严格命中|模型报告 tokens|工程限制',[
+'P3.21|3|61 / 1,256|40,417|第三图规划超时，已有成果单独补验。',
+'P3.26|3|34 / 802|36,917|页均容差 F1 达 97.90%，严格仅 4.24%。',
+'P3.27|3|62 / 750|36,365|原分辨率没有专项字高目标，不能测小字。',
+'P3.28|3|13 / 199|35,092|首图另行复核，局部副本 21/199 单列。',
+'P3.29|2|32 / 189|24,542|另存校准副本 36/189，主图未合并。'])+
+`<p class="note">各批整页质量均未通过。token 仅统计相应回执，可能包含取消和独立补验，不含各期全部验证及 OCR 调用。实际费用须另据账单。</p>
+<h2>P3.29 首次观测与开发回放</h2>`+
+bars([['主队列至少一路正确',629,'629 / 1,269','alt'],['含首次冻结的核对窗',649,'649 / 1,269'],['揭盲后开发回放',802,'802 / 1,269','bad']],1269,51,28)+
+`<p>七页 DWG 来源图按全部合格字号算，初次主图严格 134/1,501。另有一组能核实新项目及新设计单位的 PDF，共 14 页、8 页可评分，10 至 14 px 的 32 个字符仍无同向框。</p>
+<h2>下一轮优先验证</h2>`+table('优先级|工作|复验条件',[
+'01|已读对的 7 条小字逐一试写|复开后内容、锚点、方向同时通过，旧实体保持不变。',
+'02|独立低清晰度工程扩大检测|先锁定新输入再计分，分别报告配框、内容和原生化。',
+'03|排版补偿和独立网表|局部和整页打印不退化，保留路径、器件端口另行核验。'])+
+`<div class="tip">详细数据与物理路径在离线档案中查询。按阶段查指标，按图号查 DWG、复开图、DXF 和评分，按文件名定位原始报告。保留所有早期失败和重测记录。</div>`);
+for(const [i,p]of pages.entries())document.body.insertAdjacentHTML('beforeend','<section class="page"><header><b>CADER</b><span>'+p.s+'</span></header><div class="body">'+p.body+'</div><footer><span>'+p.source+'</span><b>0'+(i+1)+' / 08</b></footer></section>');
+</script></body></html>

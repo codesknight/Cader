@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Cader · 工程研发档案</title>
+<style>
+:root{--nav:#112d36;--accent:#006e67;--ink:#132e36;--mute:#526971;--rule:#d6e0df;--aqua:#e3f4ee;--gold:#99501f;--goldbg:#fff3e0}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.65 "Segoe UI","Microsoft YaHei UI",sans-serif;color:var(--ink);background:#f2f5f4}
+a{color:var(--accent);text-underline-offset:3px;overflow-wrap:anywhere}
+a:hover{color:#ae501e}
+button,select,input{font:inherit;color:inherit;padding:7px 12px;border-radius:7px;background:white;border:1px solid #cbdad8}
+input{min-width:0;flex:1}button,select{cursor:pointer}button:hover,button.on{background:var(--aqua);border-color:#59ab9e}button:disabled{cursor:default;opacity:.4}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #e19d38}
+aside{position:fixed;top:0;left:0;bottom:0;width:228px;padding:29px 17px;background:var(--nav);color:white;display:flex;flex-direction:column;overflow:auto}
+.brand{font-size:24px;font-weight:700;letter-spacing:2px;display:flex;align-items:center;gap:12px;padding:0 12px}
+.brand svg{width:36px;stroke:#73e1bd;stroke-width:2;fill:none}
+aside small{display:block;color:#b8d0d1;margin:0 11px 25px}nav{display:grid;gap:5px}
+nav a{display:flex;color:#e9f5f3;text-decoration:none;align-items:center;padding:9px 12px;border-radius:7px;gap:13px}
+nav a:hover,nav a.on{color:white;background:#24505a}
+nav em{font:12px Consolas,monospace;color:#87d0b7}
+aside footer{margin-top:auto;color:#adc6c9;border-top:1px solid #30545b;padding:16px 9px 0;font-size:12px}
+main{max-width:1580px;margin-left:228px;padding:25px clamp(18px,3vw,54px) 65px}
+h1{font-size:clamp(24px,2vw,32px);line-height:1.35;letter-spacing:-.4px;margin:0 0 8px}h2{font-size:20px;margin:28px 0 10px;line-height:1.4}h3{font-size:17px;margin:19px 0 9px}h4{margin:12px 0}p{margin:6px 0 12px}small,.muted{color:var(--mute);font-size:13px}
+header,.bar,.spread,.pages{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+header,.spread{justify-content:space-between}header{margin-bottom:20px}.bar{margin:14px 0}
+#filters{position:sticky;top:0;z-index:3;background:#f2f5f4;padding:9px 0;box-shadow:0 3px 0 #f2f5f4}
+#find{min-width:170px}.eyebrow{letter-spacing:1.4px;color:var(--accent);font:600 12px/2 "Segoe UI",sans-serif}
+.notice{background:var(--goldbg);border-left:3px solid #d7974c;padding:11px 16px;color:#71431c;margin:14px 0;border-radius:4px}
+.card,article,.box,details{border:1px solid var(--rule);border-radius:10px;background:white}
+.stats,.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}
+.card{padding:16px}.card b{display:block;font-size:clamp(22px,2vw,32px);line-height:1.45;letter-spacing:-.6px}
+.card strong{font-weight:500;color:var(--mute);font-size:13px}
+.grid{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px}.box{padding:20px;min-width:0}
+.box h2,.box h3,article h2:first-child{margin-top:0}
+.chart{display:grid;gap:7px;margin:19px 0 10px;font-variant-numeric:tabular-nums}
+.row{display:grid;grid-template-columns:61px minmax(50px,1fr) 102px;gap:10px;align-items:center;font-size:12px;line-height:1.5}
+.row div{background:#ecf1f1;height:12px;border-radius:3px;overflow:hidden}
+.row i{display:block;height:100%;background:#1b867a;border-radius:3px}.row b{text-align:right;font-weight:600}
+.row.wide{grid-template-columns:125px 1fr 57px}.row.wide i{background:#36718f}.row.caution i{background:#b56b34}
+.list{display:grid;gap:9px}.item{padding:12px 14px;overflow-wrap:anywhere}.item a{font-weight:600}
+details{padding:12px 15px;overflow-wrap:anywhere;min-width:0}summary{cursor:pointer;font-weight:600}
+details[open] summary{padding-bottom:10px;border-bottom:1px solid var(--rule);margin-bottom:10px}
+.tag{display:inline-block;white-space:nowrap;color:#006459;background:#e2f3ec;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:600;margin-right:8px}
+.pill{color:var(--gold);background:var(--goldbg)}
+.files{display:grid;gap:5px;margin-top:6px}.file{display:flex;gap:7px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-radius:6px;background:#f3f7f6}
+.file a:first-child,.file code{flex:1;min-width:160px;font-size:13px;overflow-wrap:anywhere;white-space:normal}
+.file button,button.mini{padding:3px 8px;font-size:12px}
+.scroll{overflow-x:auto;border:1px solid var(--rule);border-radius:8px;margin:12px 0;background:white}
+table{width:100%;border-collapse:collapse;line-height:1.55;text-align:left;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{padding:10px 12px;border-bottom:1px solid #e1eae8;vertical-align:top;min-width:70px;max-width:520px;overflow-wrap:anywhere}
+th{background:#e5eeed;font-weight:600;white-space:nowrap}
+tbody tr:nth-child(even){background:#f8faf9}tbody tr:hover{background:#f0f8f5}
+td:last-child{min-width:165px}.tight td{white-space:nowrap;min-width:0}.tight td:last-child{min-width:92px}
+article{padding:clamp(15px,2vw,30px);overflow-wrap:anywhere;min-width:0}
+article p{line-height:1.8}article h2{margin:16px 0 10px}article h3{border-bottom:1px solid var(--rule);padding-bottom:5px}
+code,pre{font:13px/1.62 Consolas,"Microsoft YaHei",monospace;background:#edf3f2;color:#31505a}
+code{padding:1px 4px;border-radius:4px;white-space:pre-wrap}
+pre{padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:6px}
+.pages{margin:16px 0;justify-content:center}.pages span{min-width:135px;text-align:center}
+#tip{position:fixed;bottom:26px;right:26px;max-width:70vw;background:var(--nav);color:white;padding:10px 20px;border-radius:8px;z-index:4}
+@media(max-width:1120px){.stats{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}aside{width:196px}main{margin-left:196px}aside{padding:16px 9px}}
+@media(max-width:790px){aside{position:static;width:auto;display:block;padding:9px 14px}.brand{font-size:18px;padding:0}.brand svg{width:27px}aside footer,aside small,nav em{display:none}nav{display:flex;overflow:auto;gap:4px;margin-top:4px}nav a{padding:6px 9px;white-space:nowrap;font-size:14px}main{margin:0;padding:18px 12px}.box{padding:12px}.bar{gap:6px}.card{padding:10px}.row.wide{grid-template-columns:110px 1fr 45px}header{margin-bottom:5px}select{max-width:100%}}
+@media print{body{background:white}aside,.bar,.pages,button,#tip{display:none!important}main{margin:0;padding:0}.box,article,.card,details{border:0;padding:0}tr,.card,.box{break-inside:avoid}*{print-color-adjust:exact}.scroll{overflow:visible}td{min-width:0;font-size:10px}}
+</style></head>
+<body>
+<aside><div class="brand"><svg viewBox="0 0 36 36"><path d="M29 5H5v26h24M15 18h14m-11-5v10"/><circle cx="29" cy="18" r="3"/></svg>CADER</div><small>工程研发档案　/　离线版</small><nav id="nav"></nav><footer id="foot">本机私有 · 含原图路径<br>请勿转发本页面</footer></aside>
+<main><header><div><div class="eyebrow" id="sub">CADER　/　RESEARCH</div><h1 id="title">正在加载离线档案</h1></div><div class="muted" id="stamp"></div></header>
+<div id="filters"></div><div id="body" aria-live="polite">首次加载需解压本机索引，请使用新版 Edge 或 Chrome。</div></main>
+<div hidden id="tip"></div>
+<script type="application/octet-stream" id="packed">@@DATA@@</script>
+<script>
+'use strict';
+const $=s=>document.getElementById(s), num=x=>x.toLocaleString('zh-CN'),pct=(a,b)=>(a*100/b).toFixed(2)+'%';
+const pages={home:'成果总览',chapters:'逐阶段工作日志',metrics:'指标与变化',plans:'原始图纸与分片',p1:'50 张实机对照',files:'文件与物理位置',models:'模型、API 与技能',docs:'专题原文检索',history:'提交与维护'};
+let D,tab,q='',stage='',kind='',page=0,wait,tipTimer;
+const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
+const tag=(t,c='')=>'<span class="tag '+c+'">'+esc(t)+'</span>';
+const link=(url,label)=>'<a href="'+esc(url)+'" target="_blank" rel="noreferrer noopener">'+esc(label)+'</a>';
+const fileURL=p=>D.roots.repo[1]+'/'+p.split('/').map(encodeURIComponent).join('/');
+const abs=p=>D.roots.repo[0]+'/'+p;
+const href=(to,name)=>'<a href="#'+to+'">'+esc(name)+'</a>';
+const jump=(id)=>href('chapters/'+id,id);
+const btn=(s,attr)=>'<button type="button" '+attr+'>'+esc(s)+'</button>';
+const inlineFile=(p,name='')=>link(fileURL(p),name||p);
+function pathLine(path,url,exists=true){
+ const label=/\.(?:ps1|cmd|exe|js|mjs|cjs|bat|py|vbs|scr|lnk|com|msi|reg)$/i.test(path)?'<code>'+esc(path)+'</code>':link(url,path);
+ return '<div class="file">'+(exists?label:tag('未找到','pill')+'<code>'+esc(path)+'</code>')+btn('复制路径','data-copy="'+esc(path)+'"')+'</div>'
+}
+const line=p=>pathLine(abs(p),fileURL(p));
+const list=a=>'<div class="files">'+a.join('')+'</div>';
+const table=(heads,rows,cls='')=>'<div class="scroll"><table class="'+cls+'"><thead><tr>'+heads.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(cell=>'<td>'+cell+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+function inline(s,base){
+ return s.split(/(`[^`]+`|\[[^\]]*\]\([^)]+\)|\*\*[^*]+\*\*)/g).map(t=>{
+  if(t.startsWith('`')&&t.endsWith('`'))return '<code>'+esc(t.slice(1,-1))+'</code>';
+  if(t.startsWith('**')&&t.endsWith('**'))return '<strong>'+esc(t.slice(2,-2))+'</strong>';
+  const m=t.match(/^\[([^\]]*)\]\(([^)]+)\)$/);
+  if(m)try{const url=new URL(m[2],fileURL(base));if(['file:','https:'].includes(url.protocol)){
+   const local=url.protocol==='file:'&&url.href.startsWith(D.roots.repo[1]+'/');
+   if(local){const doc=D.docs.findIndex(d=>fileURL(d.file)===url.href);if(doc>=0)return href('read/'+encodeURIComponent(D.docs[doc].file),m[1]);}
+   if(url.protocol==='https:'||local)return link(url.href,m[1])
+  }}catch{}
+  return esc(t)
+ }).join('')
+}
+function md(body,base){
+ let out='',block=false,lines=body.split('\n');
+ const fmt=s=>inline(s,base);
+ for(let i=0;i<lines.length;i++){
+  const s=lines[i].trim();
+  if(s.startsWith('```')||s.startsWith('~~~')){out+=block?'</pre>':'<pre>';block=!block;continue}
+  if(block){out+=esc(lines[i])+'\n';continue}
+  if(!s||s==='---')continue;
+  if(s.startsWith('|')&&/^\s*\|\s*:?-{2,}/.test(lines[i+1]||'')){
+    const cells=x=>x.trim().replace(/^\||\|$/g,'').split('|').map(t=>t.trim());
+    const rows=[];i++;while(/^\s*\|/.test(lines[i+1]||''))rows.push(cells(lines[++i]).map(fmt));
+    out+=table(cells(s),rows);continue
+  }
+  const h=s.match(/^(#{1,6}) (.+)/);
+  if(h){const n=Math.min(4,h[1].length+1);out+='<h'+n+'>'+fmt(h[2])+'</h'+n+'>';continue}
+  out+='<p>'+fmt(s.replace(/^- /,'• '))+'</p>'
+ }
+ return out+(block?'</pre>':'')
+}
+const stat=(name,value,bottom)=>'<div class="card"><strong>'+esc(name)+'</strong><b>'+esc(value)+'</b><small>'+esc(bottom)+'</small></div>';
+const panel=(name,body)=>'<div class="box"><h2>'+esc(name)+'</h2>'+body+'</div>';
+const search=(text)=>q.toLowerCase().split(/\s+/).every(term=>text.toLowerCase().includes(term));
+function bars(rows,max,base=0){
+ return '<div class="chart">'+rows.map(([id,v,color=''])=>'<div class="row '+color+'"><span>'+esc(id)+'</span><div><i style="width:'+(v/max*100)+'%"></i></div><b>'+num(v)+(base?' · '+pct(v,base):'')+'</b></div>').join('')+'</div>'
+}
+function home(){
+ const curve=[['P3.4',400],['P3.5',1412],['P3.7',1661],['P3.8',2769],['P3.9',3971],['P3.10',5224],['P3.11',5382],['P3.12',5843],['P3.13',6467],['P3.14',7653],['P3.15',7661],['P3.16',7661],['P3.17',8866],['P3.18',9220],['P3.19–21',9249]];
+ const small=[['P3.21',1072],['P3.23',1262],['P3.24¹',1325],['P3.25',1390],['P3.26',1347,'caution'],['P3.27',1422]];
+ return '<div class="bar">'+href('chapters/P0','数据从哪里来')+'　'+href('chapters/P3.22','原生解析')+'　'+href('chapters/P3.29','最新专题')+'　'+inlineFile('.cader/runs/p329-20261226/closeout/密集图逐行核对.html','查看 29 行实印')+'　'+inlineFile('docs/development/atlas/brief.html','八页汇报版')+'　'+inlineFile('docs/development/atlas/README.md','维护手册')+'</div>'+
+ '<div class="stats">'+stat('去重后的候选图纸',num(D.trace.length),'2,099 条暂存记录 · P0')+stat('原生文字和属性',num(D.trace.reduce((n,x)=>n+(x.count||0),0)),'按句柄计数 · P3.23')+stat('50 张实机回读实体','1,167,225','P3.7 内部联合检查通过 2 张')+stat('可查询结果与关联文件',num(D.artifacts.length),D.stages.length+' 阶段 · '+D.metrics.length+' 项指标 · '+D.docs.length+' 份记录')+'</div>'+
+ '<div class="grid">'+panel('固定 50 张图 · 文字严格命中','<small>共同分母 44,024。柱长按命中条数绘制，右侧为严格匹配率。正式判据见逐阶段原文。</small>'+bars(curve,10000,44024)+'<p>从 P3.7 到 P3.21 新增 7,588 条，提升 17.24 个百分点。多次调优后作为固定集回归。'+href('metrics/P3.17','查看单轮增量')+'</p>')+
+ '<div class="list">'+panel('10 至不足 15 像素 · 小字专项',bars(small,1600,6429)+'<small>共同分母 6,429。¹ 取安全筛选 1,325，全部试写 1,378。P3.26 收紧内容核验后减少 43 条。</small>')+
+ panel('密集图 · 29 行对照',bars([['旧方向配对',0,'wide'],['新增斜向矩形',27,'wide'],['改用真实斜框配对',29,'wide'],['至少一路读对',11,'wide'],['人工核对模拟',19,'wide caution'],['日常主图严格',0,'wide'],['研究副本严格',3,'wide']],29)+'<small>这些项目分别描述观察、内容和两份成图。模拟结果未写入 CAD。</small>')+'</div></div>'+
+ '<div class="notice">本地证据库含私有工程路径。点击文件会调用本机关联程序。不要向外发送本页或原始运行目录。图像相似、实体回读与工程验收各自计分。</div>'+
+ panel('查阅路线',table(['问题','入口','查阅重点'],[
+ ['找到原图、DXF 和原生文字',href('plans','1,887 张图纸'),'按文件名、候选编号或图号筛选。'],
+ ['查看原始实验',href('files','文件索引'),'输入路径片段、评测文件名或观察标识。'],
+ ['了解指标怎样变化',href('metrics','指标台账'),'按阶段或关键字查找对照、口径和局限。'],
+ ['核对盲测来源',href('docs','专题原文'),'搜索“留出”“揭盲”“复开”或其他关键词。'],
+ ['检查模型开销与调用边界',href('models','模型与 API'),'区分请求、裁片、缓存、token 和账单。']]))+
+ (D.warnings.length||D.miss.length?'<div class="notice">'+esc(D.warnings.join(' · '))+' 缺失引用 '+D.miss.length+'</div>':'')
+}
+
+function pageShow(data,fn,size=32,headers=null){
+ const total=data.length,N=Math.max(1,Math.ceil(total/size));page=Math.min(page,N-1);
+ if(!total)return '<div class="box">没有匹配的记录。可清空关键字或切换到全部阶段。</div>';
+ const nav='<div class="pages">'+btn('上页','data-page="'+(page-1)+'" '+(page===0?'disabled':''))+'<span>'+num(total)+' 项　'+(page+1)+' / '+N+'</span>'+btn('下页','data-page="'+(page+1)+'" '+(page===N-1?'disabled':''))+'</div>';
+ const rows=data.slice(page*size,(page+1)*size).map(fn);
+ return nav+(headers?table(headers,rows):'<div class="list">'+rows.join('')+'</div>')+nav
+}
+const sel=(name,values,current)=>'<select aria-label="'+name+'" id="'+name+'">'+values.map(([v,t])=>'<option value="'+esc(v)+'" '+(v===current?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select>';
+function filters(){
+ const disabled=['home','read','models'].includes(tab);
+ $('filters').hidden=disabled;
+ const opts=[['','全部阶段'],...D.stages.map(s=>[s.id,s.id]),['综合','综合'],['关联运行','关联运行'],['本机技能','本机技能']];
+ const choices=tab==='plans'?['P1','train','holdout','project_holdout']:tab==='p1'?['文字密集','复杂接线','重复符号','综合工程','内部检查通过','需复核']:['dwg','dxf','png','pdf','json','jsonl','html','log','zip','模型','运行根目录'];
+ $('filters').innerHTML=disabled?'':'<div class="bar">'+(['chapters','metrics','files','docs'].includes(tab)?sel('phase',opts,stage):'')+(['files','p1','plans'].includes(tab)?sel('kind',[['','全部类型'],...choices.map(s=>[s,s])],kind):'')+'<input type="search" id="find" autocomplete="off" placeholder="搜索当前栏目，可用空格组合多个关键词" aria-label="关键词" value="'+esc(q)+'">'+btn('重置','id="reset"')+'</div>';
+ if(disabled)return;
+ $('find').oninput=e=>{q=e.target.value;page=0;clearTimeout(wait);wait=setTimeout(render,180)};
+ if($('phase'))$('phase').onchange=e=>{stage=e.target.value;page=0;render()};
+ if($('kind'))$('kind').onchange=e=>{kind=e.target.value;page=0;render()};
+ $('reset').onclick=()=>{q=stage=kind='';page=0;filters();render()}
+}
+const chosen=x=>!stage||x===stage;
+const categories={text:'文字密集',symbols:'重复符号',wiring:'复杂接线',mixed:'综合工程'};
+function render(){
+ const h=$('body'),base=tab==='read'?'docs':tab;
+ $('title').textContent=pages[base];
+ $('sub').textContent='CADER　/　'+(tab==='read'?'档案原文':stage||'工程图纸重建');
+ if(tab==='home') h.innerHTML=home();
+ if(tab==='chapters'){
+  const data=D.stages.filter(s=>chosen(s.id)&&search(s.id+' '+s.title+' '+s.body));
+  h.innerHTML='<div class="bar">'+data.map(s=>jump(s.id)).join('　')+'</div>'+pageShow(data,s=>{
+   const intro=s.body.split('\n').filter(l=>!l.startsWith('文件 ')).join('\n');
+   return '<details '+(data.length===1?'open':'')+'><summary>'+tag(s.id)+esc(s.title)+'</summary>'+md(intro,s.file)+'<h3>证据文件与运行目录</h3>'+list([...new Set([...(D.directories[s.id]||[]),...s.files])].map(line))+'<div class="bar">'+href('docs/'+s.id,'查阅全部阶段原文')+href('files/'+s.id,'查看运行文件')+'</div></details>'
+  },40)
+ }
+ if(tab==='metrics')h.innerHTML='<small>按阶段列出基线、结果与适用范围。点击阶段号查看方法和证据。单次测量用横线表示无可比基线。</small>'+pageShow(D.metrics.filter(m=>chosen(m[0])&&search(m.join(' '))),m=>[jump(m[0]),...m.slice(1).map(x=>inline(x,D.stages.find(s=>s.id===m[0]).file))],36,['阶段','指标','基线','结果','口径与限制']);
+ if(tab==='plans')h.innerHTML='<small>键入 #123 可精确查找候选清单第 123 行。7,548 个暂存与图像链接，另有 4,365 个原件路径，合计 11,913 个。P1 的 50 张属于 1,179 张族隔离候选。展开一行可打开源文件、暂存文件、图像以及原生文字分片。筛选 P1 查看基准样本。</small>'+pageShow(D.trace.filter(x=>(!kind||(kind==='P1'?x.id:x.split===kind))&&(/^#\d+$/.test(q)?x.n===Number(q.slice(1)):search([x.key,x.n,x.id,x.hash,...x.files.map(a=>a[1])].join(' ')))),x=>{
+  const labels={original:'原件',dwg:'暂存 DWG',dxf:'暂存 DXF',json:'结构数据',png:'输入图像'};
+  return '<details><summary>'+tag('#'+x.n)+(x.id?tag(x.id):'')+esc(x.key)+'　<small>'+esc(x.split)+' · 原生文字 '+num(x.count||0)+'</small></summary>'+
+  x.files.map(([k,path,ok])=>'<small>'+labels[k]+'</small>'+pathLine(D.roots.corpus[0]+'/'+path,D.roots.corpus[1]+'/'+path.split('/').map(encodeURIComponent).join('/'),ok)).join('')+
+  '<p>DXF SHA-256　<code>'+esc(x.hash)+'</code></p>'+(x.shard?'<small>原生文字分片</small>'+line(x.shard):'')+(x.id?href('p1//'+x.id,'查看该图 P3.7 实测'):'')+'</details>'
+ },24);
+ if(tab==='p1'){
+  const arr=D.benchmark.filter(x=>x.counts&&search([x.id,categories[x.category],...Object.values(x.vision)].join(' '))&&(!kind||kind===categories[x.category]||kind===(x.counts.accepted?'内部检查通过':'需复核')));
+  const trend=x=>'<h3>同一张图片的离线 DXF 严格命中变化</h3><small>按所列版本的上一行计算净增。严格评分见 details[图号].oriented_matched。P3.7 的主图复开与离线 DXF 分开记录。参照数 '+num(x.counts.oriented)+'。</small>'+table(['阶段','命中','匹配率','净增','原始结果'],D.evolution.map((e,i)=>{
+   const n=x.series[i],diff=i?n-x.series[i-1]:0,base=e.dir+'/'+x.id;
+   return [jump(e.id),num(n),x.counts.oriented?pct(n,x.counts.oriented):'—',i?(diff>0?'+':'')+diff:'—',[['.dxf','DXF'],['.metrics.json','墨迹'],['.cad.json','计划']].map(([s,t])=>inlineFile(base+s,t)).join('　')+'　'+inlineFile(e.dir+'/review.json','严格评分')]
+  }));
+  const sum=k=>arr.reduce((a,x)=>a+(x.counts[k]||0),0),status={consistent:'一致',different:'差异',uncertain:'不确定'};
+  const hits=sum('oriented_matched'),N=sum('oriented');
+  h.innerHTML='<div class="stats">'+stat('本次筛选',arr.length+' / 50','P3.7 最终实测')+stat('模型空间实体',num(sum('entities')),'块定义另计')+stat('严格命中 · '+(N?pct(hits,N):'—'),num(hits),'分母 '+num(N))+stat('内部联合通过',sum('accepted')+' 张',num(sum('tokens'))+' 报告 tokens')+'</div><small>展开各行可核对实物。修正前后均为容许 1 像素差异的原生墨迹 F1。内部通过仍需独立工程验收。</small>'+
+  pageShow(arr,x=>{const c=x.counts;return '<details><summary>'+tag(x.id)+tag(categories[x.category])+tag(c.accepted?'内部通过':'需复核',c.accepted?'':'pill')+' 严格 '+(c.oriented_matched||0)+' / '+c.oriented+'　F1 '+pct(x.before,1)+' → '+pct(x.after,1)+'</summary>'+
+  table(['实体','原生文字','块参照','试改 / 保留','疑似漏接 / 误接','报告 tokens'],[[num(c.entities),(c.TEXT||0)+(c.MTEXT||0),c.INSERT||0,c.proposed+' / '+c.retained,c.missing+' / '+c.unexpected,num(c.tokens)]])+
+  '<p>'+['布局','符号','文字','连接'].map((n,i)=>n+' '+status[x.vision[['layout','symbols','labels','connections'][i]]]).join('　')+'　'+(x.retested?'取复测版':'取首轮版')+'</p>'+list(x.links.map(line))+
+  href('plans//'+x.id,'回到图纸来源')+trend(x)+'</details>'},50)
+ }
+ if(tab==='files'){
+  const all=kind==='运行根目录'?Object.entries(D.directories).flatMap(([id,dirs])=>dirs.map(f=>[id,f])):D.artifacts;
+  const keep=all.filter(([s,f])=>chosen(s)&&(!kind||kind==='运行根目录'||(kind==='模型'?D.modelFiles.includes(f):f.toLowerCase().endsWith('.'+kind)))&&search(f));
+  h.innerHTML='<details '+(!kind&&!q&&!stage?'open':'')+'><summary>物理根目录、字体与离线索引</summary>'+D.rootItems.map(([id,t])=>'<small>'+esc(t)+'</small>'+pathLine(...D.roots[id])).join('')+line('.cader/runs/atlas/inventory.jsonl')+'</details><p class="muted">按实验目录归类。关联运行包含独立工作图、历史测试和夹具，未从目录名推断真实调用。模型筛选按扩展名列出权重与数组文件。文件数不代表成功次数。</p>'+
+  pageShow(keep,([s,f])=>'<div>'+tag(s)+line(f)+'</div>',35)
+ }
+ if(tab==='models')h.innerHTML='<h2>当前部署位置</h2>'+list(D.artifacts.filter(([s])=>s==='本机技能').map(([,f])=>line(f)))+D.guides.map(x=>'<article>'+md(x.body,x.file)+'</article>').join('')+'<h2>本机模型、实验权重与数组</h2><small>按文件扩展名发现，具体用途以阶段说明为准。模型选型条件及数据集见正文。</small>'+list(D.modelFiles.filter(f=>!f.includes('/skills/')).map(line));
+ if(tab==='docs')h.innerHTML=pageShow(D.docs.map((d,i)=>({...d,i})).filter(d=>chosen(d.id)&&search(d.file+' '+d.body)),d=>{
+  const first=q?d.body.toLowerCase().indexOf(q.toLowerCase().split(/\s+/)[0]):-1;
+  const start=first<0?0:Math.max(0,first-60);
+  return '<div class="card item">'+tag(d.id)+href('read/'+encodeURIComponent(d.file),d.title)+'<p class="muted">'+esc(d.body.slice(start,start+195))+'…</p>'+inlineFile(d.file)+'</div>'},20);
+ if(tab==='read'){
+  const d=/^\d+$/.test(stage)?D.docs[Number(stage)]:D.docs.find(x=>x.file===stage);if(!d){location.hash='docs';return}
+  $('title').textContent=d.title;
+  h.innerHTML='<div class="bar">'+btn('返回查询','id="return"')+href('docs/'+d.id,'同阶段原文')+inlineFile(d.file,'原始文件')+'</div><article>'+md(d.body,d.file)+'</article>';
+  $('return').onclick=()=>{if(history.state?.back)history.back();else location.hash='docs/'+d.id}
+ }
+ if(tab==='history')h.innerHTML=panel('如何长期维护','<p>在仓库工作时按阶段追加结论和依据，验证后刷新本页。未同步的实验不计入正式结论。历史数据以当时的文件为准。</p>'+line('docs/development/atlas/README.md')+line('docs/development/atlas/build.mjs')+line('.cader/runs/atlas/checks.json')+
+ '<p>'+link('https://github.com/codesknight/Cader/issues/57','归档工作项 #57')+'　'+href('docs/综合','开发日报与排障')+'</p>')+
+ pageShow(D.history.filter(x=>search(x.join(' '))),([hash,date,subject])=>[link('https://github.com/codesknight/Cader/commit/'+hash,hash),esc(date),esc(subject)],32,['提交','日期','内容']);
+}
+let last,loaded=false;
+function route(){
+ if(!loaded)return;
+ const id=location.hash.slice(1)||'home',parts=id.split('/').map(s=>{try{return decodeURIComponent(s)}catch{return s}});
+ if(tab==='docs'&&parts[0]==='read'){last={stage,q,page,scroll:scrollY};history.replaceState({back:true},'')}
+ tab=Object.hasOwn(pages,parts[0])||parts[0]==='read'?parts[0]:'home';stage=parts[1]||'';kind='';q=parts[2]||'';page=0;
+ const restore=tab==='docs'&&last&&last.stage===stage;
+ if(restore){q=last.q;page=last.page}
+ $('nav').innerHTML=Object.entries(pages).map(([id,name],i)=>'<a class="'+(id===(tab==='read'?'docs':tab)?'on':'')+'" href="#'+id+'"><em>'+String(i+1).padStart(2,'0')+'</em>'+name+'</a>').join('');
+ filters();render();window.scrollTo(0,restore?last.scroll:0);if(tab==='docs')last=null
+}
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.page!==undefined){page=+b.dataset.page;render();window.scrollTo(0,0)}
+ if(b.dataset.copy){
+   const t=b.dataset.copy.replaceAll('/',String.fromCharCode(92));
+   try{await navigator.clipboard.writeText(t);$('tip').textContent='已复制本机路径';$('tip').hidden=false;clearTimeout(tipTimer);tipTimer=setTimeout(()=>$('tip').hidden=true,1500)}
+   catch{prompt('复制路径',t)}
+ }
+});
+window.addEventListener('hashchange',route);
+(async()=>{
+ const buf=Uint8Array.from(atob($('packed').textContent),c=>c.charCodeAt(0));
+ $('packed').remove();
+ D=await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+ $('foot').innerHTML='仅限本机 · 含私有文件位置<br>不调用 CAD 或模型<br>请勿转发此页';
+ $('stamp').textContent='索引生成时间　'+D.stamp+' 北京时间';
+ loaded=true;route();
+})().catch(()=>{$('body').textContent='本机档案未能完整加载。请在新版 Edge 或 Chrome 打开，或查看开发目录下的工作档案。';document.body.dataset.error='load'});
+</script>
+</body></html>

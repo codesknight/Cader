@@ -1709,3 +1709,11 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - `uv run --project cader-mcp --no-sync` 下的 `ruff check cader-mcp`、`ruff format --check cader-mcp`（416 文件）、`pytest -q cader-mcp/tests`（2,794 项）和 `cader-mcp smoke` 复跑通过。精简环境 `uv run --project cader-mcp --locked --offline pytest -q cader-mcp/tests --tb=short` 通过 703 项，跳过 334 项。
 - 私有目录 `.cader/runs/p329-20261226/closeout/` 的 `receipts.py` 比对原图、批次、实印、DWG、试写副本与模型记录，9 份均一致，摘要前缀 `ae27e125aead`。`evidence.py` 按 [29 行封存数据](2026-12-26-p329-dense-audit.md)复算两路内容及位置，从早已保存的复开 PDF 提取打印页面，日常主图 PNG 与历史输出逐字节一致。本机对照 HTML 摘要前缀 `9bc151be2486`。
 - `review-check.py` 最初在沙箱因 Chrome 启动管道失败中止，改用独立本机配置后首次获取 DOM 早于图片解码。等解码完成后，6 个筛选分别为 29、10、12、19、10、3 行，三份视图共 87 处均显示墨迹，逐行跳转、前后循环、空格显示和倍率切换均通过。图像只在本机查看，不随仓库分发。
+
+### 2026-12-26 · [#57 工作档案](atlas/README.md)
+
+- 执行 `node docs/development/atlas/build.mjs --verify`。首次四卷未齐时覆盖断言如期中止，成稿后通过。最终汇总 33 阶段、238 行指标、172 份记录、720 个分阶段证据引用、299 个文档相对链接，缺失和警告均为 0。索引快照含 143,241 个路径，包含测试夹具和历史副本，不代表真实执行次数。
+- 1,887 个候选的 11,913 个文件引用通过路径检查。1,887 个原生分片、50 份输入和对应 DWG 及打印 PNG、4 组模型产物核对 SHA-256。16 批 × 50 页的逐图计数核对分母、总分、DXF、墨迹记录和计划位置。归档前另外核对 P3.4、P3.7、P3.8、P3.9 的 170 份 DWG 或 DXF 压缩包成员与原图或回执摘要。
+- 本机隔离无头 Chrome 运行 `.cader/runs/atlas-20261226/check-ui.mjs shot`，首轮 24 项、扩展后 33 项通过。含 9 个栏目、关键词、中文专题、空结果、按行精确查找、50 图复开和 16 版本明细。已查看首页截图。
+- 使用同级 `print.mjs` 打印 [简报](atlas/brief.html)，`pdfinfo` 核实 8 张 A4，`pdftoppm` 逐页渲染检查。第四页原底部留白不足，重新排版后各页内容与页脚最少相距 40 个浏览器像素。MiKTeX 的 `pdftotext` 曾提示本机临时数据库更名权限失败，改用 pdfplumber 核实中文、数据和 8 个页码。解析时有字体边框提示，渲染逐页可读。
+- `pnpm typecheck` 和 `pnpm test` 通过 2,420 项。仓库变更限于开发文档和静态报告生成器，未更改 Harness、Python、产品命令或协议。此轮无付费工程模型、真实绘图或上游应用验收。

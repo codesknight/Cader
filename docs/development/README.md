@@ -1,5 +1,7 @@
 # 开发过程记录
 
+**[工程图纸研发工作档案](atlas/README.md)** · [八页汇报](atlas/brief.html) · [模型、API 与权重](atlas/05-models.md)。原工作机可用 `.cader/runs/atlas/index.html` 查看逐图对照、指标变化、专项原文和文件绝对路径。
+
 本目录是长期过程记录入口。GitHub Issues / Milestone 跟踪工作状态，Git 记录变更，
 这里保存可检索的需求来源、实施经过、测试结论与排障证据。
 
