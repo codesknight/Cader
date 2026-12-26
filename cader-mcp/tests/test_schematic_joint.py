@@ -133,3 +133,31 @@ def test_unoccupied_tee_needs_three_independent_board_anchored_arms():
             {(k, "1"): "N" for k in "AB"},
             api["D"]("2"),
         )
+
+
+def test_mixed_assignment_and_geometry_evidence_never_authorizes_repair():
+    devices = {k: {"Package": "K"} for k in "ABC"}
+    pads = {("A", "1"): "Z", ("B", "1"): "N", ("C", "1"): "N"}
+    proof = api["diagnose_sheet"](sheet(), devices, pads)
+    assert proof["assignments"] == [dict(terminal=("A", "1"), board="Z", schematic="N")]
+    assert proof["faults"][0]["detached_marks"] == 1
+    assert proof["missing"] == [(("B", "1"), ("C", "1"))] and not proof["unexpected"]
+    with pytest.raises(ValueError, match="assignments"):
+        api["repair"](sheet(), devices, pads, api["D"]("2"))
+    fixed = sheet().replace(b'="9"', b'="10"')
+    clean = api["diagnose_sheet"](fixed, devices, pads)
+    assert not clean["faults"] and not clean["missing"]
+    assert clean["unexpected"] == [(("A", "1"), ("B", "1")), (("A", "1"), ("C", "1"))]
+    with pytest.raises(ValueError, match="inventory"):
+        api["diagnose_sheet"](fixed, devices, {**pads, ("D", "1"): "N"})
+
+
+def test_exact_library_identity_on_schematic():
+    local = sheet().split(b"<libraries>")[1].split(b"</libraries>")[0]
+    managed = local.replace(b'<library name="L">', b'<library name="L" urn="id">')
+    data = sheet().replace(local, local.replace(b'package="K"', b'package="other"') + managed)
+    assert len(repair(data.replace(b'library="L"', b'library="L" library_urn="id"'))[1]) == 2
+    with pytest.raises(ValueError, match="package mismatch"):
+        repair(data)
+    with pytest.raises(ValueError, match="missing library identity"):
+        repair(data.replace(b'library="L"', b'library="L" library_urn="unknown"'))

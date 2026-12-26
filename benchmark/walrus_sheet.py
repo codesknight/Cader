@@ -89,8 +89,24 @@ def reference(folder):
     return devices, pads
 
 
+def library_index(parent):
+    """Managed and local EAGLE libraries can have identical display names."""
+    result = {}
+    for library in parent.findall("libraries/library"):
+        key = library.attrib["name"], library.get("urn")
+        require(key not in result, "duplicate library identity")
+        result[key] = library
+    return result
+
+
+def resolve_library(libraries, item):
+    key = item.attrib["library"], item.get("library_urn")
+    require(key in libraries, "missing library identity")
+    return libraries[key]
+
+
 def ports(schematic, sheet, devices):
-    libraries = index(schematic.findall("libraries/library"))
+    libraries = library_index(schematic)
     parts = index(schematic.findall("parts/part"))
     points, physical, supply, placed = {}, {}, set(), set()
     for instance in sheet.findall("instances/instance"):
@@ -98,7 +114,7 @@ def ports(schematic, sheet, devices):
         gate = instance.attrib["gate"]
         placed.add(name)
         part = parts[name]
-        library = libraries[part.attrib["library"]]
+        library = resolve_library(libraries, part)
         model = index(library.findall("devicesets/deviceset"))[part.attrib["deviceset"]]
         variant = index(model.findall("devices/device"))[part.attrib["device"]]
         symbol_name = index(model.findall("gates/gate"))[gate].attrib["symbol"]
@@ -127,7 +143,7 @@ def ports(schematic, sheet, devices):
     return points, physical, supply - physical.keys()
 
 
-def collect(schematic, devices, reference_pads):
+def collect(schematic, devices, reference_pads, *, disagreements=None):
     sheets = schematic.findall("sheets/sheet")
     require(len(sheets) == 1, "single sheet only")
     sheet = sheets[0]
@@ -169,7 +185,19 @@ def collect(schematic, devices, reference_pads):
                 wires.append((a, b))
             marks = set(map(xy, segment.findall("junction")))
             segments.append((name, indices, pins, entries, marks))
-    require(observed == reference_pads, "schematic pad assignments disagree with board")
+    if disagreements is None:
+        require(
+            observed == reference_pads, "schematic pad assignments disagree with board"
+        )
+    else:
+        require(
+            observed.keys() == reference_pads.keys(), "pad inventory differs from board"
+        )
+        disagreements.extend(
+            dict(terminal=pad, board=reference_pads[pad], schematic=observed[pad])
+            for pad in sorted(observed)
+            if observed[pad] != reference_pads[pad]
+        )
     return wires, segments, set(points.values())
 
 
@@ -214,10 +242,23 @@ def pairs(assignments):
 
 
 def inspect_sheet(data, devices, pads):
+    return _inspect(data, devices, pads, disagreements=None)
+
+
+def diagnose_sheet(data, devices, pads):
+    """Read-only evidence. Never pass discrepant assignments to the repair planner."""
+    disagreements = []
+    proof = _inspect(data, devices, pads, disagreements=disagreements)[0]
+    return dict(proof, assignments=disagreements)
+
+
+def _inspect(data, devices, pads, *, disagreements):
     # Only use the pinned project XML and local controlled variants. No DTD expansion.
     require(b"<!ENTITY" not in data and b"<![CDATA" not in data, "unexpected XML")
     scheme = ET.fromstring(data).find("drawing/schematic")
-    wires, segments, points = collect(scheme, devices, pads)
+    wires, segments, points = collect(
+        scheme, devices, pads, disagreements=disagreements
+    )
     pin_map, _, supply = ports(scheme, scheme.find("sheets/sheet"), devices)
     observed = {}
     faults = []

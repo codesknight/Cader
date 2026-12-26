@@ -1854,3 +1854,12 @@ P3.45 追加实机 `pnpm live-smoke --engineering` 带 `--authorize-write` 在�
 - 本机证据 `.cader/runs/p347-20261227/` 下的 `node2.log`、`python.log`、`three-cli.log`、`three-cli2.log`、`integrated/`、`proof.log`、`rechecked.log` 和 `compare3.log`。
 
 - `node docs/development/atlas/build.mjs --verify` 通过，51 阶段、333 指标，缺失与告警均为 0。离线页面 36 项检查通过。
+
+## 2026-12-27 · P3.48 · #32
+
+- 1f5b856 首轮按冻结摘要调用 `eagle_holdout.measure`，2/4 张原理图通过。P3.48 用 `uv run --project cader-mcp --locked --group corpus python benchmark/eagle_holdout.py <输入> <报告> --sparkfun` 复测 4/4，185 个分网焊盘，473 对连接符合板图，71/71 组双断线恢复。另用默认组和 `--holdout` 验证 179/179、199/200，原重叠拒绝保留。旧版十张图的 `eagle_campaign.py --sizes 2 3 4 --sample 5` 完成，无错误接受。
+- 同环境 `python benchmark/eagle_disagreements.py <输入> <新报告>` 四图分别为 764、1,022、936、1,005 组，合计 3,727。每组同时有缺失及多余端子对，全部吻合预期，写入许可为零。组合数按跨网焊盘对计，每对选择一个双断线版本，不是所有端点与焊盘变体的笛卡尔积。
+- `pnpm typecheck`、`pnpm test` 2,430 通过。首次 `uv run --project cader-mcp ruff check cader-mcp` 提示测试 XML 行过长，已换行，复跑及 Ruff 格式检查通过。涉及的五份 benchmark 脚本 Ruff 通过。`uv run --project cader-mcp pytest -q cader-mcp/tests` 3,112 通过，换行后单独复验 11 项通过。Python MCP smoke 退出 0。无模型与 AutoCAD 调用。
+- 本机证据复用 `.cader/runs/p347-20261227/` 下的 `holdout/`、`first.log`、`dup.log`、`sparkfun.json` 和 `disagree.jsonl`。
+
+- `node docs/development/atlas/build.mjs --verify` 核验 52 个阶段、339 项指标，缺失与告警 0，离线交互 36 项通过。

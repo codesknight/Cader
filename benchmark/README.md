@@ -167,3 +167,25 @@ uv run --project cader-mcp --locked --group corpus python benchmark/cable_schedu
 ```
 
 可选的外部清册为带表头 `code,start,end` 的 UTF-8 CSV。使用独立资料交付时冻结的 SHA-256。按区分大小写的有向端点比较，标记匹配、反向、错接、额外项及未核到的编号。运行成功只表示报告生成。摘要用于防止文件版本混用，不能验证签名。所有结果仅供核对，禁止将电缆起止文字当作引脚分网。
+
+## SparkFun 跨作者整图回放
+
+四套设计来自 SparkFun Electronics，硬件按各仓库的 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 发布。以固定版本的 Hardware 目录中同名原理图和板图为输入。将下表的文件放在本地根目录对应的子目录。输入摘要在 [eagle_holdout.py](eagle_holdout.py) 中锁定。仓库不分发第三方原图。
+
+| 子目录 | 项目与固定版本 | 文件名（分别加 .sch 和 .brd） |
+|---|---|---|
+| tmp102 | [TMP102](https://github.com/sparkfun/Temperature_Sensor_TMP102_Qwiic/tree/24c9eabdab49e98ae49cbbc4b0808b097c4f4112) | SparkFun_TMP102_Qwiic |
+| bme680 | [BME680](https://github.com/sparkfun/SparkFun_Environmental_Sensor_Breakout_BME680/tree/ff6f1f269c195a209b036d0325c8b94deaeae1ab) | Qwiic Environmental BME680 |
+| tmp117 | [TMP117](https://github.com/sparkfun/SparkFun_High_Precision_Temperature_Sensor_TMP117_Qwiic/tree/aa763eaee71d9245e5c31daa6883f6f5c6186f16) | Sparkfun_TMP117_Qwiic |
+| q280 | [BME280](https://github.com/sparkfun/Qwiic_Atmospheric_Sensor_Breakout_BME280/tree/14709d3629313938035690e38a8976b03e06c1bb) | Qwiic_Atmospheric_Sensor |
+
+```powershell
+$d = ".cader/runs/sparkfun"
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_holdout.py "$d" "$d/first-replay.json" --sparkfun
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_disagreements.py "$d" "$d/conflicts.jsonl"
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_campaign.py --sparkfun "$d" "$d/multiple.jsonl" --sizes 2 3 4 5 6 --all
+```
+
+输出须为新文件。完整枚举可能耗时数小时。选择 `--sample 5` 可在每张图每档规模抽取最多五组。库名和 URN 共同定位器件定义，不在本地库和托管库之间猜测。只有板上单独出现、无电气连接且全部图形都在 21 或 22 层的纯丝印才允许列作图形排除，排除项保留在报告。器件数是与板图匹配的条目数，含机械或装饰性项目。
+
+`eagle_disagreements.py` 穷举每张板上分属不同网络的焊盘对，在板级参考副本中对调两者所属网络，并循环选取原理图同网双缺口。只读诊断核对归属差异、断开分量、漏接和误接的端子对。修复入口仍须拒绝整批。该试验模拟资料冲突，不断言哪一份资料正确。既不代表现场自然故障，也没有独立签认。

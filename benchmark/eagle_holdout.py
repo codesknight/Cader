@@ -5,7 +5,16 @@ import json
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from walrus_sheet import index, inspect_sheet, pair_matrix, read, require, sha
+from walrus_sheet import (
+    index,
+    inspect_sheet,
+    library_index,
+    pair_matrix,
+    read,
+    require,
+    resolve_library,
+    sha,
+)
 
 # Public project commit IDs and licensing are in README.md. PCB elements, not a signed BOM.
 HOLDOUT = {
@@ -50,12 +59,31 @@ CASES = {
 }
 
 
+SPARKFUN = {
+    "tmp102/SparkFun_TMP102_Qwiic": (
+        "b626acdabc45193f6e4d06f20a42e3d62a1fcddbffb77cc1684f1728c586a7a9",
+        "62d86e624fba48aeedb17dce8b57f65e84a6908773b3ea27cef41e6fa26fee1c",
+    ),
+    "bme680/Qwiic Environmental BME680": (
+        "64699278216b2388c8fa6c35de73d295a28ba7a94403100a711e6ef61967808f",
+        "d498f766479410a327810df5c45b59f029b97ffcae867a421191dd48abf1dcf5",
+    ),
+    "tmp117/Sparkfun_TMP117_Qwiic": (
+        "5e3cf56fdfcc25a93e8df168ca9120950517c5294b5f28dfadacdc029c0724b5",
+        "9196c5492020bb2594d0c5d9a7b672514d58f515563dcc4f2a4b9c7ab03ebce3",
+    ),
+    "q280/Qwiic_Atmospheric_Sensor": (
+        "fc70cffeee1624bff6d2c877abede0673397b48d2da60f98ee96b59185dad630",
+        "4b34fb80307cfd8d4008901a69409346b4d8c301a6afd522ce289ca682187e7c",
+    ),
+}
+
+
 def reference(board):
     pcb = ET.fromstring(board).find("drawing/board")
+    libraries = library_index(pcb)
     packages = {
-        (lib, name): package
-        for lib, library in index(pcb.findall("libraries/library")).items()
-        for name, package in index(library.findall("packages/package")).items()
+        lib: index(lib.findall("packages/package")) for lib in libraries.values()
     }
     devices = {
         name: dict(Package=e.attrib["package"], Value=e.attrib["value"])
@@ -70,11 +98,16 @@ def reference(board):
     require(devices and pads, "empty board")
     graphics = []
     for name, e in index(pcb.findall("elements/element")).items():
-        pkg = packages[e.attrib["library"], e.attrib["package"]]
-        if not e.get("value") and all(
-            item.tag
-            in {"description", "wire", "text", "rectangle", "polygon", "circle"}
-            for item in pkg
+        lib = resolve_library(libraries, e)
+        pkg = packages[lib][e.attrib["package"]]
+        shapes = [item for item in pkg if item.tag != "description"]
+        # Named artwork may carry a value. Never discard pads or an electrical layer.
+        silk = bool(shapes) and all(
+            item.get("layer") in ("21", "22") for item in shapes
+        )
+        if silk and all(
+            item.tag in {"wire", "text", "rectangle", "polygon", "circle"}
+            for item in shapes
         ):
             require(not any(k[0] == name for k in pads), "connected graphic")
             graphics.append(name)
@@ -122,9 +155,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("report", type=Path)
-    parser.add_argument("--holdout", action="store_true")
+    batch = parser.add_mutually_exclusive_group()
+    batch.add_argument("--holdout", action="store_true")
+    batch.add_argument("--sparkfun", action="store_true")
     args = parser.parse_args()
-    results = measure(args.source, HOLDOUT if args.holdout else CASES)
+    cases = SPARKFUN if args.sparkfun else HOLDOUT if args.holdout else CASES
+    results = measure(args.source, cases)
     with args.report.open("x", encoding="utf-8") as out:
         json.dump(results, out, indent=2)
     for name, row in results.items():
