@@ -1717,3 +1717,10 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - 本机隔离无头 Chrome 运行 `.cader/runs/atlas-20261226/check-ui.mjs shot`，首轮 24 项、扩展后 33 项通过。含 9 个栏目、关键词、中文专题、空结果、按行精确查找、50 图复开和 16 版本明细。已查看首页截图。
 - 使用同级 `print.mjs` 打印 [简报](atlas/brief.html)，`pdfinfo` 核实 8 张 A4，`pdftoppm` 逐页渲染检查。第四页原底部留白不足，重新排版后各页内容与页脚最少相距 40 个浏览器像素。MiKTeX 的 `pdftotext` 曾提示本机临时数据库更名权限失败，改用 pdfplumber 核实中文、数据和 8 个页码。解析时有字体边框提示，渲染逐页可读。
 - `pnpm typecheck` 和 `pnpm test` 通过 2,420 项。仓库变更限于开发文档和静态报告生成器，未更改 Harness、Python、产品命令或协议。此轮无付费工程模型、真实绘图或上游应用验收。
+
+### 2026-12-26 · P3.30 [#32](https://github.com/codesknight/Cader/issues/32) 同源 DXF 目标图与独立网表
+
+- `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 通过。格式检查覆盖 416 个文件。`uv run --project cader-mcp pytest -q cader-mcp/tests` 通过 2,802 项。
+- `.cader/corpus-env/Scripts/python.exe -m pytest -q cader-mcp/tests/test_native_netcheck.py cader-mcp/tests/test_native_connections.py` 使用 ezdxf 1.4.4，通过 58 项，含 8 项新增测试。[故障分项](atlas/06-engineering.md)。原始输出在 `.cader/runs/p330-20261226/`。
+- `pnpm typecheck` 通过。受限环境首次 `pnpm test` 2,337 通过、83 失败，含硬链接 EPERM。另在普通环境复核。未调用模型服务、真实 CAD、完整 DSH app 或训练。
+- 普通本机环境使用 Node 24.9.0 与 pnpm 11.28.5 复跑 `pnpm typecheck` 和 `pnpm test`，类型检查通过，2,420 项测试通过，0 失败、0 跳过。原始记录为 `typecheck-local.log` 和 `node-local.log`。

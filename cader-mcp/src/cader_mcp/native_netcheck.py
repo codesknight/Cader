@@ -1,4 +1,4 @@
-"""Independent named terminal lists for checking a text-only DXF revision.
+"""Independent named terminal lists for checking native DXF revisions.
 
 The CSV is supplied by the caller, never derived from either drawing. Both
 drawings must agree with it. A second check compares conductor geometry even
@@ -9,7 +9,9 @@ import csv
 import hashlib
 import io
 from collections import Counter, defaultdict
+from pathlib import Path
 
+from .corpus_audit import digest
 from .native_connections import verify_connections
 
 
@@ -127,4 +129,78 @@ def check_text_revision(
         "devices_unchanged": devices_unchanged,
         "wires_removed": (a - b).total(),
         "wires_added": (b - a).total(),
+    }
+
+
+def check_engineering_target(
+    target: Path,
+    candidate: Path,
+    *,
+    target_sha256: str,
+    terminal_csv: bytes,
+    expected_sha256: str,
+    wire_layers: list[str],
+    block_ports: dict[str, dict[str, list[float]]],
+    reference_attribute: str,
+    junctions: list[list[float]] | None = None,
+    tolerance: float = 1e-6,
+):
+    """Read-only comparison against a frozen, independently prepared desired DXF.
+
+    The target includes intended changes. Both files must share entity handles.
+    Exact native fidelity and named electrical connectivity are separate checks.
+    A pass covers neither plotted appearance nor a released DWG.
+    """
+    import ezdxf
+
+    from .native_benchmark import compare, snapshot
+    from .native_dxf import _fingerprint
+
+    if target.samefile(candidate):
+        raise ValueError("separate target and candidate required")
+    if digest(target) != target_sha256:
+        raise ValueError("target changed")
+    candidate_sha256 = digest(candidate)
+    expected = ezdxf.readfile(target)
+    actual = ezdxf.readfile(candidate)
+    if digest(target) != target_sha256 or digest(candidate) != candidate_sha256:
+        raise ValueError("drawing changed during read")
+
+    # A geometric junction in the benchmark is not proof of electrical contact.
+    counts = compare(snapshot(expected), snapshot(actual), defaults=Counter())
+    network = check_text_revision(
+        expected,
+        actual,
+        terminal_csv=terminal_csv,
+        expected_sha256=expected_sha256,
+        wire_layers=wire_layers,
+        block_ports=block_ports,
+        reference_attribute=reference_attribute,
+        junctions=junctions,
+        tolerance=tolerance,
+    )
+    checks = {
+        "entity_inventory": counts["retained"] == counts["entities"] and not counts["new_entities"],
+        "text": counts.get("texts", 0) == counts.get("same_texts", 0)
+        and counts.get("texts", 0) == counts.get("same_text_styles", 0),
+        "geometry": counts.get("geometry", 0) == counts.get("same_geometry", 0)
+        and counts.get("shapes", 0) == counts.get("same_shapes", 0),
+        "blocks": counts["blocks"] == counts["same_blocks"]
+        and not counts["new_blocks"]
+        and counts.get("links", 0) == counts.get("same_links", 0),
+        "native_fingerprint": _fingerprint(expected) == _fingerprint(actual),
+        "target_network": network["before"]["passed"],
+        "candidate_network": network["after"]["passed"],
+        "conductors": not (network["wires_removed"] or network["wires_added"]),
+        "devices": network["ports_unchanged"] and network["devices_unchanged"],
+    }
+    return {
+        "scope": "same-handle-dxf-target-and-explicit-ports",
+        "target_sha256": target_sha256,
+        "candidate_sha256": candidate_sha256,
+        "checks": checks,
+        "counts": counts,
+        "network": network,
+        "passed": all(checks.values()) and network["passed"],
+        "engineering_verified": False,
     }

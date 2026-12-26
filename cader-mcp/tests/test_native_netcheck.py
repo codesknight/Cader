@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from cader_mcp.native_netcheck import check_text_revision, terminal_groups
+from cader_mcp.native_netcheck import check_engineering_target, check_text_revision, terminal_groups
 
 CSV = b"net,device,pin\nTOP,L1,A\nTOP,R1,A\nBOT,L1,B\nBOT,R1,B\n"
 
@@ -160,3 +160,86 @@ def test_designator_typo_cannot_appear_as_a_safe_text_change(pair):
         "missing_port",
         "unlabelled_port",
     }
+
+
+def evaluate_target(target, candidate, csv=CSV, **overrides):
+    params = dict(
+        target_sha256=signature(target.read_bytes()),
+        terminal_csv=csv,
+        expected_sha256=signature(csv),
+        wire_layers=["WIRE"],
+        reference_attribute="REFDES",
+        block_ports={"SOURCE": {"A": [0, 5], "B": [0, 0]}},
+    )
+    result = check_engineering_target(target, candidate, **(params | overrides))
+    json.dumps(result, allow_nan=False)
+    return result
+
+
+def test_joint_check_requires_two_files_and_independent_frozen_truth(tmp_path, pair):
+    target = tmp_path / "b.dxf"
+    candidate = tmp_path / "actual.dxf"
+    pair[1].saveas(candidate)
+    before = [p.read_bytes() for p in (target, candidate)]
+    result = evaluate_target(target, candidate)
+    assert result["passed"] and all(result["checks"].values())
+    assert not result["engineering_verified"]
+    assert result["candidate_sha256"] == signature(before[1])
+    wrong = CSV.replace(b"BOT,L1,B", b"TOP,L1,B")
+    result = evaluate_target(target, candidate, wrong)
+    assert not result["passed"] and result["checks"]["native_fingerprint"]
+    assert not result["checks"]["target_network"] and not result["checks"]["candidate_network"]
+    with pytest.raises(ValueError, match="separate"):
+        evaluate_target(target, target)
+    with pytest.raises(ValueError, match="target changed"):
+        evaluate_target(target, candidate, target_sha256="0" * 64)
+    with pytest.raises(ValueError, match="terminal list changed"):
+        evaluate_target(target, candidate, expected_sha256=signature(wrong))
+    assert before == [p.read_bytes() for p in (target, candidate)]
+
+
+@pytest.mark.parametrize(
+    "mutation,failed",
+    [
+        ("label", "text"),
+        ("symbol", "blocks"),
+        ("detour", "geometry"),
+        ("short", "candidate_network"),
+        ("gap", "candidate_network"),
+        ("extra", "entity_inventory"),
+        ("layer", "native_fingerprint"),
+    ],
+)
+def test_joint_check_blocks_single_faults_even_when_other_metrics_pass(
+    tmp_path, pair, mutation, failed
+):
+    target = tmp_path / "b.dxf"
+    candidate = tmp_path / "actual.dxf"
+    doc = pair[1]
+    ms = doc.modelspace()
+    if mutation == "label":
+        ms.query("TEXT").first.dxf.text = "L2"
+    elif mutation == "symbol":
+        doc.blocks.get("SOURCE").query("LINE").first.dxf.end = (0, 6)
+    elif mutation == "detour":
+        ms.query("LWPOLYLINE").first[1] = (3, -1)
+    elif mutation == "short":
+        ms.add_line((4, 0), (4, 5), dxfattribs={"layer": "WIRE"})
+    elif mutation == "gap":
+        ms.query("LINE").first.dxf.end = (9, 5)
+    elif mutation == "extra":
+        ms.add_circle((3, 8), 2)
+    elif mutation == "layer":
+        doc.layers.get("NOTE").off()
+    doc.saveas(candidate)
+    result = evaluate_target(target, candidate)
+    checks = result["checks"]
+    assert not result["passed"] and not checks[failed] and checks["target_network"]
+    assert checks["text"] == (mutation != "label")
+    assert checks["candidate_network"] == (mutation not in ("short", "gap"))
+    if mutation == "short":
+        assert result["network"]["after"]["false_pair_count"] == 4
+    if mutation == "gap":
+        assert result["network"]["after"]["missed_pair_count"] == 1
+    if mutation == "detour":
+        assert not checks["conductors"]
