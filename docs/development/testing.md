@@ -1702,3 +1702,10 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - [#56](https://github.com/codesknight/Cader/issues/56) · `pnpm typecheck`、`pnpm test`（2,420 项）、`pnpm smoke`、`pnpm cader --help` 通过。
 - `uv run --project cader-mcp --no-sync` 依次执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（416 文件）、`pytest -q cader-mcp/tests`（2,794 项）、`cader-mcp smoke` 通过。精简环境 `uv run --project cader-mcp --locked --offline pytest -q cader-mcp/tests --tb=short` 通过 703 项，跳过 334 项。新增 `test_small_digit_catalog.py` 定向 18 项通过，已加入 CI。
 - [1,000 个字形初测、扰动和同图反例](2026-12-26-p329-digit-catalog.md)分别用 `grade20.py`、`gradeperturb20.py`、`screen20.py` 复算，摘要与封存一致。[2,481,500 对轮廓排重](2026-12-26-p329-font-extension.md)、[旧页逐行复核](2026-12-26-p329-dense-audit.md)及[工程来源审计](2026-12-26-p329-project-audit.md)各自独立复验。此轮未新增 OCR、真实 AutoCAD、外部模型或完整 DSH 交付。
+
+### P3.29 收尾复验 · [#56](https://github.com/codesknight/Cader/issues/56)
+
+- Windows，Node 24.9.0、pnpm 11.28.5、Python 3.11.15、uv 0.11.15。针对已推送的 [9cbec96](https://github.com/codesknight/Cader/commit/9cbec968fb0c71758be37220b06d071c4831a463)，受限进程首次 `pnpm test` 通过 2,337 项，失败 83 项，包含硬链接和符号链接的 `EPERM`。本机普通权限原样复跑 `pnpm typecheck`、`pnpm test`（2,420/2,420）、`pnpm smoke`、`pnpm cader --help` 全部通过。组件 smoke 明确未执行真实模型、真实 CAD 或完整 DSH 应用。
+- `uv run --project cader-mcp --no-sync` 下的 `ruff check cader-mcp`、`ruff format --check cader-mcp`（416 文件）、`pytest -q cader-mcp/tests`（2,794 项）和 `cader-mcp smoke` 复跑通过。精简环境 `uv run --project cader-mcp --locked --offline pytest -q cader-mcp/tests --tb=short` 通过 703 项，跳过 334 项。
+- 私有目录 `.cader/runs/p329-20261226/closeout/` 的 `receipts.py` 比对原图、批次、实印、DWG、试写副本与模型记录，9 份均一致，摘要前缀 `ae27e125aead`。`evidence.py` 按 [29 行封存数据](2026-12-26-p329-dense-audit.md)复算两路内容及位置，从早已保存的复开 PDF 提取打印页面，日常主图 PNG 与历史输出逐字节一致。本机对照 HTML 摘要前缀 `9bc151be2486`。
+- `review-check.py` 最初在沙箱因 Chrome 启动管道失败中止，改用独立本机配置后首次获取 DOM 早于图片解码。等解码完成后，6 个筛选分别为 29、10、12、19、10、3 行，三份视图共 87 处均显示墨迹，逐行跳转、前后循环、空格显示和倍率切换均通过。图像只在本机查看，不随仓库分发。
