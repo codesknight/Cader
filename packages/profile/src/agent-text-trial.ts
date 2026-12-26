@@ -81,6 +81,9 @@ const noteChecks=z.strictObject({
     index:count.max(159),spaces_after_marker:z.number().int().min(0).max(12).nullable(),
     geometry:geometryCheck.optional(),triplet:tripletCheck.optional(),
     identifier_review:z.strictObject({at:count.max(63),peer:count.max(159)}).optional(),
+    leader_review:z.strictObject({
+      at:z.literal(0),first:count.max(159),second:count.max(159),protected:z.boolean(),
+    }).optional(),
     review_only:z.literal(true),content_disagreement:z.boolean(),identifier_disagreement:z.boolean(),
   })).min(1).max(160),
 });
@@ -345,12 +348,64 @@ function verifyIdentifierPositions(checks:z.infer<typeof noteChecks>['checks'],o
   if(!conflict)throw Error('TRIAL_IDENTIFIER_CONFLICT');
 }
 
+// A slanted stroke can also be a true identifier. The Python image check
+// supplies positions only. Rebuild the eligible pool from unchanged readings.
+function verifyLeaders(checks:z.infer<typeof noteChecks>['checks'],observations:unknown[]){
+  const active=checks.filter(c=>c.leader_review);
+  if(!active.length)return;
+  // ASCII Po from CPython unicodedata.category and the same punctuation
+  // subset as _LEADER_PREFIX in agent_note_spacing.py.
+  const prefixes=new Set(Array.from("!\"#%&'*,./:;?@\\，。；：、！？0123456789"));
+  const plain=(text:string)=>/^[\u3400-\u4dbf\u4e00-\u9fff]{4,12}$/u.test(text)&&
+    !numericHan({grayscale:[text,1]});
+  const pool=checks.flatMap((check,index)=>{
+    const row=noteRow.parse(observations[index]);
+    const width=row.interval[2]!-row.interval[0]!,height=row.interval[3]!-row.interval[1]!;
+    if(row.kind!=='callout'||width<32||width>384||height<12||height>28||
+       row.box[0]!>=row.box[2]!||row.box[1]!>=row.box[3]!)return [];
+    const {deskew}=z.object({deskew:z.number()}).parse(observations[index]);
+    const [text,score]=row.grayscale;
+    return [{row,index,check,deskew,text,score}];
+  });
+  type Label=typeof pool[number];
+  const overlap=(a:number[],b:number[])=>[0,1].every(k=>
+    Math.min(a[k+2]!,b[k+2]!)>Math.max(a[k]!,b[k]!));
+  const distinct=(a:Label,b:Label)=>Math.abs(a.deskew-b.deskew)<=2&&!overlap(a.row.box,b.row.box)&&
+    (a.deskew!==b.deskew||a.row.frame.some((n,k)=>n!==b.row.frame[k])||!overlap(a.row.interval,b.row.interval));
+  const unmodified=(c:Label['check'])=>!c.geometry&&!c.triplet&&!c.identifier_review&&c.spaces_after_marker===null;
+  const witnesses=pool.filter(z=>z.score>=.95&&plain(z.text));
+  let candidates=0,links=0,verified=0;
+  for(const a of pool){
+    const {row,check,text,score}=a;
+    const [other,confidence]=row.binary;
+    const prefix=text[0]??'',body=text.slice(1);
+    const digit=/^[0-9]$/u.test(prefix);
+    if(!prefixes.has(prefix)||score<.80||confidence<.60||body.length!==other.length||
+       !plain(body)||!plain(other)||digit&&body!==other)continue;
+    const options=witnesses.filter(z=>z.text.length===body.length&&distinct(a,z));
+    const same=options.filter(z=>z.text===body);
+    if(same.length<2)continue;
+    links+=options.length;
+    if(++candidates>8||links>64||options.length>12)throw Error('TRIAL_LEADER_LIMIT');
+    const hint=check.leader_review;
+    if(!hint)continue;
+    const first=same.find(z=>z.index===hint.first),second=same.find(z=>z.index===hint.second);
+    if(!first||!second||hint.first>=hint.second||!distinct(first,second)||!unmodified(check)||
+       hint.protected!==digit||check.identifier_disagreement!==digit||
+       check.content_disagreement!==(digit||body!==other)||
+       [first,second].some(z=>!unmodified(z.check)||z.check.leader_review||z.check.identifier_disagreement))
+      throw Error('TRIAL_LEADER_REFERENCES');
+    verified++;
+  }
+  if(verified!==active.length)throw Error('TRIAL_LEADER_UNBOUND');
+}
+
 /** Rebind local hints to the exact original readings without exporting their strings. */
 function verifyNotes(raw:unknown,source:string,expected:string|undefined,pinned:boolean){
   const packet=z.object({inclined_notes:noteChecks.optional()}).parse(raw);
   const notes=packet.inclined_notes;
   if(pinned!==(notes?.schema==='cader.inclined-notes.v2')||
-      Boolean(notes?.checks.some(check=>check.geometry||check.identifier_review))!==pinned)
+      Boolean(notes?.checks.some(check=>check.geometry||check.identifier_review||check.leader_review))!==pinned)
     throw Error('TRIAL_NOTES_VERSION');
   if(!notes&&!expected)return;
   if(!notes||notes.bindings_sha256!==expected)throw Error('TRIAL_NOTES_UNBOUND');
@@ -361,6 +416,7 @@ function verifyNotes(raw:unknown,source:string,expected:string|undefined,pinned:
   verifyDashPairs(notes.checks,rows);
   verifyHanPairs(notes.checks,rows);
   verifyIdentifierPositions(notes.checks,rows);
+  verifyLeaders(notes.checks,rows);
   const used=new Set<number>();
   const bound=notes.checks.map((check,i)=>{
     const row=noteRow.parse(rows[i]);
@@ -383,6 +439,10 @@ function verifyNotes(raw:unknown,source:string,expected:string|undefined,pinned:
     }
     if(check.identifier_review){
       entry.push(['identifier_review',check.identifier_review.at,check.identifier_review.peer]);
+    }
+    if(check.leader_review){
+      const {at,first,second,protected:isProtected}=check.leader_review;
+      entry.push(['leader_review',at,first,second,isProtected]);
     }
     return entry;
   });

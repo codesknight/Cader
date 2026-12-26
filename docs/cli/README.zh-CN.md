@@ -20,6 +20,8 @@ v2 的可选 `triplet` 标记提示同图三处短标注的一个汉字存在分
 
 可选的 `identifier_review` 提示两段相近说明里有一处字母与数字需要核对。例如 `at` 为 12、`peer` 为 3 时，查看当前行灰度原文的第 13 个字，再按 `inclined_notes.checks[3].identifier_review.at` 查找 `oblique_rows[3]` 灰度原文里的对应字位。两处均按原文的 Unicode 码点从零计数，先前的标点建议不计入，两个位置可能不同。请分别核对两处原图，设备编号本来就可能不同。此项只在本机定位分歧，不指定正确值，不增加 OCR 调用，不修改任何编号。
 
+当出现 `leader_review` 时，请核对短标注的第一个字符。接入横线的斜笔画可能被读成标点或数字。`at` 固定为 0。例如 `first` 为 2、`second` 为 5 时，对照原图查看 `oblique_rows[2]` 和 `oblique_rows[5]` 的对应区域。这两处有相同的正文，当前标注仍可能确实带有前缀。`protected` 为 `true` 表示首位是受保护的数字，需要人工核实。此项不删字，不建议替换值，也不增加 OCR 调用。
+
 如还有空余名额，会补查实际墨迹高度为 20–21 像素的区域，上限 96 个。工程摘要的 `tall_candidates` 和对话回执的 `review_only.tall` 单列计数，详情见 `tall_rows`。这些补充候选不进入试写，也不占用原有正交窗口的名额。
 
 剩余名额还可用于复核疑似断开的编号、跨方向数字及同图重复短码。稀疏页面有明显倾斜长线时，系统在长线附近校正约 5°–20° 的局部图块，分离导线后复读中文短标签。结果仅供检查，主识别列表不变。适合先用 `pnpm cader drawing --input "sheet.png" --permissions workspace-write --small-text` 查看。

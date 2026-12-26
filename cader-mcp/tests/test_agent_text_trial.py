@@ -319,6 +319,237 @@ def test_identifier_review_contains_only_bound_positions(notes_case, monkeypatch
     assert result["note_v2_sha256"] == digest(case.output / "review-only.json")
 
 
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "none",
+        "punctuation",
+        "prefix",
+        "same-body",
+        "empty",
+        "no-evidence",
+        "prior",
+        "busy",
+        "low",
+        "different",
+        "changed",
+        "other-number",
+        "foreign-mark",
+        "near",
+        "identical",
+        "offset",
+        "decision",
+        "choice",
+        "duplicate",
+        "first",
+        "index",
+        "negative",
+        "swapped",
+        "self",
+        "protected",
+        "integer",
+        "label",
+        "shape",
+        "digest",
+        "source",
+        "packet",
+        "budget",
+        "read",
+        "promote",
+        "delivery",
+        "missing",
+        "binding",
+        "version",
+        "checked",
+        "overlap",
+        "third",
+        "mutate-flags",
+        "bool",
+        "order",
+    ],
+)
+def test_leader_trial_reports_only_protected_or_punctuation_positions(
+    notes_case, monkeypatch, fault
+):
+    case = notes_case
+    package = trial.agent_note_spacing
+    word = "断路器接线"
+    prefix = {"punctuation": "，", "prefix": "\\", "same-body": "/", "foreign-mark": "•"}.get(
+        fault, "1"
+    )
+    protected = prefix.isdigit()
+    frames, rows = [], []
+    for i in range(4):
+        bounds = [0, i * 40, 94, i * 40 + 16]
+        if fault == "overlap" and i == 2:
+            bounds = [0, 44, 94, 60]
+        frame = dict(
+            kind="callout",
+            review_only=True,
+            deskew=1,
+            rotation=359,
+            box=bounds,
+            interval=bounds,
+            frame=[0, 0, 128, 160],
+        )
+        frames.append(frame)
+        text = prefix + word if i == 0 else "断路器连线" if i == 3 else word
+        other = (
+            "断路器连线" if not i and fault in ("punctuation", "different") else text if i else word
+        )
+        if i == 2 and fault == "other-number":
+            other = "8" + word
+        rows.append(
+            dict(
+                frame,
+                grayscale=[text, 0.87 if not i else 0.94 if i == 2 and fault == "low" else 0.99],
+                binary=[other, 0.75],
+            )
+        )
+    case.review.update(oblique_rows=rows, size=[128, 160])
+    if fault == "empty":
+        case.added = case.checks["added"] = 0
+    monkeypatch.setattr(
+        package.route.full, "_page", lambda *_: (SimpleNamespace(shape=(160, 128)), frames)
+    )
+    monkeypatch.setattr(
+        package.route.full, "_crops", lambda *_: [MagicMock(shape=(26, 104)) for _ in rows]
+    )
+    if fault in ("prior", "changed"):
+        changed = rows[0 if fault == "prior" else 1]
+        monkeypatch.setattr(
+            package.route,
+            "_layout",
+            lambda r, *_: r["grayscale"][0] + (" " if r == changed else ""),
+        )
+    if fault == "busy":
+        previous = package._geometry
+
+        def busy(*args, **kwargs):
+            geometry, triplets, positions = previous(*args, **kwargs)
+            geometry[1] = dict(reason="left_bar", at=0, reference=2)
+            return geometry, triplets, positions
+
+        monkeypatch.setattr(package, "_geometry", busy)
+
+    def compare(*_):
+        if fault in ("low", "different", "foreign-mark"):
+            pytest.fail("no comparison without the original references")
+        if fault == "no-evidence":
+            return []
+        return [dict(index=0, at=0, first=1, second=2, protected=protected)]
+
+    monkeypatch.setattr(package.leader, "_stable", compare)
+    original = package.leader.review
+
+    def tamper(*args, **kwargs):
+        data = original(*args, **kwargs)
+        if fault == "no-evidence":
+            return data
+        marks = data["flags"]
+        hint = marks[0]
+        if fault == "offset":
+            hint["at"] = 1
+        if fault == "decision":
+            hint["text"] = word
+        if fault == "choice":
+            hint["choice"] = 0
+        if fault == "duplicate":
+            marks.append(hint)
+        if fault == "first":
+            hint["first"] = True
+        if fault == "index":
+            hint["index"] = False
+        if fault == "negative":
+            hint["index"] = -1
+        if fault == "swapped":
+            hint.update(first=2, second=1)
+        if fault == "self":
+            hint["first"] = 0
+        if fault == "protected":
+            hint["protected"] = False
+        if fault == "integer":
+            hint["protected"] = 1
+        if fault == "label":
+            hint["second"] = 3
+        if fault == "shape":
+            data["flags"] = {}
+        if fault == "near":
+            hint["second"] = None
+        if fault == "identical":
+            hint["second"] = 1
+        if fault == "source":
+            data["source_sha256"] = "0" * 64
+        if fault == "packet":
+            data["packet_sha256"] = "1" * 64
+        if fault == "budget":
+            data["total_attempts"] = 1439
+        if fault == "read":
+            data["attempts"] = 1
+        if fault == "promote":
+            data["review_only"] = False
+        if fault == "delivery":
+            data["delivery"] = True
+        if fault == "missing":
+            del hint["protected"]
+        if fault == "binding":
+            data["packet_sha256"] = None
+        if fault == "version":
+            data["schema"] = "other"
+        if fault == "checked":
+            data["checked"] = 3
+        if fault == "third":
+            hint["second"] = 99
+        if fault == "mutate-flags":
+            data["flags"] = None
+        if fault == "bool":
+            hint["at"] = False
+        if fault == "order":
+            marks.reverse()
+            marks.append(dict(hint, index=4))
+        data["flags_sha256"] = (
+            "0" * 64 if fault == "digest" else package.adapt.digest(data["flags"])
+        )
+        return data
+
+    monkeypatch.setattr(package.leader, "review", tamper)
+    before = package.adapt.digest(case.review)
+    result = case.run()
+    assert package.adapt.digest(case.review) == before
+    retained = fault in ("none", "empty", "punctuation", "prefix", "same-body")
+    omitted = fault in (
+        "no-evidence",
+        "prior",
+        "busy",
+        "changed",
+        "low",
+        "different",
+        "other-number",
+        "foreign-mark",
+    )
+    if not retained and not omitted:
+        assert result["status"] == "held" and case.replays == case.verified == 0
+        return
+    assert result["status"] == ("empty" if fault == "empty" else "ready")
+    assert case.replays == case.verified == 1
+    packet = read(case.output / "review-only.json")
+    notes = packet["inclined_notes"]
+    assert packet["oblique_rows"] == rows and packet["review_attempts"] == 1440
+    assert word not in json.dumps(notes, ensure_ascii=False)
+    assert notes["review_only"] and not notes["delivery"] and notes["additional_attempts"] == 0
+    marks = [z for z in notes["checks"] if "leader_review" in z]
+    if omitted:
+        assert not marks
+        if fault != "busy":
+            assert notes["schema"] == "cader.inclined-notes.v1" and "note_v2_sha256" not in result
+        return
+    assert notes["schema"] == "cader.inclined-notes.v2"
+    assert result["note_v2_sha256"] == digest(case.output / "review-only.json")
+    assert marks == [notes["checks"][0]]
+    assert marks[0]["leader_review"] == dict(at=0, first=1, second=2, protected=protected)
+    assert marks[0]["identifier_disagreement"] is protected
+
+
 @pytest.fixture
 def geometry_case(notes_case, monkeypatch):
     """Mock only the offline stroke detector, which has its own pixel-level tests."""

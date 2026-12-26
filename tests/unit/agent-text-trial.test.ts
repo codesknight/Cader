@@ -285,6 +285,86 @@ for(const fault of ['none','empty','no-pin','old-pin','v1','self','half','third'
   });
 }
 
+for(const fault of ['none','empty','slash','punctuation','same-body','both','v1','no-pin','unbound','old-link',
+    'drop','offset','choice','promote','attempt','text','self','reverse','same','peer-bad','missing',
+    'peer-score','score','binary-score','digit','symbol','foreign','funds','other-number','weak-peer',
+    'id','content','zero','moving','class','width','height','angle','frame','overlap','donors','reader',
+    'blank','binary','other','column','duplicate','bounds','prior','observer','observed-id','no-height',
+    'unrelated','heavy','many','total','pair-hash','target-id','alias']){
+  test('slanted line position preserves prefix and both witnesses: '+fault,async()=>{
+    const valid=['none','empty','slash','punctuation','same-body','both'].includes(fault);
+    const added=fault==='empty'?0:1;
+    const report=await runVectorRedraw(root,await input(),undefined,batch,async({dir,source})=>{
+      if(added)await candidate(dir);
+      const legacy=fault==='v1';
+      const schema=legacy?'cader.inclined-notes.v1':'cader.inclined-notes.v2';
+      const word=fault==='funds'?'断路器壹线':'断路器接线';
+      const prefix=fault==='slash'?'\\':fault==='punctuation'?'，':fault==='same-body'?'/':
+        fault==='symbol'?'+':fault==='foreign'?'•':fault==='other-number'?'５':fault==='blank'?'':'1';
+      const targets=fault==='many'?9:fault==='both'?2:fault==='total'?7:1;
+      const observers=fault==='heavy'?13:fault==='total'?10:2;
+      const rows=Array.from({length:targets+observers},(_,i)=>{
+        const target=i<targets,y=40*i;
+        const rect=[0,y,!i&&fault==='width'?31:94,y+(!i&&fault==='height'?8:16)];
+        const text=target?(i?'2':prefix)+word:
+          i===targets&&fault==='peer-bad'?'断路器连线':word;
+        const other=target?fault==='binary'?text:
+          ['reader','punctuation'].includes(fault)?'断路器连线':word:
+          fault==='weak-peer'?'7'+word:word;
+        return {kind:!i&&fault==='class'?'paragraph':'callout',review_only:true,frame:[0,0,128,800],
+          deskew:!i&&fault==='angle'?4:!i&&fault==='no-height'?undefined:1.5,
+          box:fault==='donors'&&i===2?[0,40,94,56]:!i&&fault==='overlap'?[0,40,94,56]:rect,
+          interval:!i&&fault==='frame'?[0,40,94,56]:rect,
+          grayscale:[text,target?fault==='score'?.79:.86:fault==='peer-score'?.94:.98],
+          binary:[other,fault==='binary-score'?.59:.75]};
+      });
+      const checks=rows.map((row,i)=>{
+        const target=i<targets;
+        const digit=target&&/^[0-9]/u.test(String(row.grayscale[0]));
+        const id=digit||fault==='weak-peer'&&!target;
+        const content=id||target&&row.binary[0]!==word;
+        const hint=target?{at:fault==='offset'?1:fault==='zero'?false:0,
+          first:fault==='self'?0:fault==='reverse'?targets+1:fault==='column'?true:targets,
+          second:fault==='reverse'||fault==='same'?targets:fault==='bounds'?160:fault==='missing'?undefined:
+            fault==='unrelated'?99:targets+1,protected:fault==='id'?!digit:fault==='alias'?1:digit,
+          ...(fault==='choice'?{value:word}:fault==='text'?{text:word}:{})}:undefined;
+        return {index:i,review_only:true,
+          spaces_after_marker:fault==='prior'&&target||fault==='observer'&&!target?1:null,
+          content_disagreement:fault==='content'?false:content,
+          identifier_disagreement:fault==='target-id'?false:fault==='observed-id'&&!target?true:id,
+          leader_review:hint};
+      });
+      const links=rows.map((row,i)=>{
+        const {leader_review:h,spaces_after_marker:s,content_disagreement:c,identifier_disagreement:id}=checks[i]!;
+        const position=h?['leader_review',h.at,h.first,h.second,fault==='pair-hash'?!h.protected:h.protected]:[];
+        return [i,row.kind,row.frame,row.interval,row.box,row.grayscale[0],row.binary[0],s,c,id,
+          ...(legacy?[]:[null]),...(h&&fault!=='old-link'?[position]:[])];
+      });
+      const signature=hash(Buffer.from(JSON.stringify([...(legacy?[]:[schema]),source,1440,links])));
+      if(fault==='drop')delete checks[0]!.leader_review;
+      if(fault==='duplicate')checks[1]!.leader_review=checks[0]!.leader_review;
+      if(fault==='moving')rows[0]!.box=[0,0,104,16];
+      if(fault==='other')rows[0]!.grayscale[0]='2'+word;
+      if(fault==='digit')rows[0]!.grayscale[0]=word;
+      const notes={schema,review_only:true,delivery:fault==='promote',additional_attempts:0,
+        checks,bindings_sha256:signature};
+      await observation(dir,source,added,{oblique_rows:rows,code_rows:[],repeat_rows:[],spaced_rows:[],
+        review_attempts:fault==='attempt'?1441:1440,inclined_notes:notes},fault==='unbound'?undefined:signature);
+      const pin=hash(await readFile(join(dir,'text-trial/review-only.json')));
+      return JSON.stringify({
+        ...(added?ready:{status:'empty',safe:true,added:0,delivery:false}),
+        note_v2_sha256:legacy||fault==='no-pin'?undefined:pin,
+      });
+    });
+    assert.equal(report.text_trial?.status,valid?(added?'ready':'empty'):'held');
+    assert.equal(report.text_trial?.added,valid?added:0);
+    assert.equal(report.artifact,join(report.runDirectory,'native/result.dwg'));
+    assert.equal(report.quality_accepted,false);
+    const receipt=await readFile(join(report.runDirectory,'text-trial-receipt.json'),'utf8');
+    assert.doesNotMatch(receipt+JSON.stringify(report),/leader_review|断路器接线|inclined_notes|note_v2_sha256/);
+  });
+}
+
 for(const fault of ['none','empty','reverse','v1','no-pin','unbound','same','letters','digits',
     'unsupported','prior','self','third','blank','drop-both','drop-one','offset','old-link','text',
     'choice','width','height','angle','overlap','frame','weak','weak-binary','context','ambiguous',

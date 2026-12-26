@@ -13,6 +13,7 @@ from . import small_notes_code as code
 from . import small_notes_dash as dash
 from . import small_notes_geometry as geometry
 from . import small_notes_han as han
+from . import small_notes_leader as leader
 from . import small_notes_review as notes
 from . import small_notes_route as route
 from . import small_notes_triplet as triplet
@@ -245,6 +246,76 @@ def _geometry(raw, packet, source, signature, rows, suggestions, *, with_codes=F
     return result, agreed, positions
 
 
+# ASCII Po from unicodedata.category(chr(i)) == "Po" for i in range(128),
+# plus common full-width punctuation. Kept identical to the TypeScript gate.
+_LEADER_PREFIX = frozenset("!\"#%&'*,./:;?@\\，。；：、！？0123456789")
+
+
+def _leader_positions(raw, packet, source, signature, rows, suggestions, busy):
+    """Check the independent image report. Both witnesses must remain literal."""
+    pool = leader._pool(rows)
+    if not pool or any(rows[i]["grayscale"][0][0] not in _LEADER_PREFIX for i in pool):
+        return {}
+    report = leader.review(raw, packet, expected_sha256=source, packet_sha256=signature)
+    flags = report["flags"]
+    if (
+        report["schema"] != "cader.notes-leader.v1"
+        or report["source_sha256"] != source
+        or report["packet_sha256"] != signature
+        or report["delivery"] is not False
+        or report["review_only"] is not True
+        or type(report["attempts"]) is not int
+        or report["attempts"] != 0
+        or type(report["total_attempts"]) is not int
+        or report["total_attempts"] != packet["review_attempts"]
+        or type(report["checked"]) is not int
+        or report["checked"] != len(rows)
+        or type(flags) is not list
+        or len(flags) > len(pool)
+        or report["flags_sha256"] != adapt.digest(flags)
+        or signature != adapt.digest(packet)
+    ):
+        raise ValueError("unverified leader comparison")
+    approved = {}
+    last = -1
+    for record in flags:
+        if (
+            type(record) is not dict
+            or set(record) != {"index", "at", "first", "second", "protected"}
+            or any(type(record[k]) is not int for k in ("index", "at", "first", "second"))
+        ):
+            raise ValueError("invalid leader offset")
+        i, first, second = record["index"], record["first"], record["second"]
+        if (
+            i <= last
+            or i not in pool
+            or record["at"] != 0
+            or first >= second
+            or first not in pool[i]
+            or second not in pool[i]
+            or not leader._independent(rows[first], rows[second])
+        ):
+            raise ValueError("unbound leader witnesses")
+        last = i
+        text, other = rows[i]["grayscale"][0], rows[i]["binary"][0]
+        protected = text[0].isdigit()
+        if (
+            record["protected"] is not protected
+            or any(rows[j]["grayscale"][0] != text[1:] for j in (first, second))
+            or suggestions[i]["identifier_disagreement"] is not protected
+            or suggestions[i]["content_disagreement"] is not (protected or text[1:] != other)
+        ):
+            raise ValueError("inconsistent leader readings")
+        # Do not override a pre-existing hint or rely on corrected text.
+        if any(
+            j in busy or suggestions[j]["conservative"] != rows[j]["grayscale"][0]
+            for j in (i, first, second)
+        ) or any(suggestions[j]["identifier_disagreement"] for j in (first, second)):
+            continue
+        approved[i] = dict(at=0, first=first, second=second, protected=protected)
+    return approved
+
+
 def evidence(image, packet, source):
     rows = [r for r in packet.get("oblique_rows", []) if r.get("kind") in ("paragraph", "callout")]
     if (
@@ -274,6 +345,15 @@ def evidence(image, packet, source):
         raise ValueError("unverified notes review")
     offers, groups, positions = _geometry(
         raw, packet, source, signature, rows, report["suggestions"], with_codes=True
+    )
+    leaders = _leader_positions(
+        raw,
+        packet,
+        source,
+        signature,
+        rows,
+        report["suggestions"],
+        offers.keys() | groups.keys() | positions.keys(),
     )
     checks = []
     bound = []
@@ -318,7 +398,7 @@ def evidence(image, packet, source):
         )
     schema = "cader.inclined-notes.v1"
     payload = [source, attempts, bound]
-    if offers or positions:
+    if offers or positions or leaders:
         schema = "cader.inclined-notes.v2"
         payload.insert(0, schema)
         for i, link in enumerate(bound):
@@ -335,6 +415,12 @@ def evidence(image, packet, source):
                 pair = positions[i]
                 checks[i]["identifier_review"] = pair
                 link.append(["identifier_review", pair["at"], pair["peer"]])
+            if i in leaders:
+                mark = leaders[i]
+                checks[i]["leader_review"] = mark
+                link.append(
+                    ["leader_review", mark["at"], mark["first"], mark["second"], mark["protected"]]
+                )
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf8")
     return dict(
         schema=schema,
