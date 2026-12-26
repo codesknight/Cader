@@ -1747,3 +1747,12 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - `reopen.py`、`summary.py` 在原图 SHA-256 约束下，检查每个案例的 ZIP 完整性、记录摘要、同一目标、附加变更及撤销后指纹。详见[工程图档案](atlas/06-engineering.md)。仅本机 DXF 注入，未执行真实模型、AutoCAD、DSH 或实际工程网表验收。
 
 - 本机执行 `node docs/development/atlas/build.mjs --verify` 及隔离浏览器 `check-ui.mjs`，37 阶段、257 指标，缺失 0、警告 0，界面 36 项通过。
+
+## 2026-12-26 · P3.34 网表约束修复 [#32](https://github.com/codesknight/Cader/issues/32)
+
+- `pnpm typecheck`、`pnpm test` 通过 2,422 项，`pnpm smoke` 与 `uv run --project cader-mcp cader-mcp smoke` 通过，均为组件检查。执行 `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`，通过 2,876。聚焦语料环境 156 通过、1 个模块跳过，项目环境同组 174 项通过。新增 Python 25 项、Node 2 项。帮助已核对三处说明。
+- 本机 `.cader/runs/p334-20261226/` 的 fixtures.py、transformed.py 自建四张图。运行 `pnpm cader drawing --input <dxf> --network <net> --repair-branch 0.5 --permissions workspace-write` 通过。用 `pnpm live-smoke --engineering <dxf> --authorize-write --network <net> --repair-branch 0.5 --save-dwg` 对两张图另存、复开。
+- 先用 `pnpm live-smoke --engineering <dxf> --authorize-write --save-dwg` 建带缺口的 DWG，网表摘要改绑该 DWG。执行 `pnpm live-smoke --engineering <dwg> --authorize-write --network <net> --repair-branch <limit>`，直线与反向多段线上限 0.5，横向与斜向 0.6。用相同入口对结果 DWG 传 `--edits <dwg-save/rollback.json>`。每例读取原生数据库对照三个位号、主干与分支端点和导线句柄。后两例在新增写前一致性检查后执行。
+- `cli-negative.py` 验证八项 CLI 拒绝。真实 DWG 用错误网表调用一次，退出 1，无另存目录、目标 DXF 或成功清单。用 `rotation-oracle.py` 核对同一回执和四组数据库。真实模型、完整 DSH、现场工程验收未执行。
+
+- `node docs/development/atlas/build.mjs --verify` 与隔离浏览器 `check-ui.mjs` 通过。38 阶段、262 指标、无缺失或警告，36 项界面检查通过。

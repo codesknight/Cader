@@ -20,7 +20,7 @@ jobs:
       - run: uv run --project cader-mcp cader-mcp smoke
       - run: uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_corpus_benchmark.py cader-mcp/tests/test_corpus_dataset.py
       - run: uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_engineering.py cader-mcp/tests/test_native_dxf.py cader-mcp/tests/test_native_dwg.py cader-mcp/tests/test_native_connections.py cader-mcp/tests/test_native_benchmark.py cader-mcp/tests/test_native_revision.py cader-mcp/tests/test_native_dwg_edit.py
-      - run: uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_native_text_catalog.py cader-mcp/tests/test_native_netcheck.py cader-mcp/tests/test_native_spans.py cader-mcp/tests/test_native_equipment.py cader-mcp/tests/test_native_tees.py
+      - run: uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_native_text_catalog.py cader-mcp/tests/test_native_netcheck.py cader-mcp/tests/test_native_spans.py cader-mcp/tests/test_native_equipment.py cader-mcp/tests/test_native_tees.py cader-mcp/tests/test_native_branch_repair.py
   dsh-components:
     strategy:
       matrix:

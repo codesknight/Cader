@@ -112,18 +112,33 @@ def image_plan(source, folder):
     )
 
 
+def _unique_fields(items):
+    obj = dict(items)
+    if len(obj) != len(items):
+        raise ValueError("duplicate network field")
+    return obj
+
+
+def network_params(file, source_hash):
+    if file.is_symlink() or not file.is_file() or not 0 < file.stat().st_size <= 4 << 20:
+        raise ValueError("invalid network reference")
+    raw = file.read_bytes()
+    params = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_unique_fields)
+    if not isinstance(params, dict) or params.pop("sha256", None) != source_hash:
+        raise ValueError("reference must bind this input")
+    return params, hashlib.sha256(raw).hexdigest()
+
+
 def check_network(doc, file, source_hash):
     from .native_connections import verify_connections
 
-    if file.is_symlink() or not file.is_file() or not 0 < file.stat().st_size <= 4 << 20:
-        raise ValueError("invalid network reference")
-    params = json.loads(file.read_text(encoding="utf-8-sig"))
-    if not isinstance(params, dict) or params.pop("sha256", None) != source_hash:
-        raise ValueError("reference must bind this input")
+    params, _ = network_params(file, source_hash)
     return verify_connections(doc, **params)
 
 
-def page_model(path, folder, source, route, audit, save_dwg, network, *, native_edit=None):
+def page_model(
+    path, folder, source, route, audit, save_dwg, network, *, native_edit=None, proof=None
+):
     """Keep exact DXF bindings alongside the common query/edit index."""
     from .native_dxf import describe
     from .native_index import load_for_index
@@ -160,6 +175,10 @@ def page_model(path, folder, source, route, audit, save_dwg, network, *, native_
         if not passed:
             write(folder / "network-failure.json", audit["network"])
             raise ValueError("reference network mismatch")
+        if proof is not None and (
+            digest(network) != proof["network_sha256"] or audit["network"] != proof["simulated"]
+        ):
+            raise ValueError("reopened branch differs from simulation")
     drawing_hash = digest(path)
     payload = dict(
         schema=SCHEMA,
@@ -209,6 +228,7 @@ def build(
     *,
     edits=None,
     network=None,
+    repair_branch=None,
     page=None,
     autocad=False,
     save_dwg=False,
@@ -225,6 +245,9 @@ def build(
         raise ValueError("invalid PDF page")
     if (edits or network) and kind not in ("dxf", "dwg"):
         raise ValueError("edit the verified DXF for inferred input")
+    if repair_branch is not None and (not network or edits is not None):
+        raise ValueError("branch repair requires a network without edits")
+    proof = None
     plan = patch(edits, expected)
     operations = plan["edits"] if plan else None
     if small_text or small_text_trial:
@@ -240,6 +263,8 @@ def build(
         dest = folder / f"sheet-{index}"
         dest.mkdir()
         target = dest / "drawing.dxf"
+        if proof is not None:
+            write(dest / "branch-repair.json", proof)
         if native and operations:
             from .native_dxf import native_copy
 
@@ -272,6 +297,7 @@ def build(
             save_dwg or (kind == "dwg" and bool(operations)),
             network,
             native_edit=(source, material, plan) if kind == "dwg" and operations else None,
+            proof=proof,
         )
         results.append(item)
 
@@ -281,6 +307,16 @@ def build(
             from .native_dwg import extract
 
             material = extract(source, folder)
+        if repair_branch is not None:
+            from .native_branch_repair import plan_branch
+
+            params, network_hash = network_params(network, expected)
+            proof = plan_branch(material, params, max_gap=repair_branch)
+            if digest(network) != network_hash:
+                raise ValueError("changed network")
+            proof.update(sha256=expected, network_sha256=network_hash)
+            operations = proof["edits"]
+            plan = dict(sha256=expected, edits=operations)
         produce(1, material, dict(strategy="native", ocr=False, review=False, warnings=[]), True)
     elif kind == "pdf":
         from .engineering_pdf import convert
@@ -325,6 +361,14 @@ def build(
         edits=len(operations or []),
         engineering_verified=False,
     )
+    if proof is not None:
+        if digest(network) != proof["network_sha256"]:
+            raise ValueError("changed network")
+        report["branch_repair"] = dict(
+            sha256=digest(folder / "sheet-1/branch-repair.json"),
+            gap=proof["gap"],
+            missed_pairs=proof["missed_pairs"],
+        )
     write(folder / "manifest.json", report)
     return report
 
@@ -338,6 +382,7 @@ def main():
     parser.add_argument("--save-dwg", action="store_true")
     parser.add_argument("--edits", action="store_true")
     parser.add_argument("--network", action="store_true")
+    parser.add_argument("--repair-branch", type=float)
     parser.add_argument("--small-text", action="store_true")
     parser.add_argument("--small-text-trial", action="store_true")
     parser.add_argument("--page", type=int)
@@ -368,6 +413,7 @@ def main():
             args.digest,
             edits=edits,
             network=network,
+            repair_branch=args.repair_branch,
             small_text=args.small_text,
             small_text_trial=args.small_text_trial,
             page=args.page,

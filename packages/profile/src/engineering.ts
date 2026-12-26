@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { constants, createReadStream } from 'node:fs';
 import { copyFile, lstat, mkdir, open, readFile, realpath } from 'node:fs/promises';
 import { extname, join, parse, resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { workspacePath } from '@cader/config';
 import { z } from 'zod';
 import { checkReviewBudget } from './agent-text-trial.js';
@@ -14,6 +15,7 @@ interface ImportOptions {
   workspace?: string;
   edits?: string;
   network?: string;
+  repairBranch?: number;
   saveDwg?: boolean;
   smallText?: boolean;
   smallTextTrial?: boolean;
@@ -153,11 +155,57 @@ export async function checkEditPlans(folder: string, dxf: string, dwg: string | 
   }
 }
 
+const point = z.tuple([z.number(), z.number(), z.number()]);
+const branchEdit = z.strictObject({
+  handle: z.string().regex(/^[0-9a-f]+$/i),
+  expected: z.tuple([point, point]),
+  endpoint: z.union([z.strictObject({start:point}), z.strictObject({end:point})]),
+});
+
+/** Check the proposed endpoint against the gap budget, original fault and actual inverse. */
+export async function checkBranchRepair(folder: string, summary: unknown, source: string,
+    network: string, limit: number) {
+  const result = z.strictObject({
+    sha256:z.string().regex(/^[0-9a-f]{64}$/), gap:z.number().positive().max(limit),
+    missed_pairs:z.number().int().positive(),
+  }).parse(summary);
+  const file = await localFile(await workspacePath(folder,'branch-repair.json'),64 << 20);
+  const raw = await readFile(file);
+  if (createHash('sha256').update(raw).digest('hex') !== result.sha256) throw Error();
+  const proof = JSON.parse(raw.toString('utf8'));
+  const {before,simulated} = proof;
+  const {verification} = JSON.parse(await readFile(await workspacePath(folder,'model.json'),'utf8'));
+  if (proof.sha256 !== source || proof.network_sha256 !== network || proof.max_gap !== limit ||
+      proof.gap !== result.gap || proof.missed_pairs !== result.missed_pairs ||
+      before?.passed !== false || before.false_pair_count !== 0 || !before.reference_attribute ||
+      before.missed_pair_count !== result.missed_pairs || before.issues?.length !== 1 ||
+      before.issues[0].code !== 'open_wire_end' || simulated?.passed !== true ||
+      simulated.missed_pair_count !== 0 || simulated.false_pair_count !== 0 ||
+      !isDeepStrictEqual(simulated,verification?.network)) throw Error();
+  const edits = z.tuple([branchEdit]).parse(proof.edits);
+  const edit = edits[0];
+  const side = 'start' in edit.endpoint ? 'start' : 'end';
+  const index = side === 'start' ? 0 : 1;
+  const old = edit.expected[index];
+  const next = 'start' in edit.endpoint ? edit.endpoint.start : edit.endpoint.end;
+  const distance = Math.hypot(next[0]-old[0],next[1]-old[1],next[2]-old[2]);
+  if (!isDeepStrictEqual(old,before.issues[0].point) ||
+      Math.abs(distance-result.gap) > result.gap * 1e-12) throw Error();
+  const undo = JSON.parse(await readFile(await workspacePath(folder,'rollback.json'),'utf8'));
+  const expected = [...edit.expected];
+  expected[index] = next;
+  if (!isDeepStrictEqual(undo.edits,[{handle:edit.handle,expected,endpoint:{[side]:old}}])) throw Error();
+  return {edits};
+}
+
 // Never trust a process exit alone. Bind the receipt to this request and the exact artifacts.
 export async function runEngineering(root: string, opts: ImportOptions) {
   if (opts.authorizeWrite !== true || opts.signal?.aborted) throw Error('WRITE_DENIED');
   const workspace = await realpath(opts.workspace ?? root);
   const ext = extname(opts.input).toLowerCase();
+  const repair = opts.repairBranch;
+  if (repair !== undefined && (!Number.isFinite(repair) || repair <= 0 ||
+      !opts.network || opts.edits !== undefined)) throw Error('USAGE_ERROR');
   const smallText = !!(opts.smallText || opts.smallTextTrial);
   if (!['.dxf','.dwg','.pdf','.png','.jpg','.jpeg'].includes(ext) ||
       (smallText && !['.png','.jpg','.jpeg'].includes(ext)) ||
@@ -176,7 +224,9 @@ export async function runEngineering(root: string, opts: ImportOptions) {
   const planHash = plan && await snapshot(plan,planPath);
   const netPath = join(dir,'network.json');
   const netHash = net && await snapshot(net,netPath);
+  const editing = !!plan || repair !== undefined;
   const args = [digest,'--authorize-write', ...(autocad ? ['--autocad'] : []),
+    ...(repair !== undefined ? ['--repair-branch',String(repair)] : []),
     ...(opts.saveDwg ? ['--save-dwg'] : []), ...(plan ? ['--edits'] : []),
     ...(net ? ['--network'] : []), ...(smallText ? ['--small-text'] : []),
     ...(opts.smallTextTrial ? ['--small-text-trial'] : []),
@@ -186,7 +236,10 @@ export async function runEngineering(root: string, opts: ImportOptions) {
     const report = JSON.parse(await readFile(join(dir,'manifest.json'),'utf8'));
     if (report.schema !== 'cader.engineering.v1' || report.source?.sha256 !== digest ||
         report.original_unchanged !== true || !Array.isArray(report.sheets) || report.sheets.length < 1 ||
-        !!plan !== (report.edits > 0) || await hash(input) !== digest || await hash(source) !== digest ||
+        (repair !== undefined) !== Object.hasOwn(report,'branch_repair') ||
+        (repair !== undefined && (report.edits !== 1 || report.sheets.length !== 1 ||
+          report.engineering_verified !== false)) ||
+        editing !== (report.edits > 0) || await hash(input) !== digest || await hash(source) !== digest ||
         (net && (await hash(net) !== netHash || await hash(netPath) !== netHash)) ||
         (plan && (await hash(plan) !== planHash || await hash(planPath) !== planHash))) throw Error();
     const seen = new Set<string>();
@@ -194,7 +247,7 @@ export async function runEngineering(root: string, opts: ImportOptions) {
       if (!/^sheet-[1-9]\d*$/.test(sheet.directory) || seen.has(sheet.directory) ||
           (opts.page && sheet.directory !== 'sheet-' + opts.page) ||
           sheet.network_passed !== (net ? true : null) ||
-          !!sheet.dwg_sha256 !== !!(opts.saveDwg || ext === '.dwg' && plan)) throw Error();
+          !!sheet.dwg_sha256 !== !!(opts.saveDwg || ext === '.dwg' && editing)) throw Error();
       seen.add(sheet.directory);
       const review=sheet.route.small_text===undefined ? undefined :
         checkSmallTextReview(sheet.route.small_text, !!opts.smallTextTrial);
@@ -209,8 +262,13 @@ export async function runEngineering(root: string, opts: ImportOptions) {
         if (sha !== null && await hash(await workspacePath(folder,name)) !== sha) throw Error();
         if (sha === null && name !== 'dwg-save/result.dwg') throw Error();
       }
-      if (plan) await checkEditPlans(folder, sheet.dxf_sha256, ext === '.dwg' ? sheet.dwg_sha256 : null,
-        report.edits, JSON.parse((await readFile(planPath,'utf8')).replace(/^\uFEFF/u,'')));
+      if (editing) {
+        const request = repair === undefined
+          ? JSON.parse((await readFile(planPath,'utf8')).replace(/^\uFEFF/u,''))
+          : await checkBranchRepair(folder,report.branch_repair,digest,netHash!,repair);
+        await checkEditPlans(folder, sheet.dxf_sha256, ext === '.dwg' ? sheet.dwg_sha256 : null,
+          report.edits, request);
+      }
     }
     return {...report as {sheets: Sheet[]; edits: number},ok:true as const, runDirectory:dir};
   } catch {

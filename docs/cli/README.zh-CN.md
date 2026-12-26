@@ -89,6 +89,23 @@ pnpm live-smoke --engineering "sheet.png" --authorize-write --small-text
 
 下节 `--network` 的 JSON 可增加 `"reference_attribute":"REFDES"`，用位号组成端口名，如 `"R1:p"`。属性标签匹配忽略大小写，每个受检 INSERT 需有唯一的同名属性，位号非空、唯一并与预期精确匹配。字段或歧义会阻止通过。省略时按句柄匹配。
 
+## P3.34 (2026-12-26) · 按位号网表修复一处断开的垂直分支
+
+```powershell
+pnpm cader drawing --input "sheet.dxf" --network nets.json --repair-branch 0.5 --permissions workspace-write
+pnpm live-smoke --engineering "sheet.dwg" --authorize-write --network nets.json --repair-branch 0.5
+```
+
+`--repair-branch` 的值是沿原直线延伸的距离上限，采用图纸单位，必须为正有限数。延伸还受当前线长四分之一的限制。仅限原生 DXF 或 DWG，要求 `--network`，与 `--edits` 互斥。DXF 加 `--save-dwg` 可另存 DWG。网表必须根据独立设计要求填写，绑定本次输入文件的 SHA-256。下例适用于三个 PIN 块，REF 属性分别为 A、B、C，端口在块基点。换用其他输入时需重新核对摘要、图层、块和预期接线。重复 JSON 字段会被拒绝。
+
+```json
+{"sha256":"<输入文件 SHA-256 小写十六进制>","wire_layers":["WIRE"],"reference_attribute":"REF","block_ports":{"PIN":{"p":[0,0,0]}},"expected_nets":[["A:p","B:p","C:p"]],"tolerance":0.000001}
+```
+
+只处理一个导线层，容差上限为 0.00001。必须只有一个开路线端、有缺失连接且无误接。固定端需对应唯一具名端口，另一端沿线延伸只能到达一条垂直主干的段内。歧义、已接通、多个错误或试修后未通过网表时停止。程序只检查声明的导线层和端口，无法证明其他图层、器件选型或额定值正确。
+
+成功时 `branch_repair.gap` 与 `missed_pairs` 分别记录延伸距离和修复前缺失的端口对数。私有 `sheet-1/branch-repair.json` 保存输入与网表摘要、原始检查、单项补丁和试修结果。实际副本复开后重新验证。DWG 的复核记录见 `network-reopened.json`。按下节回滚，恢复到断线状态时不要把修复目标网表当作回滚验收依据。整图仍标记 `engineering_verified=false`。
+
 ## P3.22 (2026-12-25) · 解析原图与编辑副本
 
 已有 DXF 或 DWG 时优先提供原件。仓库根目录用 `uv sync --project cader-mcp --locked --group corpus --extra vision` 准备 Python 环境。下列命令在本机处理，没有付费模型请求。DWG 读写和 `--save-dwg` 会启动 Windows AutoCAD 2026 Core Console，只应使用可信文件。输入为单个本地常规文件，最大 256 MiB，扩展名与文件头必须一致。
@@ -100,7 +117,7 @@ pnpm cader drawing --input "sheet.dxf" --edits plan.json --network nets.json --p
 pnpm live-smoke --engineering "sheet.dwg" --authorize-write --edits plan.json
 ```
 
-`drawing` 必须显式选 `workspace-write` 或 `full-access`。实机核验入口用 `live-smoke --engineering <文件> --authorize-write`。两者均支持可选项 `--edits`、`--network`、`--page` 和 `--save-dwg`。对话中可输入 `/drawing "sheet.dxf"` 或 `解析图纸 "sheet.dxf"` 新建副本。默认 ask 先确认，只读模式和冻结工作区拒绝。此入口不在当前 AutoCAD 文档中打开或覆盖原件，`/open` 继续用于原有引用流程。
+`drawing` 必须显式选 `workspace-write` 或 `full-access`。实机核验入口用 `live-smoke --engineering <文件> --authorize-write`。两者均支持可选项 `--edits`、`--network`、`--repair-branch`、`--page` 和 `--save-dwg`。对话中可输入 `/drawing "sheet.dxf"` 或 `解析图纸 "sheet.dxf"` 新建副本。默认 ask 先确认，只读模式和冻结工作区拒绝。此入口不在当前 AutoCAD 文档中打开或覆盖原件，`/open` 继续用于原有引用流程。
 
 - DXF 直接读库，无修改时逐字节复制。DWG 从隔离副本导出数据库，附加属性与块内实体保留句柄关联。编辑 DWG 会自动另存并复开。其他输入加 `--save-dwg` 才额外生成 DWG。AutoCAD 打开 DWG 后才能检查其外部依赖，含活动外参的导出会停止。
 - 矢量 PDF 提取文字、线和曲线。混合页对嵌图区域调用本机 OCR 并遮挡已读文字。轮廓字保留线条，识别建议单独存放。扫描页、PNG 和 JPG/JPEG 走像素重建。PDF 默认处理全部页，超过 50 页用从 1 开始的 `--page` 指定单页。图纸毫米与像素都不代表实际工程尺寸。字体替代、重叠内容、填充和纸面比例需要复核。

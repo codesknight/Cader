@@ -89,6 +89,23 @@ Open `small-text.json` in the returned `runDirectory`. It includes hashes of the
 
 In the optional `--network` JSON below, set `"reference_attribute":"REFDES"` to identify ports by designator, for example `"R1:p"`. Each checked INSERT needs exactly one attribute with that tag (case insensitive) and a unique nonempty value matching the reference exactly. Ambiguous values and fields block verification. Omit this option to use insertion handles.
 
+## P3.34 (2026-12-26) · Repair one open perpendicular branch from a named netlist
+
+```powershell
+pnpm cader drawing --input "sheet.dxf" --network nets.json --repair-branch 0.5 --permissions workspace-write
+pnpm live-smoke --engineering "sheet.dwg" --authorize-write --network nets.json --repair-branch 0.5
+```
+
+Pass a finite positive extension limit in drawing units. The extension also cannot exceed one quarter of the present straight segment length. Use native DXF or DWG with `--network`. Do not combine `--repair-branch` with `--edits`. Add `--save-dwg` for DWG output from DXF. Supply independent design connectivity and bind the netlist to the input file. This example assumes three PIN inserts with REF values A, B and C and ports at the block base point. Check the hash, layer, block and connections for each input. Duplicate JSON keys are rejected.
+
+```json
+{"sha256":"<lowercase SHA-256 of input>","wire_layers":["WIRE"],"reference_attribute":"REF","block_ports":{"PIN":{"p":[0,0,0]}},"expected_nets":[["A:p","B:p","C:p"]],"tolerance":0.000001}
+```
+
+Use one conductor layer and tolerance at most 0.00001. The check requires a single open wire end, missing connections and no false connections. The fixed end needs a unique named port. Forward projection must reach the interior of one perpendicular conductor segment. Ambiguity, a healthy drawing, multiple faults or a failed simulation stop the repair. Verification only covers declared conductors and ports. Other layers, equipment selection and ratings still require review.
+
+On success, `branch_repair.gap` and `missed_pairs` give the extension and original count of missing port pairs. Private `sheet-1/branch-repair.json` records source and netlist hashes, initial checks, one edit and the simulation. The reopened copy is checked again. See `network-reopened.json` for DWG checks. Use the rollback procedure below. Restoring the original open branch will violate the repair target netlist. Whole-drawing status remains `engineering_verified=false`.
+
 ## P3.22 (2026-12-25) · Read drawings and edit a copy
 
 Supply the original DXF or DWG when available. Run `uv sync --project cader-mcp --locked --group corpus --extra vision` from the repository root. Processing is local without paid model calls. DWG input and `--save-dwg` launch AutoCAD 2026 Core Console on Windows. Use trusted files only. Select one regular local file up to 256 MiB with a matching extension and signature.
@@ -100,7 +117,7 @@ pnpm cader drawing --input "sheet.dxf" --edits plan.json --network nets.json --p
 pnpm live-smoke --engineering "sheet.dwg" --authorize-write --edits plan.json
 ```
 
-Use explicit `workspace-write` or `full-access` with `drawing`. For integration runs use `live-smoke --engineering <file> --authorize-write`. Both accept optional `--edits`, `--network`, `--page` and `--save-dwg`. In chat use `/drawing "sheet.dxf"` or `parse "sheet.dxf"` to create a copy. The default ask mode prompts. Read-only mode and a frozen workspace block the operation. The current drawing and original file remain untouched. The existing `/open` reference workflow stays separate.
+Use explicit `workspace-write` or `full-access` with `drawing`. For integration runs use `live-smoke --engineering <file> --authorize-write`. Both accept optional `--edits`, `--network`, `--repair-branch`, `--page` and `--save-dwg`. In chat use `/drawing "sheet.dxf"` or `parse "sheet.dxf"` to create a copy. The default ask mode prompts. Read-only mode and a frozen workspace block the operation. The current drawing and original file remain untouched. The existing `/open` reference workflow stays separate.
 
 - Unedited DXF imports retain every original byte. DWG imports export the database from an isolated copy. Blocks and attached attributes retain handle links. DWG edits also save and reopen a new DWG. Other inputs require `--save-dwg` for DWG output. AutoCAD must open a DWG before external dependencies can be checked. Active external references stop the export.
 - Vector PDF pages use text, lines and curves. Mixed pages mask decoded labels before local OCR of embedded image regions. Outlined lettering retains paths with separate OCR proposals. Scans, PNG and JPEG use pixel reconstruction. All pages run by default. For documents over 50 pages select one with one-based `--page`. Paper millimetres and pixels do not establish model dimensions. Check substituted fonts, overlapping objects, fills and scale.

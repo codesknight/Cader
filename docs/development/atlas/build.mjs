@@ -223,8 +223,8 @@ if(verify){
   for(const [name,folder] of [['cad-sequence-ocr/sequence.bin','p316-20261224/sequence/sequence.bin'],['cad-print-ocr/sequence.bin','p317-20261224/sequence/sequence.bin'],['cad-instance-detector/regions.bin','p317-20261224/detector/regions.bin']]){
     assert.equal(sha(readFileSync(resolve(deployed,name))),sha(readFileSync(resolve(runs,folder))));
   }
-  assert.equal(miss.length,0);assert.equal(meta.warnings.length,0);assert.ok(stages.length>=37);
-  for(const id of ['P0','P1','P2','P3',...Array.from({length:33},(_,i)=>'P3.'+(i+1))])assert(known.has(id));
+  assert.equal(miss.length,0);assert.equal(meta.warnings.length,0);assert.ok(stages.length>=38);
+  for(const id of ['P0','P1','P2','P3',...Array.from({length:34},(_,i)=>'P3.'+(i+1))])assert(known.has(id));
   for(const n of ['requirements','bugs','testing'])assert(docs.some(d=>d.file.endsWith('/'+n+'.md')));
   assert.equal(evolution.length,16);assert.ok(guides.length>0);
   assert.ok(Object.values(roots).every(x=>x[2]),'Check local data settings');

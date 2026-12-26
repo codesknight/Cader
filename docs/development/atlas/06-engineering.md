@@ -67,3 +67,19 @@
 | 原图开口 | 9 处间隙重复 | 9 处仅待复核 | 不能判定是有意留白或真实故障，独立电气正确性未验收 |
 
 本机证据 `.cader/runs/p333-20261226/angles.jsonl`、`.cader/runs/p333-20261226/levels.log`、`.cader/runs/p333-20261226/reopened/cases.jsonl`、`.cader/runs/p333-20261226/summary.log`。试验支持旧版 DXF 的局部补丁，未扩大正式编辑器的版本范围。
+
+## P3.34 具名网表约束的单分支自动修复
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · [操作手册](../../cli/README.zh-CN.md) · [决策与模拟](../../../cader-mcp/src/cader_mcp/native_branch_repair.py) · [回执检查](../../../packages/profile/src/engineering.ts) · [测试范围](../testing.md)
+
+本次输入为四个自建三端图，位号、块端口与期望接线预先给出，未从损坏导线反推。仅一个端点有缺口，修前缺少两个端口对。只有唯一的垂直延伸可恢复全部预期网络时才继续。程序重新解析修改后的 DXF 并与试修结果比较，写入新 DWG 后再导出数据库核实连通性。独立脚本按原先设定的坐标与变换检查各端点。
+
+| 指标 | 基线 | 结果 | 口径与限制 |
+|---|---|---|---|
+| DXF 自动修补后另存 | 两张各缺 2 对 | 2/2 DWG 重开网表通过 | 直线与反向两顶点多段线 |
+| DWG 直接修复 | 四张各缺 2 对 | 4/4 恢复全部端口对 | 另含横向、斜向平移旋转图，四张均为合成输入，真实 AutoCAD |
+| 原生撤销 | 四份独立逆补丁 | 4/4 复开恢复原断点 | 三阶段句柄一致，斜向最大坐标偏差小于 5×10⁻¹² 图纸单位 |
+| 反例 | CLI 8 项、真实 DWG 1 项 | 9/9 拒绝 | 无修复 DXF、DWG 或成功清单。真实 DWG 反例仍需导出只读检查副本 |
+| 独立现场验收 | 未提供真实工程端口网表 | 0 张 | 限单导线层、单断点。未检查额定值、图外约束或布局，整图验证保持关闭 |
+
+本机证据 `.cader/runs/p334-20261226/rotated.log`、`.cader/runs/p334-20261226/negative.log`、`.cader/runs/p334-20261226/slanted/refuse.log`、`.cader/runs/p334-20261226/project-focus.log`。
