@@ -16,6 +16,7 @@ interface ImportOptions {
   edits?: string;
   network?: string;
   repairBranch?: number;
+  repairTerminal?: number;
   saveDwg?: boolean;
   smallText?: boolean;
   smallTextTrial?: boolean;
@@ -156,20 +157,21 @@ export async function checkEditPlans(folder: string, dxf: string, dwg: string | 
 }
 
 const point = z.tuple([z.number(), z.number(), z.number()]);
-const branchEdit = z.strictObject({
+const endpointEdit = z.strictObject({
   handle: z.string().regex(/^[0-9a-f]+$/i),
   expected: z.tuple([point, point]),
   endpoint: z.union([z.strictObject({start:point}), z.strictObject({end:point})]),
 });
 
 /** Check the proposed endpoint against the gap budget, original fault and actual inverse. */
-export async function checkBranchRepair(folder: string, summary: unknown, source: string,
-    network: string, limit: number) {
+export async function checkEndpointRepair(folder: string, summary: unknown, source: string,
+    network: string, limit: number, kind: 'branch'|'terminal') {
+  const direct = kind === 'terminal';
   const result = z.strictObject({
     sha256:z.string().regex(/^[0-9a-f]{64}$/), gap:z.number().positive().max(limit),
     missed_pairs:z.number().int().positive(),
   }).parse(summary);
-  const file = await localFile(await workspacePath(folder,'branch-repair.json'),64 << 20);
+  const file = await localFile(await workspacePath(folder,direct?'terminal-repair.json':'branch-repair.json'),64 << 20);
   const raw = await readFile(file);
   if (createHash('sha256').update(raw).digest('hex') !== result.sha256) throw Error();
   const proof = JSON.parse(raw.toString('utf8'));
@@ -178,19 +180,33 @@ export async function checkBranchRepair(folder: string, summary: unknown, source
   if (proof.sha256 !== source || proof.network_sha256 !== network || proof.max_gap !== limit ||
       proof.gap !== result.gap || proof.missed_pairs !== result.missed_pairs ||
       before?.passed !== false || before.false_pair_count !== 0 || !before.reference_attribute ||
-      before.missed_pair_count !== result.missed_pairs || before.issues?.length !== 1 ||
-      before.issues[0].code !== 'open_wire_end' || simulated?.passed !== true ||
+      before.missed_pair_count !== result.missed_pairs || before.issues?.length !== (direct?2:1) ||
+      simulated?.passed !== true ||
       simulated.missed_pair_count !== 0 || simulated.false_pair_count !== 0 ||
       !isDeepStrictEqual(simulated,verification?.network)) throw Error();
-  const edits = z.tuple([branchEdit]).parse(proof.edits);
+  const edits = z.tuple([endpointEdit]).parse(proof.edits);
   const edit = edits[0];
   const side = 'start' in edit.endpoint ? 'start' : 'end';
   const index = side === 'start' ? 0 : 1;
   const old = edit.expected[index];
   const next = 'start' in edit.endpoint ? edit.endpoint.start : edit.endpoint.end;
   const distance = Math.hypot(next[0]-old[0],next[1]-old[1],next[2]-old[2]);
-  if (!isDeepStrictEqual(old,before.issues[0].point) ||
+  const issues = before.issues as {code:string;point?:unknown;port?:string}[];
+  const open = issues.find(issue=>issue.code==='open_wire_end');
+  if (!isDeepStrictEqual(old,open?.point) ||
       Math.abs(distance-result.gap) > result.gap * 1e-12) throw Error();
+  if (direct) {
+    const terminal = issues.find(issue=>issue.code==='open_port')?.port;
+    const anchor = proof.anchor;
+    const samePair = (value:unknown)=>Array.isArray(value) && value.length===2 &&
+      value.includes(anchor) && value.includes(terminal);
+    if (!terminal || typeof anchor!=='string' || terminal!==proof.terminal || result.missed_pairs!==1 ||
+        terminal===anchor || !before.ports?.[anchor] ||
+        !isDeepStrictEqual(before.ports?.[terminal],next) ||
+        !isDeepStrictEqual(before.ports,simulated.ports) ||
+        before.missed_pairs?.length!==1 || !samePair(before.missed_pairs[0]) ||
+        !simulated.actual_nets?.some(samePair)) throw Error();
+  }
   const undo = JSON.parse(await readFile(await workspacePath(folder,'rollback.json'),'utf8'));
   const expected = [...edit.expected];
   expected[index] = next;
@@ -203,7 +219,9 @@ export async function runEngineering(root: string, opts: ImportOptions) {
   if (opts.authorizeWrite !== true || opts.signal?.aborted) throw Error('WRITE_DENIED');
   const workspace = await realpath(opts.workspace ?? root);
   const ext = extname(opts.input).toLowerCase();
-  const repair = opts.repairBranch;
+  if (opts.repairTerminal !== undefined && opts.repairBranch !== undefined) throw Error('USAGE_ERROR');
+  const kind = opts.repairTerminal === undefined ? 'branch' : 'terminal';
+  const repair = opts.repairTerminal === undefined ? opts.repairBranch : opts.repairTerminal;
   if (repair !== undefined && (!Number.isFinite(repair) || repair <= 0 ||
       !opts.network || opts.edits !== undefined)) throw Error('USAGE_ERROR');
   const smallText = !!(opts.smallText || opts.smallTextTrial);
@@ -226,7 +244,7 @@ export async function runEngineering(root: string, opts: ImportOptions) {
   const netHash = net && await snapshot(net,netPath);
   const editing = !!plan || repair !== undefined;
   const args = [digest,'--authorize-write', ...(autocad ? ['--autocad'] : []),
-    ...(repair !== undefined ? ['--repair-branch',String(repair)] : []),
+    ...(repair !== undefined ? ['--repair-'+kind,String(repair)] : []),
     ...(opts.saveDwg ? ['--save-dwg'] : []), ...(plan ? ['--edits'] : []),
     ...(net ? ['--network'] : []), ...(smallText ? ['--small-text'] : []),
     ...(opts.smallTextTrial ? ['--small-text-trial'] : []),
@@ -236,7 +254,8 @@ export async function runEngineering(root: string, opts: ImportOptions) {
     const report = JSON.parse(await readFile(join(dir,'manifest.json'),'utf8'));
     if (report.schema !== 'cader.engineering.v1' || report.source?.sha256 !== digest ||
         report.original_unchanged !== true || !Array.isArray(report.sheets) || report.sheets.length < 1 ||
-        (repair !== undefined) !== Object.hasOwn(report,'branch_repair') ||
+        (opts.repairBranch !== undefined) !== Object.hasOwn(report,'branch_repair') ||
+        (opts.repairTerminal !== undefined) !== Object.hasOwn(report,'terminal_repair') ||
         (repair !== undefined && (report.edits !== 1 || report.sheets.length !== 1 ||
           report.engineering_verified !== false)) ||
         editing !== (report.edits > 0) || await hash(input) !== digest || await hash(source) !== digest ||
@@ -265,7 +284,7 @@ export async function runEngineering(root: string, opts: ImportOptions) {
       if (editing) {
         const request = repair === undefined
           ? JSON.parse((await readFile(planPath,'utf8')).replace(/^\uFEFF/u,''))
-          : await checkBranchRepair(folder,report.branch_repair,digest,netHash!,repair);
+          : await checkEndpointRepair(folder,report[kind+'_repair'],digest,netHash!,repair,kind);
         await checkEditPlans(folder, sheet.dxf_sha256, ext === '.dwg' ? sheet.dwg_sha256 : null,
           report.edits, request);
       }

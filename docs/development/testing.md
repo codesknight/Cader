@@ -1774,3 +1774,11 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - 增加复开断言后再以 `verify.py` 复跑 50 个重绘，50/50 通过，2,337 个修改端点全部在块内外找到。与独立坐标集比较有一处目标原本已有其他线端覆盖，因此净新增 2,336 处。两轮的实体接触集合、覆盖与拓扑计数完全相同。
 
 - 本机 `node docs/development/atlas/build.mjs --verify` 验证 40 个阶段、272 项指标，缺失和警告为零。隔离浏览器 `check-ui.mjs` 36 项通过。
+
+## 2026-12-26 · P3.37 端子修复 [#32](https://github.com/codesknight/Cader/issues/32)
+
+- 运行 `pnpm typecheck`、`pnpm test`，2,423 项通过。执行 `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 和 `uv run --project cader-mcp pytest -q cader-mcp/tests`，2,958 项通过，相关模块 230 项通过。其中 28 项端子用例和 4 项 INSERT 角度用例为新增。运行 `pnpm smoke` 和 `uv run --project cader-mcp cader-mcp smoke`，离线冒烟均通过。
+- `pnpm cader drawing --input <dxf> --network <net> --repair-terminal 0.5 --permissions workspace-write` 成功，复测分支与端子模式成功，混用退出 2。核对 CLI 帮助及两份手册。
+- 本机 `.cader/runs/p337-20261226/`，examples.py 自建工作图。先执行 `pnpm live-smoke --engineering <dxf> --authorize-write --save-dwg`，绑定 DWG 新摘要，再执行 `pnpm live-smoke --engineering <dwg> --authorize-write --network <net> --repair-terminal 0.6`，用 `--edits <dwg-save/rollback.json>` 对修复结果回滚。audit37.py 用独立坐标、原生句柄及各阶段数据库核实。每个样本均由真实 AutoCAD 处理。实机后加强对轻微离面及端口对排序的检查，项目全套用例复测。未调用真实模型或完整 DSH app profile。
+
+- 本机 `node docs/development/atlas/build.mjs --verify` 和隔离浏览器 `check-ui.mjs` 验证 41 个阶段、277 项指标，无缺失或警告，界面 36 项通过。

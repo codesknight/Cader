@@ -89,6 +89,21 @@ pnpm live-smoke --engineering "sheet.png" --authorize-write --small-text
 
 下节 `--network` 的 JSON 可增加 `"reference_attribute":"REFDES"`，用位号组成端口名，如 `"R1:p"`。属性标签匹配忽略大小写，每个受检 INSERT 需有唯一的同名属性，位号非空、唯一并与预期精确匹配。字段或歧义会阻止通过。省略时按句柄匹配。
 
+## P3.37 (2026-12-26) · 修复一条设备直连线
+
+```powershell
+pnpm cader drawing --input "pins.dxf" --network pins.json --repair-terminal 0.5 --permissions workspace-write
+pnpm live-smoke --engineering "pins.dwg" --authorize-write --network pins.json --repair-terminal 0.5
+```
+
+`--repair-terminal` 接受正的有限距离上限，单位与图纸相同。按下一节准备绑定输入摘要的单层网表。若两个 LOAD 块的 REF 属性为 X1 和 X2，且各有一根引脚结束于块基点，可用以下格式。
+
+```json
+{"sha256":"<输入文件 SHA-256 小写十六进制>","wire_layers":["WIRE"],"reference_attribute":"REF","block_ports":{"LOAD":{"p":[0,0,0]}},"expected_nets":[["X1:p","X2:p"]]}
+```
+
+仅处理一根孤立直导线，要求一端接在具名端口，另一端沿原方向正对不同设备的空闲端口，恰缺这对连接。两个块内都需有方向相对、唯一可核对的 LINE 末端。拒绝偏轴、异面、绕过障碍、超出线长四分之一或图块范围不明确的延伸。不得与 `--repair-branch` 或 `--edits` 同用。网表、写权限、复开和撤销规则与分支模式相同。检查结果中的 `terminal_repair` 和私有 `sheet-1/terminal-repair.json`，整图仍需另行验收。
+
 ## P3.36 (2026-12-26) · 核对图块端点
 
 整页重绘只在原图和去除图块后的线路都能证明线段连续时，对齐有唯一对应关系的端口与外线。修正记录在私有 `engine/final/*.semantic.json` 中，`aligned_endpoints` 表示重开 DXF 后确认重合的修正端点数，不包含未调整端点。请另查打印缺口、位号和实际电气网表。

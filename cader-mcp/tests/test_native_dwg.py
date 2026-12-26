@@ -11,6 +11,27 @@ from cader_mcp import native_dwg as bridge
 ezdxf = pytest.importorskip("ezdxf")
 
 
+@pytest.mark.parametrize("initial,reopened", [(-30, 330), (417, 57), (0, 360), (180, -180)])
+def test_only_insert_rotation_is_periodic(tmp_path, initial, reopened):
+    src = tmp_path / "turn.dxf"
+    drawing = ezdxf.new("R2018")
+    drawing.blocks.new("PIN").add_line((0, 0), (3, 0))
+    ref = drawing.modelspace().add_blockref("PIN", (2, 3), dxfattribs={"rotation": initial})
+    drawing.saveas(src)
+    before = ezdxf.readfile(src)
+    after = ezdxf.readfile(src)
+    other = after.entitydb[ref.dxf.handle]
+    other.dxf.rotation = reopened
+    bridge._verify(before, after)
+    other.dxf.rotation = reopened + 0.01
+    with pytest.raises(ValueError, match="changed rotation"):
+        bridge._verify(before, after)
+    other.dxf.rotation = reopened
+    other.dxf.insert = (362, 3, 0)
+    with pytest.raises(ValueError, match="changed insert"):
+        bridge._verify(before, after)
+
+
 @pytest.fixture
 def workspace(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)

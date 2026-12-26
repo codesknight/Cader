@@ -351,6 +351,13 @@ def _verify(before, after):
         fields = _fields(e)
         current = _fields(check)
         for key, val in fields.items():
+            if e.dxftype() == "INSERT" and key == "rotation":
+                # DXF group 50 uses degrees. AutoCAD may write -30 back as 330.
+                # Only whole turns are equivalent. Do not normalize coordinates or scales.
+                delta = math.remainder(val, 360) - math.remainder(current[key], 360)
+                if not _equal(math.remainder(delta, 360), 0):
+                    raise ValueError("reopened entity changed rotation")
+                continue
             if not _equal(val, current[key]):
                 raise ValueError(f"reopened entity changed {key}")
         counts[e.dxftype()] += 1

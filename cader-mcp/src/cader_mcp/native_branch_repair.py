@@ -1,4 +1,4 @@
-"""Plan a single branch extension from explicit port connectivity on a throwaway DXF."""
+"""Plan an extension from explicit port connectivity on a throwaway DXF."""
 
 import math
 
@@ -20,8 +20,7 @@ def _detached(before, candidate):
     )
 
 
-def plan_branch(material, params, *, max_gap):
-    """Return an edit only after resolving every net, with no other open ends."""
+def repair_inputs(material, params, max_gap):
     import ezdxf
 
     if (
@@ -35,15 +34,17 @@ def plan_branch(material, params, *, max_gap):
         raise ValueError("expected a positive gap limit, named ports and one conductor layer")
     doc = ezdxf.readfile(material)
     before = verify_connections(doc, **params)
+    if before["false_pair_count"] or before["tolerance"] > 1e-5:
+        raise ValueError("false connections or excessive tolerance")
+    return doc, before
+
+
+def plan_branch(material, params, *, max_gap):
+    """Return an edit only after resolving every net, with no other open ends."""
+    doc, before = repair_inputs(material, params, max_gap)
     issues = before["issues"]
     tolerance = before["tolerance"]
-    if (
-        len(issues) != 1
-        or issues[0]["code"] != "open_wire_end"
-        or not before["missed_pair_count"]
-        or before["false_pair_count"]
-        or tolerance > 1e-5
-    ):
+    if len(issues) != 1 or issues[0]["code"] != "open_wire_end" or not before["missed_pair_count"]:
         raise ValueError("expected one open end and only missing connections")
     opts = dict(wire_layers=params["wire_layers"], tolerance=tolerance)
     view = DeviceSpans(doc, **opts)

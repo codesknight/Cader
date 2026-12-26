@@ -178,7 +178,7 @@ def page_model(
         if proof is not None and (
             digest(network) != proof["network_sha256"] or audit["network"] != proof["simulated"]
         ):
-            raise ValueError("reopened branch differs from simulation")
+            raise ValueError("reopened drawing differs from simulation")
     drawing_hash = digest(path)
     payload = dict(
         schema=SCHEMA,
@@ -229,6 +229,7 @@ def build(
     edits=None,
     network=None,
     repair_branch=None,
+    repair_terminal=None,
     page=None,
     autocad=False,
     save_dwg=False,
@@ -245,8 +246,13 @@ def build(
         raise ValueError("invalid PDF page")
     if (edits or network) and kind not in ("dxf", "dwg"):
         raise ValueError("edit the verified DXF for inferred input")
-    if repair_branch is not None and (not network or edits is not None):
-        raise ValueError("branch repair requires a network without edits")
+    if repair_branch is not None and repair_terminal is not None:
+        raise ValueError("choose one repair mode")
+    repair_limit = repair_branch if repair_terminal is None else repair_terminal
+    repair_kind = "branch" if repair_terminal is None else "terminal"
+    proof_name = f"{repair_kind}-repair.json"
+    if repair_limit is not None and (not network or edits is not None):
+        raise ValueError("repair requires a network without edits")
     proof = None
     plan = patch(edits, expected)
     operations = plan["edits"] if plan else None
@@ -264,7 +270,7 @@ def build(
         dest.mkdir()
         target = dest / "drawing.dxf"
         if proof is not None:
-            write(dest / "branch-repair.json", proof)
+            write(dest / proof_name, proof)
         if native and operations:
             from .native_dxf import native_copy
 
@@ -307,11 +313,13 @@ def build(
             from .native_dwg import extract
 
             material = extract(source, folder)
-        if repair_branch is not None:
+        if repair_limit is not None:
             from .native_branch_repair import plan_branch
+            from .native_terminal_repair import plan_terminal
 
             params, network_hash = network_params(network, expected)
-            proof = plan_branch(material, params, max_gap=repair_branch)
+            planner = plan_branch if repair_kind == "branch" else plan_terminal
+            proof = planner(material, params, max_gap=repair_limit)
             if digest(network) != network_hash:
                 raise ValueError("changed network")
             proof.update(sha256=expected, network_sha256=network_hash)
@@ -364,8 +372,8 @@ def build(
     if proof is not None:
         if digest(network) != proof["network_sha256"]:
             raise ValueError("changed network")
-        report["branch_repair"] = dict(
-            sha256=digest(folder / "sheet-1/branch-repair.json"),
+        report[repair_kind + "_repair"] = dict(
+            sha256=digest(folder / "sheet-1" / proof_name),
             gap=proof["gap"],
             missed_pairs=proof["missed_pairs"],
         )
@@ -383,6 +391,7 @@ def main():
     parser.add_argument("--edits", action="store_true")
     parser.add_argument("--network", action="store_true")
     parser.add_argument("--repair-branch", type=float)
+    parser.add_argument("--repair-terminal", type=float)
     parser.add_argument("--small-text", action="store_true")
     parser.add_argument("--small-text-trial", action="store_true")
     parser.add_argument("--page", type=int)
@@ -414,6 +423,7 @@ def main():
             edits=edits,
             network=network,
             repair_branch=args.repair_branch,
+            repair_terminal=args.repair_terminal,
             small_text=args.small_text,
             small_text_trial=args.small_text_trial,
             page=args.page,

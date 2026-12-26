@@ -89,6 +89,21 @@ Open `small-text.json` in the returned `runDirectory`. It includes hashes of the
 
 In the optional `--network` JSON below, set `"reference_attribute":"REFDES"` to identify ports by designator, for example `"R1:p"`. Each checked INSERT needs exactly one attribute with that tag (case insensitive) and a unique nonempty value matching the reference exactly. Ambiguous values and fields block verification. Omit this option to use insertion handles.
 
+## P3.37 (2026-12-26) · Reconnect a direct device wire
+
+```powershell
+pnpm cader drawing --input "pins.dxf" --network pins.json --repair-terminal 0.5 --permissions workspace-write
+pnpm live-smoke --engineering "pins.dwg" --authorize-write --network pins.json --repair-terminal 0.5
+```
+
+Use a finite positive extension limit in drawing units. Follow the next section to bind a single-layer netlist to the input. The example assumes LOAD blocks with REF values X1 and X2, each with a pin ending at the block base point.
+
+```json
+{"sha256":"<lowercase SHA-256 of input>","wire_layers":["WIRE"],"reference_attribute":"REF","block_ports":{"LOAD":{"p":[0,0,0]}},"expected_nets":[["X1:p","X2:p"]]}
+```
+
+One isolated straight wire must lead from an attached named port toward an open terminal on a different device. Only this pair may be missing. Both block definitions need a unique, facing LINE tip. Off-axis, nonplanar or obstructed paths, unclear device bounds and extensions longer than one quarter of the wire are refused. Do not combine `--repair-terminal` with `--repair-branch` or `--edits`. The branch mode rules for reference data, write access, readback and rollback apply. Inspect `terminal_repair` and private `sheet-1/terminal-repair.json`. Verify the rest of the drawing separately.
+
 ## P3.36 (2026-12-26) · Verify block terminals
 
 Full-sheet redraw aligns a unique terminal and wire only where the original ink and the remaining trace support a continuous run. Private `engine/final/*.semantic.json` records the repairs. The `aligned_endpoints` count includes only adjusted endpoints confirmed on DXF readback. Check plotted gaps, reference designators and independent electrical connectivity separately.
