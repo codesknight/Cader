@@ -71,7 +71,7 @@ async function dxfDigest(dir:string,file:string){
 }
 
 const geometryCheck=z.strictObject({
-  reason:z.enum(['double_chevron','left_bar']),at:count.max(127),reference:count.max(159),
+  reason:z.enum(['double_chevron','left_bar','dash_dot']),at:count.max(127),reference:count.max(159),
 });
 const tripletCheck=z.strictObject({at:count.max(10),literal:count.max(159),bar:count.max(159)});
 const noteChecks=z.strictObject({
@@ -111,6 +111,8 @@ function verifyGeometry(hint:z.infer<typeof geometryCheck>,row:z.infer<typeof no
        chars.filter(c=>c==='<').length!==3||chars.filter(c=>c==='>').length!==4||
        (rebuilt.match(/<<[^<>]{2,30}>>/gu)?.length??0)!==2)
       throw Error('TRIAL_NOTES_CHEVRON');
+  }else if(reason==='dash_dot'){
+    if(at!==chars.length-1||reference===index)throw Error('TRIAL_DASH_POSITION');
   }else{
     const peer=noteRow.parse(observations[reference]);
     const [x,y,r,b]=row.box as [number,number,number,number];
@@ -124,6 +126,64 @@ function verifyGeometry(hint:z.infer<typeof geometryCheck>,row:z.infer<typeof no
       throw Error('TRIAL_NOTES_EDGE');
   }
   return [reason,at,reference];
+}
+
+function balancedNote(text:string){
+  const expected:string[]=[];
+  for(const c of text){
+    const start='(（<'.indexOf(c);
+    if(start>=0)expected.push(')）>'[start]!);
+    else if(')）>'.includes(c)&&expected.pop()!==c)return false;
+  }
+  return expected.length===0;
+}
+
+// The process pin binds the pixel check. Recompute the possible partners here so
+// a single mark, cross-frame reference or ambiguous third line cannot be used.
+function verifyDashPairs(checks:z.infer<typeof noteChecks>['checks'],observations:unknown[]){
+  if(!checks.some(c=>c.geometry?.reason==='dash_dot'))return;
+  const pool=checks.flatMap((_,index)=>{
+    const row=noteRow.parse(observations[index]);
+    const [text,q]=row.grayscale;
+    const [other,score]=row.binary;
+    const size=Array.from(text).length;
+    const [x,y,u,v]=row.frame as [number,number,number,number];
+    const [left,top,right,bottom]=row.interval as [number,number,number,number];
+    const height=bottom-top;
+    if(row.kind!=='paragraph'||size<10||size>128||q<.88||score<.78||
+       !/[\u3400-\u4dbf\u4e00-\u9fff)）>】》][。.!！?？][:：]$/u.test(text)||
+       !other.endsWith(text.slice(-2))||!balancedNote(text)||
+       (text.match(/[\u3400-\u4dbf\u4e00-\u9fff]/gu)?.length??0)<4||
+       row.box[0]!>=row.box[2]!||row.box[1]!>=row.box[3]!||
+       x>=u||y>=v||v-y>4096||right>u-x||bottom>v-y||
+       height<10||height>28||right-left<4*height||right-left>1024)return [];
+    const {deskew}=z.object({deskew:z.number()}).parse(observations[index]);
+    return [{index,deskew,frame:row.frame,box:row.box,top,right,height,area:(u-x)*(v-y)}];
+  });
+  if(pool.length>16)throw Error('TRIAL_DASH_BUDGET');
+  const partners=new Map<number,number>();
+  for(const a of pool){
+    const matches=pool.filter(b=>{
+      const h=Math.min(a.height,b.height);
+      return a.index!==b.index&&a.deskew===b.deskew&&a.frame.every((n,k)=>n===b.frame[k])&&
+        Math.abs(a.height-b.height)<=2&&Math.abs(a.right-b.right)<=.35*h&&
+        Math.abs(a.top-b.top)>=2*h&&[0,1].some(k=>
+          Math.min(a.box[k+2]!,b.box[k+2]!)<=Math.max(a.box[k]!,b.box[k]!));
+    });
+    if(matches.length===1)partners.set(a.index,matches[0]!.index);
+  }
+  const area=pool.reduce((sum,row)=>{
+    const other=partners.get(row.index);
+    return other!==undefined&&row.index<other&&partners.get(other)===row.index?sum+row.area:sum;
+  },0);
+  if(area>2_000_000)throw Error('TRIAL_DASH_AREA');
+  checks.forEach((record,i)=>{
+    const hint=record.geometry;
+    if(hint?.reason!=='dash_dot')return;
+    const peer=checks[hint.reference]?.geometry;
+    if(peer?.reason!=='dash_dot'||peer.reference!==i||partners.get(i)!==hint.reference)
+      throw Error('TRIAL_DASH_PAIR');
+  });
 }
 
 const calloutRow=noteRow.extend({kind:z.literal('callout'),deskew:z.number()});
@@ -176,6 +236,7 @@ function verifyNotes(raw:unknown,source:string,expected:string|undefined,pinned:
     oblique_rows:z.array(z.unknown()).max(160),review_attempts:count,
   }).parse(raw);
   // Shallow windows precede any steep local views. They share the existing budget.
+  verifyDashPairs(notes.checks,rows);
   const used=new Set<number>();
   const bound=notes.checks.map((check,i)=>{
     const row=noteRow.parse(rows[i]);

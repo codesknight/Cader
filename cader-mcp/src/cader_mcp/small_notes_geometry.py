@@ -9,6 +9,7 @@ import re
 from statistics import median
 
 from . import small_notes_adapt as adapt
+from . import small_notes_dash as dash
 from . import small_notes_review as notes
 from . import small_notes_route as route
 from . import small_notes_triplet as triplet
@@ -220,7 +221,7 @@ def _edge(rows, i, patch):
     )
 
 
-def review(raw, packet, *, expected_sha256, packet_sha256, with_triplets=False):
+def review(raw, packet, *, expected_sha256, packet_sha256, with_triplets=False, with_dash=False):
     """Verify current PNG and packet, then return independent review-only offers.
 
     No recognizer is loaded. The caller supplies trusted digests. Alternatives are
@@ -228,16 +229,34 @@ def review(raw, packet, *, expected_sha256, packet_sha256, with_triplets=False):
     """
     try:
         used, rows, patches = route._inputs(raw, packet, expected_sha256, packet_sha256)
+        partners = (
+            dash.compare(
+                raw,
+                packet,
+                rows,
+                patches,
+                expected_sha256=expected_sha256,
+                packet_sha256=packet_sha256,
+            )
+            if with_dash
+            else {}
+        )
         alternatives = []
         for i, (row, patch) in enumerate(zip(rows, patches, strict=True)):
             if not 18 <= patch.shape[0] <= 38:
                 continue
-            title = row["kind"] == "paragraph"
-            result = (_bracket if title else _edge)(rows, i, patch)
-            if not result:
-                continue
-            candidate, evidence = result
             text, other = row["grayscale"][0], row["binary"][0]
+            if i in partners:
+                reason = "dash_dot"
+                candidate = text[:-1]
+                evidence = dict(at=len(text) - 1, reference=partners[i])
+            else:
+                title = row["kind"] == "paragraph"
+                result = (_bracket if title else _edge)(rows, i, patch)
+                if not result:
+                    continue
+                candidate, evidence = result
+                reason = "double_chevron" if title else "left_bar"
             if not adapt._text(candidate) or notes._protected(candidate) != notes._protected(text):
                 continue
             alternatives.append(
@@ -248,7 +267,7 @@ def review(raw, packet, *, expected_sha256, packet_sha256, with_triplets=False):
                     alternative=candidate,
                     binary=other,
                     evidence=evidence,
-                    reason="double_chevron" if title else "left_bar",
+                    reason=reason,
                     identifier_disagreement=notes._protected(text) != notes._protected(other),
                     content_changed=notes._letters(candidate) != notes._letters(text),
                     review_only=True,

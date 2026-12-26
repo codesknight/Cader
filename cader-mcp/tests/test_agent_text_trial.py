@@ -304,6 +304,124 @@ def test_no_geometry_overlay_on_prior_spacing_or_content_suggestion(geometry_cas
 
 
 @pytest.mark.parametrize(
+    "mode",
+    [
+        "valid",
+        "empty",
+        "prior",
+        "without",
+        "index",
+        "half",
+        "self",
+        "foreign",
+        "altered",
+        "flag",
+        "changed_text",
+        "identifier",
+        "text",
+        "bool",
+        "signature",
+        "reason",
+    ],
+)
+def test_dashed_terminal_marks_always_stay_paired_and_read_only(notes_case, monkeypatch, mode):
+    case = notes_case
+    package = trial.agent_note_spacing
+    boxes, rows = [], []
+    for n, text in enumerate(("𠀁请核对设备编号QF-05及线路。：", "请检查保护回路及接线端子。:")):
+        interval = [10, 40 + n * 80, 190, 56 + n * 80]
+        shape = dict(
+            kind="paragraph",
+            box=interval,
+            interval=interval,
+            frame=[0, 0, 200, 200],
+            review_only=True,
+            rotation=359,
+            deskew=1,
+        )
+        boxes.append(shape)
+        rows.append(dict(shape, grayscale=[text, 0.97], binary=[text.replace("05", "03"), 0.9]))
+    case.review.update(oblique_rows=rows, size=[200, 200])
+    if mode == "empty":
+        case.added = case.checks["added"] = 0
+    monkeypatch.setattr(
+        package.route.full, "_page", lambda *_: (SimpleNamespace(shape=(200, 200)), boxes)
+    )
+    monkeypatch.setattr(
+        package.route.full, "_crops", lambda *_: [MagicMock(shape=(26, 190)) for _ in rows]
+    )
+    # The separate pixel tests exercise raster matching. Do not require cv2 in basic CI.
+    monkeypatch.setattr(
+        package.dash, "compare", lambda *args, **kwargs: {} if mode == "without" else {0: 1, 1: 0}
+    )
+    if mode == "prior":
+        monkeypatch.setattr(
+            package.route,
+            "_layout",
+            lambda row, *_: row["grayscale"][0] + (" " if row == rows[0] else ""),
+        )
+    original = package.geometry.review
+
+    def changed(*args, **kwargs):
+        data = original(*args, **kwargs)
+        if not data["alternatives"]:
+            return data
+        first = data["alternatives"][0]
+        if mode == "index":
+            first["evidence"]["at"] -= 1
+        if mode == "half":
+            data["alternatives"].pop()
+        if mode == "self":
+            first["evidence"]["reference"] = 0
+        if mode == "foreign":
+            first["evidence"]["reference"] = 11
+        if mode == "bool":
+            first["evidence"]["reference"] = True
+        if mode == "text":
+            first["evidence"]["text"] = "extra content"
+        if mode == "altered":
+            first["alternative"] = first["alternative"][:-1]
+        if mode == "changed_text":
+            first["alternative"] = first["alternative"].replace("05", "03")
+        if mode == "flag":
+            first["content_changed"] = True
+        if mode == "identifier":
+            first["identifier_disagreement"] = False
+        if mode == "reason":
+            first["reason"] = "remove"
+        data["alternatives_sha256"] = package.adapt.digest(data["alternatives"])
+        if mode == "signature":
+            data["alternatives_sha256"] = "a" * 64
+        return data
+
+    monkeypatch.setattr(package.geometry, "review", changed)
+    baseline = package.adapt.digest(case.review)
+    result = case.run()
+    assert package.adapt.digest(case.review) == baseline
+    if mode not in ("valid", "prior", "empty", "without"):
+        assert result["status"] == "held" and case.replays == case.verified == 0
+        return
+    assert result["status"] == ("empty" if mode == "empty" else "ready")
+    assert case.replays == case.verified == 1
+    packet = read(case.output / "review-only.json")
+    notes = packet["inclined_notes"]
+    assert packet["review_attempts"] == 1440 and packet["orthogonal"] == 1
+    assert packet["oblique_rows"] == rows and notes["additional_attempts"] == 0
+    assert notes["checks"][0]["identifier_disagreement"] is True
+    if mode in ("prior", "without"):
+        assert notes["schema"] == "cader.inclined-notes.v1"
+        assert all("geometry" not in c for c in notes["checks"])
+        assert "note_v2_sha256" not in result
+        return
+    assert result["note_v2_sha256"] == digest(case.output / "review-only.json")
+    assert "QF" not in json.dumps(notes)
+    for n, check in enumerate(notes["checks"]):
+        assert check["geometry"] == dict(
+            reason="dash_dot", at=len(rows[n]["grayscale"][0]) - 1, reference=1 - n
+        )
+
+
+@pytest.mark.parametrize(
     "fault", ["none", "prior", "identifier", "altered", "duplicate", "boolean", "extra", "digest"]
 )
 def test_triplet_points_to_sources_without_promoting_readings(geometry_case, monkeypatch, fault):

@@ -9,7 +9,7 @@ from collections import Counter
 import numpy as np
 import pypdfium2 as pdf
 
-from . import small_font_adapt, small_read, small_review, small_vector_view
+from . import small_font_adapt, small_read, small_review, small_vector_runs, small_vector_view
 from .small_scale_advice import _reason
 from .small_scale_pairs import _bounds, digest
 from .small_scale_review import _png
@@ -65,10 +65,11 @@ def _rank(parent, view, ranked, remaining):
     return [(i, j) for i, j in choices if j is None or visits[j] == 1][:remaining]
 
 
-def review(raw, png, parent, *, pdf_sha256, packet_sha256, limit=1440):
-    """Require a pinned PDF and an exact 254 dpi single-page parent or abstain."""
+def review(raw, png, parent, *, pdf_sha256, packet_sha256, limit=1440, recover_runs=False):
+    """Require a pinned PDF and its exact raster. Optionally inspect fragmented runs."""
     if (
-        type(limit) is not int
+        type(recover_runs) is not bool
+        or type(limit) is not int
         or not 1 <= limit <= 1440
         or digest(parent) != packet_sha256
         or parent["schema"] != "cader.small-text.v1"
@@ -93,20 +94,30 @@ def review(raw, png, parent, *, pdf_sha256, packet_sha256, limit=1440):
     _same_page(raw, base)
     clean = small_read.without_rules((detail < 224).astype(np.uint8))
     features = list(small_read.score_rows(clean))
-    ranked = small_read.select(features, small_review.load_model(), limit)
-    choices = _rank(parent, view, ranked, limit - used)
+    model = small_review.load_model()
+    depth = small_vector_runs.MAX_RANKED + 1 if recover_runs else limit
+    ranked = small_read.select(features, model, depth)
+    choices = _rank(parent, view, ranked[:limit], limit - used)
     if not choices:
         return None
-    observations = small_read.recognize(detail, clean, [ranked[i].copy() for i, _ in choices])
+    replacements = {}
+    if recover_runs:
+        replacements = small_vector_runs.recover(
+            parent, view, features, model, ranked, choices, small_read.scores
+        )
+    selected = [replacements[i][0] if i in replacements else ranked[i] for i, _ in choices]
+    observations = small_read.recognize(detail, clean, [q.copy() for q in selected])
     adaptation = small_font_adapt.adapt(detail, observations)
     checks = []
-    for (i, j), observation in zip(choices, observations, strict=True):
-        if observation["box"] != ranked[i]["box"]:
+    for (i, j), expected, observation in zip(choices, selected, observations, strict=True):
+        if observation["box"] != expected["box"]:
             raise ValueError("reordered stroke observations")
         reason = "additional" if j is None else _reason(parent["rows"][j], observation)
         checks.append(
             dict(primary=j, rank=i, reason=reason, review_only=True, observation=observation)
         )
+        if i in replacements:
+            checks[-1]["run"] = replacements[i][1]
     return dict(
         schema="cader.vector-review.v1",
         delivery=False,

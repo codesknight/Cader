@@ -196,3 +196,26 @@ def test_required_source_pixels_and_bounded_second_pass(review, monkeypatch):
     assert result["review_only"] and not result["delivery"]
     assert review.digest(first) == pin
     assert plain(source, 254).tobytes() == gray.tobytes()
+
+    # The optional larger window is selected once, before either OCR view.
+    requests = []
+
+    def widen(parent, view, features, model, ranked, choices, scores):
+        assert choices == [(0, 0), (1, None)]
+        return {1: (variant(110, 95), dict(slot_box=ranked[1]["box"], members=[1, 2]))}
+
+    def record(image, mask, rows):
+        requests.append([r["box"] for r in rows])
+        return recognize(image, mask, rows)
+
+    monkeypatch.setattr(review.small_vector_runs, "recover", widen)
+    monkeypatch.setattr(review.small_read, "recognize", record)
+    options = dict(pdf_sha256=sha(source), packet_sha256=pin, limit=7)
+    expanded = review.review(source, png, first, **options, recover_runs=True)
+    assert requests == [[variant()["box"], variant(110, 95)["box"]]]
+    assert expanded["checks"][0] == result["checks"][0]
+    assert expanded["checks"][1]["run"]["slot_box"] == variant(110)["box"]
+    assert expanded["total_attempts"] == 7 and expanded["additional_attempts"] == 2
+    assert review.digest(first) == pin
+    with pytest.raises(ValueError):
+        review.review(source, png, first, **options, recover_runs=1)

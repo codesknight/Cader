@@ -218,6 +218,73 @@ for(const fault of ['none','same','second','wrong-at','overlap','same-frame','ba
   });
 }
 
+for(const fault of ['none','empty','no-pin','old-pin','v1','self','half','third','reversed-at',
+    'unknown','copy-text','writable','identifier','ordinary-colon','unbalanced','binary','no-ending',
+    'weak','weak-other','callout','overlap','frame','angle','height','short','unaligned','excess',
+    'prior-spacing','deleted','protected-change','unbound','unexpected-cost','total-area']){
+  test('paired dash-dot hints remain private: '+fault,async()=>{
+    const valid=fault==='none'||fault==='empty';
+    const added=fault==='empty'?0:1;
+    const report=await runVectorRedraw(root,await input(),undefined,batch,async({dir,source})=>{
+      if(added)await candidate(dir);
+      const legacy=fault==='v1';
+      const schema=legacy?'cader.inclined-notes.v1':'cader.inclined-notes.v2';
+      const title='𠀁请核对设备编号QF-05及线路。：';
+      const first=fault==='ordinary-colon'?title.replace('。',''):
+        fault==='identifier'?title.replace('线路。：','线路21.：'):
+        fault==='unbalanced'?'('+title:fault==='no-ending'?title.slice(0,-1):title;
+      const texts=[first,'请检查保护回路及接线端子。:'];
+      if(fault==='third')texts.push('请复核所有接触器的编号。:');
+      if(fault==='total-area')texts.push(first,texts[1]!);
+      const rows=texts.map((text,i)=>{
+        const top=18+70*i;
+        const right=i===0&&fault==='unaligned'?154:192;
+        const height=i===0&&fault==='height'?20:16;
+        const bounds=[i===0&&fault==='short'?164:8,top,right,top+height];
+        const other=fault==='binary'&&i===0?title.slice(0,-1):text.replace('05','03');
+        return {kind:i===0&&fault==='callout'?'callout':'paragraph',review_only:true,
+          frame:fault==='total-area'?(i<2?[0,0,1024,1024]:[1024,0,2048,1024]):
+            [0,i===0&&fault==='frame'?1:0,fault==='excess'?11000:200,210],
+          interval:bounds,box:i===0&&fault==='overlap'?[20,80,140,100]:bounds,
+          deskew:i===0&&fault==='angle'?1:2,
+          grayscale:[text,i===0&&fault==='weak'?.87:.95],binary:[other,i===0&&fault==='weak-other'?.71:.88]};
+      });
+      const checks=texts.map((text,i)=>({
+        index:i,review_only:fault!=='writable',content_disagreement:i===0,identifier_disagreement:i===0,
+        spaces_after_marker:fault==='prior-spacing'&&i===0?1:null,
+        geometry:i>=2||i===1&&fault==='half'?undefined:{
+          reason:fault==='unknown'?'drop':'dash_dot',reference:fault==='self'?i:1-i,
+          at:Array.from(text).length-(i===0&&fault==='reversed-at'?2:1),
+          ...(fault==='copy-text'?{text}:{}),
+        },
+      }));
+      const links=rows.map((row,i)=>{
+        const {geometry:g,spaces_after_marker:s,content_disagreement:c,identifier_disagreement:id}=checks[i]!;
+        return [i,row.kind,row.frame,row.interval,row.box,row.grayscale[0],row.binary[0],s,c,id,
+          ...(legacy?[]:[g?[g.reason,g.at,g.reference]:null])];
+      });
+      const signature=hash(Buffer.from(JSON.stringify([...(legacy?[]:[schema]),source,1440,links])));
+      const notes={schema,review_only:true,delivery:false,additional_attempts:fault==='unexpected-cost'?1:0,
+        checks,bindings_sha256:signature};
+      if(fault==='deleted')delete checks[0]!.geometry;
+      if(fault==='protected-change')rows[0]!.grayscale[0]=title.replace('05','03');
+      await observation(dir,source,added,{oblique_rows:rows,code_rows:[],repeat_rows:[],spaced_rows:[],
+        review_attempts:1440,inclined_notes:notes},fault==='unbound'?undefined:signature);
+      const pin=hash(await readFile(join(dir,'text-trial/review-only.json')));
+      return JSON.stringify({
+        ...(added?ready:{status:'empty',safe:true,added:0,delivery:false}),
+        note_v2_sha256:legacy||fault==='no-pin'?undefined:fault==='old-pin'?hash(copy):pin,
+      });
+    });
+    assert.equal(report.text_trial?.status,valid?(added?'ready':'empty'):'held');
+    assert.equal(report.text_trial?.added,valid?added:0);
+    assert.equal(report.artifact,join(report.runDirectory,'native/result.dwg'));
+    assert.equal(report.quality_accepted,false);
+    const receipt=await readFile(join(report.runDirectory,'text-trial-receipt.json'),'utf8');
+    assert.doesNotMatch(receipt+JSON.stringify(report),/dash_dot|QF-05|核对设备|inclined_notes|note_v2_sha256/);
+  });
+}
+
 test('local text trial keeps the reviewed DWG, binding and independent receipt',async()=>{
   const request=await input();
   let calls=0;

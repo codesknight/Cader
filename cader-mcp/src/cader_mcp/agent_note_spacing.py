@@ -9,6 +9,7 @@ import json
 import re
 
 from . import small_notes_adapt as adapt
+from . import small_notes_dash as dash
 from . import small_notes_geometry as geometry
 from . import small_notes_review as notes
 from . import small_notes_route as route
@@ -52,10 +53,18 @@ def _supported(rows):
 
 def _geometry(raw, packet, source, signature, rows, suggestions):
     """Retain only reasons and offsets. Never persist alternative text."""
-    if not any(row["kind"] == "callout" or "<" in row["grayscale"][0] for row in rows):
+    allowed = dash.pairs(rows)
+    if not allowed and not any(
+        row["kind"] == "callout" or "<" in row["grayscale"][0] for row in rows
+    ):
         return {}, {}
     report = geometry.review(
-        raw, packet, expected_sha256=source, packet_sha256=signature, with_triplets=True
+        raw,
+        packet,
+        expected_sha256=source,
+        packet_sha256=signature,
+        with_triplets=True,
+        with_dash=True,
     )
     entries = report["alternatives"]
     if (
@@ -74,6 +83,7 @@ def _geometry(raw, packet, source, signature, rows, suggestions):
     ):
         raise ValueError("unverified note geometry")
     result = {}
+    partners = {}
     last = -1
     for entry in entries:
         i = entry["index"]
@@ -113,6 +123,17 @@ def _geometry(raw, packet, source, signature, rows, suggestions):
                 or not notes._balanced(candidate)
             ):
                 raise ValueError("invalid double chevron")
+        elif reason == "dash_dot":
+            reference = evidence["reference"]
+            if (
+                type(reference) is not int
+                or set(evidence) != {"at", "reference"}
+                or (min(i, reference), max(i, reference)) not in allowed
+                or at != len(text) - 1
+                or candidate != text[:-1]
+            ):
+                raise ValueError("invalid dash-dot comparison")
+            partners[i] = reference
         elif reason == "left_bar":
             reference = evidence["peers"][0]
             if (
@@ -134,6 +155,12 @@ def _geometry(raw, packet, source, signature, rows, suggestions):
         # Never stack a content change on an existing spacing or punctuation proposal.
         if suggestions[i]["conservative"] == text:
             result[i] = dict(reason=reason, at=at, reference=reference)
+    for i, j in partners.items():
+        if partners.get(j) != i:
+            raise ValueError("incomplete dash-dot comparison")
+        if j not in result:
+            # A prior suggestion on either line takes precedence over both flags.
+            result.pop(i, None)
     edges = {
         item["index"]: item["evidence"]["peers"][0]
         for item in entries
