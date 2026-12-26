@@ -1803,3 +1803,9 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 通过，`uv run --project cader-mcp pytest -q cader-mcp/tests` 3011 通过。原生专项 283 项。覆盖拒绝无效窗口、改图冲突、错误网表、非 CTB、空白、多页、纸幅、色彩异常，样图差分含断口、区外、回滚负例。
 - 按 [复现步骤](../../benchmark/README.md) 执行 `pnpm live-smoke --engineering <样图.dwg> --authorize-write --proof-window 0,0,420,297 --proof-monochrome`，两份修复图另外提供各自的 `--network`。另试默认彩色和 `--proof-window -2,-1,230,299 --proof-monochrome`。最终版 8 次实机出图成功。早期彩色校样另行保留，不合并计数。
 - `uv run --project cader-mcp ruff check benchmark/check_repair_plots.py` 通过。以项目虚拟环境运行 `python benchmark/check_repair_plots.py .cader/runs/p339-20261226/delivery`，51 个截面均检出墨迹，六份 PDF 摘要及统计保存在本机。P3.39 曾因 HTTPS 连接重置未推送，普通推送重试后 [5 项 CI 全通过](https://github.com/codesknight/Cader/actions/runs/51940839122)。
+
+## 2026-12-26 · P3.41 局部校样开发回放
+
+- 在七组原生回执内核对摘要后，对每个 DWG 执行 `pnpm live-smoke --engineering <版本.dwg> --authorize-write --proof-window <范围> --proof-monochrome`。按原导线中心、长边和短边预定范围，按纸幅适配再乘 1.24 留边。共 21 次横纵出图成功。
+- 以 216 dpi 核对，允许修改区为原断口在纸上的范围外扩 0.75 mm，独立统计撤销与原始全窗口差异。断口两端各排除 1 mm，中心线左右各检查 0.5 mm。七组各 127 个截面，修复前有墨迹 2/889，修复后 889/889。第七组另对去掉两个试验位号的副本执行 `--save-dwg` 及同一出图流程，原断口未变，残留笔画消失。
+- 本阶段没有产品代码变更。沿用 [P3.40 的 5 项 CI](https://github.com/codesknight/Cader/actions/runs/51942312948)，另跑本机独立检查及 `node docs/development/atlas/build.mjs --verify`。原始复核脚本和结果只存本机。
