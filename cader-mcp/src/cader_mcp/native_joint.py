@@ -1,10 +1,10 @@
-"""Two orthogonal-grid wire ends returning to one independently witnessed point."""
+"""Orthogonal-grid wire ends returning to one independently witnessed point."""
 
 
-def validate_joint(arms, target, limit):
-    """Require two different approach rays. The caller verifies pin ownership and clearance."""
-    if len(arms) != 2:
-        raise ValueError("expected exactly two arms at the marked pin")
+def validate_joint(arms, target, limit, *, count=2):
+    """Require distinct approach rays. Callers verify pin ownership and clearance."""
+    if count not in (2, 3) or len(arms) != count:
+        raise ValueError("unexpected arm count at junction")
     directions = set()
     for fixed, tip in arms:
         # Work on the original coordinates (including Decimal for native schematic XML).
@@ -16,5 +16,5 @@ def validate_joint(arms, target, limit):
         if length * delta <= 0 or abs(delta) > min(limit, abs(length) / 4):
             raise ValueError("invalid joint extension")
         directions.add((axis, delta > 0))
-    if len(directions) != 2:
+    if len(directions) != count:
         raise ValueError("overlapping joint arms")

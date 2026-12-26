@@ -269,8 +269,14 @@ def inspect_sheet(data, devices, pads):
                 and len({pin[0] for pin in physical}) == 2
                 and all(pads[pin] == name for pin in physical)
             )
+            bare = (
+                not physical
+                and not supplies
+                and spot not in points
+                and spot not in entries
+            )
             require(
-                (len(physical) + len(supplies) == 1 or paired)
+                (len(physical) + len(supplies) == 1 or paired or bare)
                 and list(pin_map.values()).count(spot) == len(physical) + len(supplies)
                 and not any(contains(w, spot) for w in wires),
                 "floating junction without unique pin",
@@ -409,7 +415,25 @@ def plan(snapshot, limit):
                 for i, side, _, dest in found
                 if dest == spot
             ]
-            if sum(pt == spot for pt in segment[2].values()) == 2:
+            if spot not in points:
+                # An explicit bare junction alone does not justify extending any lead.
+                # Each approach must already belong to a different board-backed component.
+                validate_joint(arms, spot, limit, count=3)
+                owners = set()
+                sources = set()
+                for i, _, _, dest in found:
+                    if dest != spot:
+                        continue
+                    group = next(g for g in groups if i in g)
+                    ends = {pt for j in group for pt in wires[j]}
+                    devices = {pad[0] for pad, pt in segment[2].items() if pt in ends}
+                    require(
+                        devices and not devices & owners and i not in sources,
+                        "three-arm junction without independent devices",
+                    )
+                    owners.update(devices)
+                    sources.update(group)
+            elif sum(pt == spot for pt in segment[2].values()) == 2:
                 require(len(arms) == 1, "expected one lead at coincident device pins")
             else:
                 validate_joint(arms, spot, limit)

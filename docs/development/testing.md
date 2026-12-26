@@ -1844,3 +1844,13 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 按 [离线说明](../../benchmark/README.md) 以本地清册结构测试比对器。运行 `uv run --project cader-mcp pytest -q cader-mcp/tests/test_cable_schedule.py` 10 通过。Ruff 检查及格式核对通过，`uv run --project cader-mcp pytest -q cader-mcp/tests` 3083 通过。按同一流程读取 7 组实机及存档 DXF。2 组有表，单值记录 44 加 1 行按序一致。其余 5 组未提取表格，不能推断原图无清册。外部 CSV 匹配和错误输入使用合成记录。
 
 P3.45 追加实机 `pnpm live-smoke --engineering` 带 `--authorize-write` 在自建 chains 图先另存和校样，按实际 DWG 摘要绑定设计后执行 `--network` 与 `--repair-multiple 7`。退出 1，原件摘要一致，诊断 6 对漏接、7 对误接，未输出修改图。
+
+## 2026-12-27 · P3.47 · #32
+
+- `pnpm typecheck`、`pnpm test`（2,430）、`pnpm smoke`、`pnpm cader --help` 通过。首次加入圆心对账后实际 CLI 拒绝，修复后按手册的 `three-arm.dxf` 和配套 JSON 执行 `--repair-multiple 7 --permissions workspace-write` 成功。
+- `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 和四个相关 benchmark 脚本的 Ruff 均通过。`uv run --project cader-mcp pytest -q cader-mcp/tests` 3,099 通过，`uv run --project cader-mcp cader-mcp smoke` 退出 0。
+- 用生成器的三路样图执行 `pnpm live-smoke --engineering <源> --authorize-write`，首次用 `--save-dwg`，再用绑定原生摘要的 `--network <设计> --repair-multiple 7`，最后 `--edits <dwg-save/rollback.json>`。三版分别用 `--proof-window 0,0,420,297 --proof-monochrome` 真实打印复开。接通 16 → 19 → 16 对，零误接。216 dpi 像素变化 584，区域外 0，撤销差异 0。最终 TS 核验器重读 DXF 和 DWG 两份回执均为 3 项。自建图，无模型。
+- `uv run --project cader-mcp --locked --group corpus python benchmark/eagle_campaign.py <Walrus> <公开板图根> <新报告> --sizes 2 3 4 --all` 在 P3.45 的三档分别恢复 1,974/1,999、13,438/13,623、66,750/68,022。P3.47 加入规模 5 重跑，前两档分别为 1,974 和 13,455。按工程、故障注入明细、损坏文件摘要逐行核对。已有项目回放，不是新盲测。
+- 本机证据 `.cader/runs/p347-20261227/` 下的 `node2.log`、`python.log`、`three-cli.log`、`three-cli2.log`、`integrated/`、`proof.log`、`rechecked.log` 和 `compare3.log`。
+
+- `node docs/development/atlas/build.mjs --verify` 通过，51 阶段、333 指标，缺失与告警均为 0。离线页面 36 项检查通过。

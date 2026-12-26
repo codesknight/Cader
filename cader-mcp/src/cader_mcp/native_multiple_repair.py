@@ -51,14 +51,35 @@ def _branches(doc, view, candidates, component, fault):
     return plans
 
 
-def _joint(doc, view, before, target, anchors, tips, limit):
-    """Two isolated lines, an explicit junction and a uniquely drawn open pin."""
+def _joint(doc, view, before, target, anchors, tips, limit, dest):
+    """Two isolated leads to one pin, or three isolated leads to a bare marked tee."""
     ports = {name: _point(pt) for name, pt in before["ports"].items()}
-    dest = ports[target]
     pins = [pin for pin, pt in view.points.items() if pt.distance(dest) <= view.tol]
-    if len(pins) != 1 or pins[0][0] != before["reference_handles"][target.split(":")[0]]:
+    if target is None:
+        markers = [
+            e
+            for e in doc.modelspace().query("CIRCLE")
+            if e.ocs().to_wcs(e.dxf.center).distance(dest) <= view.tol
+        ]
+        if pins or len(markers) != 1:
+            raise ValueError("expected one bare marked tee")
+        marker = markers[0]
+        if (
+            tuple(marker.dxf.extrusion) != (0, 0, 1)
+            or marker.dxf.center != dest
+            or marker.dxf.invisible
+            or marker.dxf.layer not in doc.layers
+            or doc.layers.get(marker.dxf.layer).is_off()
+            or doc.layers.get(marker.dxf.layer).is_frozen()
+        ):
+            raise ValueError("expected a visible planar tee marker")
+        evidence = dict(kind="junction", point=list(dest), marker=marker.dxf.handle)
+    elif len(pins) != 1 or pins[0][0] != before["reference_handles"][target.split(":")[0]]:
         raise ValueError("joint without a unique physical pin")
-    if len({name.split(":")[0] for name in [target, *anchors]}) != 3:
+    else:
+        evidence = dict(kind="joint", terminal=target)
+    names = anchors if target is None else (target, *anchors)
+    if len({name.split(":")[0] for name in names}) != 3:
         raise ValueError("expected independent devices")
     plans, arms = [], []
     for anchor in sorted(anchors):
@@ -77,11 +98,11 @@ def _joint(doc, view, before, target, anchors, tips, limit):
         fixed = wire[1 - side]
         gap = tip.distance(dest)
         if (
-            fixed.distance(ports[anchor]) > view.tol
+            fixed != ports[anchor]
             or gap <= view.tol
             or fixed.z != tip.z
             or tip.z != dest.z
-            or not view._clear(handle, tip, dest, pins[0])
+            or not view._clear(handle, tip, dest, pins[0] if pins else None)
             or any(
                 _contacts(
                     [pt for name, pt in ports.items() if name != target],
@@ -99,8 +120,12 @@ def _joint(doc, view, before, target, anchors, tips, limit):
             expected=list(map(list, wire)),
             endpoint={("start", "end")[side]: list(dest)},
         )
-        plans.append((edit, dict(kind="joint", anchor=anchor, terminal=target, gap=gap)))
-    validate_joint(arms, dest, limit)
+        plans.append((edit, dict(**evidence, anchor=anchor, gap=gap)))
+    if target is None and not view.tol < marker.dxf.radius < min(
+        detail["gap"] for _, detail in plans
+    ):
+        raise ValueError("invalid tee marker radius")
+    validate_joint(arms, dest, limit, count=3 if target is None else 2)
     return plans
 
 
@@ -119,7 +144,7 @@ def plan_multiple(material, params, *, max_gap):
     loose = {_point(i["point"]) for i in issues if i["code"] == "unresolved_junction"}
     tips = {_point(i["point"]) for i in issues if i["code"] == "open_wire_end"}
     vacant = {i["port"] for i in issues if i["code"] == "open_port"}
-    if len(tips) != required:
+    if len(loose) > 8 or not required <= len(tips) <= min(8, required + len(loose)):
         raise ValueError("expected one open wire per extension")
 
     options = dict(wire_layers=params["wire_layers"], tolerance=before["tolerance"])
@@ -138,7 +163,7 @@ def plan_multiple(material, params, *, max_gap):
             dest = _point(before["ports"][target])
             if dest not in loose:
                 raise ValueError("expected an explicit detached junction")
-            plans = _joint(doc, view, before, target, group - dangling, tips, max_gap)
+            plans = _joint(doc, view, before, target, group - dangling, tips, max_gap, dest)
             loose.remove(dest)
             vacant.remove(target)
         elif dangling:
@@ -158,6 +183,18 @@ def plan_multiple(material, params, *, max_gap):
             detail = dict(kind="terminal", anchor=anchor, terminal=target, gap=gap)
             vacant.remove(target)
             plans = [(edit, detail)]
+        elif len(group) == 3 and len(fault["groups"]) == 3 and not relevant and loose:
+            matches = []
+            for dest in loose:
+                try:
+                    plans = _joint(doc, view, before, None, group, tips, max_gap, dest)
+                except ValueError:
+                    continue
+                matches.append((dest, plans))
+            if len(matches) != 1:
+                raise ValueError("no unique three-arm junction")
+            dest, plans = matches[0]
+            loose.remove(dest)
         else:
             plans = _branches(doc, view, relevant, component, fault)
         for edit, detail in plans:
@@ -170,8 +207,8 @@ def plan_multiple(material, params, *, max_gap):
     if tips or vacant or loose or len({e["handle"] for e in edits}) != len(edits):
         raise ValueError("incomplete repair scope")
     for (first, a), (second, b) in combinations(zip(edits, resolutions, strict=True), 2):
-        if a["kind"] == b["kind"] == "joint" and a["net"] == b["net"]:
-            continue  # The two distinct rays meet at the validated physical pin.
+        if a["kind"] == b["kind"] and a["kind"] in ("joint", "junction") and a["net"] == b["net"]:
+            continue  # Distinct rays meet at one verified point.
         if not _separate(*_extension(first), *_extension(second), view.tol):
             raise ValueError("interacting extensions")
 

@@ -25,7 +25,7 @@ SETTINGS = {
 
 
 def reference(path: Path):
-    if path.stem == "joint":
+    if path.stem in ("joint", "three-arm"):
         return {
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
             **SETTINGS,
@@ -46,6 +46,7 @@ def drawing(case):
         "joint",
         "mixed",
         "chains",
+        "three-arm",
     ):
         raise ValueError("unknown fixture")
     doc = ezdxf.new("R2018", units=4)
@@ -128,8 +129,22 @@ def drawing(case):
         ms.add_circle((x, 211), 1.3, dxfattribs={"layer": "NODE"})
 
     text("02", 23, 128, 4.2, "NODE")
-    text("MARKED PIN" if case == "joint" else "INDEPENDENT PAIRS", 38, 128, 4.2)
-    text(f"N2  +  N3    /    {5 if case == 'joint' else 4} PORTS", 319, 128, 3.1)
+    text(
+        "MARKED TEE"
+        if case == "three-arm"
+        else "MARKED PIN"
+        if case == "joint"
+        else "INDEPENDENT PAIRS",
+        38,
+        128,
+        4.2,
+    )
+    text(
+        f"N2  +  N3    /    {5 if case in ('joint', 'three-arm') else 4} PORTS",
+        319,
+        128,
+        3.1,
+    )
     line((22, 123), (177, 123))
     line((243, 123), (398, 123))
     place("MODULE", "Y01", (54, 93), 0, (35, 78))
@@ -138,11 +153,15 @@ def drawing(case):
         place("ROUND", "Y05", (150, 64), 90, (158, 53))
     else:
         place("MODULE", "Y02", (366, 93), 180, (370, 78))
+    if case == "three-arm":
+        place("ROUND", "Y05", (150, 64), 90, (158, 53))
     place("ROUND", "Y03", (210, 112), 270, (222, 122))
     place("ROUND", "Y04", (210, 74), 90, (222, 60))
     line((210, 112), (210, 74), "WIRE")
     end = (360 if case in ("terminal", "multiple") else 366, 93)
-    if case == "joint":
+    if case in ("joint", "three-arm"):
+        if case == "three-arm":
+            line((155, 93), (366, 93), "WIRE")
         line((54, 93), (144, 93), "WIRE")
         line((150, 89), (150, 64), "WIRE")
         ms.add_circle((150, 93), 1.3, dxfattribs={"layer": "NODE"})
@@ -167,6 +186,7 @@ def drawing(case):
     text(
         {
             "joint": "OPEN AT MARKED PIN",
+            "three-arm": "THREE OPEN LEADS",
             "mixed": "CHECK BOTH BRIDGES",
             "chains": "CHECK BOTH CHAINS",
         }.get(case, "CROSSING WITHOUT JUNCTION"),
@@ -231,6 +251,7 @@ def generate(folder: Path):
         "joint",
         "mixed",
         "chains",
+        "three-arm",
     ):
         file = folder / (case + ".dxf")
         drawing(case).saveas(file)

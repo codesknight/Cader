@@ -499,3 +499,76 @@ def test_mixed_fault_separates_two_bridges_from_a_wrong_terminal(samples, tmp_pa
     assert all([c["net"] for c in e["contacts"]] == [1, 0] for e in found)
     (site,) = wrong["contact_evidence"]
     assert site["kind"] == "contact" and site["point"] == [210, 86, 0] and site["nets"] == [1, 2]
+
+
+def test_three_isolated_leads_require_marker_and_independent_ports(samples, tmp_path):
+    source = samples / "three-arm.dxf"
+    design = source.with_suffix(".json")
+    original = digest(source)
+    result = build(source, tmp_path, original, network=design, repair_multiple=7)
+    assert result["edits"] == 3 and result["sheets"][0]["network_passed"]
+    proof = json.loads((tmp_path / "sheet-1/multiple-repair.json").read_bytes())
+    assert proof["missed_pairs"] == 3 and proof["gap"] == 6
+    assert [r["gap"] for r in proof["resolutions"]] == [6, 5, 4]
+    assert len({r["marker"] for r in proof["resolutions"]}) == 1
+    assert all(r["kind"] == "junction" and r["point"] == [150, 93, 0] for r in proof["resolutions"])
+    assert digest(source) == original
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "missing",
+        "hidden",
+        "duplicate",
+        "nearby",
+        "missing_layer",
+        "off_layer",
+        "short",
+        "large",
+        "shifted",
+        "spurious",
+        "crossing",
+        "no_ref",
+        "ref_shift",
+        "budget",
+    ],
+)
+def test_three_arm_tee_refuses_guesses(samples, tmp_path, case):
+    from cader_mcp.native_multiple_repair import plan_multiple
+
+    source = samples / "three-arm.dxf"
+    params = json.loads(source.with_suffix(".json").read_bytes())
+    del params["sha256"]
+    doc = ezdxf.readfile(source)
+    ms = doc.modelspace()
+    (circle,) = [e for e in ms.query("CIRCLE") if tuple(e.dxf.center) == (150, 93, 0)]
+    if case == "missing":
+        ms.delete_entity(circle)
+    if case == "hidden":
+        circle.dxf.invisible = 1
+    if case == "duplicate":
+        ms.add_circle((150, 93), 1)
+    if case == "nearby":
+        ms.add_circle((150 + params["tolerance"] / 2, 93), 1)
+    if case == "missing_layer":
+        circle.dxf.layer = "MISSING"
+    if case == "off_layer":
+        doc.layers.get(circle.dxf.layer).off()
+    if case == "short":
+        ms.add_line((80, 93), (80, 211), dxfattribs={"layer": "WIRE"})
+    if case == "large":
+        circle.dxf.radius = 10
+    if case == "shifted":
+        circle.dxf.center = (149.5, 93)
+    if case == "spurious":
+        params["junctions"].append([280, 141])
+    if case == "crossing":
+        ms.add_line((152, 90), (152, 97), dxfattribs={"layer": "WIRE"})
+    if case == "no_ref":
+        del params["junctions"]
+    if case == "ref_shift":
+        params["junctions"] = [[151, 93]]
+    doc.saveas(tmp_path / "case.dxf")
+    with pytest.raises(ValueError):
+        plan_multiple(tmp_path / "case.dxf", params, max_gap=5 if case == "budget" else 7)

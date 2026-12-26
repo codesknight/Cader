@@ -115,3 +115,21 @@ def test_overlapping_arms_are_not_two_repairable_breaks():
     )
     with pytest.raises(ValueError, match="overlapping conductors"):
         repair(data)
+
+
+def test_unoccupied_tee_needs_three_independent_board_anchored_arms():
+    data = sheet().replace(b'part="C" gate="G" x="10"', b'part="C" gate="G" x="20"')
+    line = b'<wire x1="20" y1="10" x2="11" y2="10" layer="91"/>'
+    data = data.replace(b"</segment>", line + b"\n</segment>")
+    restored, edits, before, after = repair(data)
+    assert len(edits) == 3 and len(before["missing"]) == 3 and after["matched_pairs"] == 3
+    assert restored == data.replace(b'="9"', b'="10"').replace(b'="11"', b'="10"')
+    with pytest.raises(ValueError):
+        repair(data.replace(b'<junction x="10" y="10"/>', b""))
+    with pytest.raises(ValueError, match="independent devices"):
+        api["repair"](
+            data.replace(b'<pinref part="C" gate="G" pin="P"/>', b""),
+            {k: {"Package": "K"} for k in "ABC"},
+            {(k, "1"): "N" for k in "AB"},
+            api["D"]("2"),
+        )

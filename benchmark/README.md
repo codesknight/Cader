@@ -6,7 +6,7 @@
 
 ## 可编辑的接线纠错样图
 
-[生成器](make_repair_demo.py) 在新目录生成 9 组自建 A3 样图。每组含 DXF 和绑定该文件的 JSON 网表。三组端口来自事先定义的接线要求。无需客户资料或付费模型，已有目录会被拒绝。
+[生成器](make_repair_demo.py) 在新目录生成 10 组自建 A3 样图。每组含 DXF 和绑定该文件的 JSON 网表。三组端口来自事先定义的接线要求。无需客户资料或付费模型，已有目录会被拒绝。
 
 ```powershell
 uv run --project cader-mcp --locked --group corpus python benchmark/make_repair_demo.py .cader/runs/demo-new
@@ -25,6 +25,7 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 | multiple | 少 6 对 | 两种单故障模式拒绝。多故障模式应同时恢复两处断线 |
 | same-net | 少 9 对 | 同网三组端口由两条分支分别接回同一干线，去重后恢复 17/17 |
 | joint | 少 3 对 | 两条独立直线回到有接点标记的第三个引脚，恢复 19/19 |
+| three-arm | 少 3 对 | 三端口各自带一条直线，接点无引脚，沿三个方向回接至显式圆心，恢复 19/19 |
 | chains | 少 6 对，多 7 对 | 两条跨网路径各含 2 和 3 根导线，核对路径次序，拒绝写入 |
 | mixed | 少 6 对，多 7 对 | 两条桥线和一处误接触点，拒绝整批修复 |
 | short | 多 4 对 | 水平线在交点断成两段造成误接，三种模式均应拒绝 |
@@ -40,6 +41,7 @@ uv run --project cader-mcp --locked --group corpus python benchmark/build_equipm
 pnpm cader drawing --input "$d/multiple.dxf" --network "$d/multiple-equipment.json" --repair-multiple 7 --permissions workspace-write
 pnpm cader drawing --input "$d/same-net.dxf" --network "$d/same-net-equipment.json" --repair-multiple 7 --permissions workspace-write
 pnpm cader drawing --input "$d/joint.dxf" --network "$d/joint.json" --repair-multiple 7 --permissions workspace-write
+pnpm cader drawing --input "$d/three-arm.dxf" --network "$d/three-arm.json" --repair-multiple 7 --permissions workspace-write
 pnpm cader drawing --input "$d/mixed.dxf" --network "$d/mixed.json" --repair-multiple 7 --permissions workspace-write
 pnpm cader drawing --input "$d/chains.dxf" --network "$d/chains.json" --repair-multiple 7 --permissions workspace-write
 ```

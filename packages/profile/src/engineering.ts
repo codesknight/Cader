@@ -179,7 +179,7 @@ export async function checkEndpointRepair(folder: string, summary: unknown, sour
   if (createHash('sha256').update(raw).digest('hex') !== result.sha256) throw Error();
   const proof = JSON.parse(raw.toString('utf8'));
   const {before,simulated} = proof;
-  const {verification} = JSON.parse(await readFile(await workspacePath(folder,'model.json'),'utf8'));
+  const {verification,drawing} = JSON.parse(await readFile(await workspacePath(folder,'model.json'),'utf8'));
   if (proof.sha256 !== source || proof.network_sha256 !== network || proof.max_gap !== limit ||
       proof.gap !== result.gap || proof.missed_pairs !== result.missed_pairs ||
       before?.passed !== false || before.false_pair_count !== 0 || !before.reference_attribute ||
@@ -188,7 +188,7 @@ export async function checkEndpointRepair(folder: string, summary: unknown, sour
       simulated?.passed !== true ||
       simulated.missed_pair_count !== 0 || simulated.false_pair_count !== 0 ||
       !isDeepStrictEqual(simulated,verification?.network)) throw Error();
-  if (kind === 'multiple') return checkMultipleRepair(folder,proof);
+  if (kind === 'multiple') return checkMultipleRepair(folder,proof,drawing);
   const edits = z.tuple([endpointEdit]).parse(proof.edits);
   const edit = edits[0];
   const side = 'start' in edit.endpoint ? 'start' : 'end';
@@ -220,13 +220,14 @@ export async function checkEndpointRepair(folder: string, summary: unknown, sour
 }
 
 /** Reconcile every edit with its design partition, original gap and inverse. */
-async function checkMultipleRepair(folder:string, value:unknown) {
+async function checkMultipleRepair(folder:string, value:unknown, drawing:unknown) {
   const item = z.object({net:z.number().int().nonnegative(),handle:z.string(),anchor:z.string(),
     gap:z.number().positive()});
   const resolutions = z.discriminatedUnion('kind',[
     item.extend({kind:z.literal('terminal'),terminal:z.string()}).strict(),
     item.extend({kind:z.literal('branch'),host:z.string()}).strict(),
     item.extend({kind:z.literal('joint'),terminal:z.string()}).strict(),
+    item.extend({kind:z.literal('junction'),point,marker:z.string().regex(/^[0-9a-f]+$/i)}).strict(),
   ]);
   const snapshot = z.object({
     ports:z.record(z.string(),point), reference_handles:z.record(z.string(),z.string()),
@@ -237,6 +238,7 @@ async function checkMultipleRepair(folder:string, value:unknown) {
   const proof = z.object({
     edits:z.array(endpointEdit).min(2).max(8), resolutions:z.array(resolutions),
     before:snapshot.extend({
+      tolerance:z.number().positive().optional(),
       issues:z.array(z.discriminatedUnion('code',[
         z.object({code:z.literal('open_port'),port:z.string()}),
         z.object({code:z.literal('open_wire_end'),point}),
@@ -266,7 +268,8 @@ async function checkMultipleRepair(folder:string, value:unknown) {
   for(const fault of before.fault_groups){
     const intended=design.expected_nets[fault.net];
     const fixes=proof.resolutions.filter(r=>r.net===fault.net);
-    if(!intended || fixes.length!==fault.groups.length-1 ||
+    const tee=fixes.find(r=>r.kind==='junction');
+    if(!intended || fixes.length!==fault.groups.length-(tee?0:1) ||
         fault.groups.flat().length!==intended.length ||
         !isDeepStrictEqual(new Set(fault.groups.flat()),new Set(intended)))throw Error();
     let previous=0;
@@ -274,15 +277,33 @@ async function checkMultipleRepair(folder:string, value:unknown) {
       missing+=previous*group.length;
       previous+=group.length;
     }
-    const arms=fixes.filter(r=>r.kind==='joint');
+    const arms=fixes.filter(r=>r.kind==='joint'||r.kind==='junction');
     if(arms.length){
-      const target=arms[0]!.terminal;
-      const at=before.ports[target];
-      if(!at || intended.length!==3 || arms.length!==2 || fixes.length!==2 ||
-         !arms.every(a=>a.terminal===target) ||
-         !isDeepStrictEqual(new Set([target,...arms.map(a=>a.anchor)]),new Set(intended)) ||
+      const first=arms[0]!;
+      const target=first.kind==='joint'?first.terminal:undefined;
+      const at=first.kind==='junction'?first.point:before.ports[first.terminal];
+      const names=arms.map(a=>a.anchor);
+      if(target!==undefined)names.push(target);
+      if(!at || intended.length!==3 || arms.length!==(tee?3:2) || fixes.length!==arms.length ||
+         !arms.every(a=>tee ? a.kind==='junction'&&a.marker===tee.marker&&isDeepStrictEqual(a.point,at)
+           :a.kind==='joint'&&a.terminal===target) ||
+         !isDeepStrictEqual(new Set(names),new Set(intended)) ||
          new Set(intended.map(p=>p.split(':')[0])).size!==3 ||
          !design.junctions?.some(([x,y,z=0])=>isDeepStrictEqual([x,y,z],at)))throw Error();
+      if(tee){
+        const tolerance=before.tolerance;
+        if(!tolerance || Object.values(before.ports).some(p=>Math.hypot(...p.map((v,i)=>v-at[i]!))<=tolerance) ||
+           before.networks.some(n=>n.wires.includes(tee.marker)))throw Error();
+        const model=z.object({entities:z.array(z.object({
+          type:z.string(),handle:z.string(),layout:z.string().nullable(),geometry:z.unknown(),
+        }))}).parse(drawing);
+        const circles=model.entities.filter(e=>e.type==='CIRCLE'&&e.layout==='Model').map(e=>({
+          handle:e.handle,...z.object({center:point,radius:z.number().positive()}).parse(e.geometry),
+        })).filter(e=>Math.hypot(...e.center.map((v,i)=>v-at[i]!))<=tolerance);
+        const mark=circles[0];
+        if(!mark || circles.length!==1 || mark.handle!==tee.marker || !isDeepStrictEqual(mark.center,at) ||
+           mark.radius<=tolerance || arms.some(a=>a.gap<=mark.radius))throw Error();
+      }
       const directions=new Set<string>();
       for(const arm of arms){
         const edit=edits[proof.resolutions.indexOf(arm)]!;
@@ -297,10 +318,12 @@ async function checkMultipleRepair(folder:string, value:unknown) {
            delta*length<=0 || Math.abs(delta)>Math.abs(length)/4)throw Error();
         directions.add(axis+' '+Math.sign(delta));
       }
-      if(directions.size!==2)throw Error();
-      const open=issues.findIndex(i=>i.code==='open_port'&&i.port===target);
-      if(open<0)throw Error();
-      issues.splice(open,1);
+      if(directions.size!==arms.length)throw Error();
+      if(!tee){
+        const open=issues.findIndex(i=>i.code==='open_port'&&i.port===target);
+        if(open<0)throw Error();
+        issues.splice(open,1);
+      }
       const mark=issues.findIndex(i=>i.code==='unresolved_junction'&&isDeepStrictEqual(i.point,at));
       if(mark<0)throw Error();
       issues.splice(mark,1);
@@ -339,7 +362,9 @@ async function checkMultipleRepair(folder:string, value:unknown) {
     const open=issues.findIndex(v=>v.code==='open_wire_end'&&isDeepStrictEqual(v.point,old));
     if(open<0||Math.abs(distance-r.gap)>r.gap*1e-12)throw Error();
     issues.splice(open,1);
-    if(r.kind==='joint'){
+    if(r.kind==='junction'){
+      if(!isDeepStrictEqual(next,r.point))throw Error();
+    }else if(r.kind==='joint'){
       if(!isDeepStrictEqual(next,before.ports[r.terminal]))throw Error();
     }else if(r.kind==='terminal'){
       const target=issues.findIndex(v=>v.code==='open_port'&&v.port===r.terminal);
