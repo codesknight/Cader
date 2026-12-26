@@ -89,6 +89,19 @@ Open `small-text.json` in the returned `runDirectory`. It includes hashes of the
 
 In the optional `--network` JSON below, set `"reference_attribute":"REFDES"` to identify ports by designator, for example `"R1:p"`. Each checked INSERT needs exactly one attribute with that tag (case insensitive) and a unique nonempty value matching the reference exactly. Ambiguous values and fields block verification. Omit this option to use insertion handles.
 
+## P3.40 (2026-12-26) · Plot a DWG window for review
+
+On Windows with AutoCAD 2026 and the corpus dependencies, provide the lower left and upper right corners in model space using world coordinates. The native database and optional network check run before a separate copy of the same DWG is plotted. These examples use the synthetic A3 sheet.
+
+```powershell
+pnpm cader drawing --input "before.dwg" --permissions workspace-write --proof-window 0,0,420,297
+pnpm live-smoke --engineering "fixed.dwg" --authorize-write --network fixed.json --proof-window 0,0,420,297 --proof-monochrome
+```
+
+- `--proof-window X1,Y1,X2,Y2` accepts a DWG only. Use comma-separated decimal values without spaces, at most six decimal places and absolute values up to one billion. X2 must exceed X1 and Y2 must exceed Y1. Edits, repairs and `--save-dwg` are mutually exclusive with plotting. Save the revised DWG first. Bind any network reference to the file being plotted.
+- `DWG To PDF.pc3` fits and centers the window on landscape or portrait A3 with lineweights enabled. Color is the default. `--proof-monochrome` requires CTB mode and a local `monochrome.ctb`. The original drawing and its page setup stay unchanged. Check scale, paper layouts and physical printer output separately.
+- Open `dwg-proof/proof.pdf` under `runDirectory`. The manifest's `plot` record binds the original and PDF digests, window, paper size, monochrome option and `review_only`. The check requires one nonblank page of the expected size and orientation, with a raster color check in monochrome mode. Review the drawing content, labels and connectivity separately. `engineering_verified` remains false.
+
 ## P3.37 (2026-12-26) · Reconnect a direct device wire
 
 ```powershell

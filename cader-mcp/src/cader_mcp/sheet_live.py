@@ -330,6 +330,12 @@ def plot_page(width, height, *, variable=False):
             f"(list (- wx (* {width / 2} ws)) (- (+ wy (* {height / 2} ws) {height}))) "
             f"(list (+ {width} wx (* {width / 2} ws)) (- (* {height / 2} ws) wy))"
         )
+    return _a3_plot(width >= height, corners)
+
+
+def _a3_plot(landscape, corners, *, weights=False, monochrome=False):
+    style = '"_Yes" "monochrome.ctb"' if monochrome else '"_No" "."'
+    width_mode = '"_Yes"' if weights else '"_No"'
     return [
         '(setvar "BACKGROUNDPLOT" 0)',
         # Reopening at zoom extents brings snap targets close to the paper window.
@@ -338,8 +344,8 @@ def plot_page(width, height, *, variable=False):
         '(setvar "FILEDIA" 0)',
         '(command "_.-PLOT" "_Yes" "" "DWG To PDF.pc3" '
         '"ISO full bleed A3 (420.00 x 297.00 \\U+6BEB\\U+7C73)" "_Millimeters" '
-        f'"{"_Landscape" if width >= height else "_Portrait"}" "_No" "_Window" '
-        f'{corners} "_Fit" "_Center" "_No" "." "_No" '
+        f'"{"_Landscape" if landscape else "_Portrait"}" "_No" "_Window" '
+        f'{corners} "_Fit" "_Center" {style} {width_mode} '
         '"" "proof.pdf" "_No" "_Yes")',
     ]
 

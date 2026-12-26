@@ -137,13 +137,25 @@ def check_network(doc, file, source_hash):
 
 
 def page_model(
-    path, folder, source, route, audit, save_dwg, network, *, native_edit=None, proof=None
+    path,
+    folder,
+    source,
+    route,
+    audit,
+    save_dwg,
+    network,
+    *,
+    native_edit=None,
+    proof=None,
+    require_ctb=False,
 ):
     """Keep exact DXF bindings alongside the common query/edit index."""
     from .native_dxf import describe
     from .native_index import load_for_index
 
     doc, read_only = load_for_index(path)
+    if require_ctb and doc.header.get("$PSTYLEMODE") != 1:
+        raise ValueError("monochrome proof requires CTB mode")
     data = describe(doc)
     if read_only:
         if save_dwg or audit["edits"]:
@@ -230,6 +242,8 @@ def build(
     network=None,
     repair_branch=None,
     repair_terminal=None,
+    proof_window=None,
+    proof_monochrome=False,
     page=None,
     autocad=False,
     save_dwg=False,
@@ -242,6 +256,16 @@ def build(
         raise ValueError("source changed")
     if not autocad and (kind == "dwg" or save_dwg):
         raise ValueError("AutoCAD authorization required")
+    if proof_monochrome and proof_window is None:
+        raise ValueError("monochrome requires proof window")
+    if proof_window is not None and (
+        kind != "dwg"
+        or save_dwg
+        or edits is not None
+        or repair_branch is not None
+        or repair_terminal is not None
+    ):
+        raise ValueError("proof window requires an unedited DWG snapshot")
     if page is not None and (kind != "pdf" or type(page) is not int or page < 1):
         raise ValueError("invalid PDF page")
     if (edits or network) and kind not in ("dxf", "dwg"):
@@ -304,6 +328,7 @@ def build(
             network,
             native_edit=(source, material, plan) if kind == "dwg" and operations else None,
             proof=proof,
+            require_ctb=proof_monochrome,
         )
         results.append(item)
 
@@ -312,6 +337,10 @@ def build(
         if kind == "dwg":
             from .native_dwg import extract
 
+            if proof_window is not None:
+                from .native_proof import window
+
+                window(proof_window)
             material = extract(source, folder)
         if repair_limit is not None:
             from .native_branch_repair import plan_branch
@@ -369,6 +398,10 @@ def build(
         edits=len(operations or []),
         engineering_verified=False,
     )
+    if proof_window is not None:
+        from .native_proof import plot_snapshot
+
+        report["plot"] = plot_snapshot(source, folder, expected, proof_window, proof_monochrome)
     if proof is not None:
         if digest(network) != proof["network_sha256"]:
             raise ValueError("changed network")
@@ -392,6 +425,8 @@ def main():
     parser.add_argument("--network", action="store_true")
     parser.add_argument("--repair-branch", type=float)
     parser.add_argument("--repair-terminal", type=float)
+    parser.add_argument("--proof-window")
+    parser.add_argument("--proof-monochrome", action="store_true")
     parser.add_argument("--small-text", action="store_true")
     parser.add_argument("--small-text-trial", action="store_true")
     parser.add_argument("--page", type=int)
@@ -424,6 +459,8 @@ def main():
             network=network,
             repair_branch=args.repair_branch,
             repair_terminal=args.repair_terminal,
+            proof_window=args.proof_window,
+            proof_monochrome=args.proof_monochrome,
             small_text=args.small_text,
             small_text_trial=args.small_text_trial,
             page=args.page,

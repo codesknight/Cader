@@ -1796,3 +1796,10 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - 按 [生成步骤](../../benchmark/README.md) 产生 5 组自建样图及原始摘要。两条单故障路径、6 次正常图或多故障或短接拒绝、两类错模式及错版本组合共 10 项通过。已加入 CI 的 corpus 组。
 - `pnpm typecheck` 退出 0，`pnpm test` 2423 通过。运行 `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`，检查通过，2986 项通过。生成器单独 ruff format 和 check 通过。原生读改与样图合测 258 项通过。
 - 对 branch、terminal 各用 `pnpm live-smoke --engineering <自建文件> --authorize-write`，依次加 `--save-dwg`、`--network <故障版网表> --repair-branch 7` 或 `--repair-terminal 7`、`--network <修复版网表>`、`--edits <DWG逆补丁>`。8 次成功。独立复算证据见 [阶段表](atlas/06-engineering.md)。未调用模型。
+
+## 2026-12-26 · P3.40 原生校样
+
+- `pnpm typecheck`、`pnpm test` 通过，2425 项。单跑 `node --test tests/unit/native-proof.test.ts` 覆盖窗口限制与 PDF 绑定。核对 `node apps/cli/dist/index.js --help` 的两处命令。运行 `pnpm smoke`、`uv run --project cader-mcp cader-mcp smoke` 退出 0。前者为组件检查，未验证完整 DSH 应用。
+- `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 通过，`uv run --project cader-mcp pytest -q cader-mcp/tests` 3011 通过。原生专项 283 项。覆盖拒绝无效窗口、改图冲突、错误网表、非 CTB、空白、多页、纸幅、色彩异常，样图差分含断口、区外、回滚负例。
+- 按 [复现步骤](../../benchmark/README.md) 执行 `pnpm live-smoke --engineering <样图.dwg> --authorize-write --proof-window 0,0,420,297 --proof-monochrome`，两份修复图另外提供各自的 `--network`。另试默认彩色和 `--proof-window -2,-1,230,299 --proof-monochrome`。最终版 8 次实机出图成功。早期彩色校样另行保留，不合并计数。
+- `uv run --project cader-mcp ruff check benchmark/check_repair_plots.py` 通过。以项目虚拟环境运行 `python benchmark/check_repair_plots.py .cader/runs/p339-20261226/delivery`，51 个截面均检出墨迹，六份 PDF 摘要及统计保存在本机。P3.39 曾因 HTTPS 连接重置未推送，普通推送重试后 [5 项 CI 全通过](https://github.com/codesknight/Cader/actions/runs/51940839122)。

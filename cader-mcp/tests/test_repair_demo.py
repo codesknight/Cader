@@ -98,3 +98,30 @@ def test_unrelated_reference_or_wrong_mode_never_applied(samples, tmp_path, mode
                 source, tmp_path, original, network=samples / f"{net}.json", **{"repair_" + rule: 7}
             )
         assert digest(source) == original and not (tmp_path / "sheet-1/drawing.dxf").exists()
+
+
+@pytest.mark.parametrize("case", ["branch", "terminal"])
+def test_demo_print_change_must_fill_only_the_gap(case):
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("pypdfium2")
+    script = Path(__file__).resolve().parents[2] / "benchmark" / "check_repair_plots.py"
+    compare = runpy.run_path(str(script))["compare"]
+    before = np.full((1188, 1680, 3), 255, dtype=np.uint8)
+    fixed = before.copy()
+    if case == "branch":
+        fixed[344:368, 703:705] = 0
+    else:
+        fixed[815:817, 1440:1464] = 0
+    assert compare(case, before, fixed, before)["changed_pixels"] == 48
+    with pytest.raises(ValueError, match="rollback"):
+        compare(case, before, fixed, fixed)
+    with pytest.raises(ValueError, match="no printed"):
+        compare(case, before, before, before)
+    broken = fixed.copy()
+    broken[356, 703:705] = 255
+    broken[815:817, 1452] = 255
+    with pytest.raises(ValueError, match="not visibly"):
+        compare(case, before, broken, before)
+    fixed[0, 0] = 0
+    with pytest.raises(ValueError, match="outside"):
+        compare(case, before, fixed, before)

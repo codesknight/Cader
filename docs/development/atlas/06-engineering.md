@@ -163,3 +163,19 @@ A3 测试图中有 10 个设备、4 个垂直分支和 1 个不连接的十字�
 | AutoCAD | 2 张故障图 | 8 次实机运行成功 | 另存、修复、独立复开验网、撤销。后续再测出图 |
 
 本机证据 `.cader/runs/p339-20261226/independent.log`、`.cader/runs/p339-20261226/branch/native-verify.log`、`.cader/runs/p339-20261226/terminal/native-undo.log`、`.cader/runs/p339-20261226/focus.log`。
+
+## P3.40 原生 DWG 校样与保护范围
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · [命令](../../cli/README.zh-CN.md) · [校样检查](../../../benchmark/check_repair_plots.py)
+
+先核验 DWG 数据库和可选网表，再将同一输入版本复制到独立目录，用 AutoCAD 按给定世界坐标窗口居中适配 A3。限定 P3.39 自建测试图，以原始设计预定的两个缺口范围各向外扩 0.75 mm。统一 216 dpi，3573 × 2526 像素。每组检查 6 mm 全长的 51 个截面及原始缺口中段。断线处有墨迹和网表正确分别验证。
+
+| 指标 | 基线 | 结果 | 口径与限制 |
+|---|---|---|---|
+| 分支 X03 | 12/17 对 | 17/17 对，231 像素变化 | 区外 0，撤销全页 0 |
+| 直连 Y02 | 16/17 对 | 17/17 对，258 像素变化 | 区外 0，撤销全页 0 |
+| 断口墨迹 | 修复前中部留白 | 两组各 51/51 截面有墨迹 | 固定中心线两侧各 0.5 mm 检查 |
+| 独立修复一致性 | 2 个不同输入 | 修复后全页 0 差异 | 比对渲染像素，不要求 PDF 或 DWG 二进制相同 |
+| 最终实机 | 6 份黑白横版 | 另测彩色和纵版，共 8/8 | 原生 A3 PDF 校样，未验证物理打印机及现场图纸 |
+
+本机证据 `.cader/runs/p340-20261226/final-pixels.log`、`.cader/runs/p340-20261226/report.json`、`.cader/runs/p340-20261226/branch/final-fixed.log`、`.cader/runs/p340-20261226/terminal/portrait-final.log`。

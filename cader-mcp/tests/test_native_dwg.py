@@ -239,3 +239,162 @@ def test_restrict_process_environment(workspace, monkeypatch):
 
     monkeypatch.setattr(bridge.subprocess, "run", fake)
     bridge._command(Path("fake"), parent, origin, bridge._export(parent))
+
+
+@pytest.mark.parametrize(
+    "bounds",
+    [
+        "",
+        None,
+        "0,0,1",
+        "1,2,1,5",
+        "0,1,1,0",
+        "0,0,NaN,2",
+        "0,0,1000000001,2",
+        "0,0,1,2\n",
+        "0,0,1,0.0000001",
+        '0,0,1,1")',
+        "0,0,1,1e4",
+    ],
+)
+def test_invalid_windows_stop_before_dispatch(bounds):
+    from cader_mcp.native_proof import commands
+
+    with pytest.raises(ValueError):
+        commands(bounds)
+
+
+def test_proof_window_binds_snapshot_and_runs_on_separate_copy(workspace, monkeypatch):
+    from PIL import Image
+
+    from cader_mcp.engineering import build
+
+    pytest.importorskip("pypdfium2")
+    origin, parent, dxf = workspace
+    calls = []
+    sha = bridge.digest(origin)
+
+    def plot(console, folder, staged, lines):
+        calls.append(folder.name)
+        if folder.name == "dwg-read":
+            assert "PLOT" not in str(lines)
+            return command(dxf)(console, folder, staged, lines)
+        assert (parent / "dwg-read/receipt.json").is_file()
+        assert (parent / "sheet-1/model.json").is_file()
+        assert staged == folder / "source.dwg" and bridge.digest(staged) == sha
+        assert '"-2.500000,0.000000" "417.500000,297.000000"' in lines[-1]
+        assert '"_Landscape"' in lines[-1] and "proof.pdf" in lines[-1]
+        assert "SAVE" not in str(lines)
+        Image.new("RGB", (1191, 842), "gray").save(folder / "proof.pdf", resolution=72)
+
+    monkeypatch.setattr(bridge, "_command", plot)
+    out = build(origin, parent, sha, autocad=True, proof_window="-2.5,0,417.5,297")
+    assert calls == ["dwg-read", "dwg-proof"]
+    assert out["plot"] == {
+        "window": [-2.5, 0, 417.5, 297],
+        "paper_mm": [420, 297],
+        "source_sha256": sha,
+        "sha256": bridge.digest(parent / "dwg-proof/proof.pdf"),
+        "file": "dwg-proof/proof.pdf",
+        "review_only": True,
+        "monochrome": False,
+    }
+    assert not out["engineering_verified"] and not out["edits"]
+    assert sha == bridge.digest(origin)
+
+
+@pytest.mark.parametrize("option", ["save_dwg", "edits", "repair_terminal", "repair_branch"])
+def test_cannot_combine_plot_with_edits(workspace, monkeypatch, option):
+    from cader_mcp.engineering import build
+
+    origin, parent, dxf = workspace
+    monkeypatch.setattr(bridge, "_command", lambda *_: pytest.fail("unexpected CAD"))
+    with pytest.raises(ValueError, match="unedited"):
+        build(
+            origin,
+            parent,
+            bridge.digest(origin),
+            autocad=True,
+            proof_window="0,0,1,1",
+            **{option: True},
+        )
+    with pytest.raises(ValueError, match="unedited"):
+        build(dxf, parent, bridge.digest(dxf), proof_window="0,0,1,1")
+
+
+def test_unbound_or_changed_snapshot_stops_plot(workspace, monkeypatch):
+    from cader_mcp.native_proof import plot_snapshot
+
+    origin, parent, _ = workspace
+    monkeypatch.setattr(bridge, "_command", lambda *_: pytest.fail("unexpected CAD"))
+    with pytest.raises(ValueError, match="unbound"):
+        plot_snapshot(origin, parent, "0" * 64, "0,0,420,297")
+    assert not (parent / "dwg-proof/dispatch.json").exists()
+
+
+def test_monochrome_needs_ctb_and_window(workspace, monkeypatch):
+    from cader_mcp.engineering import build
+
+    origin, parent, dxf = workspace
+    doc = ezdxf.readfile(dxf)
+    doc.header["$PSTYLEMODE"] = 0
+    doc.saveas(dxf)
+    monkeypatch.setattr(bridge, "_command", command(dxf))
+    kwargs = dict(autocad=True, proof_monochrome=True)
+    with pytest.raises(ValueError, match="window"):
+        build(origin, parent, bridge.digest(origin), **kwargs)
+    with pytest.raises(ValueError, match="CTB"):
+        build(origin, parent, bridge.digest(origin), proof_window="0,0,420,297", **kwargs)
+    assert not (parent / "dwg-proof").exists()
+
+
+def test_monochrome_rejects_color_pdf(tmp_path):
+    from PIL import Image
+
+    from cader_mcp.native_proof import check_plot, commands
+
+    pytest.importorskip("pypdfium2")
+    path = tmp_path / "proof.pdf"
+    bounds = "0,0,420,297"
+    assert '"monochrome.ctb" "_Yes"' in commands(bounds, True)[-1]
+    assert '"_No" "." "_Yes"' in commands(bounds)[-1]
+    Image.new("RGB", (1191, 842), "cyan").save(path, resolution=72)
+    assert not check_plot(path, bounds, "a" * 64)["monochrome"]
+    with pytest.raises(ValueError, match="color"):
+        check_plot(path, bounds, "a" * 64, True)
+
+
+def test_failed_network_prevents_plot(workspace, monkeypatch):
+    from cader_mcp.engineering import build
+
+    origin, parent, dxf = workspace
+    monkeypatch.setattr(bridge, "_command", command(dxf))
+    bad = parent / "net.json"
+    bad.write_text("{}")
+    with pytest.raises(ValueError):
+        build(
+            origin, parent, bridge.digest(origin), autocad=True, network=bad, proof_window="0,0,1,1"
+        )
+    assert (parent / "dwg-read/receipt.json").is_file()
+    assert not (parent / "dwg-proof").exists()
+
+
+@pytest.mark.parametrize("failure", ["blank", "size", "pages"])
+def test_invalid_plot_evidence_rejected(tmp_path, failure):
+    from PIL import Image
+
+    from cader_mcp.native_proof import check_plot, commands
+
+    pytest.importorskip("pypdfium2")
+    paper = tmp_path / "proof.pdf"
+    bounds = "0,0,297,420"
+    assert '"_Portrait"' in commands(bounds)[-1]
+    size = (842, 1191) if failure != "size" else (1191, 842)
+    page = Image.new("RGB", size, "white" if failure == "blank" else "gray")
+    page.save(
+        paper, resolution=72, save_all=True, append_images=[page] if failure == "pages" else []
+    )
+    with pytest.raises(
+        ValueError, match={"blank": "blank", "size": "dimensions", "pages": "one plot"}[failure]
+    ):
+        check_plot(paper, bounds, "f" * 64)

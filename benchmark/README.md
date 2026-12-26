@@ -27,6 +27,16 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 
 这里的上限 7 仅为测试参数。每次修复都应只改一个端点。对照 [CLI 手册](../docs/cli/README.zh-CN.md) 复开和撤销，DWG 另存后应独立核对网表及输入摘要。图纸只用于验证限定接线规则，不能用于施工。
 
+### 实机校样差分
+
+对上述两种单故障 DWG 的修复前、修复后与撤销后三个版本分别使用 `pnpm live-smoke --engineering <文件.dwg> --authorize-write --proof-window 0,0,420,297 --proof-monochrome`。在新目录收集命令返回的 `dwg-proof/proof.pdf`，按 `branch-before.pdf`、`branch-fixed.pdf`、`branch-restored.pdf` 命名。端子组将 branch 换成 terminal。
+
+```powershell
+uv run --project cader-mcp --locked --group corpus python benchmark/check_repair_plots.py .cader/runs/demo-proofs
+```
+
+此脚本只针对该组样图。按 216 dpi 渲染，预先按设计端点各外扩 0.75 mm 限定变更区。检查缺口中部原本留白，修复后沿 6 mm 全长逐截面有墨迹，区外和撤销后全页像素不变，且两份修复图的纸面结果相同。输出含 PDF 摘要。独立核对出图清单中的源 DWG 摘要和接线关系。
+
 ## 本地图片输入与识别测试
 
 新增独立图片测试入口，不是 G01–G10 的绘图评分 runner：

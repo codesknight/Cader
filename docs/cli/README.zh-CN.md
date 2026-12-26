@@ -89,6 +89,19 @@ pnpm live-smoke --engineering "sheet.png" --authorize-write --small-text
 
 下节 `--network` 的 JSON 可增加 `"reference_attribute":"REFDES"`，用位号组成端口名，如 `"R1:p"`。属性标签匹配忽略大小写，每个受检 INSERT 需有唯一的同名属性，位号非空、唯一并与预期精确匹配。字段或歧义会阻止通过。省略时按句柄匹配。
 
+## P3.40 (2026-12-26) · 为指定 DWG 窗口出 A3 校样
+
+在 Windows AutoCAD 2026 和 corpus 环境中，按世界坐标输入模型空间左下角和右上角。先检查原生数据库和可选网表，再用相同摘要的新工作副本打印。示例使用自建 A3 样图的窗口。
+
+```powershell
+pnpm cader drawing --input "before.dwg" --permissions workspace-write --proof-window 0,0,420,297
+pnpm live-smoke --engineering "fixed.dwg" --authorize-write --network fixed.json --proof-window 0,0,420,297 --proof-monochrome
+```
+
+- `--proof-window X1,Y1,X2,Y2` 只接受 DWG。四个十进制坐标以英文逗号分隔，不含空格，每项最多 6 位小数，绝对值不超过 10 亿。要求 X2 > X1 且 Y2 > Y1。禁止同时编辑、自动修复或 `--save-dwg`。请先保存修复结果，再对其单独出图。若要核验网络，JSON 必须绑定当前 DWG。
+- 使用 `DWG To PDF.pc3`，按窗口方向选择横向或纵向 A3，保留线宽、居中适配纸幅。默认按图元颜色出图。`--proof-monochrome` 需要 CTB 模式和本机 `monochrome.ctb`。不改原图或其页面设置，不能据此推断指定比例、布局或现场打印机输出。
+- 在 `runDirectory` 打开 `dwg-proof/proof.pdf`。清单 `plot` 给出原图及 PDF 摘要、窗口、纸幅、黑白选项和 `review_only`。检查单页、方向、纸幅、非空，并对黑白校样抽查栅格颜色。缺少证据时停止。仍需核验内容、文字和接线，`engineering_verified` 保持为假。
+
 ## P3.37 (2026-12-26) · 修复一条设备直连线
 
 ```powershell

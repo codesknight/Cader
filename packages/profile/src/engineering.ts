@@ -17,6 +17,8 @@ interface ImportOptions {
   network?: string;
   repairBranch?: number;
   repairTerminal?: number;
+  proofWindow?: string;
+  proofMonochrome?: boolean;
   saveDwg?: boolean;
   smallText?: boolean;
   smallTextTrial?: boolean;
@@ -214,6 +216,36 @@ export async function checkEndpointRepair(folder: string, summary: unknown, sour
   return {edits};
 }
 
+function plotBounds(value: string) {
+  const fields = typeof value === 'string' ? value.split(',') : [];
+  if (fields.length !== 4 || fields.some(part => !/^-?[0-9]{1,10}(?:\.[0-9]{1,6})?$/.test(part)))
+    throw Error('USAGE_ERROR');
+  const bounds = fields.map(Number) as [number,number,number,number];
+  const [x,y,right,top] = bounds;
+  if (bounds.some(v => Math.abs(v) > 1e9) || right <= x || top <= y) throw Error('USAGE_ERROR');
+  return bounds;
+}
+
+export async function checkNativePlot(dir:string, plot:unknown, source:string, request:string, monochrome=false) {
+  const bounds = plotBounds(request);
+  const [x,y,right,top] = bounds;
+  const record = z.strictObject({
+    file: z.literal('dwg-proof/proof.pdf'), sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    source_sha256: z.literal(source), review_only: z.literal(true),
+    monochrome: z.literal(monochrome),
+    window: z.array(z.number()).length(4), paper_mm: z.array(z.number()).length(2),
+  }).parse(plot);
+  if (!record.window.every((v,i)=>v===bounds[i]) ||
+      !isDeepStrictEqual(record.paper_mm,right-x>=top-y ? [420,297] : [297,420])) throw Error();
+  const pdf = await localFile(await workspacePath(dir,record.file),128 << 20);
+  const file = await open(pdf,'r');
+  try {
+    const signature = Buffer.alloc(5);
+    await file.read(signature,0,5,0);
+    if (!signature.equals(Buffer.from('%PDF-')) || await hash(pdf) !== record.sha256) throw Error();
+  } finally { await file.close(); }
+}
+
 // Never trust a process exit alone. Bind the receipt to this request and the exact artifacts.
 export async function runEngineering(root: string, opts: ImportOptions) {
   if (opts.authorizeWrite !== true || opts.signal?.aborted) throw Error('WRITE_DENIED');
@@ -222,6 +254,12 @@ export async function runEngineering(root: string, opts: ImportOptions) {
   if (opts.repairTerminal !== undefined && opts.repairBranch !== undefined) throw Error('USAGE_ERROR');
   const kind = opts.repairTerminal === undefined ? 'branch' : 'terminal';
   const repair = opts.repairTerminal === undefined ? opts.repairBranch : opts.repairTerminal;
+  if (opts.proofMonochrome && opts.proofWindow === undefined) throw Error('USAGE_ERROR');
+  if (opts.proofWindow !== undefined) {
+    plotBounds(opts.proofWindow);
+    if (ext !== '.dwg' || opts.saveDwg || opts.edits !== undefined || repair !== undefined)
+      throw Error('USAGE_ERROR');
+  }
   if (repair !== undefined && (!Number.isFinite(repair) || repair <= 0 ||
       !opts.network || opts.edits !== undefined)) throw Error('USAGE_ERROR');
   const smallText = !!(opts.smallText || opts.smallTextTrial);
@@ -244,6 +282,8 @@ export async function runEngineering(root: string, opts: ImportOptions) {
   const netHash = net && await snapshot(net,netPath);
   const editing = !!plan || repair !== undefined;
   const args = [digest,'--authorize-write', ...(autocad ? ['--autocad'] : []),
+    ...(opts.proofWindow !== undefined ? ['--proof-window='+opts.proofWindow] : []),
+    ...(opts.proofMonochrome ? ['--proof-monochrome'] : []),
     ...(repair !== undefined ? ['--repair-'+kind,String(repair)] : []),
     ...(opts.saveDwg ? ['--save-dwg'] : []), ...(plan ? ['--edits'] : []),
     ...(net ? ['--network'] : []), ...(smallText ? ['--small-text'] : []),
@@ -261,6 +301,13 @@ export async function runEngineering(root: string, opts: ImportOptions) {
         editing !== (report.edits > 0) || await hash(input) !== digest || await hash(source) !== digest ||
         (net && (await hash(net) !== netHash || await hash(netPath) !== netHash)) ||
         (plan && (await hash(plan) !== planHash || await hash(planPath) !== planHash))) throw Error();
+    if ((opts.proofWindow !== undefined) !== Object.hasOwn(report,'plot')) throw Error();
+    if (opts.proofWindow !== undefined) {
+      if (report.engineering_verified !== false || report.edits !== 0 ||
+          report.source.format !== 'dwg' || report.sheets.length !== 1 ||
+          report.sheets[0]?.directory !== 'sheet-1') throw Error();
+      await checkNativePlot(dir, report.plot, digest, opts.proofWindow, opts.proofMonochrome);
+    }
     const seen = new Set<string>();
     for (const sheet of report.sheets as Sheet[]) {
       if (!/^sheet-[1-9]\d*$/.test(sheet.directory) || seen.has(sheet.directory) ||

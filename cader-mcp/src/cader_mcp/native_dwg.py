@@ -98,7 +98,7 @@ def _record(file, data):
         json.dump(data, f, indent=2, allow_nan=False)
 
 
-def _stage(source, folder, extension, *, editing=False):
+def _stage(source, folder, extension, *, editing=False, plotting=False):
     root = _local(Path(".cader/runs"))
     parent = _local(folder)
     source = _local(source)
@@ -113,7 +113,11 @@ def _stage(source, folder, extension, *, editing=False):
         or (extension == ".dxf" and not source.is_relative_to(root))
     ):
         raise ValueError("private local working directory required")
+    if plotting and (editing or extension != ".dwg"):
+        raise ValueError("plot requires DWG copy")
     work = parent / ("dwg-read" if extension == ".dwg" and not editing else "dwg-save")
+    if plotting:
+        work = parent / "dwg-proof"
     work.mkdir()
     staged = work / ("source" + extension)
     sha = digest(source)
