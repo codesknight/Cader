@@ -102,7 +102,7 @@ pnpm live-smoke --engineering "pins.dwg" --authorize-write --network pins.json -
 {"sha256":"<输入文件 SHA-256 小写十六进制>","wire_layers":["WIRE"],"reference_attribute":"REF","block_ports":{"LOAD":{"p":[0,0,0]}},"expected_nets":[["X1:p","X2:p"]]}
 ```
 
-仅处理一根孤立直导线，要求一端接在具名端口，另一端沿原方向正对不同设备的空闲端口，恰缺这对连接。两个块内都需有方向相对、唯一可核对的 LINE 末端。拒绝偏轴、异面、绕过障碍、超出线长四分之一或图块范围不明确的延伸。不得与 `--repair-branch` 或 `--edits` 同用。网表、写权限、复开和撤销规则与分支模式相同。检查结果中的 `terminal_repair` 和私有 `sheet-1/terminal-repair.json`，整图仍需另行验收。
+仅处理一根孤立直导线，要求一端接在具名端口，另一端沿原方向正对不同设备的空闲端口，恰缺这对连接。两个块内都需有方向相对、唯一可核对的引脚末端。支持 LINE 和无圆弧的开放 LWPOLYLINE。多段线按端点旁的第一段判断朝向，内部顶点重合、闭合或零长度引脚拒绝自动修改。拒绝偏轴、异面、绕过障碍、超出线长四分之一或图块范围不明确的延伸。不得与 `--repair-branch` 或 `--edits` 同用。网表、写权限、复开和撤销规则与分支模式相同。检查结果中的 `terminal_repair` 和私有 `sheet-1/terminal-repair.json`，整图仍需另行验收。
 
 ## P3.36 (2026-12-26) · 核对图块端点
 

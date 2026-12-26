@@ -1782,3 +1782,11 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - 本机 `.cader/runs/p337-20261226/`，examples.py 自建工作图。先执行 `pnpm live-smoke --engineering <dxf> --authorize-write --save-dwg`，绑定 DWG 新摘要，再执行 `pnpm live-smoke --engineering <dwg> --authorize-write --network <net> --repair-terminal 0.6`，用 `--edits <dwg-save/rollback.json>` 对修复结果回滚。audit37.py 用独立坐标、原生句柄及各阶段数据库核实。每个样本均由真实 AutoCAD 处理。实机后加强对轻微离面及端口对排序的检查，项目全套用例复测。未调用真实模型或完整 DSH app profile。
 
 - 本机 `node docs/development/atlas/build.mjs --verify` 和隔离浏览器 `check-ui.mjs` 验证 41 个阶段、277 项指标，无缺失或警告，界面 36 项通过。
+
+## 2026-12-26 · P3.38 多段线端子 [#32](https://github.com/codesknight/Cader/issues/32)
+
+- `pnpm typecheck`、`pnpm test` 通过 2,423 项。执行 `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 和 `uv run --project cader-mcp pytest -q cader-mcp/tests`，通过 2,976 项。相关模块 248 项，端子模块 46 项，其中新增 18 项覆盖相邻段、旋转、反向、闭合、弧段、零长及内部歧义。
+- 私有 `.cader/runs/p338-20261226/` 中执行 census.py、probe.py、`coupons.py base 2`、`coupons.py base 50`、`coupons.py poly 50`、`compare.py poly`。相同 688 个试验编号。每例保持原图摘要检查，局部工作图缩短 5%，延伸上限 250 且限制在现长四分之一内，容差 0.00001。成功例均复开 DXF、比较预期端点、确认单项网表纠错并回滚。
+- native-examples.py 预选新增范围的每张图首个可用实例。用 `pnpm live-smoke --engineering <局部 DXF> --authorize-write --save-dwg` 另存，按新 DWG 摘要重新绑定试验网表。用 `pnpm live-smoke --engineering <DWG> --authorize-write --network <网表> --repair-terminal 250` 修正再以 `--edits <逆补丁>` 回滚。audit38.py 独立核对三阶段数据库，七组全部通过。未调用真实模型、完整 DSH，未在原始项目图上自动决定接线。
+
+- 本机 `node docs/development/atlas/build.mjs --verify` 无缺失和警告，42 阶段、282 项指标。隔离浏览器 `check-ui.mjs` 36 项通过。

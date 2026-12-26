@@ -171,3 +171,44 @@ def test_declared_port_near_but_outside_wire_plane_cannot_be_pulled_down(tmp_pat
     src, _ = files(tmp_path, doc, net)
     with pytest.raises(ValueError, match="straight extension"):
         plan_terminal(src, net, max_gap=0.6)
+
+
+@pytest.mark.parametrize("angle", [0, 35, 90])
+@pytest.mark.parametrize("reverse", [True, False])
+@pytest.mark.parametrize("poly", [True, False])
+def test_pin_direction_uses_only_the_adjacent_transformed_segment(tmp_path, angle, reverse, poly):
+    doc, net = example(angle=angle, poly=poly)
+    block = doc.blocks.get("LOAD")
+    block.delete_entity(block.query("LINE").first)
+    path = [(-1, 0.75), (-0.7, 0.75), (-0.7, 0), (0, 0)]
+    block.add_lwpolyline(path[::-1] if reverse else path)
+    src, ref = files(tmp_path, doc, net)
+    result = build(src, tmp_path, digest(src), network=ref, repair_terminal=0.6)
+    assert result["terminal_repair"]["gap"] == pytest.approx(0.5)
+    assert result["sheets"][0]["network_passed"] and result["edits"] == 1
+    proof = json.loads((tmp_path / "sheet-1/terminal-repair.json").read_bytes())
+    assert proof["simulated"]["passed"] and proof["before"]["missed_pair_count"] == 1
+
+
+@pytest.mark.parametrize("case", ["closed", "arc", "repeated", "flat", "wrong", "other"])
+def test_never_use_a_chord_or_internal_vertex_as_a_pin(tmp_path, case):
+    doc, net = example()
+    block = doc.blocks.get("LOAD")
+    if case != "other":
+        block.delete_entity(block.query("LINE").first)
+    paths = {
+        "repeated": [(-1, 0), (0, 0), (-0.5, 0), (0, 0)],
+        "flat": [(-1, 0), (0, 0), (0, 0)],
+        # The chord points to the other device, but the terminal does not.
+        "wrong": [(-1, 0), (0, 0.5), (0, 0)],
+        "other": [(-2, 0), (0, 0), (-2, 1)],
+    }
+    pin = block.add_lwpolyline(paths.get(case, [(-1, 0), (-0.5, 0), (0, 0)]))
+    if case == "closed":
+        pin.closed = True
+    if case == "arc":
+        pin[1] = (-0.5, 0, 0, 0, 0.25)
+    src, ref = files(tmp_path, doc, net)
+    with pytest.raises(ValueError, match="(pin|internal vertex)"):
+        build(src, tmp_path, digest(src), network=ref, repair_terminal=0.6)
+    assert not (tmp_path / "sheet-1/drawing.dxf").exists()

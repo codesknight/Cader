@@ -2,6 +2,7 @@
 
 from .native_branch_repair import repair_inputs
 from .native_connections import _contacts, _point, verify_connections
+from .native_dxf_view import wire_endpoints
 from .native_revision import apply, targets_for
 from .native_spans import DeviceSpans
 
@@ -14,17 +15,24 @@ def _facing_pin(doc, view, before, name, at, outward):
         raise ValueError("missing or ambiguous physical pin")
     insert = doc.entitydb[ref]
     transform = insert.matrix44()
+    facing = False
     for e in insert.block():
-        if e.dxftype() != "LINE":
+        if e.dxftype() not in ("LINE", "LWPOLYLINE") or not wire_endpoints(e):
             continue
-        a, b = transform.transform(e.dxf.start), transform.transform(e.dxf.end)
-        if a.distance(at) <= view.tol:
-            a, b = b, a
-        if b.distance(at) > view.tol or a.distance(b) <= view.tol:
-            continue
-        ray = (b - a).normalize()
-        if ray.dot(outward) > 0 and ray.cross(outward).magnitude <= 1e-7:
-            return pins[0]
+        # A polyline can turn inside the component. Only the adjacent segment
+        # defines its end direction. Reject internal revisits and zero-length tips.
+        local = [e.dxf.start, e.dxf.end] if e.dxftype() == "LINE" else e.vertices_in_wcs()
+        points = [transform.transform(p) for p in local]
+        if any(p.distance(at) <= view.tol for p in points[1:-1]):
+            raise ValueError("ambiguous internal vertex at terminal")
+        for a, b in ((points[1], points[0]), (points[-2], points[-1])):
+            if b.distance(at) > view.tol or a.distance(b) <= view.tol:
+                continue
+            ray = (b - a).normalize()
+            if ray.dot(outward) > 0 and ray.cross(outward).magnitude <= 1e-7:
+                facing = True
+    if facing:
+        return pins[0]
     raise ValueError("pin must face the conductor")
 
 

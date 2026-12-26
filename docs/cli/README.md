@@ -102,7 +102,7 @@ Use a finite positive extension limit in drawing units. Follow the next section 
 {"sha256":"<lowercase SHA-256 of input>","wire_layers":["WIRE"],"reference_attribute":"REF","block_ports":{"LOAD":{"p":[0,0,0]}},"expected_nets":[["X1:p","X2:p"]]}
 ```
 
-One isolated straight wire must lead from an attached named port toward an open terminal on a different device. Only this pair may be missing. Both block definitions need a unique, facing LINE tip. Off-axis, nonplanar or obstructed paths, unclear device bounds and extensions longer than one quarter of the wire are refused. Do not combine `--repair-terminal` with `--repair-branch` or `--edits`. The branch mode rules for reference data, write access, readback and rollback apply. Inspect `terminal_repair` and private `sheet-1/terminal-repair.json`. Verify the rest of the drawing separately.
+One isolated straight wire must lead from an attached named port toward an open terminal on a different device. Only this pair may be missing. Both block definitions need unique, facing pin tips on LINE or open straight-segment LWPOLYLINE entities. The segment next to the tip determines its direction. Internal vertex conflicts, closed paths and zero-length tips block repair. Off-axis, nonplanar or obstructed paths, unclear device bounds and extensions longer than one quarter of the wire are refused. Do not combine `--repair-terminal` with `--repair-branch` or `--edits`. The branch mode rules for reference data, write access, readback and rollback apply. Inspect `terminal_repair` and private `sheet-1/terminal-repair.json`. Verify the rest of the drawing separately.
 
 ## P3.36 (2026-12-26) · Verify block terminals
 
