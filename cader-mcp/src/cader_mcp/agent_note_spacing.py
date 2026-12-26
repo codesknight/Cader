@@ -11,6 +11,7 @@ import re
 from . import small_notes_adapt as adapt
 from . import small_notes_dash as dash
 from . import small_notes_geometry as geometry
+from . import small_notes_han as han
 from . import small_notes_review as notes
 from . import small_notes_route as route
 from . import small_notes_triplet as triplet
@@ -54,8 +55,11 @@ def _supported(rows):
 def _geometry(raw, packet, source, signature, rows, suggestions):
     """Retain only reasons and offsets. Never persist alternative text."""
     allowed = dash.pairs(rows)
-    if not allowed and not any(
-        row["kind"] == "callout" or "<" in row["grayscale"][0] for row in rows
+    glyphs = han.candidates(rows)
+    if (
+        not glyphs
+        and not allowed
+        and not any(row["kind"] == "callout" or "<" in row["grayscale"][0] for row in rows)
     ):
         return {}, {}
     report = geometry.review(
@@ -65,6 +69,7 @@ def _geometry(raw, packet, source, signature, rows, suggestions):
         packet_sha256=signature,
         with_triplets=True,
         with_dash=True,
+        with_han=True,
     )
     entries = report["alternatives"]
     if (
@@ -123,6 +128,25 @@ def _geometry(raw, packet, source, signature, rows, suggestions):
                 or not notes._balanced(candidate)
             ):
                 raise ValueError("invalid double chevron")
+        elif reason == "han_glyph":
+            reference = evidence["reference"]
+            if (
+                type(reference) is not int
+                or set(evidence) != {"at", "reference"}
+                or glyphs.get(i) != (reference, at)
+                or candidate != rows[reference]["grayscale"][0]
+                or entry["identifier_disagreement"]
+                or not entry["content_changed"]
+                or suggestions[i]["content_disagreement"] is not True
+            ):
+                raise ValueError("invalid Han glyph comparison")
+            # No hint may reuse a changed source or suppress an existing warning.
+            if any(
+                suggestions[j]["conservative"] != rows[j]["grayscale"][0]
+                or suggestions[j]["identifier_disagreement"]
+                for j in (i, reference)
+            ):
+                continue
         elif reason == "dash_dot":
             reference = evidence["reference"]
             if (

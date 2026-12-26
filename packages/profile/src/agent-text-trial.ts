@@ -71,7 +71,7 @@ async function dxfDigest(dir:string,file:string){
 }
 
 const geometryCheck=z.strictObject({
-  reason:z.enum(['double_chevron','left_bar','dash_dot']),at:count.max(127),reference:count.max(159),
+  reason:z.enum(['double_chevron','left_bar','dash_dot','han_glyph']),at:count.max(127),reference:count.max(159),
 });
 const tripletCheck=z.strictObject({at:count.max(10),literal:count.max(159),bar:count.max(159)});
 const noteChecks=z.strictObject({
@@ -111,6 +111,8 @@ function verifyGeometry(hint:z.infer<typeof geometryCheck>,row:z.infer<typeof no
        chars.filter(c=>c==='<').length!==3||chars.filter(c=>c==='>').length!==4||
        (rebuilt.match(/<<[^<>]{2,30}>>/gu)?.length??0)!==2)
       throw Error('TRIAL_NOTES_CHEVRON');
+  }else if(reason==='han_glyph'){
+    if(at<2||at>=chars.length-2||reference===index)throw Error('TRIAL_HAN_POSITION');
   }else if(reason==='dash_dot'){
     if(at!==chars.length-1||reference===index)throw Error('TRIAL_DASH_POSITION');
   }else{
@@ -186,6 +188,57 @@ function verifyDashPairs(checks:z.infer<typeof noteChecks>['checks'],observation
   });
 }
 
+// Match small_notes_triplet.py. CPython 3.11 (Unicode 14), U+3400..U+9FFF, c.isnumeric() or c=="两".
+function numericHan(row:Pick<z.infer<typeof noteRow>,'grayscale'>){
+  return /[㐅㒃㠪㭍一七万三两九二五亖亿什仟仨伍佰億兆兩八六十千卄卅卌叁参參叄四壱壹幺廾廿弌弍弎弐拾捌柒漆玖百肆萬貮貳贰阡陆陌陸零]/u.test(row.grayscale[0]);
+}
+
+function verifyHanPairs(checks:z.infer<typeof noteChecks>['checks'],observations:unknown[]){
+  const active=checks.filter(c=>c.geometry?.reason==='han_glyph');
+  if(!active.length)return;
+  if(active.length>4)throw Error('TRIAL_HAN_LIMIT');
+  const plain=/^[\u3400-\u4dbf\u4e00-\u9fff，。；：]{12,64}$/u;
+  const punctuation=/[，。；：]/u;
+  const pool=checks.flatMap((_,index)=>{
+    const row=noteRow.parse(observations[index]);
+    const [text,q]=row.grayscale;
+    const [other,score]=row.binary;
+    const width=row.interval[2]!-row.interval[0]!,height=row.interval[3]!-row.interval[1]!;
+    if(row.kind!=='paragraph'||q<.9||score<.82||text.length!==other.length||
+       !plain.test(text)||!plain.test(other)||numericHan(row)||numericHan({grayscale:row.binary})||
+       row.box[0]!>=row.box[2]!||row.box[1]!>=row.box[3]!||height<12||height>22||
+       width/text.length<10||width/text.length>18||
+       Array.from(text).some((c,i)=>c!==other[i]&&punctuation.test(c+other[i]!)))return [];
+    const {deskew}=z.object({deskew:z.number()}).parse(observations[index]);
+    return [{row,index,width,height,text,other,q,score,deskew}];
+  });
+  const unique=(p:typeof pool[number],expected:number)=>{
+    const matches=pool.filter(t=>p.index!==t.index&&p.text.length===t.text.length&&
+      Array.from(p.text).filter((c,i)=>c!==t.text[i]).length<=1);
+    return matches.length===1&&matches[0]!.index===expected;
+  };
+  const overlap=(a:number[],b:number[])=>[0,1].every(k=>
+    Math.min(a[k+2]!,b[k+2]!)>Math.max(a[k]!,b[k]!));
+  for(const check of active){
+    const {at,reference}=check.geometry!;
+    const a=pool.find(p=>p.index===check.index),b=pool.find(p=>p.index===reference);
+    const peer=checks[reference];
+    if(!a||!b||!peer||!check.content_disagreement||check.identifier_disagreement||
+       peer.geometry||peer.triplet||peer.identifier_disagreement||peer.spaces_after_marker!==null||
+       !unique(a,reference)||!unique(b,check.index)||
+       Math.abs(a.deskew-b.deskew)>2||Math.abs(a.height-b.height)>2||
+       Math.abs(a.width-b.width)>.08*Math.min(a.width,b.width)||overlap(a.row.box,b.row.box)||
+       (a.deskew===b.deskew&&a.row.frame.every((n,k)=>n===b.row.frame[k])&&
+        overlap(a.row.interval,b.row.interval))||
+       b.q<.95||b.score<.9||b.q<=a.q||b.score<=a.score||
+       a.text[at]===b.text[at]||a.text[at]===a.other[at]||
+       a.text[at-1]!==a.other[at-1]||a.text[at+1]!==a.other[at+1]||
+       punctuation.test(a.text.slice(at-1,at+2)+b.text.slice(at-1,at+2))||
+       b.text.slice(at-1,at+2)!==b.other.slice(at-1,at+2))
+      throw Error('TRIAL_HAN_REFERENCE');
+  }
+}
+
 const calloutRow=noteRow.extend({kind:z.literal('callout'),deskew:z.number()});
 function verifyTriplet(hint:z.infer<typeof tripletCheck>,checks:z.infer<typeof noteChecks>['checks'],
     observations:unknown[],index:number,used:Set<number>){
@@ -202,9 +255,7 @@ function verifyTriplet(hint:z.infer<typeof tripletCheck>,checks:z.infer<typeof n
     const row=calloutRow.parse(observations[i]);
     if([row.interval,row.frame,row.box].some(box=>box[0]!>=box[2]!||box[1]!>=box[3]!))
       throw Error('TRIAL_TRIPLET_SIZE');
-    // Match small_notes_triplet.py. CPython 3.11 (Unicode 14), U+3400..U+9FFF, c.isnumeric() or c=="两".
-    if(!/^[\u3400-\u4dbf\u4e00-\u9fff]{4,12}$/u.test(row.grayscale[0])||
-       /[㐅㒃㠪㭍一七万三两九二五亖亿什仟仨伍佰億兆兩八六十千卄卅卌叁参參叄四壱壹幺廾廿弌弍弎弐拾捌柒漆玖百肆萬貮貳贰阡陆陌陸零]/u.test(row.grayscale[0]))
+    if(!/^[\u3400-\u4dbf\u4e00-\u9fff]{4,12}$/u.test(row.grayscale[0])||numericHan(row))
       throw Error('TRIAL_TRIPLET_NUMBER');
     return row;
   });
@@ -237,6 +288,7 @@ function verifyNotes(raw:unknown,source:string,expected:string|undefined,pinned:
   }).parse(raw);
   // Shallow windows precede any steep local views. They share the existing budget.
   verifyDashPairs(notes.checks,rows);
+  verifyHanPairs(notes.checks,rows);
   const used=new Set<number>();
   const bound=notes.checks.map((check,i)=>{
     const row=noteRow.parse(rows[i]);

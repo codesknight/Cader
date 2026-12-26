@@ -104,6 +104,20 @@ def review():
     return importlib.import_module("cader_mcp.small_vector_review")
 
 
+def test_path_ownership_preserves_order_scale_and_subpaths(review):
+    strokes = importlib.import_module("cader_mcp.small_stroke_paths")
+    raw = paths(other="60 10 m 60 12 l 62 12 m 62 10 l S")
+    before = plain(raw)
+    _, receipt = view.render(raw, expected_sha256=sha(raw))
+    objects = strokes.collect(raw, receipt)
+    # The filled rectangle between the wire and the repeated paths is excluded.
+    assert 0 in objects and 1 not in objects and 2 in objects
+    assert objects[2].width == pytest.approx(2 * 706 / 100)
+    assert objects[2].center == pytest.approx(706 * (1 - 16 / 100))
+    assert objects[max(objects)].starts == (0, 2)
+    assert np.array_equal(plain(raw), before)
+
+
 def primary(blob, handle):
     return dict(
         schema="cader.small-text.v1",

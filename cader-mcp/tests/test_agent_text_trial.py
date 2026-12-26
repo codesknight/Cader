@@ -304,6 +304,128 @@ def test_no_geometry_overlay_on_prior_spacing_or_content_suggestion(geometry_cas
 
 
 @pytest.mark.parametrize(
+    "fault",
+    [
+        "none",
+        "empty",
+        "prior",
+        "target",
+        "missing",
+        "at",
+        "self",
+        "bool",
+        "text",
+        "other",
+        "identifier",
+        "label",
+        "flag",
+        "reason",
+        "signature",
+    ],
+)
+def test_han_glyph_offers_leave_the_original_observations_and_trial_unchanged(
+    notes_case, monkeypatch, fault
+):
+    case = notes_case
+    package = trial.agent_note_spacing
+    word = "请核对设备接线方案与开关说明。"
+    pos = word.index("线")
+    frames, rows = [], []
+    for i in range(2):
+        bounds = [0, i * 30, 13 * len(word), i * 30 + 16]
+        box = dict(
+            kind="paragraph",
+            review_only=True,
+            rotation=359,
+            deskew=1,
+            box=bounds,
+            interval=bounds,
+            frame=[0, 0, 200, 80],
+        )
+        frames.append(box)
+        rows.append(
+            dict(
+                box,
+                grayscale=[word if i else word.replace("线", "钱"), 0.99 if i else 0.91],
+                binary=[word if i else word.replace("线", "浅"), 0.96 if i else 0.86],
+            )
+        )
+    case.review.update(oblique_rows=rows, size=[200, 80])
+    if fault == "empty":
+        case.added = case.checks["added"] = 0
+    monkeypatch.setattr(
+        package.route.full, "_page", lambda *_: (SimpleNamespace(shape=(80, 200)), frames)
+    )
+    monkeypatch.setattr(
+        package.route.full,
+        "_crops",
+        lambda *_: [MagicMock(shape=(26, 13 * len(word) + 10)) for _ in rows],
+    )
+    monkeypatch.setattr(
+        package.han, "compare", lambda *_: {} if fault == "missing" else {0: (1, pos)}
+    )
+    if fault in ("prior", "target"):
+        changed = rows[int(fault == "prior")]
+        monkeypatch.setattr(
+            package.route,
+            "_layout",
+            lambda row, *_: row["grayscale"][0] + (" " if row == changed else ""),
+        )
+    original = package.geometry.review
+
+    def altered(*args, **kwargs):
+        data = original(*args, **kwargs)
+        if fault == "missing":
+            return data
+        (hint,) = data["alternatives"]
+        if fault == "at":
+            hint["evidence"]["at"] -= 1
+        if fault == "self":
+            hint["evidence"]["reference"] = 0
+        if fault == "bool":
+            hint["evidence"]["reference"] = True
+        if fault == "text":
+            hint["evidence"]["text"] = word
+        if fault == "other":
+            hint["alternative"] = word.replace("线", "浅")
+        if fault == "identifier":
+            hint["identifier_disagreement"] = True
+        if fault == "label":
+            hint["alternative"] = word.replace("线", "A")
+        if fault == "flag":
+            hint["content_changed"] = False
+        if fault == "reason":
+            hint["reason"] = "left_bar"
+        data["alternatives_sha256"] = package.adapt.digest(data["alternatives"])
+        if fault == "signature":
+            data["alternatives_sha256"] = "c" * 64
+        return data
+
+    monkeypatch.setattr(package.geometry, "review", altered)
+    before = package.adapt.digest(case.review)
+    result = case.run()
+    assert package.adapt.digest(case.review) == before
+    if fault not in ("none", "empty", "prior", "target", "missing"):
+        assert result["status"] == "held" and case.replays == case.verified == 0
+        return
+    assert result["status"] == ("empty" if fault == "empty" else "ready")
+    report = read(case.output / "review-only.json")
+    notes = report["inclined_notes"]
+    assert report["oblique_rows"] == rows and report["review_attempts"] == 1440
+    assert not notes["delivery"] and notes["additional_attempts"] == 0
+    target, peer = notes["checks"]
+    assert "geometry" not in peer and target["content_disagreement"]
+    assert case.replays == case.verified == 1
+    if fault in ("prior", "target", "missing"):
+        assert "geometry" not in target and "note_v2_sha256" not in result
+        assert notes["schema"] == "cader.inclined-notes.v1"
+        return
+    assert result["note_v2_sha256"] == digest(case.output / "review-only.json")
+    assert target["geometry"] == dict(reason="han_glyph", at=pos, reference=1)
+    assert "设备" not in json.dumps(notes, ensure_ascii=False)
+
+
+@pytest.mark.parametrize(
     "mode",
     [
         "valid",

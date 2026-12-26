@@ -1672,3 +1672,9 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - [#56](https://github.com/codesknight/Cader/issues/56) · `pnpm typecheck`、`pnpm test`（2,287 项）、`pnpm smoke`、`pnpm cader --help` 通过。帮助、双语 CLI 手册与对话试写的只读点划线提示同步。四份有效附件通过，15 个篡改反例全部拒绝。
 - 最终 `uv run --project cader-mcp --no-sync` 分别执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（399 文件）、`pytest -q cader-mcp/tests`（2,441 项）、`cader-mcp smoke` 通过。精简环境 `uv run --project cader-mcp --locked --offline pytest -q cader-mcp/tests --tb=short` 通过 491 项，跳过 284 项。新增宽框前一版通过 2,440 项，按最终复测记录。修复 Ruff 报告的变量歧义。
 - `python -m pytest -q cader-mcp/tests/test_small_vector_view.py cader-mcp/tests/test_small_vector_groups.py --tb=short` 24 项通过。[真实 PDF 只读复跑与计数](2026-12-26-p329-vector-runs.md)、[独立盲测](2026-12-26-p329-fresh-score.md)、[点划线反例](2026-12-26-p329-dash-route.md)、[SHX 等形复核](2026-12-26-p329-false-agreement.md)均已记录。未调用外部模型、真实 AutoCAD 或完整 DSH 应用。原始日志在本机 `.cader/runs/p329-20261226/round15/`。
+
+### P3.29 第十六轮 · 原笔宽短路径与同图单字
+
+- [#56](https://github.com/codesknight/Cader/issues/56) · `pnpm typecheck`、`pnpm test`（2,320 项）、`pnpm smoke` 与 `pnpm cader --help` 通过。帮助及双语 CLI 文档已同步 `han_glyph`。5 份历史与现行附件通过，22 个篡改对照被拦截。
+- `uv run --project cader-mcp --no-sync` 依次运行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（404 文件）、`pytest -q cader-mcp/tests`（2,537 项）、`cader-mcp smoke` 通过。精简环境 `uv run --project cader-mcp --locked --offline pytest -q cader-mcp/tests --tb=short` 通过 575 项，跳过 286 项。对 `test_small_stroke_review.py`、`test_small_vector_view.py` 两文件运行 `pytest -q --tb=short` 通过 22 项。
+- [开发页实际 PDF 两路局部识别](2026-12-26-p329-stroke-review.md)经 `finalgrade16.py` 和 `tracefull16.py` 复算一致。[汉字和扰动对照](2026-12-26-p329-han-review.md)、[69 页同形字检查](2026-12-26-p329-shx-ambiguity.md)与[22 页实际字高核查](2026-12-26-p329-untouched.md)已记录。没有启动真实 CAD、付费模型或完整 Agent 交付。

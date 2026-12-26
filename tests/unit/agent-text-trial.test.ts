@@ -285,6 +285,67 @@ for(const fault of ['none','empty','no-pin','old-pin','v1','self','half','third'
   });
 }
 
+for(const fault of ['none','empty','double','missing-pin','v1','same','unchallenged','wrong-pos',
+    'self','third','twice','overlap','frame','angle','pitch','height','neighbor','competing',
+    'weak','weak-other','no-conflict','id','numeric','finance','binary-number','code','prior',
+    'punctuation','added-words','unbound','drop','cost','changed']){
+  test('read-only local Han glyph comparison: '+fault,async()=>{
+    const valid=fault==='none'||fault==='empty'||fault==='double';
+    const added=fault==='empty'?0:1;
+    const report=await runVectorRedraw(root,await input(),undefined,batch,async({dir,source})=>{
+      if(added)await candidate(dir);
+      const legacy=fault==='v1';
+      const schema=legacy?'cader.inclined-notes.v1':'cader.inclined-notes.v2';
+      const word='请核对设备接线方案与开关说明。';
+      const k=word.indexOf('线');
+      const text=fault==='same'?word:word.replace('线',fault==='numeric'?'两':fault==='finance'?'佰':
+        fault==='code'?'F':fault==='punctuation'?'，':'钱');
+      const peer=fault==='twice'?word.replace('备','案'):word;
+      const titles=[text,peer,...(fault==='third'?[peer]:[])];
+      const rows=titles.map((title,i)=>{
+        const top=i*30;
+        const bounds=[0,top,13*word.length+(!i&&fault==='pitch'?24:0),top+(!i&&fault==='height'?3:0)+16];
+        const local=fault==='unchallenged'?text:fault==='binary-number'?word.replace('线','2'):
+          fault==='neighbor'?word.replace('接','节'):fault==='double'?word:word.replace('线','浅');
+        return {kind:'paragraph',review_only:true,interval:!i&&fault==='frame'?[0,30,195,46]:bounds,
+          frame:[0,0,280,100],box:!i&&fault==='overlap'?[0,30,195,46]:bounds,
+          deskew:i===0&&fault==='angle'?4:1,
+          grayscale:[title,i===0?.92:fault==='weak'?.94:.98],
+          binary:[i===0?local:fault==='competing'?text:peer,i===0?.84:fault==='weak-other'?.88:.96]};
+      });
+      const checks=rows.map((_,i)=>({
+        index:i,review_only:true,content_disagreement:i===0&&fault!=='no-conflict',
+        identifier_disagreement:i===0&&fault==='id',spaces_after_marker:fault==='prior'&&i===1?1:null,
+        geometry:i!==0?undefined:{reason:'han_glyph',at:fault==='wrong-pos'?k+1:k,
+          reference:fault==='self'?0:1,...(fault==='added-words'?{alternative:word}:{})},
+      }));
+      const links=rows.map((row,i)=>{
+        const {geometry:g,spaces_after_marker:s,content_disagreement:c,identifier_disagreement:id}=checks[i]!;
+        return [i,row.kind,row.frame,row.interval,row.box,row.grayscale[0],row.binary[0],s,c,id,
+          ...(legacy?[]:[g?[g.reason,g.at,g.reference]:null])];
+      });
+      const signature=hash(Buffer.from(JSON.stringify([...(legacy?[]:[schema]),source,1440,links])));
+      if(fault==='drop')delete checks[0]!.geometry;
+      if(fault==='changed')rows[0]!.grayscale[0]=word;
+      const notes={schema,review_only:true,delivery:false,additional_attempts:fault==='cost'?1:0,
+        checks,bindings_sha256:signature};
+      await observation(dir,source,added,{oblique_rows:rows,code_rows:[],repeat_rows:[],spaced_rows:[],
+        review_attempts:1440,inclined_notes:notes},fault==='unbound'?undefined:signature);
+      const pin=hash(await readFile(join(dir,'text-trial/review-only.json')));
+      return JSON.stringify({
+        ...(added?ready:{status:'empty',safe:true,added:0,delivery:false}),
+        note_v2_sha256:legacy||fault==='missing-pin'?undefined:pin,
+      });
+    });
+    assert.equal(report.text_trial?.status,valid?(added?'ready':'empty'):'held');
+    assert.equal(report.text_trial?.added,valid?added:0);
+    assert.equal(report.artifact,join(report.runDirectory,'native/result.dwg'));
+    assert.equal(report.quality_accepted,false);
+    const receipt=await readFile(join(report.runDirectory,'text-trial-receipt.json'),'utf8');
+    assert.doesNotMatch(receipt+JSON.stringify(report),/han_glyph|核对设备|inclined_notes|note_v2_sha256/);
+  });
+}
+
 test('local text trial keeps the reviewed DWG, binding and independent receipt',async()=>{
   const request=await input();
   let calls=0;

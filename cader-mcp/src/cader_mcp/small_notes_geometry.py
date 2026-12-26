@@ -10,6 +10,7 @@ from statistics import median
 
 from . import small_notes_adapt as adapt
 from . import small_notes_dash as dash
+from . import small_notes_han as han
 from . import small_notes_review as notes
 from . import small_notes_route as route
 from . import small_notes_triplet as triplet
@@ -221,7 +222,16 @@ def _edge(rows, i, patch):
     )
 
 
-def review(raw, packet, *, expected_sha256, packet_sha256, with_triplets=False, with_dash=False):
+def review(
+    raw,
+    packet,
+    *,
+    expected_sha256,
+    packet_sha256,
+    with_triplets=False,
+    with_dash=False,
+    with_han=False,
+):
     """Verify current PNG and packet, then return independent review-only offers.
 
     No recognizer is loaded. The caller supplies trusted digests. Alternatives are
@@ -229,6 +239,7 @@ def review(raw, packet, *, expected_sha256, packet_sha256, with_triplets=False, 
     """
     try:
         used, rows, patches = route._inputs(raw, packet, expected_sha256, packet_sha256)
+        glyphs = han.compare(rows, patches) if with_han else {}
         partners = (
             dash.compare(
                 raw,
@@ -246,7 +257,12 @@ def review(raw, packet, *, expected_sha256, packet_sha256, with_triplets=False, 
             if not 18 <= patch.shape[0] <= 38:
                 continue
             text, other = row["grayscale"][0], row["binary"][0]
-            if i in partners:
+            if i in glyphs:
+                peer, at = glyphs[i]
+                reason = "han_glyph"
+                candidate = text[:at] + rows[peer]["grayscale"][0][at] + text[at + 1 :]
+                evidence = dict(at=at, reference=peer)
+            elif i in partners:
                 reason = "dash_dot"
                 candidate = text[:-1]
                 evidence = dict(at=len(text) - 1, reference=partners[i])
