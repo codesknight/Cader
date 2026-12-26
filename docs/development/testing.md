@@ -1863,3 +1863,12 @@ P3.45 追加实机 `pnpm live-smoke --engineering` 带 `--authorize-write` 在�
 - 本机证据复用 `.cader/runs/p347-20261227/` 下的 `holdout/`、`first.log`、`dup.log`、`sparkfun.json` 和 `disagree.jsonl`。
 
 - `node docs/development/atlas/build.mjs --verify` 核验 52 个阶段、339 项指标，缺失与告警 0，离线交互 36 项通过。
+
+## 2026-12-27 · P3.49 · #32
+
+- 按 [跨工程 DWG 副本复核](../../benchmark/README.md) 对 bme680、tmp102、tmp117 和 q280 运行 `eagle_projection.py` 投影、`--bind` 与 `--check`。实机用 `pnpm live-smoke --engineering <图> --authorize-write` 分别配 `--save-dwg`、`--edits <计划或逆计划>` 和 `--proof-window "-12,-4,261,189" --proof-monochrome`。以每个新 DWG 的摘要及回读为依据。四图每版各一次实机打印，输入未改。原三轮资料分置于 `.cader/runs/p347-20261227/` 下的 `projections`、`readable`、`checked`。保留 TMP102 初次拒绝。
+- 最终版四图端子对由 116、79、81、101 分别恢复至 154、97、99、123，撤销后回到初始值。216 dpi 栅格差分别有 54、52、55、37 个变化像素，端点变化包围框外扩 0.35 图纸单位后，框外像素差和撤销像素差均为 0。对照模型空间、块内图元和位号属性，每图的变化对象仅限预期的四条线。不是现场验收。
+- P3.47 对 P3.45 逐案比对两至四处断线，摘要、工程、注入明细均一致，恢复 82,448/83,644，1,196 拒绝，旧成功变失败 0。见 `compare4.log`。
+- `pnpm typecheck`、`pnpm test` 2,430 通过。初次 benchmark Ruff 导入顺序提示已修复，7 个相关脚本及 `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 通过。投影专项 28 项、`uv run --project cader-mcp pytest -q cader-mcp/tests` 3,140 通过，Python MCP smoke 退出 0。无付费模型。
+
+- `node docs/development/atlas/build.mjs --verify` 核验 53 个阶段、345 项指标，缺失与告警 0，离线交互 36 项通过。

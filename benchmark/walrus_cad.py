@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 
 import ezdxf
+from ezdxf.enums import TextEntityAlignment
 from walrus_sheet import (
     ET,
     ORIGINAL,
@@ -14,10 +15,12 @@ from walrus_sheet import (
     collect,
     index,
     inspect_sheet,
+    library_index,
     read,
     reference,
     repair,
     require,
+    resolve_library,
     sha,
     transform,
     xy,
@@ -90,7 +93,7 @@ def symbol_geometry(block, symbol, variant, gate):
             block.add_line((x, y), (x + dx * length, y + dy * length))
             visible = obj.get("visible", "both")
             name = obj.attrib["name"]
-            if visible == "both":
+            if visible in ("both", "pin"):
                 text(
                     block,
                     name,
@@ -100,7 +103,7 @@ def symbol_geometry(block, symbol, variant, gate):
                     "right" if dx + dy < 0 else "",
                     layer="PINS",
                 )
-            if visible != "off" and name in pads:
+            if visible in ("both", "pad") and name in pads:
                 text(
                     block,
                     pads[name],
@@ -137,7 +140,50 @@ def symbol_geometry(block, symbol, variant, gate):
             require(obj.tag in ("text", "description"), "unsupported symbol")
 
 
-def project(data, devices, pads, path):
+def upright_text(block, rotation, sign):
+    """Make block lettering read left to right or bottom to top after INSERT."""
+    for label in block.query("TEXT"):
+        angle_local = label.dxf.rotation
+        angle_world = (
+            rotation + (180 - angle_local if sign < 0 else angle_local)
+        ) % 360
+        backwards = angle_world in (180, 270)
+        upside_down = backwards != (sign < 0)
+        if not backwards and not upside_down:
+            continue
+        # Reflect the glyphs around their own centers. Keep TEXT inside its block.
+        height = label.dxf.height
+        half = len(label.dxf.text) * height * 0.73 / 2
+        turn = math.radians(angle_local)
+        center = label.dxf.insert + (
+            half * math.cos(turn) - height / 2 * math.sin(turn),
+            half * math.sin(turn) + height / 2 * math.cos(turn),
+            0,
+        )
+        label.set_placement(center, align=TextEntityAlignment.MIDDLE_CENTER)
+        label.dxf.text_generation_flag = (2 if backwards else 0) | (
+            4 if upside_down else 0
+        )
+
+
+def net_label(space, label, name):
+    """Keep a mirrored horizontal flag on the same side of its wire tip."""
+    mirrored = "M" in label.get("rot", "")
+    right_aligned = (angle(label) == 180) != mirrored
+    x, y = point(label)
+    offset = 0.5 if label.get("xref") == "yes" else 0
+    text(
+        space,
+        name,
+        (x - offset if right_aligned else x + offset, y),
+        float(label.attrib["size"]),
+        0,
+        "right" if right_aligned else "",
+        "NET",
+    )
+
+
+def project(data, devices, pads, path, *, drawing_name=PREFIX):
     sch = ET.fromstring(data).find("drawing/schematic")
     wires, _, _ = collect(sch, devices, pads)
     page = sch.find("sheets/sheet")
@@ -153,12 +199,12 @@ def project(data, devices, pads, path):
     ]:
         doc.layers.new(name, dxfattribs={"color": color, "lineweight": weight})
     ms = doc.modelspace()
-    libs = index(sch.findall("libraries/library"))
+    libs = library_index(sch)
     parts = index(sch.findall("parts/part"))
     for i, inst in enumerate(page.findall("instances/instance")):
         name, gate = inst.attrib["part"], inst.attrib["gate"]
         p = parts[name]
-        lib = libs[p.attrib["library"]]
+        lib = resolve_library(libs, p)
         model = index(lib.findall("devicesets/deviceset"))[p.attrib["deviceset"]]
         variant = index(model.findall("devices/device"))[p.attrib["device"]]
         symbol = index(lib.findall("symbols/symbol"))[
@@ -176,6 +222,7 @@ def project(data, devices, pads, path):
                 "xscale": sign,
             },
         )
+        upright_text(block, ref.dxf.rotation, sign)
         ref.add_attrib(
             "REF",
             name,
@@ -187,7 +234,7 @@ def project(data, devices, pads, path):
             NAME=name,
             VALUE=p.get("value") or p.get("deviceset"),
             SHEET="1/1",
-            DRAWING_NAME=PREFIX,
+            DRAWING_NAME=drawing_name,
             LAST_DATE_TIME="CAD REVIEW",
         )
         overrides = index(inst.findall("attribute"))
@@ -196,6 +243,8 @@ def project(data, devices, pads, path):
                 continue
             key = label.text[1:]
             attr = overrides.get(key)
+            if attr is None and inst.get("smashed") == "yes":
+                continue
             if attr is not None:
                 pos, turn = xy(attr), angle(attr)
                 if attr.get("display") == "off":
@@ -213,6 +262,17 @@ def project(data, devices, pads, path):
             else:
                 align = attr.get("align", "")
             text(ms, value, pos, float(attr.get("size", "1.27")), turn, align, "REF")
+    for obj in page.findall("plain/wire"):
+        start, end = point(obj, "1"), point(obj, "2")
+        if obj.get("curve"):
+            bulge = math.tan(math.radians(float(obj.attrib["curve"])) / 4)
+            ms.add_lwpolyline(
+                [(*start, bulge), (*end, 0)],
+                format="xyb",
+                dxfattribs={"layer": "NOTES"},
+            )
+        else:
+            ms.add_line(start, end, dxfattribs={"layer": "NOTES"})
     for obj in page.findall("plain/text"):
         text(
             ms,
@@ -224,15 +284,7 @@ def project(data, devices, pads, path):
         )
     for net in page.findall("nets/net"):
         for label in net.findall("segment/label"):
-            text(
-                ms,
-                net.get("name"),
-                point(label),
-                float(label.attrib["size"]),
-                0,
-                "right" if angle(label) == 180 else "",
-                "NET",
-            )
+            net_label(ms, label, net.get("name"))
         for mark in net.findall("segment/junction"):
             ms.add_circle(point(mark), 0.4, dxfattribs={"layer": "NET"})
     mapping = []

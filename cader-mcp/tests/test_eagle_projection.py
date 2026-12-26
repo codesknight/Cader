@@ -1,0 +1,124 @@
+"""Check projection and native edit binding with small offline drawings."""
+
+import importlib
+import math
+from pathlib import Path
+
+import ezdxf
+import pytest
+
+
+@pytest.fixture
+def projection(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "benchmark"))
+    return importlib.import_module("eagle_projection")
+
+
+@pytest.mark.parametrize("rot", (0, 90, 180, 270))
+@pytest.mark.parametrize("sign", (1, -1))
+@pytest.mark.parametrize("local", (0, 90))
+def test_text_axes_are_readable_in_insert(projection, rot, sign, local):
+    doc = ezdxf.new()
+    block = doc.blocks.new("TEST")
+    t = block.add_text("PIN", dxfattribs={"height": 1, "rotation": local})
+    ref = doc.modelspace().add_blockref(
+        "TEST", (5, 6), dxfattribs={"rotation": rot, "xscale": sign}
+    )
+    projection.cad.upright_text(block, rot, sign)
+    flags = t.dxf.text_generation_flag
+    orientation = ref.matrix44()
+    base = orientation.transform_direction((1, 0, 0) if local == 0 else (0, 1, 0))
+    up = orientation.transform_direction((0, 1, 0) if local == 0 else (-1, 0, 0))
+    if flags & 2:
+        base = -base
+    if flags & 4:
+        up = -up
+    assert base.x >= -1e-8 and base.y >= -1e-8 and math.isclose(base.cross(up).z, 1)
+    assert t.dxf.text == "PIN"
+
+
+def test_bind_uses_exact_native_endpoints_but_refuses_real_drift(projection):
+    doc = ezdxf.new()
+    wire = doc.modelspace().add_line(
+        (1, 122.17399999999999), (1, 124), dxfattribs={"layer": "WIRE"}
+    )
+    plan = dict(
+        handle=wire.dxf.handle,
+        expected=[[1, 122.174, 0], [1, 124, 0]],
+        endpoint=dict(start=[1, 121.92, 0]),
+    )
+    (bound,) = projection.bind_endpoints(doc, [plan])
+    assert bound["expected"][0] == list(wire.dxf.start) != plan["expected"][0]
+    assert bound["endpoint"] == plan["endpoint"]
+    wire.dxf.start = (1, 122.175)
+    with pytest.raises(ValueError, match="changed native endpoint"):
+        projection.bind_endpoints(doc, [plan])
+
+
+def sample():
+    data = b"""<eagle><drawing><schematic>
+    <libraries><library name="L"><symbols><symbol name="S">
+      <pin name="P" x="0" y="0" length="short" visible="off"/>
+      <text x="0" y="1" size="1">&gt;VALUE</text>
+    </symbol></symbols><devicesets><deviceset name="D">
+      <gates><gate name="G" symbol="S"/></gates>
+      <devices><device name="" package="K"><connects>
+        <connect gate="G" pin="P" pad="1"/>
+      </connects></device></devices>
+    </deviceset></devicesets></library></libraries>
+    <parts>
+      <part name="A" library="L" deviceset="D" device="" value="HIDDEN"/>
+      <part name="B" library="L" deviceset="D" device="" value="VISIBLE"/>
+    </parts><sheets><sheet><instances>
+      <instance part="A" gate="G" x="0" y="10" smashed="yes"/>
+      <instance part="B" gate="G" x="10" y="10" rot="MR0"/>
+    </instances><nets><net name="N"><segment>
+      <pinref part="A" gate="G" pin="P"/><pinref part="B" gate="G" pin="P"/>
+      <wire x1="0" y1="10" x2="10" y2="10" layer="91"/>
+    </segment></net></nets></sheet></sheets></schematic></drawing></eagle>"""
+    devices = {
+        k: {"Package": "K", "Value": v} for k, v in zip("AB", ("HIDDEN", "VISIBLE"), strict=True)
+    }
+    return data, devices, {(k, "1"): "N" for k in devices}
+
+
+@pytest.mark.parametrize(
+    "change", ["location", "mirror", "pin", "extra", "wire", "ref", "junction"]
+)
+def test_check_every_device_and_conductor_on_reopen(projection, tmp_path, change):
+    inputs = sample()
+    src = tmp_path / "example.dxf"
+    handles = projection.cad.project(*inputs, src)
+    doc = ezdxf.readfile(src)
+    assert projection.verify_geometry(doc, *inputs, handles)["pairs"] == 1
+    ms = doc.modelspace()
+    assert [x.dxf.text for x in ms.query("TEXT")] == ["VISIBLE"]
+    ref = ms.query("INSERT").first
+    if change == "location":
+        ref.dxf.insert = (1, 10)
+    if change == "mirror":
+        ref.dxf.xscale = -1
+    if change == "pin":
+        doc.blocks[ref.dxf.name].query("LINE").first.dxf.start = (1, 1)
+    if change == "extra":
+        ms.add_line((1, 1), (2, 2), dxfattribs={"layer": "WIRE"})
+    if change == "wire":
+        doc.entitydb[handles[0]].dxf.end = (9, 10)
+    if change == "ref":
+        ref.get_attrib("REF").dxf.text = "X"
+    if change == "junction":
+        ms.add_circle((1, 10), 0.4, dxfattribs={"layer": "NET"})
+    with pytest.raises(ValueError):
+        projection.verify_geometry(doc, *inputs, handles)
+
+
+@pytest.mark.parametrize(
+    "rotation, left", [("R0", False), ("MR0", True), ("R180", True), ("MR180", False)]
+)
+def test_flag_extends_away_from_wire(projection, rotation, left):
+    p = projection.sheet.ET.Element("label", x="12", y="6", size="1.27", rot=rotation, xref="yes")
+    ms = ezdxf.new().modelspace()
+    projection.cad.net_label(ms, p, "SDA")
+    t = ms.query("TEXT").first
+    assert (t.dxf.insert.x < 12) == left and t.dxf.insert.y == 6
+    assert t.dxf.rotation == 0 and t.dxf.layer == "NET" and t.dxf.text == "SDA"

@@ -1,0 +1,246 @@
+"""Bind four public engineering replays to new CAD copies. Never write a source DWG."""
+
+import argparse
+import json
+from collections import Counter
+from math import isclose
+from pathlib import Path
+
+import eagle_holdout as boards
+import ezdxf
+import walrus_cad as cad
+import walrus_sheet as sheet
+from walrus_sheet import require, sha
+
+# Known recoverable four-gap examples. See README for selection criteria.
+EXAMPLES = {
+    "tmp102": (
+        [[0, "x2"], [1, "y1"], [7, "x2"], [8, "y1"]],
+        "5887b05abb0a3270bb691b70eb8ff60a3c6477bc625f454ce8a0ed0afdebc4b0",
+    ),
+    "bme680": (
+        [[0, "y2"], [1, "x1"], [14, "y2"], [15, "x1"]],
+        "433070f90baa66712c1bc3d3e16feb6b7981cc8ac0f1ec12f67d8495d937d5b4",
+    ),
+    "tmp117": (
+        [[28, "x1"], [29, "y1"], [35, "x1"], [36, "y1"]],
+        "5f6a241a625e3a06c0f9accc16a3fc1b11772519c8ddb05bde623b0ec67ffbc4",
+    ),
+    "q280": (
+        [[32, "x1"], [33, "y1"], [44, "x1"], [46, "y2"]],
+        "963a729bd4d6d06da0f0f2d6670dd56b7e9d0f5fcf48ff8101e0f6eea5e4ae19",
+    ),
+}
+
+
+def replay(folder, key):
+    (name,) = [n for n in boards.SPARKFUN if n.split("/")[0] == key]
+    _, source, devices, pads, _ = next(
+        boards.inputs(folder, {name: boards.SPARKFUN[name]})
+    )
+    choices, expected = EXAMPLES[key]
+    options = sheet.shortfalls(source, devices, pads)
+    lookup = {(i, edit[0]): edit for group in options.values() for i, edit in group}
+    injected = {i: lookup[i, axis] for i, axis in choices}
+    damaged = sheet.patch(source, injected)
+    require(sha(damaged) == expected, "different input snapshot")
+    fixed, edits, before, after = sheet.repair(damaged, devices, pads, sheet.D("0.6"))
+    require(
+        fixed == source
+        and edits == {i: (axis, new, old) for i, (axis, old, new) in injected.items()},
+        "recovery mismatch",
+    )
+    return damaged, fixed, devices, pads, edits, before, after
+
+
+def near(a, b):
+    return len(a) == len(b) and all(
+        isclose(x, y, rel_tol=0, abs_tol=1e-8) for x, y in zip(a, b, strict=True)
+    )
+
+
+def xyz(node):
+    return (*cad.point(node), 0.0)
+
+
+def verify_geometry(doc, schematic, devices, pads, handles):
+    """Recompute expected records from XML, without trusting any sidecar counts."""
+    scheme = sheet.ET.fromstring(schematic).find("drawing/schematic")
+    page = scheme.find("sheets/sheet")
+    proof, expected, _, _ = sheet.inspect_sheet(schematic, devices, pads)
+    ms = doc.modelspace()
+    wires = ms.query('LINE[layer=="WIRE"]')
+    require(
+        len(handles) == len(set(handles)) == len(expected)
+        and {e.dxf.handle for e in wires} == set(handles)
+        and len(ms.query('*[layer=="WIRE"]')) == len(expected),
+        "wire inventory",
+    )
+    for handle, pair in zip(handles, expected, strict=True):
+        wire = doc.entitydb[handle]
+        for pt, coord in zip((wire.dxf.start, wire.dxf.end), pair, strict=True):
+            require(near(pt, (*map(float, coord), 0.0)), "wire mismatch")
+    dots = ms.query('CIRCLE[layer=="NET"]')
+    marks = Counter(xyz(m) for m in page.findall("nets/net/segment/junction"))
+    require(
+        Counter(tuple(e.dxf.center) for e in dots) == marks
+        and all(isclose(e.dxf.radius, 0.4) for e in dots),
+        "junction mismatch",
+    )
+    refs = {e.dxf.name: e for e in ms.query("INSERT")}
+    instances = page.findall("instances/instance")
+    require(len(refs) == len(ms.query("INSERT")) == len(instances), "instance count")
+    libs = sheet.library_index(scheme)
+    parts = sheet.index(scheme.findall("parts/part"))
+    checked = 0
+    for i, inst in enumerate(instances, 1):
+        name = inst.attrib["part"]
+        block = "SYMBOL_" + str(i)
+        ref = refs.get(block)
+        require(
+            ref is not None
+            and ref.dxf.layer == "DEVICE"
+            and len(ref.attribs) == 1
+            and ref.get_attrib_text("REF") == name
+            and near(ref.dxf.insert, xyz(inst)),
+            "device mismatch",
+        )
+        sign = -1 if "M" in inst.get("rot", "") else 1
+        require(
+            near((ref.dxf.xscale, ref.dxf.yscale, ref.dxf.zscale), (sign, 1, 1))
+            and isclose(
+                (ref.dxf.rotation - cad.angle(inst) * sign + 180) % 360,
+                180,
+                abs_tol=1e-8,
+            )
+            and tuple(ref.dxf.extrusion) == (0, 0, 1),
+            "device transform mismatch",
+        )
+        part = parts[name]
+        lib = sheet.resolve_library(libs, part)
+        model = sheet.index(lib.findall("devicesets/deviceset"))[
+            part.attrib["deviceset"]
+        ]
+        gate = sheet.index(model.findall("gates/gate"))[inst.attrib["gate"]]
+        symbol = sheet.index(lib.findall("symbols/symbol"))[gate.attrib["symbol"]]
+        matrix = ref.matrix44()
+        starts = [
+            matrix.transform(line.dxf.start) for line in doc.blocks[block].query("LINE")
+        ]
+        for pin in symbol.findall("pin"):
+            position = (*map(float, sheet.transform(inst, sheet.xy(pin))), 0.0)
+            require(any(near(pt, position) for pt in starts), "pin position mismatch")
+            checked += 1
+    return dict(
+        wires=len(wires),
+        instances=len(refs),
+        pins=checked,
+        junctions=len(dots),
+        pairs=proof["matched_pairs"],
+        missed=len(proof["missing"]),
+        extra=len(proof["unexpected"]),
+    )
+
+
+def bind_endpoints(doc, plans):
+    """Use the native copy's exact floats after verifying the source coordinates."""
+    bound = []
+    for plan in plans:
+        entity = doc.entitydb[plan["handle"]]
+        require(
+            entity.dxftype() == "LINE" and entity.dxf.layer == "WIRE", "unexpected wire"
+        )
+        native = [list(entity.dxf.start), list(entity.dxf.end)]
+        require(
+            all(near(a, b) for a, b in zip(native, plan["expected"], strict=True)),
+            "changed native endpoint",
+        )
+        side, goal = next(iter(plan["endpoint"].items()))
+        index = 0 if side == "start" else 1
+        tip = plan["expected"][index]
+        axes = [i for i in range(3) if goal[i] != tip[i]]
+        require(axes in ([0], [1]), "expected one axis")
+        target = native[index].copy()
+        target[axes[0]] = goal[axes[0]]
+        bound.append(
+            dict(handle=plan["handle"], expected=native, endpoint={side: target})
+        )
+    return bound
+
+
+def read_copy(saved):
+    receipt = json.loads((saved / "dwg-read/receipt.json").read_bytes())
+    database = saved / "dwg-read/database.dxf"
+    digest = sha((saved / "result.dwg").read_bytes())
+    require(
+        receipt["source"] == digest and receipt["dxf"] == sha(database.read_bytes()),
+        "stale copy",
+    )
+    return ezdxf.readfile(database), digest
+
+
+def run(folder, key, output, *, bind=None, check=None, version=None):
+    require(bool(check) == bool(version) and not (check and bind), "invalid check mode")
+    damaged, fixed, devices, pads, edits, before, after = replay(folder, key)
+    source = output / "before.dxf"
+    mapping = output / "wire-order.json"
+    if not check and not bind:
+        output.mkdir(parents=True, exist_ok=False)
+        handles = cad.project(
+            damaged, devices, pads, source, drawing_name=key.upper() + " - REVIEW"
+        )
+        counts = verify_geometry(
+            ezdxf.readfile(source), damaged, devices, pads, handles
+        )
+        mapping.write_text(json.dumps(handles), encoding="utf8")
+        (output / "summary.json").write_text(
+            json.dumps(
+                dict(
+                    source=sha(source.read_bytes()),
+                    damaged=sha(damaged),
+                    fixed=sha(fixed),
+                    before=before,
+                    after=after,
+                ),
+                indent=2,
+            ),
+            encoding="utf8",
+        )
+    else:
+        handles = json.loads(mapping.read_bytes())
+        doc, digest = read_copy(check or bind)
+        state = fixed if version == "fixed" else damaged
+        counts = verify_geometry(doc, state, devices, pads, handles)
+        if bind:
+            require(
+                source.read_bytes() == (bind / "source.dxf").read_bytes()
+                and sha(source.read_bytes())
+                == json.loads((output / "summary.json").read_bytes())["source"],
+                "different projection",
+            )
+            plans = bind_endpoints(
+                doc, cad.plans_for(damaged, devices, pads, edits, handles)
+            )
+            with (output / "dwg-edits.json").open("x", encoding="utf8") as out:
+                json.dump(dict(sha256=digest, edits=plans), out, indent=2)
+    print(key, version or ("bind" if bind else "project"), json.dumps(counts))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("key", choices=EXAMPLES)
+    parser.add_argument("output", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--bind", type=Path)
+    mode.add_argument("--check", type=Path)
+    parser.add_argument("--version", choices=("before", "fixed", "restored"))
+    args = parser.parse_args()
+    run(
+        args.source,
+        args.key,
+        args.output,
+        bind=args.bind,
+        check=args.check,
+        version=args.version,
+    )

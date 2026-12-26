@@ -189,3 +189,27 @@ uv run --project cader-mcp --locked --group corpus python benchmark/eagle_campai
 输出须为新文件。完整枚举可能耗时数小时。选择 `--sample 5` 可在每张图每档规模抽取最多五组。库名和 URN 共同定位器件定义，不在本地库和托管库之间猜测。只有板上单独出现、无电气连接且全部图形都在 21 或 22 层的纯丝印才允许列作图形排除，排除项保留在报告。器件数是与板图匹配的条目数，含机械或装饰性项目。
 
 `eagle_disagreements.py` 穷举每张板上分属不同网络的焊盘对，在板级参考副本中对调两者所属网络，并循环选取原理图同网双缺口。只读诊断核对归属差异、断开分量、漏接和误接的端子对。修复入口仍须拒绝整批。该试验模拟资料冲突，不断言哪一份资料正确。既不代表现场自然故障，也没有独立签认。
+
+## 跨工程 DWG 副本复核
+
+[eagle_projection.py](eagle_projection.py) 针对上表四张图，在已知能够复原的四处断线组合中，优先选择涉及网络最少、漏接端子对最多的首个案例。BME680 四处发生在同一网络。该选择用于检验导出、编辑和撤销。原理图是设计主文件，DWG 表达其可编辑几何与文字，不能代替原生电子设计文件。
+
+```powershell
+$d = ".cader/runs/sparkfun"
+$out = ".cader/runs/bme680-projection-new"
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_projection.py $d bme680 "$out"
+pnpm live-smoke --engineering "$out/before.dxf" --authorize-write --save-dwg
+```
+
+仅在实机成功后取回执的 `runDirectory` 下的 `sheet-1/dwg-save` 作为 `$before`。下列每一步都需先核对上一步的成功回执。将修改和撤销后的对应目录分别记为 `$fixed`、`$restored`。不确定时先核对产物，禁止自动重试写图。
+
+```powershell
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_projection.py $d bme680 "$out" --bind "$before"
+pnpm live-smoke --engineering "$before/result.dwg" --authorize-write --edits "$out/dwg-edits.json"
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_projection.py $d bme680 "$out" --check "$fixed" --version fixed
+pnpm live-smoke --engineering "$fixed/result.dwg" --authorize-write --edits "$fixed/rollback.json"
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_projection.py $d bme680 "$out" --check "$restored" --version restored
+pnpm live-smoke --engineering "$fixed/result.dwg" --authorize-write --proof-window "-12,-4,261,189" --proof-monochrome
+```
+
+按回读数据库中的真实端点绑定编辑前置条件，验证各对象的来源、块位置及变换、引脚位置、导线几何和接点。端子对由对应 EAGLE 状态与板图比对得出。投影中存在通过标签跨段连接的网络，不能只用 DWG 接触几何推导原始网络。图框和字体采用近似呈现，原设计授权与署名要求继续适用。
