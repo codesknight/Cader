@@ -5,6 +5,7 @@ from collections import defaultdict
 import cv2
 import numpy as np
 
+from .sheet_contacts import branch_center, circular_outline, opposite, rectangular_cores, solid_dot
 from .source_index import overlap, tiles
 from .source_structure import compatible, reconstruct, signature, vertices
 
@@ -61,6 +62,9 @@ def trace_leads(ink, box):
                 p = [c, start] if side < 2 else [start, c]
                 q = p.copy()
                 q[int(side < 2)] += step * (n - 1)
+                if reason == "branch":
+                    axis = int(side < 2)
+                    q[axis] = branch_center(view, q[axis], c)
                 ports.append(dict(start=p, end=q, stop=reason))
     return ports
 
@@ -96,6 +100,17 @@ def proposals(ink, edge):
         patch = ink[t:b, left:r]
         if not patch.any():
             continue
+        for x, y, w, h in rectangular_cores(patch):
+            x += left
+            y += t
+            if not (x0 <= x + w / 2 < x1 and y0 <= y + h / 2 < y1):
+                continue
+            box = [x - 7, y - 7, x + w + 7, y + h + 7]
+            if min(box) < 0 or box[2] > width or box[3] > height:
+                continue
+            ports = trace_leads(ink, box)
+            if opposite(ports, box, int(h > w)):
+                yield box, ports, False
         for length in (47, 119):
             body = patch & (1 - bands(patch, length))
             # A wire through the centre of a triangle or circle splits both sides.
@@ -117,6 +132,16 @@ def proposals(ink, edge):
                 if x < pad or y < pad or box[2] > width or box[3] > height:
                     continue
                 ports = trace_leads(ink, box)
+                # A thin outline can stop at the boundary. Keep six exterior
+                # pixels inside the crop for the lead scanner in that case.
+                if not ports and pad < 7 and min(w, h) >= 30 and abs(w - h) <= 2:
+                    larger = [x - 7, y - 7, x + w + 7, y + h + 7]
+                    if min(larger) >= 0 and larger[2] <= width and larger[3] <= height:
+                        pair = trace_leads(ink, larger)
+                        if (
+                            opposite(pair, larger, 0) or opposite(pair, larger, 1)
+                        ) and circular_outline(ink[y : y + h, x : x + w]):
+                            box, ports = larger, pair
                 if 1 <= len(ports) <= 8:
                     yield box, ports, i in marked
 
@@ -224,6 +249,12 @@ def scan(ink, labels=(), edge=1536):
         if any(overlap(box, old) > 0 for cell in cells for old in bins[cell]):
             continue
         crop = ink[y:b, x:r]
+        if (
+            len(ports) == 4
+            and max(r - x, b - y) <= 30
+            and solid_dot(ink, (x + r) // 2, (y + b) // 2)
+        ):
+            continue
         (components, holes, _), contacts = signature(crop)
         _, ids, stats, _ = cv2.connectedComponentsWithStats(crop)
         main = int(np.argmax(stats[1:, 4])) + 1

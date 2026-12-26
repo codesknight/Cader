@@ -5,6 +5,8 @@ from collections import defaultdict
 import cv2
 import numpy as np
 
+from .sheet_contacts import solid_dot
+
 
 def continuous(ink, a, b):
     x, y = a
@@ -33,7 +35,7 @@ def junction(ink, x, y, pen=1):
         p[reach + i, reach + j] for i in (-radius, radius) for j in (-radius, radius)
     ):
         return "dot"
-    return "crossing_unknown"
+    return "dot" if solid_dot(ink, x, y) else "crossing_unknown"
 
 
 def straight(ink, pts):
@@ -68,11 +70,14 @@ def restore_dots(ink, drawn, nodes):
         x, y = node["at"]
         if junction(drawn, x, y) == "dot":
             continue
-        if min(x, y, ink.shape[1] - 1 - x, ink.shape[0] - 1 - y) < 10:
+        margin = min(12, x, y, ink.shape[1] - 1 - x, ink.shape[0] - 1 - y)
+        if margin < 10:
             continue
-        a = ink[y - 10 : y + 11, x - 10 : x + 11]
-        b = drawn[y - 10 : y + 11, x - 10 : x + 11]
-        radius = float(cv2.distanceTransform(a, cv2.DIST_L2, 5)[10, 10])
+        # Keep a complete arm sample outside large dots when testing the proposed ring.
+        region = np.s_[y - margin : y + margin + 1, x - margin : x + margin + 1]
+        a = ink[region]
+        b = drawn[region]
+        radius = float(cv2.distanceTransform(a, cv2.DIST_L2, 5)[margin, margin])
         if not 3 <= radius <= 9:
             continue
         support = cv2.dilate(a, cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3)))
@@ -80,8 +85,10 @@ def restore_dots(ink, drawn, nodes):
             for offset in (0, -0.25):
                 ring = unit * (pen / 2 + offset)
                 trial = b.copy()
-                cv2.polylines(trial, [np.rint(ring + 10).astype(np.int32)], True, 1, pen)
-                if np.any((trial > b) & (support == 0)) or junction(trial, 10, 10) != "dot":
+                # Match global rounding at half-pixel positions, even for odd centres.
+                pts = np.rint(ring + [x, y]).astype(np.int32) - [x - margin, y - margin]
+                cv2.polylines(trial, [pts.astype(np.int32)], True, 1, pen)
+                if np.any((trial > b) & (support == 0)) or junction(trial, margin, margin) != "dot":
                     continue
                 yield ring + [x, y], pen
                 break

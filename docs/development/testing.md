@@ -1756,3 +1756,11 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - `cli-negative.py` 验证八项 CLI 拒绝。真实 DWG 用错误网表调用一次，退出 1，无另存目录、目标 DXF 或成功清单。用 `rotation-oracle.py` 核对同一回执和四组数据库。真实模型、完整 DSH、现场工程验收未执行。
 
 - `node docs/development/atlas/build.mjs --verify` 与隔离浏览器 `check-ui.mjs` 通过。38 阶段、262 指标、无缺失或警告，36 项界面检查通过。
+
+## 2026-12-26 · P3.35 图像设备和接点 [#32](https://github.com/codesknight/Cader/issues/32)
+
+- `pnpm typecheck` 和 `pnpm test` 通过 2,422 项。执行 `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`，通过 2,897 项。端口、工程和语义聚焦 31 项通过。
+- 使用项目 Python 执行 `-m cader_mcp.sheet_benchmark predict <P1> <out> --workers 3` 与 `-m cader_mcp.sheet_benchmark score <P1> <out>`，记录 base、trial1、trial2、trial3、final。逐项核对 50 张原有图。差异检查首版保留旧原型下标导致单项计分越界，移除该引用后重算边框，不改变预测。
+- 本机 `.cader/runs/p335-20261226/`。用 board.py 生成三个输入与独立坐标、分组。运行 `pnpm live-smoke --chat-redraw <png> --authorize-write` 两次，alpha 改前 12,089 token、改后 12,173 token。均为真实模型和 AutoCAD，未通过质量验收。另加 `--local-only` 实测 alpha、beta、gamma，gamma 修正后再测。用 `pnpm live-smoke --engineering <结果 DWG> --authorize-write` 独立导出 5 份数据库。执行 score.py、audit.py、gaps.py、seams.py，原生几何与打印指标分列。没有完整 DSH app profile 或现场网表验收。
+
+- `node docs/development/atlas/build.mjs --verify` 和隔离浏览器 `check-ui.mjs` 验证 39 阶段、267 指标，缺失与警告均为 0，界面 36 项通过。
