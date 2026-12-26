@@ -241,7 +241,7 @@ async function checkMultipleRepair(folder:string, value:unknown) {
         z.object({code:z.literal('open_wire_end'),point}),
       ])),
       fault_groups:z.array(z.object({code:z.literal('split_net'),net:z.number().int(),
-        groups:z.array(z.array(z.string()).nonempty()).length(2),unknown:z.array(z.never()).max(0)})),
+        groups:z.array(z.array(z.string()).nonempty()).min(2).max(9),unknown:z.array(z.never()).max(0)})),
     }),
     simulated:snapshot.extend({issues:z.array(z.never()).max(0),fault_groups:z.array(z.never()).max(0)}),
     network_sha256:z.string(), gap:z.number(),missed_pairs:z.number(),
@@ -251,15 +251,43 @@ async function checkMultipleRepair(folder:string, value:unknown) {
   const design=z.object({expected_nets:z.array(z.array(z.string()))})
     .parse(JSON.parse(netRaw.toString('utf8').replace(/^\uFEFF/u,'')));
   const {edits,before,simulated}=proof;
-  if (edits.length!==proof.resolutions.length || before.fault_groups.length!==edits.length ||
+  if (edits.length!==proof.resolutions.length ||
+      new Set(before.fault_groups.map(f=>f.net)).size!==before.fault_groups.length ||
       new Set(edits.map(e=>e.handle)).size!==edits.length ||
-      new Set(proof.resolutions.map(r=>r.net)).size!==edits.length ||
       Math.max(...proof.resolutions.map(r=>r.gap))!==proof.gap ||
       !isDeepStrictEqual(before.ports,simulated.ports) ||
       !isDeepStrictEqual(before.reference_handles,simulated.reference_handles) ||
       !isDeepStrictEqual(before.equipment,simulated.equipment)) throw Error();
   const issues = [...before.issues];
   let missing=0;
+  for(const fault of before.fault_groups){
+    const intended=design.expected_nets[fault.net];
+    const fixes=proof.resolutions.filter(r=>r.net===fault.net);
+    if(!intended || fixes.length!==fault.groups.length-1 ||
+        fault.groups.flat().length!==intended.length ||
+        !isDeepStrictEqual(new Set(fault.groups.flat()),new Set(intended)))throw Error();
+    let previous=0;
+    for(const group of fault.groups){
+      missing+=previous*group.length;
+      previous+=group.length;
+    }
+    const branches=fixes.filter(r=>r.kind==='branch');
+    if(!branches.length)continue;
+    const trunk=before.networks.find(n=>n.wires.includes(branches[0]!.host));
+    if(!trunk||branches.length!==fixes.length)throw Error();
+    const components=new Set([trunk]);
+    for(const branch of branches){
+      const source=before.networks.find(n=>n.wires.includes(branch.handle));
+      if(!source || components.has(source) || !trunk.wires.includes(branch.host))throw Error();
+      components.add(source);
+    }
+    const remaining=[...fault.groups];
+    for(const component of components){
+      const index=remaining.findIndex(group=>isDeepStrictEqual(group,component.ports));
+      if(index<0)throw Error();
+      remaining.splice(index,1);
+    }
+  }
   const inverse=edits.map((edit,i)=>{
     const r=proof.resolutions[i]!;
     const fault=before.fault_groups.find(f=>f.net===r.net);
@@ -267,9 +295,7 @@ async function checkMultipleRepair(folder:string, value:unknown) {
     const source=before.networks.find(n=>n.wires.includes(edit.handle));
     const repaired=simulated.networks.find(n=>n.wires.includes(edit.handle));
     if (!fault || !intended || !source?.ports.includes(r.anchor) || r.handle!==edit.handle ||
-        !isDeepStrictEqual(new Set(fault.groups.flat()),new Set(intended)) ||
         !isDeepStrictEqual(new Set(repaired?.ports),new Set(intended))) throw Error();
-    missing+=fault.groups[0]!.length*fault.groups[1]!.length;
     const side='start' in edit.endpoint?'start':'end';
     const index=side==='start'?0:1;
     const old=edit.expected[index];

@@ -72,3 +72,46 @@ test('every endpoint must match its design group, pre-edit fault and exact inver
     await assert.rejects(verify(proof));
   }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('two detached branches on a single stable backbone require three partition witnesses', async()=>{
+  const parent=resolve('.cader/tests');
+  await mkdir(parent,{recursive:true});
+  const dir=await mkdtemp(join(parent,'same-net-'));
+  const folder=join(dir,'sheet-1');
+  try{
+    await mkdir(folder);
+    const source='a'.repeat(64);
+    const names=['A:p','B:p','C:p','D:p'];
+    const design=JSON.stringify({sha256:source,expected_nets:[names]});
+    await writeFile(join(dir,'network.json'),design);
+    const edits=[5,15].map((x,i)=>({handle:String(i+1),expected:[[x,0,0],[x,9,0]],endpoint:{end:[x,10,0]}}));
+    const inverse=edits.map(e=>({handle:e.handle,expected:[e.expected[0],e.endpoint.end],endpoint:{end:e.expected[1]}}));
+    await writeFile(join(folder,'rollback.json'),JSON.stringify({edits:inverse}));
+    const shared={ports:{'A:p':[5,0,0],'B:p':[15,0,0],'C:p':[0,10,0],'D:p':[20,10,0]},
+      reference_handles:{A:'4',B:'5',C:'6',D:'7'},reference_attribute:'REF',false_pair_count:0};
+    const before={...shared,passed:false,missed_pair_count:5,
+      fault_groups:[{code:'split_net',net:0,groups:[['A:p'],['B:p'],['C:p','D:p']],unknown:[]}],
+      issues:edits.map(e=>({code:'open_wire_end',point:e.expected[1]})),
+      networks:[{wires:['1'],ports:['A:p']},{wires:['2'],ports:['B:p']},{wires:['3'],ports:['C:p','D:p']}]};
+    const simulated={...shared,passed:true,missed_pair_count:0,issues:[],fault_groups:[],
+      networks:[{wires:['1','2','3'],ports:names}]};
+    await writeFile(join(folder,'model.json'),JSON.stringify({verification:{network:simulated}}));
+    const resolutions=edits.map((e,i)=>({kind:'branch',net:0,handle:e.handle,host:'3',anchor:names[i],gap:1}));
+    const proof={before,simulated,edits,resolutions,sha256:source,network_sha256:sha(design),max_gap:2,gap:1,missed_pairs:5};
+    async function verify(candidate:typeof proof) {
+      const raw=JSON.stringify(candidate);
+      await writeFile(join(folder,'multiple-repair.json'),raw);
+      return checkEndpointRepair(folder,{sha256:sha(raw),gap:1,missed_pairs:5},source,sha(design),2,'multiple');
+    }
+    assert.deepEqual((await verify(proof)).edits,edits);
+    const dependent=structuredClone(proof);
+    dependent.resolutions[1]!.host='1';
+    await assert.rejects(verify(dependent));
+    const duplicate=structuredClone(proof);
+    duplicate.before.fault_groups.push(duplicate.before.fault_groups[0]!);
+    await assert.rejects(verify(duplicate));
+    const invalid=structuredClone(proof);
+    invalid.before.fault_groups[0]!.groups=[['A:p','C:p'],['B:p'],['D:p']];
+    await assert.rejects(verify(invalid));
+  } finally {await rm(dir,{recursive:true,force:true});}
+});

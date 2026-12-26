@@ -1,0 +1,488 @@
+"""Offline board, BOM and physical connectivity checks for the Walrus HardMount case."""
+
+import argparse
+import csv
+import hashlib
+import io
+import json
+import re
+import xml.etree.ElementTree as ET
+from collections import defaultdict
+from decimal import Decimal
+from itertools import combinations
+from pathlib import Path
+
+PREFIX = "TPDH-Walrus_HardMount"
+BOARD = "2c4d0e996c62b00dde41c3f9d45cb423973c133c4f3fe556b87671102fcc97f7"
+BOM = "69404865941f0e21a74b289368bcda31b9f4cbafd81b146fbee32883b2648ed9"
+ORIGINAL = "195497fa865f3a79a6f674e429d9c2a079c422b42feefe4a0a358b6d409418da"
+D = Decimal
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def read(path):
+    require(
+        not path.is_symlink() and path.is_file() and 0 < path.stat().st_size < 2**21,
+        "invalid local input",
+    )
+    return path.read_bytes()
+
+
+def index(items, key="name"):
+    result = {}
+    for item in items:
+        value = item.attrib[key]
+        require(value not in result, "duplicate key")
+        result[value] = item
+    return result
+
+
+def xy(e, side=""):
+    return (D(e.attrib["x" + side]), D(e.attrib["y" + side]))
+
+
+def transform(instance, point):
+    x, y = point
+    rotation = instance.get("rot", "R0")
+    require(rotation in {"R0", "R90", "R180", "R270", "MR270"}, "unknown transform")
+    for _ in range(int(rotation.split("R")[1]) // 90):
+        x, y = -y, x
+    if rotation.startswith("M"):
+        x = -x
+    a, b = xy(instance)
+    return a + x, b + y
+
+
+def reference(folder):
+    board, bom = read(folder / (PREFIX + ".brd")), read(folder / (PREFIX + "_BOM.csv"))
+    require(sha(board) == BOARD and sha(bom) == BOM, "reference revision mismatch")
+    devices = {}
+    for row in csv.DictReader(io.StringIO(bom.decode("utf-8-sig"))):
+        names = [p.strip() for p in row["Parts"].split(",")]
+        require(len(names) == int(row["Qty"]), "BOM quantity")
+        for name in names:
+            require(name and name not in devices, "duplicate BOM reference")
+            devices[name] = row
+    pcb = ET.fromstring(board).find("drawing/board")
+    elements = index(pcb.findall("elements/element"))
+    require(devices.keys() == elements.keys(), "BOM and board reference mismatch")
+    for name, element in elements.items():
+        require(
+            devices[name]["Package"] == element.get("package"), "board package mismatch"
+        )
+    pads = {}
+    for signal in pcb.findall("signals/signal"):
+        for contact in signal.findall("contactref"):
+            pin = contact.attrib["element"], contact.attrib["pad"]
+            require(pin[0] in devices and pin not in pads, "invalid board pin")
+            pads[pin] = signal.attrib["name"]
+    return devices, pads
+
+
+def ports(schematic, sheet, devices):
+    libraries = index(schematic.findall("libraries/library"))
+    parts = index(schematic.findall("parts/part"))
+    points, physical, supply, placed = {}, {}, set(), set()
+    for instance in sheet.findall("instances/instance"):
+        name = instance.attrib["part"]
+        gate = instance.attrib["gate"]
+        placed.add(name)
+        part = parts[name]
+        library = libraries[part.attrib["library"]]
+        model = index(library.findall("devicesets/deviceset"))[part.attrib["deviceset"]]
+        variant = index(model.findall("devices/device"))[part.attrib["device"]]
+        symbol_name = index(model.findall("gates/gate"))[gate].attrib["symbol"]
+        symbol = index(library.findall("symbols/symbol"))[symbol_name]
+        if name in devices:
+            row = devices[name]
+            require(
+                row["Package"] == variant.get("package"), "schematic package mismatch"
+            )
+            if part.get("value"):
+                require(row["Value"] == part.get("value"), "part value mismatch")
+        else:
+            require(not variant.get("package"), "unlisted physical device")
+        for pin in symbol.findall("pin"):
+            key = name, gate, pin.attrib["name"]
+            require(key not in points, "duplicate pin")
+            points[key] = transform(instance, xy(pin))
+            if pin.get("direction") == "sup":
+                supply.add(key)
+        for contact in variant.findall("connects/connect"):
+            if contact.attrib["gate"] == gate:
+                key = name, gate, contact.attrib["pin"]
+                require(key in points and key not in physical, "bad mapping")
+                physical[key] = contact.attrib["pad"].split()
+    require(placed == parts.keys() and devices.keys() <= placed, "missing device")
+    return points, physical, supply
+
+
+def collect(schematic, devices, reference_pads):
+    sheets = schematic.findall("sheets/sheet")
+    require(len(sheets) == 1, "single sheet only")
+    sheet = sheets[0]
+    points, physical, supply = ports(schematic, sheet, devices)
+    nets = index(sheet.findall("nets/net"))
+    wires, segments, used, observed = [], [], set(), {}
+    for name, net in nets.items():
+        for segment in net.findall("segment"):
+            require(
+                all(e.tag in {"wire", "junction", "label", "pinref"} for e in segment),
+                "unknown object",
+            )
+            pins, entries, indices = {}, set(), []
+            for e in segment.findall("pinref"):
+                key = e.attrib["part"], e.attrib["gate"], e.attrib["pin"]
+                require(key not in used, "duplicate schematic pin")
+                used.add(key)
+                if key in supply:
+                    require(key[2] == name, "wrong supply")
+                    entries.add(points[key])
+                else:
+                    for pad in physical[key]:
+                        terminal = key[0], pad
+                        require(terminal not in observed, "duplicate board pad")
+                        observed[terminal] = name
+                        pins[terminal] = points[key]
+            entries.update(map(xy, segment.findall("label")))
+            for e in segment.findall("wire"):
+                a, b = xy(e, "1"), xy(e, "2")
+                require(
+                    e.get("layer") == "91"
+                    and e.get("curve") is None
+                    and a != b
+                    and (a[0] == b[0] or a[1] == b[1]),
+                    "unsupported conductor",
+                )
+                indices.append(len(wires))
+                wires.append((a, b))
+            marks = set(map(xy, segment.findall("junction")))
+            segments.append((name, indices, pins, entries, marks))
+    require(observed == reference_pads, "schematic pad assignments disagree with board")
+    return wires, segments, set(points.values())
+
+
+def contains(wire, p):
+    a, b = wire
+    return all(min(x, y) <= v <= max(x, y) for x, y, v in zip(a, b, p, strict=True))
+
+
+def intersects(first, second):
+    return all(
+        max(min(a, b), min(c, d)) <= min(max(a, b), max(c, d))
+        for (a, b), (c, d) in zip(
+            zip(*first, strict=True), zip(*second, strict=True), strict=True
+        )
+    )
+
+
+def components(wires, indices):
+    remaining = set(indices)
+    groups = []
+    while remaining:
+        active = [remaining.pop()]
+        group = set(active)
+        while active:
+            i = active.pop()
+            for j in list(remaining):
+                if set(wires[i]) & set(wires[j]):
+                    group.add(j)
+                    remaining.remove(j)
+                    active.append(j)
+        groups.append(group)
+    return groups
+
+
+def pairs(assignments):
+    groups = defaultdict(list)
+    for pad, net in assignments.items():
+        groups[net].append(pad)
+    return {
+        edge for group in groups.values() for edge in combinations(sorted(group), 2)
+    }
+
+
+def inspect_sheet(data, devices, pads):
+    # Only use the pinned project XML and local controlled variants. No DTD expansion.
+    require(b"<!ENTITY" not in data and b"<![CDATA" not in data, "unexpected XML")
+    scheme = ET.fromstring(data).find("drawing/schematic")
+    wires, segments, points = collect(scheme, devices, pads)
+    observed = {}
+    faults = []
+    for ordinal, (name, indices, pins, entries, marks) in enumerate(segments):
+        groups = components(wires, indices)
+        require(groups, "empty segment")
+        endpoints = {p for i in indices for p in wires[i]}
+        require(set(pins.values()) <= endpoints, "pin off conductor")
+        require(marks <= endpoints, "floating junction")
+        for group in groups:
+            ends = {p for i in group for p in wires[i]}
+            # EAGLE uses the containing net for disconnected labelled segments.
+            # In a broken segment only a piece retaining its label or supply may join it.
+            connected = len(groups) == 1 or any(
+                contains(wires[i], p) for i in group for p in entries
+            )
+            for pad, pt in pins.items():
+                if pt in ends:
+                    observed[pad] = name if connected else (name, ordinal, min(group))
+        if len(groups) > 1:
+            faults.append(dict(net=name, segment=ordinal, components=len(groups)))
+    require(observed.keys() == pads.keys(), "incomplete pad coverage")
+    required, actual = pairs(pads), pairs(observed)
+    proof = dict(
+        devices=len(devices),
+        pads=len(pads),
+        nets=len(set(pads.values())),
+        segments=len(segments),
+        wires=len(wires),
+        expected_pairs=len(required),
+        matched_pairs=len(required & actual),
+        missing=sorted(required - actual),
+        unexpected=sorted(actual - required),
+        faults=faults,
+    )
+    return proof, wires, segments, points
+
+
+def candidates(wires, segment, points, limit):
+    _, indices, pins, entries, marks = segment
+    for i in indices:
+        for side, tip in enumerate(wires[i]):
+            if tip in points or tip in entries or tip in marks:
+                continue
+            if any(j != i and contains(wires[j], tip) for j in range(len(wires))):
+                continue
+            fixed = wires[i][1 - side]
+            axis = int(fixed[0] == tip[0])
+            length = tip[axis] - fixed[axis]
+            options = []
+            for dest in marks:
+                delta = dest[axis] - tip[axis]
+                if (
+                    dest[1 - axis] != tip[1 - axis]
+                    or length * delta <= 0
+                    or abs(delta) > min(limit, abs(length) / 4)
+                ):
+                    continue
+                extension = (tip, dest)
+                if any(
+                    p != dest and contains(extension, p)
+                    for p in points | entries | marks
+                ):
+                    continue
+                hits = [
+                    j
+                    for j, w in enumerate(wires)
+                    if j != i and intersects(w, extension)
+                ]
+                if not hits or any(
+                    j not in indices or dest not in wires[j] for j in hits
+                ):
+                    continue
+                if any(
+                    contains(wires[j], tip)
+                    or contains(extension, wires[j][1 - wires[j].index(dest)])
+                    for j in hits
+                ):
+                    continue
+                options.append(dest)
+            require(len(options) <= 1, "ambiguous junction")
+            if options:
+                yield i, side, axis, options[0]
+
+
+def compatible(segment, tip, dest, previous):
+    """Two arms may meet only at the same still-anchored mark in one segment."""
+    for other, start, end in previous:
+        if not intersects((tip, dest), (start, end)):
+            continue
+        if (
+            segment != other
+            or dest != end
+            or contains((tip, dest), start)
+            or contains((start, end), tip)
+        ):
+            return False
+    return True
+
+
+def plan(snapshot, limit):
+    proof, wires, segments, points = snapshot
+    require(
+        limit.is_finite() and limit > 0 and not proof["unexpected"],
+        "invalid limit or short",
+    )
+    changes = {}
+    extensions = []
+    for fault in proof["faults"]:
+        segment = segments[fault["segment"]]
+        groups = components(wires, segment[1])
+        found = list(candidates(wires, segment, points, limit))
+        require(len(found) == len(groups) - 1, "not every break has a unique target")
+        for i, side, axis, dest in found:
+            tip = wires[i][side]
+            require(
+                i not in changes
+                and compatible(fault["segment"], tip, dest, extensions),
+                "interacting repairs",
+            )
+            require(
+                not any(i in g and any(dest in wires[j] for j in g) for g in groups),
+                "same component",
+            )
+            extensions.append((fault["segment"], tip, dest))
+            changes[i] = ("xy"[axis] + str(side + 1), str(tip[axis]), str(dest[axis]))
+    require(2 <= len(changes) <= 8, "expected two to eight independent shortfalls")
+    return changes
+
+
+WIRE = re.compile(rb'(?m)^<wire [^>\n]*layer="91"[^>\n]*>')
+
+
+def patch(data, changes):
+    rows = list(WIRE.finditer(data))
+    require(len(rows) == 133, "unexpected wiring revision")
+    for i, (key, old, new) in sorted(changes.items(), reverse=True):
+        match = rows[i]
+        previous = f'{key}="{old}"'.encode()
+        replacement = f'{key}="{new}"'.encode()
+        require(match[0].count(previous) == 1, "stale coordinate")
+        data = (
+            data[: match.start()]
+            + match[0].replace(previous, replacement)
+            + data[match.end() :]
+        )
+    return data
+
+
+def repair(damaged, devices, pads, limit):
+    snapshot = inspect_sheet(damaged, devices, pads)
+    edits = plan(snapshot, limit)
+    fixed = patch(damaged, edits)
+    result = inspect_sheet(fixed, devices, pads)[0]
+    require(
+        not result["faults"] and not result["missing"] and not result["unexpected"],
+        "incomplete repair",
+    )
+    return fixed, edits, snapshot[0], result
+
+
+def pair_matrix(original, devices, pads):
+    """Exercise all pairs of different wires terminating at marks of one named net."""
+    _, wires, segments, _ = inspect_sheet(original, devices, pads)
+    options = defaultdict(list)
+    for name, indices, _, _, marks in segments:
+        for i in indices:
+            for side, tip in enumerate(wires[i]):
+                if tip not in marks:
+                    continue
+                other = wires[i][1 - side]
+                axis = int(tip[0] == other[0])
+                delta = other[axis] - tip[axis]
+                offset = min(abs(delta) / 10, D("0.4"))
+                changed = tip[axis] + (offset if delta > 0 else -offset)
+                field = "xy"[axis] + str(side + 1)
+                options[name].append((i, (field, str(tip[axis]), str(changed))))
+    rows = []
+    for name, choices in options.items():
+        for a, b in combinations(choices, 2):
+            if a[0] == b[0]:
+                continue
+            damaged = patch(original, dict((a, b)))
+            row = dict(net=name, wires=[a[0], b[0]], input_sha256=sha(damaged))
+            try:
+                result, edits, before, _ = repair(damaged, devices, pads, D("0.6"))
+            except ValueError as err:
+                row.update(status="refused", reason=str(err))
+            else:
+                require(result == original and len(edits) == 2, "incorrect recovery")
+                row.update(status="recovered", missing=len(before["missing"]))
+            rows.append(row)
+    return rows
+
+
+def run(folder, output, matrix=False):
+    devices, pads = reference(folder)
+    original = read(folder / (PREFIX + ".sch"))
+    require(sha(original) == ORIGINAL, "unexpected source revision")
+    baseline = inspect_sheet(original, devices, pads)[0]
+    require(
+        not baseline["missing"]
+        and not baseline["unexpected"]
+        and not baseline["faults"],
+        "source did not pass independent checks",
+    )
+    # A controlled perturbation only. The solver receives neither originals nor target coordinates.
+    damaged = patch(
+        original, {46: ("x2", "35.56", "36.06"), 47: ("y2", "193.04", "192.64")}
+    )
+    fixed, edits, before, after = repair(damaged, devices, pads, D("0.6"))
+    require(
+        fixed == original and len(before["faults"]) == 1 and before["missing"],
+        "recovery mismatch",
+    )
+    undo = {i: (k, b, a) for i, (k, a, b) in edits.items()}
+    output.mkdir(parents=True, exist_ok=False)
+    for name, raw in [
+        ("before", damaged),
+        ("fixed", fixed),
+        ("restored", patch(fixed, undo)),
+    ]:
+        path = output / (name + ".sch")
+        path.write_bytes(raw)
+        require(
+            read(path) == (original if name == "fixed" else damaged), "write mismatch"
+        )
+        inspect_sheet(read(path), devices, pads)
+    report = dict(
+        original=sha(original),
+        bom=BOM,
+        board=BOARD,
+        damaged=sha(damaged),
+        fixed=sha(fixed),
+        controlled_fault=True,
+        original_unchanged=sha(read(folder / (PREFIX + ".sch"))) == ORIGINAL,
+        before=before,
+        after=after,
+        edits=edits,
+        undo=undo,
+        engineering_verified=False,
+    )
+    (output / "report.json").write_text(json.dumps(report, indent=2), encoding="utf8")
+    if matrix:
+        rows = pair_matrix(original, devices, pads)
+        (output / "matrix.json").write_text(json.dumps(rows, indent=2), encoding="utf8")
+        print(
+            "recovered", sum(r["status"] == "recovered" for r in rows), "of", len(rows)
+        )
+    print(
+        "devices",
+        len(devices),
+        "pad assignments",
+        len(pads),
+        "pairs",
+        before["matched_pairs"],
+        "->",
+        after["matched_pairs"],
+        "edits",
+        len(edits),
+        "byte identical",
+        True,
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("new_directory", type=Path)
+    parser.add_argument("--matrix", action="store_true")
+    args = parser.parse_args()
+    run(args.source, args.new_directory, args.matrix)

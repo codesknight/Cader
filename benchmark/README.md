@@ -6,7 +6,7 @@
 
 ## 可编辑的接线纠错样图
 
-[生成器](make_repair_demo.py) 在新目录生成 5 组自建 A3 样图。每组含 DXF 和绑定该文件的 JSON 网表。三组端口来自事先定义的接线要求。无需客户资料或付费模型，已有目录会被拒绝。
+[生成器](make_repair_demo.py) 在新目录生成 6 组自建 A3 样图。每组含 DXF 和绑定该文件的 JSON 网表。三组端口来自事先定义的接线要求。无需客户资料或付费模型，已有目录会被拒绝。
 
 ```powershell
 uv run --project cader-mcp --locked --group corpus python benchmark/make_repair_demo.py .cader/runs/demo-new
@@ -23,6 +23,7 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 | branch | X03 少 5 对 | 直线末端向上延伸 6 mm 至干线，圆点不能代替接触 |
 | terminal | Y02 少 1 对 | 反向轻量多段线起点向右延伸 6 mm 至端子 |
 | multiple | 少 6 对 | 两种单故障模式拒绝。多故障模式应同时恢复两处断线 |
+| same-net | 少 9 对 | 同网三组端口由两条分支分别接回同一干线，去重后恢复 17/17 |
 | short | 多 4 对 | 水平线在交点断成两段造成误接，三种模式均应拒绝 |
 
 这里的上限 7 仅为测试参数。每处修复只改一个端点。对照 [CLI 手册](../docs/cli/README.zh-CN.md) 复开和撤销，DWG 另存后应独立核对网表及输入摘要。图纸只用于验证限定接线规则，不能用于施工。
@@ -34,6 +35,7 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 ```powershell
 uv run --project cader-mcp --locked --group corpus python benchmark/build_equipment_catalog.py "$d/library.dxf" "$d/labels.json" "$d/catalog.json"
 pnpm cader drawing --input "$d/multiple.dxf" --network "$d/multiple-equipment.json" --repair-multiple 7 --permissions workspace-write
+pnpm cader drawing --input "$d/same-net.dxf" --network "$d/same-net-equipment.json" --repair-multiple 7 --permissions workspace-write
 ```
 
 `multiple-equipment.json` 已包含相同的 `equipment.prototypes` 数组。用其他工程测试时需替换目标资料族、位号和类别表、端口表、网表及相应摘要，保留独立来源记录。试验中双故障从 11/17 恢复为 17/17。原型冲突、类别错误、同源证据或任何未解决的断线都会阻止整批修复。
@@ -87,3 +89,33 @@ G09 应新会话重开文件；G10 包括读取失败和写入后响应丢失两
 同时记录 `claimed_success` 与 `verified_success`，计算假成功率；无自报成功时该比率为 null。
 有效任务与环境无效任务分列，公布全部尝试次数、基础设施故障和重试策略。
 P50/P95 使用同一明示算法，报告样本量；不把 fixture 或确定性模型结果并入真实模型指标。
+
+## 公开 EAGLE 整图与两处断线
+
+从 [NorthernWidget Project Walrus · Hardware_HardMount](https://github.com/NorthernWidget/Project-Walrus/tree/82ecab241a5c967e9cfd284d16d0c25a06032556/Hardware_HardMount) 取同一版本的 `TPDH-Walrus_HardMount.sch`、`TPDH-Walrus_HardMount.brd`、`TPDH-Walrus_HardMount_BOM.csv`，保留仓库根 LICENSE。原设计署名 Andy Wickert，原作及衍生图按 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 使用。源图和改编图均不入库。将三个文件放入下述目录。脚本离线校验固定摘要，输出目录须为新目录。
+
+```powershell
+$d = ".cader/runs/walrus"
+uv run --project cader-mcp --locked --group corpus python benchmark/walrus_sheet.py $d "$d/trial" --matrix
+uv run --project cader-mcp --locked --group corpus python benchmark/walrus_cad.py $d "$d/trial" "$d/cad"
+pnpm live-smoke --engineering "$d/cad/before.dxf" --authorize-write --save-dwg
+```
+
+前两行 Python 命令可离线运行。最后一行需要真实 AutoCAD。设计核对按 BOM 位号与封装、PCB 的 signals/contactref、原理图引脚到焊盘映射分开执行。工程文件同版，可能共享设计错误。网名、标签和电源符号用于跨段连接，局部检查实际导线、引脚和接点。该专项不检查 PCB 铜箔布线或未知 DWG。修复器只接收故障副本与 BOM、板文件证据。原件用于构造试验及验收。查看 `trial/report.json` 和 `trial/matrix.json`。矩阵在同一张图的具名接点附近按线长 10% 且最多 0.4 mm 注入双断线，逐字节比对修复结果，统计拒绝原因。
+
+将上一步返回的 runDirectory 下的 `sheet-1/dwg-save` 设为 `$before`，依次将后两次编辑的对应目录设为 `$fixed`、`$restored`。每步只在前一步验证成功后执行。
+
+```powershell
+uv run --project cader-mcp --locked --group corpus python benchmark/walrus_cad.py $d "$d/trial" "$d/cad" --bind-copy $before
+pnpm live-smoke --engineering "$before/result.dwg" --authorize-write --edits "$d/cad/dwg-edits.json"
+pnpm live-smoke --engineering "$fixed/result.dwg" --authorize-write --edits "$fixed/rollback.json"
+foreach ($version in 'before','fixed','restored') {
+  $saved = Get-Variable -Name $version -ValueOnly
+  uv run --project cader-mcp --locked --group corpus python benchmark/walrus_cad.py $d "$d/trial" "$d/cad" --check-copy $saved --version $version
+  if ($LASTEXITCODE -ne 0) { throw "copy mismatch" }
+  pnpm live-smoke --engineering "$saved/result.dwg" --authorize-write --proof-window -3,-3,282.4,218.9 --proof-monochrome
+  if ($LASTEXITCODE -ne 0) { throw "proof failed" }
+}
+```
+
+DXF 投影简化了图框、文字及填充。DWG 复开后按原导线顺序、句柄和端点核对 133 条导线，预期三版匹配 512、529、512 对。打印差分需单独核对。该样例使用绑定副本的 `--edits`，原生 `--repair-multiple` 的验证见上方独立样图。所有结果均为开发试验。

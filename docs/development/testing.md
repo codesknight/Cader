@@ -1817,3 +1817,10 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - 按 [样图说明](../../benchmark/README.md) 使用 `uv run --project cader-mcp --locked --group corpus python` 生成样图并单独导出目录，轮廓数组相同。真实 CLI 仅验网退出 1，定位两个断网、六对缺失。加 `--repair-multiple 7` 退出 0，改 2 个端点。交叉误接退出 1，识别两网合并、四对误接。
 - `pnpm live-smoke --engineering <文件> --authorize-write` 配合 `--save-dwg`、`--network <绑定网表> --repair-multiple 7`、`--edits <逆补丁>` 和 `--proof-window 0,0,420,297 --proof-monochrome` 在自建图运行 6 次。7 组真实来源局部件组合图采用上限 250，另存、修复、验网、撤销共 4 次。10 次实机通过。独立脚本从各自复开库重算连接。P3.39 两份单处变化掩模的并集与本次变化逐像素相同。七组组合检查未做整图打印验收。
 - 本机 `.cader/runs/p342-20261226/` 保留测试日志、原始脚本与三态结果。局部件重排并复用，按 7 个来源报告，不能当作 22 个新工程。
+
+## 2026-12-26 · P3.43 同网多处断线
+
+- `pnpm typecheck` 通过，`pnpm test` 2428 通过，`node --test tests/unit/multiple-repair.test.ts` 3 通过。 `pnpm smoke` 与 `uv run --project cader-mcp cader-mcp smoke` 退出 0，覆盖组件与协议。未运行真实模型或完整 DSH app profile。
+- `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 通过。对 benchmark 的 make_repair_demo、walrus_sheet、walrus_cad 也做了 Ruff 检查及格式核验。 `uv run --project cader-mcp pytest -q cader-mcp/tests` 3043 通过，专项组合 315 通过。
+- `pnpm cader drawing --help` 退出 2，使用根 `pnpm cader --help` 退出 0 并显示新边界。[手册](../cli/README.zh-CN.md) 的 same-net 样图不带修复退出 1，加 `--repair-multiple 7` 退出 0。真实 `pnpm live-smoke --engineering` 使用 `--authorize-write`，另存 DWG 后按新摘要绑定网表，修复和撤销各复开，三次 A3 校样 216 dpi 改变 462 像素，范围外及撤销差分均 0。
+- [固定版本复现命令](../../benchmark/README.md) 中 `walrus_sheet.py --matrix` 在同一工程精确恢复 42/49，拒绝 7，交换分网、移除清单项均拒绝。另一次 VIN+ 双断线试验用 `walrus_cad.py` 投影与绑定，真实 AutoCAD 另存、按编辑表绘改、按 rollback 撤销及三次打印均成功。三次 `--check-copy` 匹配全部导线。432 dpi 两处差分各 39 和 30 像素，区域外 0，撤销 0。详见 [阶段档案](atlas/06-engineering.md)。

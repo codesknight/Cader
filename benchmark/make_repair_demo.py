@@ -29,7 +29,7 @@ def reference(path: Path):
 
 
 def drawing(case):
-    if case not in ("nominal", "branch", "terminal", "multiple", "short"):
+    if case not in ("nominal", "branch", "terminal", "multiple", "short", "same-net"):
         raise ValueError("unknown fixture")
     doc = ezdxf.new("R2018", units=4)
     doc.set_modelspace_vport(height=320, center=(210, 148.5))
@@ -103,7 +103,9 @@ def drawing(case):
     line((54, 211), (366, 211), "WIRE")
     for j, x in enumerate((108, 176, 244, 312), 2):
         place("MODULE", f"X{j:02}", (x, 169), 90, (x - 5, 142))
-        open_here = j == 3 and case in ("branch", "multiple")
+        open_here = (j == 3 and case in ("branch", "multiple")) or (
+            case == "same-net" and j in (3, 4)
+        )
         line((x, 169), (x, 205 if open_here else 211), "WIRE")
         # This is a printed marker. Connectivity still requires actual conductor contact.
         ms.add_circle((x, 211), 1.3, dxfattribs={"layer": "NODE"})
@@ -172,12 +174,18 @@ def generate(folder: Path):
             **dict.fromkeys(["X02", "X03", "X04", "X05", "Y01", "Y02"], "module"),
         },
     }
-    for case in ("nominal", "branch", "terminal", "multiple", "short"):
+    for case in ("nominal", "branch", "terminal", "multiple", "short", "same-net"):
         file = folder / (case + ".dxf")
         drawing(case).saveas(file)
         file.with_suffix(".json").write_text(
             json.dumps(reference(file), indent=2), encoding="utf8"
         )
+    (folder / "same-net-equipment.json").write_text(
+        json.dumps(
+            {**reference(folder / "same-net.dxf"), "equipment": equipment}, indent=2
+        ),
+        encoding="utf8",
+    )
     (folder / "multiple-equipment.json").write_text(
         json.dumps(
             {**reference(folder / "multiple.dxf"), "equipment": equipment}, indent=2

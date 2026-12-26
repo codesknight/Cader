@@ -170,7 +170,7 @@ def test_independent_catalog_and_two_faults_roundtrip(samples, tmp_path):
         "bad-nets",
         "low-limit",
         "mixed-mode",
-        "multiple-in-net",
+        "one-gap-too-large",
         "null",
     ],
 )
@@ -202,7 +202,7 @@ def test_no_partial_edits_when_one_fault_is_blocked(samples, tmp_path, reason):
         wire = next(
             w for w in doc.modelspace().query('LINE[layer=="WIRE"]') if w.dxf.start.x == 244
         )
-        wire.dxf.end = (244, 205)
+        wire.dxf.end = (244, 200)
         source = tmp_path / "third.dxf"
         doc.saveas(source)
         binding["sha256"] = digest(source)
@@ -216,7 +216,7 @@ def test_no_partial_edits_when_one_fault_is_blocked(samples, tmp_path, reason):
         assert not info["passed"]
         if reason == "bad-nets":
             assert any(f["code"] == "merged_nets" for f in info["fault_groups"])
-        elif reason == "multiple-in-net":
+        elif reason == "one-gap-too-large":
             assert len(info["fault_groups"][0]["groups"]) == 3
         elif reason != "low-limit":
             assert any("equipment" in row["code"] for row in info["issues"])
@@ -320,3 +320,113 @@ def test_review_only_template_never_confirms_equipment(samples, tmp_path):
     with pytest.raises(ValueError):
         build(mirrored, tmp_path, digest(mirrored), network=net, repair_multiple=7)
     assert not (tmp_path / "sheet-1").exists()
+
+
+@pytest.mark.parametrize(("branches", "terminal"), [(2, False), (2, True), (3, False), (4, False)])
+def test_same_net_branches_count_lost_pairs_once(samples, tmp_path, branches, terminal):
+    doc = ezdxf.readfile(samples / ("terminal.dxf" if terminal else "nominal.dxf"))
+    for line in doc.modelspace().query('LINE[layer=="WIRE"]'):
+        if line.dxf.start.x in [108, 176, 244, 312][:branches]:
+            line.dxf.end = (line.dxf.start.x, 205)
+    source = tmp_path / "same.dxf"
+    doc.saveas(source)
+    reference = json.loads((samples / "same-net-equipment.json").read_bytes())
+    reference["sha256"] = digest(source)
+    net = tmp_path / "same.json"
+    net.write_text(json.dumps(reference))
+    before = inspect(source, net)
+    assert len(before["fault_groups"][0]["groups"]) == branches + 1
+    missing = branches * (6 - branches) + branches * (branches - 1) // 2 + int(terminal)
+    assert before["missed_pair_count"] == missing
+    result = build(source, tmp_path, digest(source), network=net, repair_multiple=7)
+    assert result["edits"] == branches + int(terminal)
+    assert result["multiple_repair"]["missed_pairs"] == missing
+    folder = tmp_path / "sheet-1"
+    proof = json.loads((folder / "multiple-repair.json").read_bytes())
+    fixes = [r for r in proof["resolutions"] if r["net"] == 0]
+    assert len({r["host"] for r in fixes}) == 1 and len(fixes) == branches
+    assert proof["simulated"]["passed"] and proof["simulated"]["equipment"] == before["equipment"]
+    undo = tmp_path / "undo"
+    undo.mkdir()
+    revised = folder / "drawing.dxf"
+    build(revised, undo, digest(revised), edits=folder / "rollback.json")
+    original = undo / "sheet-1/drawing.dxf"
+    reference["sha256"] = digest(original)
+    net.write_text(json.dumps(reference))
+    assert inspect(original, net) == before
+
+
+@pytest.mark.parametrize("case", ["different-hosts", "duplicate-source", "cross-net"])
+def test_reject_dependent_branch_extensions(case):
+    from types import SimpleNamespace
+
+    from cader_mcp.native_multiple_repair import _branches
+
+    doc = ezdxf.new("R2018")
+
+    def candidate(handle, host, anchor):
+        return dict(
+            edit=dict(handle=handle, expected=[[0, 0, 0], [5, 0, 0]], endpoint={"end": [6, 0, 0]}),
+            anchor=anchor,
+            target=host,
+            gap=1,
+        )
+
+    fault = {"groups": [["a"], ["b"], ["c"]]}
+    components = {k: {"ports": [k]} for k in "abcd"}
+    choices = [candidate("a", "c", "a"), candidate("b", "c", "b")]
+    if case == "different-hosts":
+        choices[1]["target"] = "a"
+    elif case == "duplicate-source":
+        choices[1] = choices[0]
+    else:
+        choices[0]["target"] = "d"
+    with pytest.raises(ValueError):
+        _branches(doc, SimpleNamespace(tol=1e-6), choices, components, fault)
+
+
+def test_walrus_geometric_solver_uses_junctions_and_checks_entire_group():
+    from decimal import Decimal as D
+
+    check = runpy.run_path(str(Path(__file__).resolve().parents[2] / "benchmark/walrus_sheet.py"))
+    wire = [
+        ((0, 0), (2, 0)),
+        ((2, 0), (5, 0)),
+        ((5, 0), (8, 0)),
+        ((2, 4), (2, D(".4"))),
+        ((5, 4), (5, D(".3"))),
+    ]
+    marks = {(2, 0), (5, 0)}
+    pins = {(2, 4), (5, 4), (8, 0)}
+    indices = list(range(5))
+    segment = ("bus", indices, {}, {(0, 0)}, marks)
+    status = {"faults": [{"segment": 0}], "unexpected": []}
+    snapshot = status, wire, [segment], pins
+    plan = check["plan"](snapshot, D(".6"))
+    assert plan == {3: ("y2", "0.4", "0"), 4: ("y2", "0.3", "0")}
+    with pytest.raises(ValueError):
+        check["plan"](snapshot, D(".35"))
+    wire.append(((1, D(".2")), (3, D(".2"))))
+    with pytest.raises(ValueError):
+        check["plan"](snapshot, D(".6"))
+    with pytest.raises(ValueError):
+        check["plan"](({**status, "unexpected": [("a", "b")]}, wire, [segment], pins), D(".6"))
+
+
+def test_project_reference_pinned_before_parsing(tmp_path):
+    check = runpy.run_path(str(Path(__file__).resolve().parents[2] / "benchmark/walrus_sheet.py"))
+    for ext in (".brd", "_BOM.csv"):
+        (tmp_path / (check["PREFIX"] + ext)).write_bytes(b"changed")
+    with pytest.raises(ValueError, match="revision"):
+        check["reference"](tmp_path)
+
+
+def test_only_same_segment_different_arms_can_meet_at_an_anchored_junction():
+    check = runpy.run_path(str(Path(__file__).resolve().parents[2] / "benchmark/walrus_sheet.py"))
+    compatible = check["compatible"]
+    prior = [(0, (4, 0), (0, 0))]
+    assert compatible(0, (0, 4), (0, 0), prior)
+    assert compatible(0, (-4, 0), (0, 0), prior)
+    assert not compatible(1, (0, 4), (0, 0), prior)
+    assert not compatible(0, (2, 0), (0, 0), prior)
+    assert not compatible(0, (2, 1), (2, -1), prior)
