@@ -199,6 +199,126 @@ def notes_case(case, monkeypatch):
     return case
 
 
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "none",
+        "empty",
+        "blank",
+        "prior",
+        "offset",
+        "decision",
+        "missing-peer",
+        "duplicate",
+        "third",
+        "self",
+        "binding",
+        "extra",
+        "bool",
+        "negative",
+        "order",
+        "choice",
+        "summary",
+    ],
+)
+def test_identifier_review_contains_only_bound_positions(notes_case, monkeypatch, fault):
+    case = notes_case
+    package = trial.agent_note_spacing
+    text = "核对电气设备65Q62及开关55Q12与母线65"
+    digit = text.replace("55Q", "556")
+    at = text.index("55Q") + 2
+    width = round(package.notes._width(text) * 16)
+    frames, rows = [], []
+    for i, word in enumerate((text, digit)):
+        bounds = [0, 30 * i, width, 30 * i + 16]
+        box = dict(
+            kind="paragraph",
+            review_only=True,
+            rotation=359,
+            deskew=1,
+            box=bounds,
+            interval=bounds,
+            frame=[0, 0, 512, 90],
+        )
+        frames.append(box)
+        rows.append(dict(box, grayscale=[word, 0.95], binary=[digit, 0.9]))
+    case.review.update(oblique_rows=rows, size=[512, 90])
+    if fault == "empty":
+        case.added = case.checks["added"] = 0
+    monkeypatch.setattr(
+        package.route.full, "_page", lambda *_: (SimpleNamespace(shape=(90, 512)), frames)
+    )
+    monkeypatch.setattr(
+        package.route.full, "_crops", lambda *_: [MagicMock(shape=(26, width + 10)) for _ in rows]
+    )
+    monkeypatch.setattr(
+        package.code,
+        "compare",
+        lambda r, _, o: [] if fault == "blank" else package.code.candidates(r, o),
+    )
+    if fault == "prior":
+        monkeypatch.setattr(package.route, "_layout", lambda row, *_: row["grayscale"][0] + " ")
+    original = package.geometry.review
+
+    def altered(*args, **kwargs):
+        result = original(*args, **kwargs)
+        links = result["identifier_offsets"]
+        if fault == "offset":
+            links[0]["at"] -= 1
+        if fault == "decision":
+            links[0]["preferred"] = True
+        if fault == "missing-peer":
+            links.pop()
+        if fault == "duplicate":
+            links.append(links[0])
+        if fault == "third":
+            links[0]["peer"] = 2
+        if fault == "self":
+            links[0]["peer"] = 0
+        if fault == "extra":
+            links[0]["text"] = digit
+        if fault == "bool":
+            links[0]["peer"] = True
+        if fault == "negative":
+            links[0]["index"] = -1
+        if fault == "order":
+            links.reverse()
+        if fault == "choice":
+            links[0]["choice"] = 0
+        if fault == "summary":
+            result["identifier_offsets"] = None
+        result["offsets_sha256"] = (
+            "a" * 64 if fault == "binding" else package.adapt.digest(result["identifier_offsets"])
+        )
+        return result
+
+    monkeypatch.setattr(package.geometry, "review", altered)
+    before = package.adapt.digest(case.review)
+    result = case.run()
+    assert package.adapt.digest(case.review) == before
+    if fault not in ("none", "empty", "prior", "blank"):
+        assert result["status"] == "held" and case.replays == case.verified == 0
+        return
+    assert result["status"] == ("empty" if fault == "empty" else "ready")
+    assert case.replays == case.verified == 1
+    report = read(case.output / "review-only.json")
+    assert report["review_attempts"] == 1440 and report["oblique_rows"] == rows
+    notes = report["inclined_notes"]
+    assert notes["review_only"] and not notes["delivery"] and notes["additional_attempts"] == 0
+    first, second = notes["checks"]
+    assert first["identifier_disagreement"] and not second["identifier_disagreement"]
+    assert "55Q" not in json.dumps(notes) and "556" not in json.dumps(notes["checks"])
+    if fault in ("blank", "prior"):
+        assert "note_v2_sha256" not in result
+        assert notes["schema"] == "cader.inclined-notes.v1"
+        assert all("identifier_review" not in z for z in notes["checks"])
+        return
+    assert first["identifier_review"] == dict(at=at, peer=1)
+    assert second["identifier_review"] == dict(at=at, peer=0)
+    assert notes["schema"] == "cader.inclined-notes.v2"
+    assert result["note_v2_sha256"] == digest(case.output / "review-only.json")
+
+
 @pytest.fixture
 def geometry_case(notes_case, monkeypatch):
     """Mock only the offline stroke detector, which has its own pixel-level tests."""

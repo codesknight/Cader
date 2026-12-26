@@ -9,6 +9,7 @@ import json
 import re
 
 from . import small_notes_adapt as adapt
+from . import small_notes_code as code
 from . import small_notes_dash as dash
 from . import small_notes_geometry as geometry
 from . import small_notes_han as han
@@ -52,7 +53,7 @@ def _supported(rows):
     return volume <= 2_000_000
 
 
-def _geometry(raw, packet, source, signature, rows, suggestions):
+def _geometry(raw, packet, source, signature, rows, suggestions, *, with_codes=False):
     """Retain only reasons and offsets. Never persist alternative text."""
     allowed = dash.pairs(rows)
     glyphs = han.candidates(rows)
@@ -60,8 +61,9 @@ def _geometry(raw, packet, source, signature, rows, suggestions):
         not glyphs
         and not allowed
         and not any(row["kind"] == "callout" or "<" in row["grayscale"][0] for row in rows)
+        and not (with_codes and code.candidates(rows, {}))
     ):
-        return {}, {}
+        return ({}, {}, {}) if with_codes else ({}, {})
     report = geometry.review(
         raw,
         packet,
@@ -70,6 +72,7 @@ def _geometry(raw, packet, source, signature, rows, suggestions):
         with_triplets=True,
         with_dash=True,
         with_han=True,
+        with_codes=with_codes,
     )
     entries = report["alternatives"]
     if (
@@ -84,6 +87,7 @@ def _geometry(raw, packet, source, signature, rows, suggestions):
         or report["checked"] != len(rows)
         or report["alternatives_sha256"] != adapt.digest(entries)
         or report["triplets_sha256"] != adapt.digest(report["triplets"])
+        or (with_codes and report["offsets_sha256"] != adapt.digest(report["identifier_offsets"]))
         or signature != adapt.digest(packet)
     ):
         raise ValueError("unverified note geometry")
@@ -208,7 +212,37 @@ def _geometry(raw, packet, source, signature, rows, suggestions):
             for j in (i, literal, bar)
         ):
             agreed[i] = dict(at=group["at"], literal=literal, bar=bar)
-    return result, agreed
+    if not with_codes:
+        return result, agreed
+    offsets = report["identifier_offsets"]
+    # Keep both raw offsets even when earlier punctuation checks move the
+    # corresponding glyph. A prior layout proposal takes precedence.
+    raw_offers = {
+        item["index"]: dict(reason=item["reason"], at=item["evidence"]["at"]) for item in entries
+    }
+    positions = {}
+    if offsets != []:
+        if (
+            not offsets
+            or offsets != code.candidates(rows, raw_offers)
+            or any(type(n) is not int for hint in offsets for n in hint.values())
+        ):
+            raise ValueError("unbound identifier positions")
+        if (
+            offsets == code.candidates(rows, result)
+            and all(
+                suggestions[h["index"]]["conservative"] == rows[h["index"]]["grayscale"][0]
+                and h["index"] not in agreed
+                for h in offsets
+            )
+            and all(
+                suggestions[h["index"]]["identifier_disagreement"]
+                or not code.disputed(rows[h["index"]], h["at"])
+                for h in offsets
+            )
+        ):
+            positions = {h["index"]: dict(at=h["at"], peer=h["peer"]) for h in offsets}
+    return result, agreed, positions
 
 
 def evidence(image, packet, source):
@@ -238,7 +272,9 @@ def evidence(image, packet, source):
         or signature != adapt.digest(packet)
     ):
         raise ValueError("unverified notes review")
-    offers, groups = _geometry(raw, packet, source, signature, rows, report["suggestions"])
+    offers, groups, positions = _geometry(
+        raw, packet, source, signature, rows, report["suggestions"], with_codes=True
+    )
     checks = []
     bound = []
     for i, (row, entry) in enumerate(zip(rows, report["suggestions"], strict=True)):
@@ -282,7 +318,7 @@ def evidence(image, packet, source):
         )
     schema = "cader.inclined-notes.v1"
     payload = [source, attempts, bound]
-    if offers:
+    if offers or positions:
         schema = "cader.inclined-notes.v2"
         payload.insert(0, schema)
         for i, link in enumerate(bound):
@@ -295,6 +331,10 @@ def evidence(image, packet, source):
                 hint = groups[i]
                 checks[i]["triplet"] = hint
                 link.append([hint["at"], hint["literal"], hint["bar"]])
+            if i in positions:
+                pair = positions[i]
+                checks[i]["identifier_review"] = pair
+                link.append(["identifier_review", pair["at"], pair["peer"]])
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf8")
     return dict(
         schema=schema,

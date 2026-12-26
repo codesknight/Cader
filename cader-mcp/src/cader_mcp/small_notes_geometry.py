@@ -9,6 +9,7 @@ import re
 from statistics import median
 
 from . import small_notes_adapt as adapt
+from . import small_notes_code as code
 from . import small_notes_dash as dash
 from . import small_notes_han as han
 from . import small_notes_review as notes
@@ -231,6 +232,7 @@ def review(
     with_triplets=False,
     with_dash=False,
     with_han=False,
+    with_codes=False,
 ):
     """Verify current PNG and packet, then return independent review-only offers.
 
@@ -309,6 +311,13 @@ def review(
             }
             groups = triplet.compare(rows, patches, edges)
             report.update(triplets=groups, triplets_sha256=adapt.digest(groups))
+        if with_codes:
+            offers = {
+                entry["index"]: dict(reason=entry["reason"], at=entry["evidence"]["at"])
+                for entry in alternatives
+            }
+            offsets = code.compare(rows, patches, offers)
+            report.update(identifier_offsets=offsets, offsets_sha256=adapt.digest(offsets))
         return report
     except (KeyError, IndexError, TypeError, AttributeError, OverflowError) as exc:
         raise ValueError("invalid notes geometry observations") from exc

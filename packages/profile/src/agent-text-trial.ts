@@ -80,6 +80,7 @@ const noteChecks=z.strictObject({
   checks:z.array(z.strictObject({
     index:count.max(159),spaces_after_marker:z.number().int().min(0).max(12).nullable(),
     geometry:geometryCheck.optional(),triplet:tripletCheck.optional(),
+    identifier_review:z.strictObject({at:count.max(63),peer:count.max(159)}).optional(),
     review_only:z.literal(true),content_disagreement:z.boolean(),identifier_disagreement:z.boolean(),
   })).min(1).max(160),
 });
@@ -274,12 +275,82 @@ function verifyTriplet(hint:z.infer<typeof tripletCheck>,checks:z.infer<typeof n
   return [at,literal,bar];
 }
 
+// Recompute the unique pair and original positions. Neither reference is a
+// replacement. Two similar paragraphs can legitimately use different codes.
+function verifyIdentifierPositions(checks:z.infer<typeof noteChecks>['checks'],observations:unknown[]){
+  const active=checks.filter(c=>c.identifier_review);
+  if(!active.length)return;
+  if(active.length!==2||!active.some(c=>c.identifier_disagreement))
+    throw Error('TRIAL_IDENTIFIER_COUNT');
+  const plain=/^[\u3400-\u4dbf\u4e00-\u9fff，。；：、（）《》\x20-\x7e]{16,64}$/u;
+  const pool=checks.flatMap((check,index)=>{
+    const row=noteRow.parse(observations[index]);
+    const [text,score]=row.grayscale;
+    const w=row.interval[2]!-row.interval[0]!,h=row.interval[3]!-row.interval[1]!;
+    if(row.kind!=='paragraph'||score<.9||row.binary[1]<.8||h<12||h>22||w<=0||w>1024||
+       row.box[0]!>=row.box[2]!||row.box[1]!>=row.box[3]!||!plain.test(text)||
+       (text.match(/[\u3400-\u9fff]/gu)?.length??0)<4)return [];
+    const g=check.geometry;
+    if(g&&g.reason!=='dash_dot'&&g.reason!=='double_chevron')return [];
+    const line=g?.reason==='dash_dot'?text.slice(0,-1):
+      g?text.slice(0,g.at)+'<'+text.slice(g.at):text;
+    if(!/[0-9]{2}[A-Za-z0-9][0-9]{2}/u.test(line)||
+       (line.match(/[A-Za-z0-9<>]/gu)?.length??0)>24)return [];
+    const {deskew}=z.object({deskew:z.number()}).parse(observations[index]);
+    return [{row,index,check,w,h,line,deskew}];
+  });
+  type Line=typeof pool[number];
+  const pairs:Array<[Line,Line,number[]]>=[];
+  for(const a of pool)for(const b of pool){
+    if(b.index<=a.index||a.line.length!==b.line.length)continue;
+    const diff=Array.from(a.line).flatMap((c,k)=>b.line[k]===c?[]:[k]);
+    if(diff.length<=1)pairs.push([a,b,diff]);
+  }
+  if(pairs.length!==1||pairs[0]![2].length!==1)throw Error('TRIAL_IDENTIFIER_UNIQUE');
+  const [a,b,diff]=pairs[0]!,k=diff[0]!;
+  const overlap=(u:number[],v:number[])=>[0,1].every(n=>
+    Math.min(u[n+2]!,v[n+2]!)>Math.max(u[n]!,v[n]!));
+  if(Math.abs(a.deskew-b.deskew)>2||Math.abs(a.w-b.w)>.1*Math.min(a.w,b.w)||
+     Math.abs(a.h-b.h)>.2*Math.min(a.h,b.h)||overlap(a.row.box,b.row.box)||
+     (a.deskew===b.deskew&&a.row.frame.every((n,i)=>n===b.row.frame[i])&&
+       overlap(a.row.interval,b.row.interval)))throw Error('TRIAL_IDENTIFIER_LOCATION');
+  const words=[a,b].map(p=>p.line.slice(k-2,k+3));
+  if(!words.every(s=>/^[0-9]{2}[A-Za-z0-9][0-9]{2}$/u.test(s))||
+     /[A-Za-z]/u.test(a.line[k]!)===/[A-Za-z]/u.test(b.line[k]!))
+    throw Error('TRIAL_IDENTIFIER_GLYPHS');
+  const remote=Array.from(a.line).filter((c,n)=>Math.abs(n-k)>1&&/[A-Za-z0-9<>]/u.test(c));
+  const repeats=remote.reduce((total,c,n)=>total+remote.slice(0,n).filter(v=>v===c).length,0);
+  if(repeats<3)throw Error('TRIAL_IDENTIFIER_LAYOUT');
+  let conflict=false;
+  for(const p of [a,b]){
+    const {check,line,row}=p;
+    const g=check.geometry;
+    const at=g?.reason==='double_chevron'&&g.at<k?k-1:k;
+    const hint=check.identifier_review;
+    if(!hint||hint.at!==at||hint.peer!==(p===a?b:a).index||check.triplet||
+       check.spaces_after_marker!==null||!(line.slice(0,k)+line.slice(k+1)).includes(line[k]!))
+      throw Error('TRIAL_IDENTIFIER_POSITION');
+    const scan=(value:string)=>Array.from(value).flatMap((_,n,chars)=>{
+      const s=chars.slice(n,n+5).join('');
+      return n+5<=chars.length&&s.startsWith(line.slice(k-2,k))&&s.endsWith(line.slice(k+1,k+3))?[s]:[];
+    });
+    const origin=scan(row.grayscale[0]),hits=scan(row.binary[0]);
+    if(origin.length!==1||origin[0]!==line.slice(k-2,k+3)||hits.length!==1||!words.includes(hits[0]!))
+      throw Error('TRIAL_IDENTIFIER_CONTEXT');
+    if(hits[0]!==origin[0]){
+      if(!check.identifier_disagreement)throw Error('TRIAL_IDENTIFIER_FLAG');
+      conflict=true;
+    }
+  }
+  if(!conflict)throw Error('TRIAL_IDENTIFIER_CONFLICT');
+}
+
 /** Rebind local hints to the exact original readings without exporting their strings. */
 function verifyNotes(raw:unknown,source:string,expected:string|undefined,pinned:boolean){
   const packet=z.object({inclined_notes:noteChecks.optional()}).parse(raw);
   const notes=packet.inclined_notes;
   if(pinned!==(notes?.schema==='cader.inclined-notes.v2')||
-      Boolean(notes?.checks.some(check=>check.geometry))!==pinned)
+      Boolean(notes?.checks.some(check=>check.geometry||check.identifier_review))!==pinned)
     throw Error('TRIAL_NOTES_VERSION');
   if(!notes&&!expected)return;
   if(!notes||notes.bindings_sha256!==expected)throw Error('TRIAL_NOTES_UNBOUND');
@@ -289,6 +360,7 @@ function verifyNotes(raw:unknown,source:string,expected:string|undefined,pinned:
   // Shallow windows precede any steep local views. They share the existing budget.
   verifyDashPairs(notes.checks,rows);
   verifyHanPairs(notes.checks,rows);
+  verifyIdentifierPositions(notes.checks,rows);
   const used=new Set<number>();
   const bound=notes.checks.map((check,i)=>{
     const row=noteRow.parse(rows[i]);
@@ -308,6 +380,9 @@ function verifyNotes(raw:unknown,source:string,expected:string|undefined,pinned:
     if(check.triplet){
       if(!pinned)throw Error('TRIAL_TRIPLET_VERSION');
       entry.push(verifyTriplet(check.triplet,notes.checks,rows,i,used));
+    }
+    if(check.identifier_review){
+      entry.push(['identifier_review',check.identifier_review.at,check.identifier_review.peer]);
     }
     return entry;
   });

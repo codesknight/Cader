@@ -1678,3 +1678,9 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - [#56](https://github.com/codesknight/Cader/issues/56) · `pnpm typecheck`、`pnpm test`（2,320 项）、`pnpm smoke` 与 `pnpm cader --help` 通过。帮助及双语 CLI 文档已同步 `han_glyph`。5 份历史与现行附件通过，22 个篡改对照被拦截。
 - `uv run --project cader-mcp --no-sync` 依次运行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（404 文件）、`pytest -q cader-mcp/tests`（2,537 项）、`cader-mcp smoke` 通过。精简环境 `uv run --project cader-mcp --locked --offline pytest -q cader-mcp/tests --tb=short` 通过 575 项，跳过 286 项。对 `test_small_stroke_review.py`、`test_small_vector_view.py` 两文件运行 `pytest -q --tb=short` 通过 22 项。
 - [开发页实际 PDF 两路局部识别](2026-12-26-p329-stroke-review.md)经 `finalgrade16.py` 和 `tracefull16.py` 复算一致。[汉字和扰动对照](2026-12-26-p329-han-review.md)、[69 页同形字检查](2026-12-26-p329-shx-ambiguity.md)与[22 页实际字高核查](2026-12-26-p329-untouched.md)已记录。没有启动真实 CAD、付费模型或完整 Agent 交付。
+
+### P3.29 第十七轮 · 片段组合与编号核对
+
+- [#56](https://github.com/codesknight/Cader/issues/56) · `pnpm typecheck`、`pnpm test`（2,361 项）、`pnpm smoke` 与 `pnpm cader --help` 通过。双语 CLI 手册、帮助及日常试写同步记录只读争议字位。6 份新旧附件通过，33 个篡改反例均被拒绝。
+- `uv run --project cader-mcp --no-sync` 依次运行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（408 文件）、`pytest -q cader-mcp/tests`（2,603 项）、`cader-mcp smoke` 通过。精简环境 `uv run --project cader-mcp --locked --offline pytest -q cader-mcp/tests --tb=short` 通过 618 项，跳过 299 项。定向 `python -m pytest -q cader-mcp/tests/test_small_run_review.py --tb=short` 11 项通过，已将两份新测试加入 CI。
+- [真实 PDF 只读复放](2026-12-26-p329-run-review.md)的 `current17.py` 和 `gradecompare17.py` 重算后摘要分别为 `8be39fc19365` 和 `fdecdae66d1a`，与首次评分一致。[争议字位复验](2026-12-26-p329-code-review.md)、[局部 SHX 对照](2026-12-26-p329-local-shx.md)与[漏检核对](2026-12-26-p329-unseen.md)分别留档。没有调用外部模型、实际 AutoCAD 或完整 DSH 应用。

@@ -285,6 +285,76 @@ for(const fault of ['none','empty','no-pin','old-pin','v1','self','half','third'
   });
 }
 
+for(const fault of ['none','empty','reverse','v1','no-pin','unbound','same','letters','digits',
+    'unsupported','prior','self','third','blank','drop-both','drop-one','offset','old-link','text',
+    'choice','width','height','angle','overlap','frame','weak','weak-binary','context','ambiguous',
+    'third-choice','agreement','attempt','no-conflict','changed','fee','other','different','deskew',
+    'wrong-flags','insufficient','other-code']){
+  test('protected identifiers have only reciprocal positions: '+fault,async()=>{
+    const valid=['none','empty','reverse'].includes(fault);
+    const added=fault==='empty'?0:1;
+    const report=await runVectorRedraw(root,await input(),undefined,batch,async({dir,source})=>{
+      if(added)await candidate(dir);
+      const legacy=fault==='v1';
+      const schema=legacy?'cader.inclined-notes.v1':'cader.inclined-notes.v2';
+      const original='核对电气设备65Q62及开关55Q12与母线65';
+      const word=fault==='unsupported'?original.replace('65Q','65B'):fault==='insufficient'?
+        original.replace('65Q62','6Q').replace('线65','线AB'):original;
+      const at=word.indexOf('55Q')+2;
+      const digit=word.replace('55Q','556');
+      const first=fault==='same'?digit:fault==='digits'?word.replace('55Q','551'):word;
+      const last=fault==='letters'?digit.replace('556','55K'):
+        fault==='different'?digit.replace('母','总'):digit;
+      const titles=[first,last,...(fault==='third'?[last]:[])];
+      const rows=titles.map((title,i)=>{
+        const y=i*30;
+        const rect=[0,y,240+(!i&&fault==='width'?40:0),y+16+(!i&&fault==='height'?5:0)];
+        const conflict=fault==='agreement'?first:fault==='ambiguous'?digit+'55Q12':
+          fault==='context'?digit.replace('556','456'):fault==='third-choice'?digit.replace('556','55S'):digit;
+        return {kind:'paragraph',review_only:true,frame:[0,0,512,90],
+          deskew:!i&&fault==='angle'?4:fault==='deskew'?undefined:1,
+          box:!i&&fault==='overlap'?[0,30,240,46]:rect,
+          interval:!i&&fault==='frame'?[0,30,240,46]:rect,
+          grayscale:[fault==='other-code'?title+'55Q12':title,!i&&fault==='weak'?.89:.95],
+          binary:[i||fault==='reverse'?(fault==='reverse'?word:digit):conflict,!i&&fault==='weak-binary'?.79:.90]};
+      });
+      const checks=rows.map((row,i)=>({
+        index:i,review_only:true,content_disagreement:fault==='wrong-flags'||row.grayscale[0]!==row.binary[0],
+        identifier_disagreement:fault==='wrong-flags'?i===1:fault!=='no-conflict'&&row.grayscale[0]!==row.binary[0],
+        spaces_after_marker:fault==='prior'&&i===1?2:null,
+        identifier_review:i>1||fault==='blank'&&!i?undefined:{
+          peer:!i&&fault==='self'?0:1-i,at:!i&&fault==='offset'?at+1:at,
+          ...(fault==='text'?{text:word}:fault==='choice'?{preferred:0}:{})},
+      }));
+      const links=rows.map((row,i)=>{
+        const {identifier_review:p,spaces_after_marker:s,content_disagreement:c,identifier_disagreement:id}=checks[i]!;
+        return [i,row.kind,row.frame,row.interval,row.box,row.grayscale[0],row.binary[0],s,c,id,
+          ...(legacy?[]:[null]),...(p&&fault!=='old-link'?[['identifier_review',p.at,p.peer]]:[])];
+      });
+      const signature=hash(Buffer.from(JSON.stringify([...(legacy?[]:[schema]),source,1440,links])));
+      if(fault==='drop-both'||fault==='drop-one')delete checks[0]!.identifier_review;
+      if(fault==='drop-both')delete checks[1]!.identifier_review;
+      if(fault==='changed')rows[1]!.grayscale[0]=word;
+      if(fault==='other')rows[0]!.binary[0]=digit+'0';
+      const notes={schema,review_only:true,delivery:false,additional_attempts:fault==='fee'?1:0,
+        checks,bindings_sha256:signature};
+      await observation(dir,source,added,{oblique_rows:rows,code_rows:[],repeat_rows:[],spaced_rows:[],
+        review_attempts:fault==='attempt'?1441:1440,inclined_notes:notes},fault==='unbound'?undefined:signature);
+      const pin=hash(await readFile(join(dir,'text-trial/review-only.json')));
+      return JSON.stringify({
+        ...(added?ready:{status:'empty',safe:true,added:0,delivery:false}),
+        note_v2_sha256:legacy||fault==='no-pin'?undefined:pin,
+      });
+    });
+    assert.equal(report.text_trial?.status,valid?(added?'ready':'empty'):'held');
+    assert.equal(report.text_trial?.added,valid?added:0);
+    assert.equal(report.artifact,join(report.runDirectory,'native/result.dwg'));
+    assert.equal(report.quality_accepted,false);
+    const receipt=await readFile(join(report.runDirectory,'text-trial-receipt.json'),'utf8');
+    assert.doesNotMatch(receipt+JSON.stringify(report),/identifier_review|55Q12|核对电气|inclined_notes|note_v2_sha256/);
+  });
+}
+
 for(const fault of ['none','empty','double','missing-pin','v1','same','unchallenged','wrong-pos',
     'self','third','twice','overlap','frame','angle','pitch','height','neighbor','competing',
     'weak','weak-other','no-conflict','id','numeric','finance','binary-number','code','prior',
