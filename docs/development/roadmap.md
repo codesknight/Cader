@@ -4,7 +4,7 @@
 
 用户确定下一阶段把研发重心从文字专项逐步扩展到整图。目标是让 Cader 理解工程需求、读取既有图纸、自主绘制和修改、检查工程错误，交付经过验证的可编辑 DWG。继续使用 DSH + Cordis 和 [CLI First](../architecture/cli-first.md)，沿用 [原生工程模型](../adr/0018-native-engineering-model.md)。
 
-**当前在 Milestone 3 推进 [#32](https://github.com/codesknight/Cader/issues/32)**。[P3.30 至 P3.31](atlas/06-engineering.md) 从同源 DXF 联合检查扩展到真实图纸的设备符号匹配、直线端点重建、连接复核与副本纠错。下一步优先取得独立位号和端口依据，验证同形异义设备、分支、接点及有意留白。文字识别作为专项维护。按任务、整页和错误类型分别记录，保留 [P3.29 的整页未通过结果](2026-12-26-p329-summary.md)。
+**当前在 Milestone 3 推进 [#32](https://github.com/codesknight/Cader/issues/32)**。[P3.30 至 P3.33](atlas/06-engineering.md) 从同源 DXF 联合检查扩展到真实图纸的跨资料族设备匹配、直连与垂直分支重建、连接复核与副本纠错。下一步用独立位号和端口网表约束自动修复，并验证可编辑 DWG 的复开、撤销和越界拒绝。文字识别作为专项维护。按任务、整页和错误类型分别记录，保留 [P3.29 的整页未通过结果](2026-12-26-p329-summary.md)。
 
 ### 研发顺序与验收
 

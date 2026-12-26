@@ -11,6 +11,7 @@ from .native_connections import verify_connections
 from .native_dxf import _fingerprint, native_copy
 from .native_legacy import _records
 from .native_spans import DeviceSpans
+from .native_tees import TeeIndex
 
 
 def direct_spans(view):
@@ -115,17 +116,20 @@ def _trial_copy(source, destination, edit, rollback=None):
     return result
 
 
-def _recover_copy(damaged, directory, *, wire_layer, max_gap, tolerance):
+def _recover_copy(damaged, directory, *, wire_layer, max_gap, tolerance, tee):
     """Only operate on an injected fault in a separate experiment directory."""
     import ezdxf
 
     params = dict(wire_layers=[wire_layer], tolerance=tolerance)
     before = DeviceSpans(ezdxf.readfile(damaged), **params)
-    candidates = []
-    for handle in before.lines:
-        item = before.inspect(handle, max_gap=max_gap)
-        if item["status"] == "proposal":
-            candidates.append(item)
+    if tee:
+        candidates = TeeIndex(before).proposals(max_gap=max_gap)
+    else:
+        candidates = []
+        for handle in before.lines:
+            item = before.inspect(handle, max_gap=max_gap)
+            if item["status"] == "proposal":
+                candidates.append(item)
     if len(candidates) != 1:
         return {"status": "ambiguous" if candidates else "no_proposal"}
     proposal = candidates[0]
@@ -133,20 +137,36 @@ def _recover_copy(damaged, directory, *, wire_layer, max_gap, tolerance):
     restored = directory / "trial.dxf"
     result = _trial_copy(damaged, restored, proposal["edit"], rollback=directory / "undo.json")
     after = DeviceSpans(ezdxf.readfile(restored), **params)
-    links = after.inspect(handle, max_gap=max_gap)
-    if links["status"] != "observed" or links["ports"] != proposal["ports"]:
+    if tee:
+        end = int("end" in proposal["edit"]["endpoint"])
+        actual = TeeIndex(after).branches().get((handle, end))
+        expected = (proposal["anchor"], proposal["target"])
+    else:
+        actual = after.inspect(handle, max_gap=max_gap).get("ports")
+        expected = proposal["ports"]
+    if actual != expected:
         raise ValueError("proposed ports not recovered")
     return dict(
         status="trial",
         repaired_handle=handle,
-        ports=links["ports"],
+        ports=actual,
         revision=result["revision"],
         endpoint=list(proposal["edit"]["endpoint"].values())[0],
     )
 
 
 def run_trial(
-    source, directory, *, sha256, wire_layer, handle, side, max_gap, tolerance=1e-6, network=None
+    source,
+    directory,
+    *,
+    sha256,
+    wire_layer,
+    handle,
+    side,
+    max_gap,
+    tolerance=1e-6,
+    network=None,
+    tee=False,
 ):
     """Score one controlled fault on a full DXF. Never edit a supplied file."""
     import ezdxf
@@ -155,9 +175,12 @@ def run_trial(
         raise ValueError("invalid side or changed source")
     doc = ezdxf.readfile(source)
     original = DeviceSpans(doc, wire_layers=[wire_layer], tolerance=tolerance)
-    ports = dict(direct_spans(original)).get(handle)
+    if tee:
+        ports = TeeIndex(original).branches().get((handle, side))
+    else:
+        ports = dict(direct_spans(original)).get(handle)
     if ports is None or original.blockers:
-        raise ValueError("expected a supported direct span on an isolated wire layer")
+        raise ValueError("expected supported contacts on an isolated wire layer")
     path = original.wires[handle]
     if path[0].distance(path[1]) * 0.05 <= tolerance:
         raise ValueError("fault smaller than tolerance")
@@ -170,11 +193,13 @@ def run_trial(
         wire_layer=wire_layer,
         max_gap=max_gap,
         tolerance=tolerance,
+        tee=tee,
     )
     report = dict(
         source_sha256=sha256,
         handle=handle,
         side=side,
+        geometry="tee" if tee else "direct",
         status=result["status"],
         electrical_verified=False,
         engineering_verified=False,

@@ -1739,3 +1739,11 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - Node 24.9.0、pnpm 11.28.5 执行 `pnpm typecheck` 及 `pnpm test` 通过，2,420 项。执行 `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 通过，421 文件。`uv run --project cader-mcp pytest -q cader-mcp/tests` 2,833 通过。
 - `.cader/corpus-env/Scripts/python.exe -m pytest -q cader-mcp/tests/test_native_equipment.py cader-mcp/tests/test_native_spans.py cader-mcp/tests/test_native_netcheck.py cader-mcp/tests/test_native_connections.py` 89 通过。CI 的 corpus 任务加入合成设备测试。
 - 用上述 corpus Python 在仓库根执行 `.cader/runs/p332-20261226/` 下 inventory.py、resume.py、collect2.py、eval3.py、freeze.py。原始记录、已冻结输出及摘要仅在本机。[评估范围与结果](atlas/06-engineering.md)。
+
+## 2026-12-26 · P3.33 分支试验 [#32](https://github.com/codesknight/Cader/issues/32)
+
+- Node 24.9.0 / pnpm 11.28.5。执行 `pnpm typecheck`、`pnpm test`，通过 2,420。执行 `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`，通过 2,851。语料环境聚焦设备、直连、网表、连接与分支共 107 项通过，新增 18 项纳入两系统 corpus CI。
+- 本机 `.cader/runs/p333-20261226/` 下用 corpus Python 执行 `alltee.py dev finaldev`、`alltee.py held finalheld`、`levels.py finaldev finalheld`，分母 411 + 173。首次结果 13 + 56，改规则后 13 + 90，454 处对照零候选。首次留出结果已用于开发。
+- `reopen.py`、`summary.py` 在原图 SHA-256 约束下，检查每个案例的 ZIP 完整性、记录摘要、同一目标、附加变更及撤销后指纹。详见[工程图档案](atlas/06-engineering.md)。仅本机 DXF 注入，未执行真实模型、AutoCAD、DSH 或实际工程网表验收。
+
+- 本机执行 `node docs/development/atlas/build.mjs --verify` 及隔离浏览器 `check-ui.mjs`，37 阶段、257 指标，缺失 0、警告 0，界面 36 项通过。
