@@ -65,6 +65,7 @@ corpus = [
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pdfplumber" },
     { name = "pillow" },
+    { name = "pypdfium2" },
 ]
 dev = [
     { name = "pillow" },
@@ -91,6 +92,7 @@ corpus = [
     { name = "numpy", specifier = ">=2,<3" },
     { name = "pdfplumber", specifier = ">=0.11,<0.12" },
     { name = "pillow", specifier = ">=13,<14" },
+    { name = "pypdfium2", specifier = ">=5.16,<6" },
 ]
 dev = [
     { name = "pillow", specifier = ">=13,<14" },

@@ -1660,3 +1660,9 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - [#56](https://github.com/codesknight/Cader/issues/56) · `pnpm typecheck`、`pnpm test`（2,254 项）、`pnpm smoke`、`pnpm cader --help` 通过。[同图三处对照](2026-12-26-p329-repeat-route.md) 的 CLI 中英文手册和帮助同步，旧回执及篡改反例另行核验。
 - `uv lock --project cader-mcp --offline` 仅将已有 SciPy 锁定版本列入直接视觉依赖。`uv run --project cader-mcp --no-sync` 分别执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（388 文件）、`pytest -q cader-mcp/tests`（2,302 项）和 `cader-mcp smoke` 均通过。精简环境 `uv run --project cader-mcp --locked --offline pytest -q cader-mcp/tests --tb=short` 通过 438 项、跳过 263 项。
 - [独立原生参照](2026-12-26-p329-visible-native.md) 和[三页首次计分](2026-12-26-p329-registered-score.md) 重算通过。[放大和限额补提](2026-12-26-p329-detail.md) 单列开发结果。另有[旧工程窗口归因](2026-12-26-p329-micro-rescue.md)和[一次独立 AutoCAD 标样实印](2026-12-26-p329-overlap.md)，回读 1,516 个 MTEXT 实体。没有调用外部模型或重测完整 DSH App。
+
+### P3.29 第十四轮 · 线宽实测与重复位置复读
+
+- [#56](https://github.com/codesknight/Cader/issues/56) · `pnpm typecheck`、`pnpm test`（2,254 项）、`pnpm smoke`、`pnpm cader --help` 均通过。未修改 CLI、模型权限或日常写入逻辑。
+- `uv lock --project cader-mcp --offline` 将已有 pypdfium2 5.16.0 显式声明为 corpus 依赖。`uv run --project cader-mcp --no-sync` 分别执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（394 文件）、`pytest -q cader-mcp/tests`（2,357 项）和 `cader-mcp smoke` 通过。精简环境 `uv run --project cader-mcp --locked --offline pytest -q cader-mcp/tests --tb=short` 通过 438 项，跳过 265 项。新模块 55 项定向测试通过。修复 Ruff 报告的变量歧义、夹具长行及导入顺序。
+- [三组线宽、限额合并和公共代码实测](2026-12-26-p329-vector-view.md)、[67 次复读与另三页匿名留出](2026-12-26-p329-paired-review.md)、[SHX 度量](2026-12-26-p329-glyph-check.md)、[旧页点划线和重复标注](2026-12-26-p329-note-check.md)均在本机验证。完整 Agent、真实 CAD 和新付费模型本轮未执行。
