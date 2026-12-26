@@ -4,6 +4,29 @@
 `uv run --project cader-mcp cader-mcp smoke` 测试 MCP 协议 fixture；`pnpm smoke` 测试实际 DSH 组件和独立插件。
 两者均不是此套 CAD benchmark。
 
+## 可编辑的接线纠错样图
+
+[生成器](make_repair_demo.py) 在新目录生成 5 组自建 A3 样图。每组含 DXF 和绑定该文件的 JSON 网表。三组端口来自事先定义的接线要求。无需客户资料或付费模型，已有目录会被拒绝。
+
+```powershell
+uv run --project cader-mcp --locked --group corpus python benchmark/make_repair_demo.py .cader/runs/demo-new
+$d = ".cader/runs/demo-new"
+pnpm cader drawing --input "$d/nominal.dxf" --network "$d/nominal.json" --permissions workspace-write
+pnpm cader drawing --input "$d/branch.dxf" --network "$d/branch.json" --repair-branch 7 --permissions workspace-write
+pnpm cader drawing --input "$d/terminal.dxf" --network "$d/terminal.json" --repair-terminal 7 --permissions workspace-write
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_repair_demo.py
+```
+
+| 文件名 | 预期 | 检查重点 |
+|---|---|---|
+| nominal | 17 对接通，0 对误接 | 下部两条导线内部相交，保持两网分离 |
+| branch | X03 少 5 对 | 直线末端向上延伸 6 mm 至干线，圆点不能代替接触 |
+| terminal | Y02 少 1 对 | 反向轻量多段线起点向右延伸 6 mm 至端子 |
+| multiple | 少 6 对 | 两种自动模式都应拒绝 |
+| short | 多 4 对 | 水平线在交点断成两段造成误接，两种模式都应拒绝 |
+
+这里的上限 7 仅为测试参数。每次修复都应只改一个端点。对照 [CLI 手册](../docs/cli/README.zh-CN.md) 复开和撤销，DWG 另存后应独立核对网表及输入摘要。图纸只用于验证限定接线规则，不能用于施工。
+
 ## 本地图片输入与识别测试
 
 新增独立图片测试入口，不是 G01–G10 的绘图评分 runner：

@@ -1790,3 +1790,9 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - native-examples.py 预选新增范围的每张图首个可用实例。用 `pnpm live-smoke --engineering <局部 DXF> --authorize-write --save-dwg` 另存，按新 DWG 摘要重新绑定试验网表。用 `pnpm live-smoke --engineering <DWG> --authorize-write --network <网表> --repair-terminal 250` 修正再以 `--edits <逆补丁>` 回滚。audit38.py 独立核对三阶段数据库，七组全部通过。未调用真实模型、完整 DSH，未在原始项目图上自动决定接线。
 
 - 本机 `node docs/development/atlas/build.mjs --verify` 无缺失和警告，42 阶段、282 项指标。隔离浏览器 `check-ui.mjs` 36 项通过。
+
+## 2026-12-26 · P3.39 多网络样图
+
+- 按 [生成步骤](../../benchmark/README.md) 产生 5 组自建样图及原始摘要。两条单故障路径、6 次正常图或多故障或短接拒绝、两类错模式及错版本组合共 10 项通过。已加入 CI 的 corpus 组。
+- `pnpm typecheck` 退出 0，`pnpm test` 2423 通过。运行 `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`，检查通过，2986 项通过。生成器单独 ruff format 和 check 通过。原生读改与样图合测 258 项通过。
+- 对 branch、terminal 各用 `pnpm live-smoke --engineering <自建文件> --authorize-write`，依次加 `--save-dwg`、`--network <故障版网表> --repair-branch 7` 或 `--repair-terminal 7`、`--network <修复版网表>`、`--edits <DWG逆补丁>`。8 次成功。独立复算证据见 [阶段表](atlas/06-engineering.md)。未调用模型。
