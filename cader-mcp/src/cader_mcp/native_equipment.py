@@ -149,6 +149,21 @@ class EquipmentIndex:
     def identify(self, entities, *, family):
         return self.identify_outline(outline_key(entities), family=family)
 
+    def identify_pair(self, instance, definition, *, family):
+        """A definition-only match can be useful to a reviewer, never to authorize a repair."""
+        observed = self.identify_outline(instance, family=family)
+        if observed["status"] in ("conflict", "unsupported") or definition == instance:
+            return observed
+        template = self.identify_outline(definition, family=family)
+        if template["status"] == "conflict":
+            return template
+        if template["status"] == "suggested":
+            if observed["status"] == "unmatched":
+                return {**template, "status": "definition_only"}
+            if observed["category"] != template["category"]:
+                return {"status": "conflict", "categories": 2}
+        return observed
+
     def identify_outline(self, key, *, family):
         """Evaluate an already frozen query outline without reading the source labels."""
         if not isinstance(family, str) or not family.strip() or family.strip() != family:
@@ -164,3 +179,44 @@ class EquipmentIndex:
             return {"status": "conflict", "categories": len(options)}
         category, evidence = next(iter(options.items()))
         return dict(status="suggested", category=category, supporting_families=len(evidence))
+
+
+def check_equipment(doc, references, spec, issues):
+    """Compare named INSERTs to a separately labelled, cross-family symbol index."""
+    if (
+        references is None
+        or not isinstance(spec, dict)
+        or set(spec) != {"family", "prototypes", "expected"}
+        or not isinstance(spec["prototypes"], list)
+        or not spec["prototypes"]
+        or not isinstance(spec["expected"], dict)
+        or not spec["expected"]
+    ):
+        raise ValueError("expected named equipment and cross-family prototypes")
+    expected = spec["expected"]
+    if not all(
+        isinstance(v, str) and v and v.isprintable() and v.strip() == v
+        for v in [spec["family"], *expected.keys(), *expected.values()]
+    ):
+        raise ValueError("invalid equipment reference")
+    prototypes = []
+    for row in spec["prototypes"]:
+        if not isinstance(row, dict) or set(row) != {"family", "category", "outline"}:
+            raise ValueError("invalid equipment prototype")
+        prototypes.append(Prototype(**row))
+    index = EquipmentIndex(prototypes)
+    templates = {}
+    records = {}
+    for handle, name in references.items():
+        insert = doc.entitydb[handle]
+        block = insert.block()
+        key = insert.dxf.name
+        if key not in templates:
+            templates[key] = outline_key(block) if block is not None else None
+        decision = index.identify_pair(outline_key([insert]), templates[key], family=spec["family"])
+        records[name] = dict(handle=handle, expected=expected.get(name), **decision)
+        if decision["status"] != "suggested" or decision["category"] != expected.get(name):
+            issues.append(dict(code="equipment_unverified", reference=name, handle=handle))
+    for name in sorted(expected.keys() - records.keys()):
+        issues.append(dict(code="missing_equipment", reference=name))
+    return records

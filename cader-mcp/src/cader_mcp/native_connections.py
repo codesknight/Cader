@@ -177,6 +177,33 @@ def _disagreements(groups, other):
     return count, sorted(examples)
 
 
+def _fault_groups(expected, actual, networks, truth):
+    """Group faults by complete partitions, including nets beyond the pair example limit."""
+    faults = []
+    for index, ports in enumerate(expected):
+        parts = defaultdict(list)
+        unknown = []
+        for name in ports:
+            if name in actual:
+                parts[actual[name]].append(name)
+            else:
+                unknown.append(name)
+        if len(parts) > 1 or unknown:
+            faults.append(
+                dict(
+                    code="split_net" if len(parts) > 1 else "unresolved_net",
+                    net=index,
+                    groups=sorted(sorted(p) for p in parts.values()),
+                    unknown=sorted(unknown),
+                )
+            )
+    for network in networks:
+        indices = sorted({truth[p] for p in network["ports"] if p in truth})
+        if len(indices) > 1:
+            faults.append(dict(code="merged_nets", nets=indices, **network))
+    return faults
+
+
 def verify_connections(
     doc,
     *,
@@ -186,6 +213,7 @@ def verify_connections(
     junctions: list[list[float]] | None = None,
     tolerance: float = 1e-6,
     reference_attribute: str | None = None,
+    equipment: dict | None = None,
 ):
     """Inspect model-space LINE and open straight LWPOLYLINE conductors.
 
@@ -215,6 +243,11 @@ def verify_connections(
     references = None
     if reference_attribute is not None:
         references = _reference_ids(doc.modelspace(), reference_attribute, issues)
+    evidence = {}
+    if equipment is not None:
+        from .native_equipment import check_equipment
+
+        evidence["equipment"] = check_equipment(doc, references, equipment, issues)
     wires, ports = _collect(doc, layers, definitions, tolerance, issues, references)
     if not truth or not wires or not ports:
         issues.append(dict(code="incomplete_inputs"))
@@ -291,4 +324,6 @@ def verify_connections(
         false_pair_count=false,
         false_pairs=false_pairs,
         pair_example_limit=PAIR_LIMIT,
+        fault_groups=_fault_groups(expected_nets, actual, networks, truth),
+        **evidence,
     )

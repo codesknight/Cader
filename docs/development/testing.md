@@ -1809,3 +1809,11 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - 在七组原生回执内核对摘要后，对每个 DWG 执行 `pnpm live-smoke --engineering <版本.dwg> --authorize-write --proof-window <范围> --proof-monochrome`。按原导线中心、长边和短边预定范围，按纸幅适配再乘 1.24 留边。共 21 次横纵出图成功。
 - 以 216 dpi 核对，允许修改区为原断口在纸上的范围外扩 0.75 mm，独立统计撤销与原始全窗口差异。断口两端各排除 1 mm，中心线左右各检查 0.5 mm。七组各 127 个截面，修复前有墨迹 2/889，修复后 889/889。第七组另对去掉两个试验位号的副本执行 `--save-dwg` 及同一出图流程，原断口未变，残留笔画消失。
 - 本阶段没有产品代码变更。沿用 [P3.40 的 5 项 CI](https://github.com/codesknight/Cader/actions/runs/51942312948)，另跑本机独立检查及 `node docs/development/atlas/build.mjs --verify`。原始复核脚本和结果只存本机。
+
+## 2026-12-26 · P3.42 设备、独立网表和整批端点修复
+
+- `pnpm typecheck` 退出 0，`pnpm test` 2427 通过。另跑 `node --test tests/unit/multiple-repair.test.ts` 2 项通过。核对 `node apps/cli/dist/index.js --help` 及 [双语示例](../cli/README.zh-CN.md)。`pnpm smoke`、`uv run --project cader-mcp cader-mcp smoke` 通过。未运行完整 DSH 应用或付费模型。
+- `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 通过。两项脚本另以相同 ruff 命令检查。运行 `uv run --project cader-mcp pytest -q cader-mcp/tests` 3033 项通过，原生专项 305 项通过，其中样图 34 项。覆盖独立参考、错类别、同族、镜像待复核、冲突、同网多断、2/4/8 项修复、9 项拒绝、相交端点与篡改逆补丁。
+- 按 [样图说明](../../benchmark/README.md) 使用 `uv run --project cader-mcp --locked --group corpus python` 生成样图并单独导出目录，轮廓数组相同。真实 CLI 仅验网退出 1，定位两个断网、六对缺失。加 `--repair-multiple 7` 退出 0，改 2 个端点。交叉误接退出 1，识别两网合并、四对误接。
+- `pnpm live-smoke --engineering <文件> --authorize-write` 配合 `--save-dwg`、`--network <绑定网表> --repair-multiple 7`、`--edits <逆补丁>` 和 `--proof-window 0,0,420,297 --proof-monochrome` 在自建图运行 6 次。7 组真实来源局部件组合图采用上限 250，另存、修复、验网、撤销共 4 次。10 次实机通过。独立脚本从各自复开库重算连接。P3.39 两份单处变化掩模的并集与本次变化逐像素相同。七组组合检查未做整图打印验收。
+- 本机 `.cader/runs/p342-20261226/` 保留测试日志、原始脚本与三态结果。局部件重排并复用，按 7 个来源报告，不能当作 22 个新工程。

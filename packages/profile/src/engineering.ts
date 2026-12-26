@@ -17,6 +17,7 @@ interface ImportOptions {
   network?: string;
   repairBranch?: number;
   repairTerminal?: number;
+  repairMultiple?: number;
   proofWindow?: string;
   proofMonochrome?: boolean;
   saveDwg?: boolean;
@@ -167,13 +168,13 @@ const endpointEdit = z.strictObject({
 
 /** Check the proposed endpoint against the gap budget, original fault and actual inverse. */
 export async function checkEndpointRepair(folder: string, summary: unknown, source: string,
-    network: string, limit: number, kind: 'branch'|'terminal') {
+    network: string, limit: number, kind: 'branch'|'terminal'|'multiple') {
   const direct = kind === 'terminal';
   const result = z.strictObject({
     sha256:z.string().regex(/^[0-9a-f]{64}$/), gap:z.number().positive().max(limit),
     missed_pairs:z.number().int().positive(),
   }).parse(summary);
-  const file = await localFile(await workspacePath(folder,direct?'terminal-repair.json':'branch-repair.json'),64 << 20);
+  const file = await localFile(await workspacePath(folder,kind+'-repair.json'),64 << 20);
   const raw = await readFile(file);
   if (createHash('sha256').update(raw).digest('hex') !== result.sha256) throw Error();
   const proof = JSON.parse(raw.toString('utf8'));
@@ -182,10 +183,12 @@ export async function checkEndpointRepair(folder: string, summary: unknown, sour
   if (proof.sha256 !== source || proof.network_sha256 !== network || proof.max_gap !== limit ||
       proof.gap !== result.gap || proof.missed_pairs !== result.missed_pairs ||
       before?.passed !== false || before.false_pair_count !== 0 || !before.reference_attribute ||
-      before.missed_pair_count !== result.missed_pairs || before.issues?.length !== (direct?2:1) ||
+      before.missed_pair_count !== result.missed_pairs ||
+      (kind !== 'multiple' && before.issues?.length !== (direct?2:1)) ||
       simulated?.passed !== true ||
       simulated.missed_pair_count !== 0 || simulated.false_pair_count !== 0 ||
       !isDeepStrictEqual(simulated,verification?.network)) throw Error();
+  if (kind === 'multiple') return checkMultipleRepair(folder,proof);
   const edits = z.tuple([endpointEdit]).parse(proof.edits);
   const edit = edits[0];
   const side = 'start' in edit.endpoint ? 'start' : 'end';
@@ -213,6 +216,80 @@ export async function checkEndpointRepair(folder: string, summary: unknown, sour
   const expected = [...edit.expected];
   expected[index] = next;
   if (!isDeepStrictEqual(undo.edits,[{handle:edit.handle,expected,endpoint:{[side]:old}}])) throw Error();
+  return {edits};
+}
+
+/** Reconcile every edit with one distinct design net, original gap and inverse. */
+async function checkMultipleRepair(folder:string, value:unknown) {
+  const item = z.object({net:z.number().int().nonnegative(),handle:z.string(),anchor:z.string(),
+    gap:z.number().positive()});
+  const resolutions = z.discriminatedUnion('kind',[
+    item.extend({kind:z.literal('terminal'),terminal:z.string()}).strict(),
+    item.extend({kind:z.literal('branch'),host:z.string()}).strict(),
+  ]);
+  const snapshot = z.object({
+    ports:z.record(z.string(),point), reference_handles:z.record(z.string(),z.string()),
+    equipment:z.unknown().optional(), networks:z.array(z.object({
+      wires:z.array(z.string()),ports:z.array(z.string()),
+    })),
+  });
+  const proof = z.object({
+    edits:z.array(endpointEdit).min(2).max(8), resolutions:z.array(resolutions),
+    before:snapshot.extend({
+      issues:z.array(z.discriminatedUnion('code',[
+        z.object({code:z.literal('open_port'),port:z.string()}),
+        z.object({code:z.literal('open_wire_end'),point}),
+      ])),
+      fault_groups:z.array(z.object({code:z.literal('split_net'),net:z.number().int(),
+        groups:z.array(z.array(z.string()).nonempty()).length(2),unknown:z.array(z.never()).max(0)})),
+    }),
+    simulated:snapshot.extend({issues:z.array(z.never()).max(0),fault_groups:z.array(z.never()).max(0)}),
+    network_sha256:z.string(), gap:z.number(),missed_pairs:z.number(),
+  }).parse(value);
+  const netRaw=await readFile(await workspacePath(resolve(folder,'..'),'network.json'));
+  if(createHash('sha256').update(netRaw).digest('hex')!==proof.network_sha256)throw Error();
+  const design=z.object({expected_nets:z.array(z.array(z.string()))})
+    .parse(JSON.parse(netRaw.toString('utf8').replace(/^\uFEFF/u,'')));
+  const {edits,before,simulated}=proof;
+  if (edits.length!==proof.resolutions.length || before.fault_groups.length!==edits.length ||
+      new Set(edits.map(e=>e.handle)).size!==edits.length ||
+      new Set(proof.resolutions.map(r=>r.net)).size!==edits.length ||
+      Math.max(...proof.resolutions.map(r=>r.gap))!==proof.gap ||
+      !isDeepStrictEqual(before.ports,simulated.ports) ||
+      !isDeepStrictEqual(before.reference_handles,simulated.reference_handles) ||
+      !isDeepStrictEqual(before.equipment,simulated.equipment)) throw Error();
+  const issues = [...before.issues];
+  let missing=0;
+  const inverse=edits.map((edit,i)=>{
+    const r=proof.resolutions[i]!;
+    const fault=before.fault_groups.find(f=>f.net===r.net);
+    const intended=design.expected_nets[r.net];
+    const source=before.networks.find(n=>n.wires.includes(edit.handle));
+    const repaired=simulated.networks.find(n=>n.wires.includes(edit.handle));
+    if (!fault || !intended || !source?.ports.includes(r.anchor) || r.handle!==edit.handle ||
+        !isDeepStrictEqual(new Set(fault.groups.flat()),new Set(intended)) ||
+        !isDeepStrictEqual(new Set(repaired?.ports),new Set(intended))) throw Error();
+    missing+=fault.groups[0]!.length*fault.groups[1]!.length;
+    const side='start' in edit.endpoint?'start':'end';
+    const index=side==='start'?0:1;
+    const old=edit.expected[index];
+    const next='start' in edit.endpoint?edit.endpoint.start:edit.endpoint.end;
+    const distance=Math.hypot(next[0]-old[0],next[1]-old[1],next[2]-old[2]);
+    const open=issues.findIndex(v=>v.code==='open_wire_end'&&isDeepStrictEqual(v.point,old));
+    if(open<0||Math.abs(distance-r.gap)>r.gap*1e-12)throw Error();
+    issues.splice(open,1);
+    if(r.kind==='terminal'){
+      const target=issues.findIndex(v=>v.code==='open_port'&&v.port===r.terminal);
+      if(target<0||intended.length!==2||!intended.includes(r.terminal)||r.terminal===r.anchor||
+          !isDeepStrictEqual(next,before.ports[r.terminal]))throw Error();
+      issues.splice(target,1);
+    }else if(source.wires.includes(r.host)||!repaired?.wires.includes(r.host))throw Error();
+    const expected=[...edit.expected];
+    expected[index]=next;
+    return {handle:edit.handle,expected,endpoint:{[side]:old}};
+  });
+  const undo=JSON.parse(await readFile(await workspacePath(folder,'rollback.json'),'utf8'));
+  if(issues.length||missing!==proof.missed_pairs||!isDeepStrictEqual(undo.edits,inverse))throw Error();
   return {edits};
 }
 
@@ -251,9 +328,11 @@ export async function runEngineering(root: string, opts: ImportOptions) {
   if (opts.authorizeWrite !== true || opts.signal?.aborted) throw Error('WRITE_DENIED');
   const workspace = await realpath(opts.workspace ?? root);
   const ext = extname(opts.input).toLowerCase();
-  if (opts.repairTerminal !== undefined && opts.repairBranch !== undefined) throw Error('USAGE_ERROR');
-  const kind = opts.repairTerminal === undefined ? 'branch' : 'terminal';
-  const repair = opts.repairTerminal === undefined ? opts.repairBranch : opts.repairTerminal;
+  const modes = [opts.repairBranch,opts.repairTerminal,opts.repairMultiple].filter(v=>v!==undefined);
+  if (modes.length > 1) throw Error('USAGE_ERROR');
+  const kind = opts.repairMultiple !== undefined ? 'multiple' :
+    opts.repairTerminal !== undefined ? 'terminal' : 'branch';
+  const repair = modes[0];
   if (opts.proofMonochrome && opts.proofWindow === undefined) throw Error('USAGE_ERROR');
   if (opts.proofWindow !== undefined) {
     plotBounds(opts.proofWindow);
@@ -296,7 +375,9 @@ export async function runEngineering(root: string, opts: ImportOptions) {
         report.original_unchanged !== true || !Array.isArray(report.sheets) || report.sheets.length < 1 ||
         (opts.repairBranch !== undefined) !== Object.hasOwn(report,'branch_repair') ||
         (opts.repairTerminal !== undefined) !== Object.hasOwn(report,'terminal_repair') ||
-        (repair !== undefined && (report.edits !== 1 || report.sheets.length !== 1 ||
+        (opts.repairMultiple !== undefined) !== Object.hasOwn(report,'multiple_repair') ||
+        (repair !== undefined && ((kind==='multiple' ? report.edits < 2 || report.edits > 8 : report.edits !== 1) ||
+          report.sheets.length !== 1 ||
           report.engineering_verified !== false)) ||
         editing !== (report.edits > 0) || await hash(input) !== digest || await hash(source) !== digest ||
         (net && (await hash(net) !== netHash || await hash(netPath) !== netHash)) ||

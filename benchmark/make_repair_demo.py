@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import runpy
 from pathlib import Path
 
 import ezdxf
@@ -135,14 +136,54 @@ def drawing(case):
     return doc
 
 
+def library(folder):
+    """Independently drawn at double scale, with different names and entity order."""
+    doc = ezdxf.new("R2018", units=4)
+    pin = doc.blocks.new("A01")
+    pin.add_circle((-24, 0), 3.4)
+    pin.add_circle((-24, 0), 10)
+    pin.add_line((0, 0), (-14, 0))
+    module = doc.blocks.new("A02")
+    module.add_line((-26, 8), (-26, -8))
+    module.add_line((-32, 8), (-32, -8))
+    module.add_lwpolyline([(-38, 14), (-16, 14), (-16, -14), (-38, -14)], close=True)
+    module.add_lwpolyline([(0, 0), (-12, 0), (-12, -4), (-16, -4)])
+    doc.modelspace().add_blockref("A01", (40, 40))
+    doc.modelspace().add_blockref("A02", (110, 40))
+    file = folder / "library.dxf"
+    doc.saveas(file)
+    labels = {
+        "family": "reference-A",
+        "sha256": hashlib.sha256(file.read_bytes()).hexdigest(),
+        "blocks": {"A01": "contact", "A02": "module"},
+    }
+    (folder / "labels.json").write_text(json.dumps(labels, indent=2), encoding="utf8")
+    builder = Path(__file__).with_name("build_equipment_catalog.py")
+    return runpy.run_path(str(builder))["compile_catalog"](file, labels)
+
+
 def generate(folder: Path):
     folder.mkdir(parents=True, exist_ok=False)
+    equipment = {
+        "family": "sheet-B",
+        "prototypes": library(folder),
+        "expected": {
+            **dict.fromkeys(["X01", "X06", "Y03", "Y04"], "contact"),
+            **dict.fromkeys(["X02", "X03", "X04", "X05", "Y01", "Y02"], "module"),
+        },
+    }
     for case in ("nominal", "branch", "terminal", "multiple", "short"):
         file = folder / (case + ".dxf")
         drawing(case).saveas(file)
         file.with_suffix(".json").write_text(
             json.dumps(reference(file), indent=2), encoding="utf8"
         )
+    (folder / "multiple-equipment.json").write_text(
+        json.dumps(
+            {**reference(folder / "multiple.dxf"), "equipment": equipment}, indent=2
+        ),
+        encoding="utf8",
+    )
 
 
 if __name__ == "__main__":

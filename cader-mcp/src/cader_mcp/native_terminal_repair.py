@@ -84,13 +84,34 @@ def plan_terminal(material, params, *, max_gap):
     if target not in missing:
         raise ValueError("missing pair does not name the open port")
     anchor = next(k for k in missing if k != target)
+    view = DeviceSpans(doc, wire_layers=params["wire_layers"], tolerance=before["tolerance"])
+    edit, gap = terminal_candidate(doc, view, before, anchor, target, tip, max_gap)
+    edits = [edit]
+    targets, _ = targets_for(doc, edits)
+    apply(targets, edits)
+    after = verify_connections(doc, **params)
+    if not after["passed"] or after["ports"] != before["ports"]:
+        raise ValueError("simulated terminal repair failed")
+    return dict(
+        edits=edits,
+        anchor=anchor,
+        terminal=target,
+        gap=gap,
+        max_gap=max_gap,
+        missed_pairs=1,
+        before=before,
+        simulated=after,
+    )
+
+
+def terminal_candidate(doc, view, before, anchor, target, tip, max_gap):
+    """Validate one isolated pin-to-pin extension against the entire untouched drawing."""
     if anchor.split(":", 1)[0] == target.split(":", 1)[0]:
         raise ValueError("expected distinct devices")
     component = next(n for n in before["networks"] if anchor in n["ports"])
     if component["ports"] != [anchor] or len(component["wires"]) != 1:
         raise ValueError("expected a single isolated conductor")
     tol = before["tolerance"]
-    view = DeviceSpans(doc, wire_layers=params["wire_layers"], tolerance=tol)
     handle = component["wires"][0]
     if view.blockers or handle not in view.lines or tip not in view.wires[handle]:
         raise ValueError("expected a single straight wire")
@@ -119,25 +140,9 @@ def plan_terminal(material, params, *, max_gap):
     ):
         raise ValueError("obstructed extension")
     _check_bodies(doc, tip, dest, tol)
-    edits = [
-        dict(
-            handle=handle,
-            expected=list(map(list, wire)),
-            endpoint={("start", "end")[side]: list(dest)},
-        )
-    ]
-    targets, _ = targets_for(doc, edits)
-    apply(targets, edits)
-    after = verify_connections(doc, **params)
-    if not after["passed"] or after["ports"] != before["ports"]:
-        raise ValueError("simulated terminal repair failed")
-    return dict(
-        edits=edits,
-        anchor=anchor,
-        terminal=target,
-        gap=extension.magnitude,
-        max_gap=max_gap,
-        missed_pairs=1,
-        before=before,
-        simulated=after,
+    edit = dict(
+        handle=handle,
+        expected=list(map(list, wire)),
+        endpoint={("start", "end")[side]: list(dest)},
     )
+    return edit, extension.magnitude

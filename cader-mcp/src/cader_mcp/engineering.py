@@ -126,6 +126,8 @@ def network_params(file, source_hash):
     params = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_unique_fields)
     if not isinstance(params, dict) or params.pop("sha256", None) != source_hash:
         raise ValueError("reference must bind this input")
+    if "equipment" in params and not isinstance(params["equipment"], dict):
+        raise ValueError("equipment reference must be an object")
     return params, hashlib.sha256(raw).hexdigest()
 
 
@@ -242,6 +244,7 @@ def build(
     network=None,
     repair_branch=None,
     repair_terminal=None,
+    repair_multiple=None,
     proof_window=None,
     proof_monochrome=False,
     page=None,
@@ -264,16 +267,18 @@ def build(
         or edits is not None
         or repair_branch is not None
         or repair_terminal is not None
+        or repair_multiple is not None
     ):
         raise ValueError("proof window requires an unedited DWG snapshot")
     if page is not None and (kind != "pdf" or type(page) is not int or page < 1):
         raise ValueError("invalid PDF page")
     if (edits or network) and kind not in ("dxf", "dwg"):
         raise ValueError("edit the verified DXF for inferred input")
-    if repair_branch is not None and repair_terminal is not None:
+    modes = dict(branch=repair_branch, terminal=repair_terminal, multiple=repair_multiple)
+    requested = [(key, limit) for key, limit in modes.items() if limit is not None]
+    if len(requested) > 1:
         raise ValueError("choose one repair mode")
-    repair_limit = repair_branch if repair_terminal is None else repair_terminal
-    repair_kind = "branch" if repair_terminal is None else "terminal"
+    repair_kind, repair_limit = requested[0] if requested else ("branch", None)
     proof_name = f"{repair_kind}-repair.json"
     if repair_limit is not None and (not network or edits is not None):
         raise ValueError("repair requires a network without edits")
@@ -344,11 +349,22 @@ def build(
             material = extract(source, folder)
         if repair_limit is not None:
             from .native_branch_repair import plan_branch
+            from .native_multiple_repair import plan_multiple
             from .native_terminal_repair import plan_terminal
 
             params, network_hash = network_params(network, expected)
-            planner = plan_branch if repair_kind == "branch" else plan_terminal
-            proof = planner(material, params, max_gap=repair_limit)
+            planner = dict(branch=plan_branch, terminal=plan_terminal, multiple=plan_multiple)
+            try:
+                proof = planner[repair_kind](material, params, max_gap=repair_limit)
+            except ValueError:
+                if repair_kind == "multiple" and digest(network) == network_hash:
+                    import ezdxf
+
+                    from .native_connections import verify_connections
+
+                    diagnostic = verify_connections(ezdxf.readfile(material), **params)
+                    write(folder / "network-diagnostic.json", diagnostic)
+                raise
             if digest(network) != network_hash:
                 raise ValueError("changed network")
             proof.update(sha256=expected, network_sha256=network_hash)
@@ -425,6 +441,7 @@ def main():
     parser.add_argument("--network", action="store_true")
     parser.add_argument("--repair-branch", type=float)
     parser.add_argument("--repair-terminal", type=float)
+    parser.add_argument("--repair-multiple", type=float)
     parser.add_argument("--proof-window")
     parser.add_argument("--proof-monochrome", action="store_true")
     parser.add_argument("--small-text", action="store_true")
@@ -459,6 +476,7 @@ def main():
             network=network,
             repair_branch=args.repair_branch,
             repair_terminal=args.repair_terminal,
+            repair_multiple=args.repair_multiple,
             proof_window=args.proof_window,
             proof_monochrome=args.proof_monochrome,
             small_text=args.small_text,

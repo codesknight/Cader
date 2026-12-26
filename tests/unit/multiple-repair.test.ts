@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const {checkEndpointRepair,runEngineering}=await import(pathToFileURL(resolve('packages/profile/dist/engineering.js')).href);
+const sha=(data:string)=>createHash('sha256').update(data).digest('hex');
+
+test('whole-drawing corrections require a separate authorized request for one repair mode', async()=>{
+  const opts={input:'test.dxf',authorizeWrite:true,network:'net.json',repairMultiple:7};
+  for(const change of [{repairTerminal:1},{repairBranch:2},{edits:'e.json'},{network:undefined},
+    {input:'test.dwg',proofWindow:'0,0,420,297'},{input:'test.png'},
+    ...[0,NaN,Infinity,-1,true,'1'].map(repairMultiple=>({repairMultiple}))]){
+    await assert.rejects(runEngineering('.',{...opts,...change}),/USAGE_ERROR/);
+  }
+  await assert.rejects(runEngineering('.',{...opts,authorizeWrite:false}),/WRITE_DENIED/);
+});
+
+test('every endpoint must match its design group, pre-edit fault and exact inverse',async()=>{
+  const base=resolve('.cader/tests');
+  await mkdir(base,{recursive:true});
+  const dir=await mkdtemp(join(base,'multiple-'));
+  const folder=join(dir,'sheet-1');
+  try{
+    await mkdir(folder);
+    const source='f'.repeat(64);
+    const expected_nets=[['A:p','B:p'],['C:p','D:p']];
+    const design=JSON.stringify({sha256:source,expected_nets});
+    await writeFile(join(dir,'network.json'),design);
+    const ports={'A:p':[0,0,0],'B:p':[10,0,0],'C:p':[0,8,0],'D:p':[10,8,0]};
+    const handles={A:'1',B:'2',C:'3',D:'4'};
+    const edits=[0,8].map((y,i)=>({handle:String(i+5),expected:[[0,y,0],[9,y,0]],endpoint:{end:[10,y,0]}}));
+    const undo=edits.map(e=>({handle:e.handle,expected:[e.expected[0],e.endpoint.end],
+      endpoint:{end:e.expected[1]}}));
+    const before={
+      ports,reference_handles:handles,reference_attribute:'REF',passed:false,false_pair_count:0,
+      missed_pair_count:2,fault_groups:expected_nets.map((p,net)=>({code:'split_net',net,
+        groups:p.map(v=>[v]),unknown:[]})),
+      issues:edits.flatMap((e,i)=>[{code:'open_wire_end',point:e.expected[1]},
+        {code:'open_port',port:expected_nets[i]![1]}]),
+      networks:edits.map((e,i)=>({wires:[e.handle],ports:[expected_nets[i]![0]]})),
+    };
+    const simulated={ports,reference_handles:handles,passed:true,issues:[],fault_groups:[],
+      false_pair_count:0,missed_pair_count:0,networks:edits.map((e,i)=>({wires:[e.handle],
+        ports:expected_nets[i]}))};
+    const resolutions=edits.map((e,net)=>({kind:'terminal',handle:e.handle,net,
+      anchor:expected_nets[net]![0],terminal:expected_nets[net]![1],gap:1}));
+    const proof={edits,resolutions,before,simulated,sha256:source,network_sha256:sha(design),
+      missed_pairs:2,max_gap:2,gap:1};
+    await writeFile(join(folder,'model.json'),JSON.stringify({verification:{network:simulated}}));
+    await writeFile(join(folder,'rollback.json'),JSON.stringify({edits:undo}));
+    async function verify(candidate:unknown) {
+      const body=JSON.stringify(candidate);
+      await writeFile(join(folder,'multiple-repair.json'),body);
+      return checkEndpointRepair(folder,{sha256:sha(body),gap:1,missed_pairs:2},
+        source,sha(design),2,'multiple');
+    }
+    assert.deepEqual((await verify(proof)).edits,edits);
+    for(const change of [{resolutions:[resolutions[0],resolutions[0]]},
+      {resolutions:[resolutions[0],{...resolutions[1],terminal:'B:p'}]},
+      {before:{...before,issues:before.issues.slice(1)}},
+      {edits:[edits[0],edits[0]]},{edits:[edits[0]]},
+      {before:{...before,equipment:{C:{category:'different'}}}}]){
+      await assert.rejects(verify({...proof,...change}));
+    }
+    await writeFile(join(folder,'rollback.json'),JSON.stringify({edits:undo.slice(1)}));
+    await assert.rejects(verify(proof));
+    await writeFile(join(folder,'rollback.json'),JSON.stringify({edits:undo}));
+    await writeFile(join(dir,'network.json'),design+' ');
+    await assert.rejects(verify(proof));
+  }finally{await rm(dir,{recursive:true,force:true});}
+});

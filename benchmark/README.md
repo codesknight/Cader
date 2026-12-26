@@ -22,10 +22,21 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 | nominal | 17 对接通，0 对误接 | 下部两条导线内部相交，保持两网分离 |
 | branch | X03 少 5 对 | 直线末端向上延伸 6 mm 至干线，圆点不能代替接触 |
 | terminal | Y02 少 1 对 | 反向轻量多段线起点向右延伸 6 mm 至端子 |
-| multiple | 少 6 对 | 两种自动模式都应拒绝 |
-| short | 多 4 对 | 水平线在交点断成两段造成误接，两种模式都应拒绝 |
+| multiple | 少 6 对 | 两种单故障模式拒绝。多故障模式应同时恢复两处断线 |
+| short | 多 4 对 | 水平线在交点断成两段造成误接，三种模式均应拒绝 |
 
-这里的上限 7 仅为测试参数。每次修复都应只改一个端点。对照 [CLI 手册](../docs/cli/README.zh-CN.md) 复开和撤销，DWG 另存后应独立核对网表及输入摘要。图纸只用于验证限定接线规则，不能用于施工。
+这里的上限 7 仅为测试参数。每处修复只改一个端点。对照 [CLI 手册](../docs/cli/README.zh-CN.md) 复开和撤销，DWG 另存后应独立核对网表及输入摘要。图纸只用于验证限定接线规则，不能用于施工。
+
+### 独立符号库和多故障模式
+
+生成器还会按两倍比例单独绘制符号库 `library.dxf`，用不同块名、不同图元顺序提供两个类别。将标注清单 `labels.json` 的 `family`、`sha256` 和 `blocks` 分别设为来源工程族、原始库的 SHA-256 及块名到类别的映射。下面的命令冻结参考轮廓，只创建新文件。
+
+```powershell
+uv run --project cader-mcp --locked --group corpus python benchmark/build_equipment_catalog.py "$d/library.dxf" "$d/labels.json" "$d/catalog.json"
+pnpm cader drawing --input "$d/multiple.dxf" --network "$d/multiple-equipment.json" --repair-multiple 7 --permissions workspace-write
+```
+
+`multiple-equipment.json` 已包含相同的 `equipment.prototypes` 数组。用其他工程测试时需替换目标资料族、位号和类别表、端口表、网表及相应摘要，保留独立来源记录。试验中双故障从 11/17 恢复为 17/17。原型冲突、类别错误、同源证据或任何未解决的断线都会阻止整批修复。
 
 ### 实机校样差分
 

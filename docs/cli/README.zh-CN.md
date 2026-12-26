@@ -89,6 +89,24 @@ pnpm live-smoke --engineering "sheet.png" --authorize-write --small-text
 
 下节 `--network` 的 JSON 可增加 `"reference_attribute":"REFDES"`，用位号组成端口名，如 `"R1:p"`。属性标签匹配忽略大小写，每个受检 INSERT 需有唯一的同名属性，位号非空、唯一并与预期精确匹配。字段或歧义会阻止通过。省略时按句柄匹配。
 
+## P3.42 (2026-12-26) · 跨工程设备核对和多故障修复
+
+先用独立的设计网表检查原生 DXF 或 DWG。网表必须绑定本次输入摘要。电气参考中的 `expected_nets` 给出应当相通的各组端口。不可用待检图纸推断出的接线自证正确。可用 [自建样图和符号库](../../benchmark/README.md) 复现。
+
+```powershell
+uv run --project cader-mcp --locked --group corpus python benchmark/make_repair_demo.py .cader/runs/dual-new
+$d = ".cader/runs/dual-new"
+pnpm cader drawing --input "$d/multiple.dxf" --network "$d/multiple-equipment.json" --permissions workspace-write
+pnpm cader drawing --input "$d/multiple.dxf" --network "$d/multiple-equipment.json" --repair-multiple 7 --permissions workspace-write
+pnpm live-smoke --engineering "faults.dwg" --authorize-write --network faults.json --repair-multiple 7
+```
+
+第一条绘图命令预期退出 1，复核 `runDirectory/sheet-1/network-failure.json`。其中 `issues` 给出具体问题。`fault_groups` 按完整网络分组，`net` 与 `nets` 的序号从 0 开始，对应 `expected_nets`。`split_net` 表示需要接通的端口仍然分离，`merged_nets` 表示不同网络被接通，`unresolved_net` 含无法判定的端口。一个故障可能造成多对连接缺失。
+
+第二条命令允许在新副本整批修复 2 至 8 个不同网络的单处断线，可组合垂直分支和两端子直连。每个断口的延伸上限为指定图纸单位数与现有线长四分之一中的较小值。只允许完整的单层具名网表。与其他修复模式、`--edits` 和 `--proof-window` 互斥。不能消除全部问题、误接、交叉延伸、同网多处断线或证据不足时整批拒绝。若已完成诊断，可检查运行目录的 `network-diagnostic.json`。成功时 `sheet-1/multiple-repair.json` 保留改前、各项决策、编辑和模拟结果，`gap` 为最大位移。复开后核对整图。使用对应版本的 `rollback.json` 整批撤销，DWG 使用 `sheet-1/dwg-save/rollback.json`。实机异常先对账。
+
+可在网表 JSON 中加入 `equipment`，提供目标工程族 `family`、位号到预期类别的完整映射 `expected` 和来自其他资料族的轮廓清单 `prototypes`。每个原型含 `family`、`category` 和 `outline`。用独立复核的符号库和分类制作清单，方法见上述样图。相同工程族不计入支持。程序依赖提供者如实划分来源，不能自动证明两份资料独立。实例轮廓未匹配、仅定义匹配（`definition_only`）、冲突及类别不符均阻止验收和修复。成功时见 `sheet-1/model.json` 的 `verification.network.equipment`。省略此字段不核验设备类别。类别匹配不能证明型号、接线要求或整图工程合格。
+
 ## P3.40 (2026-12-26) · 为指定 DWG 窗口出 A3 校样
 
 在 Windows AutoCAD 2026 和 corpus 环境中，按世界坐标输入模型空间左下角和右上角。先检查原生数据库和可选网表，再用相同摘要的新工作副本打印。示例使用自建 A3 样图的窗口。
