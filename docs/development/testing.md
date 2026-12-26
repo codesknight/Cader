@@ -1733,3 +1733,9 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - `.cader/corpus-env/Scripts/python.exe -m pytest -q cader-mcp/tests/test_native_spans.py cader-mcp/tests/test_native_connections.py cader-mcp/tests/test_native_netcheck.py` 80 项通过，含 22 项新增测试。独立网表为合成夹具，覆盖误接、漏接、共用端点、歧义及逆操作。
 - 本机 `.cader/runs/p331-20261226/` 使用上述 corpus Python 依次运行 cohort.py、extra.py、identify.py、final.py、final-summary.py，另用 audit.py 独立回读上一轮 checked 副本。最终 19/22 恢复，19 次局部接触一致且回滚可复开。未调用外部模型、OCR、实际 CAD 或完整 DSH app。[样本口径与证据](2026-12-26-p331.md)。
 - [90c4c49 的 CI](https://github.com/codesknight/Cader/actions/runs/51916735340) 五项通过。`node docs/development/atlas/build.mjs --verify` 核实 35 阶段、247 项指标、308 条手册链接，无缺失或警告。`node .cader/runs/p331-20261226/check-ui.mjs` 使用隔离无头 Chrome，36 项通过，含 P3.31 入口和 5 项新增指标。
+
+### 2026-12-26 · P3.32 [#32](https://github.com/codesknight/Cader/issues/32) 设备类别
+
+- Node 24.9.0、pnpm 11.28.5 执行 `pnpm typecheck` 及 `pnpm test` 通过，2,420 项。执行 `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 通过，421 文件。`uv run --project cader-mcp pytest -q cader-mcp/tests` 2,833 通过。
+- `.cader/corpus-env/Scripts/python.exe -m pytest -q cader-mcp/tests/test_native_equipment.py cader-mcp/tests/test_native_spans.py cader-mcp/tests/test_native_netcheck.py cader-mcp/tests/test_native_connections.py` 89 通过。CI 的 corpus 任务加入合成设备测试。
+- 用上述 corpus Python 在仓库根执行 `.cader/runs/p332-20261226/` 下 inventory.py、resume.py、collect2.py、eval3.py、freeze.py。原始记录、已冻结输出及摘要仅在本机。[评估范围与结果](atlas/06-engineering.md)。

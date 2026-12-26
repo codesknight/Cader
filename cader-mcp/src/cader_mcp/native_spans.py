@@ -30,7 +30,12 @@ def _symbol_key(entities):
         if kind == "LINE":
             vertices = [entity.dxf.start, entity.dxf.end]
         else:
-            vertices = make_path(entity).approximate(segments=8)
+            try:
+                vertices = make_path(entity).approximate(segments=8)
+            except (ValueError, ArithmeticError):
+                # A zero-chord bulge can leave ezdxf without a valid major axis.
+                # Reject this entire prototype, not the rest of the drawing.
+                return None
         previous = None
         for vertex in vertices:
             if not all(map(math.isfinite, vertex)):

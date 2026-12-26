@@ -1,6 +1,6 @@
 # Cader 工程图纸研发工作档案
 
-2026-12-22 至 2026-12-26 · P0 至 P3.31 · [归档工作项 #57](https://github.com/codesknight/Cader/issues/57) · [开发总账](../README.md) · [后续研发路线](../roadmap.md)
+2026-12-22 至 2026-12-26 · P0 至 P3.32 · [归档工作项 #57](https://github.com/codesknight/Cader/issues/57) · [开发总账](../README.md) · [后续研发路线](../roadmap.md)
 
 这份档案从第一次盘点工程图纸开始，按实际执行结果记录每轮方法、数量变化、原件和结果位置。报告采用历史实测数据。归档时没有重新训练、调用收费模型、打开 CAD 或覆盖旧图。
 
