@@ -241,7 +241,42 @@ def _trace_chains(owners, links, spans, blocked):
             previous, current = current, nxt
 
 
-def _conflicts(faults, ports, truth, touches, joints):
+def _trace_forks(owners, wires, links, spans, blocked, forks):
+    """Report a single three-way meeting only when every leg has a unique net witness."""
+    for center, starts in forks:
+        arms = []
+        seen = set()
+        for current in starts:
+            previous, at = None, center
+            route, via = [], []
+            while current not in seen and current not in blocked:
+                seen.add(current)
+                path = wires[current]
+                if at not in (path[0], path[-1]) or path[0] == path[-1]:
+                    break
+                far = path[-1] if at == path[0] else path[0]
+                route.append(current)
+                edges = links[current]
+                contacts = spans[current]
+                if len(edges) + len(contacts) != (1 if previous is None else 2):
+                    break
+                if contacts:
+                    if len(contacts) == 1 and list(far) == contacts[0]["point"]:
+                        arms.append(dict(wires=route, via=via, contact=contacts[0]))
+                    break
+                onward = [(p, h) for p, h in edges if h != previous]
+                if len(onward) != 1 or onward[0][0] != far:
+                    break
+                via.append(list(far))
+                previous, current, at = current, onward[0][1], far
+        if len({a["contact"]["net"] for a in arms}) == 3:
+            arms.sort(key=lambda a: a["contact"]["net"])
+            owners[starts[0]]["contact_evidence"].append(
+                dict(kind="fork", point=list(center), arms=arms)
+            )
+
+
+def _conflicts(faults, ports, truth, touches, joints, wires):
     """Local witnesses only. Never infer a deletion or count paths as physical shorts."""
     merged = [f for f in faults if f["code"] == "merged_nets"]
     if not merged:
@@ -262,6 +297,8 @@ def _conflicts(faults, ports, truth, touches, joints):
     spans = defaultdict(list)
     links = defaultdict(list)
     blocked = set()
+    forks = []
+    fork_wires = set()
     for at in sorted(joints, key=tuple):
         hits = sorted(touches[at])
         if len(hits) < 2 or hits[0] not in owners:
@@ -272,7 +309,14 @@ def _conflicts(faults, ports, truth, touches, joints):
             a, b = anonymous
             links[a].append((at, b))
             links[b].append((at, a))
-        elif len(nets) != 1 or any(len(direct[h]) > 1 for h in hits):
+        elif len(anonymous) == len(hits) == 3:
+            # Mark multi-fork links ambiguous at both ends.
+            blocked.update(fork_wires.intersection(anonymous))
+            fork_wires.update(anonymous)
+            forks.append((at, anonymous))
+        elif len(hits) != 2 or len(nets) != 1 or any(len(direct[h]) > 1 for h in hits):
+            # A branch meeting an anchored wire and another anonymous run at
+            # once can hide a doubled-back segment. Do not truncate the path.
             blocked.update(anonymous)
         if len(nets) > 1:
             owners[hits[0]]["contact_evidence"].append(
@@ -283,9 +327,10 @@ def _conflicts(faults, ports, truth, touches, joints):
                 if not direct[h]:
                     spans[h].append(dict(point=list(at), net=nets[0]))
     for h, ends in sorted(spans.items()):
-        if len({e["net"] for e in ends}) > 1:
+        if h not in blocked and len({e["net"] for e in ends}) > 1:
             owners[h]["contact_evidence"].append(dict(kind="bridge", handle=h, contacts=ends))
-    _trace_chains(owners, links, spans, blocked)
+    _trace_forks(owners, wires, links, spans, blocked, forks)
+    _trace_chains(owners, links, spans, blocked | fork_wires)
 
 
 def verify_connections(
@@ -393,7 +438,7 @@ def verify_connections(
     missed, missed_pairs = _disagreements(expected_nets, actual)
     false, false_pairs = _disagreements(nets, truth)
     faults = _fault_groups(expected_nets, actual, networks, truth)
-    _conflicts(faults, ports, truth, touches, endpoints | dots)
+    _conflicts(faults, ports, truth, touches, endpoints | dots, wires)
     return dict(
         scope="dxf-modelspace-explicit-ports",
         tolerance=tolerance,

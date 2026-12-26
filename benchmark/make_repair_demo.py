@@ -46,6 +46,7 @@ def drawing(case):
         "joint",
         "mixed",
         "chains",
+        "fork",
         "three-arm",
     ):
         raise ValueError("unknown fixture")
@@ -121,9 +122,9 @@ def drawing(case):
     line((54, 211), (366, 211), "WIRE")
     for j, x in enumerate((108, 176, 244, 312), 2):
         place("MODULE", f"X{j:02}", (x, 169), 90, (x - 5, 142))
-        open_here = (j == 3 and case in ("branch", "multiple", "mixed", "chains")) or (
-            case == "same-net" and j in (3, 4)
-        )
+        open_here = (
+            j == 3 and case in ("branch", "multiple", "mixed", "chains", "fork")
+        ) or (case == "same-net" and j in (3, 4))
         line((x, 169), (x, 205 if open_here else 211), "WIRE")
         # This is a printed marker. Connectivity still requires actual conductor contact.
         ms.add_circle((x, 211), 1.3, dxfattribs={"layer": "NODE"})
@@ -178,6 +179,15 @@ def drawing(case):
         ms.add_lwpolyline(
             [(366, 93), (279, 93), (279, 86), (210, 86)], dxfattribs={"layer": "WIRE"}
         )
+    elif case == "fork":
+        line((54, 93), end, "WIRE")
+        line((80, 93), (80, 211), "WIRE")
+        center = (135, 151)
+        for dest in [(135, 211), (135, 93), (200, 151)]:
+            line(center, dest, "WIRE")
+        line((200, 151), (200, 100), "WIRE")
+        line((200, 100), (210, 100), "WIRE")
+        ms.add_circle(center, 1.3, dxfattribs={"layer": "NODE"})
     elif case == "short":
         line((54, 93), (210, 93), "WIRE")
         line((210, 93), end, "WIRE")
@@ -189,6 +199,7 @@ def drawing(case):
             "three-arm": "THREE OPEN LEADS",
             "mixed": "CHECK BOTH BRIDGES",
             "chains": "CHECK BOTH CHAINS",
+            "fork": "CHECK THREE NETS",
         }.get(case, "CROSSING WITHOUT JUNCTION"),
         23,
         54,
@@ -251,6 +262,7 @@ def generate(folder: Path):
         "joint",
         "mixed",
         "chains",
+        "fork",
         "three-arm",
     ):
         file = folder / (case + ".dxf")

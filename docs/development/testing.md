@@ -1876,3 +1876,13 @@ P3.45 追加实机 `pnpm live-smoke --engineering` 带 `--authorize-write` 在�
 ### P3.49 · 两种依赖环境
 
 首次 [CI](https://github.com/codesknight/Cader/actions/runs/51989573714) Python 失败，保留结果。隔离 uv 缓存缺少 Ruff，默认缓存沙箱写入被拒。使用原生缓存与新 UV_PROJECT_ENVIRONMENT 运行 `uv sync --project cader-mcp --locked`，确认无 ezdxf 后 `uv run --project cader-mcp pytest -q cader-mcp/tests` 725 通过、353 跳过。另 `uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_projection.py` 28 项全过。含 CAD 库的原环境全量 3,140 项通过，Ruff 检查与格式、Python MCP smoke、`pnpm typecheck`、`pnpm test` 2,430 项通过。
+
+## 2026-12-27 · P3.50 · #32
+
+- `uv run --project cader-mcp --locked --group corpus python benchmark/eagle_audit.py` 分别使用 `--walrus` 和 `--sparkfun` 核对旧十图 2 至 5 处、新四图 2 至 6 处的 `--all` 报告。检查输入损坏摘要、网络数、去重和组合总数。另复核十图 2 至 4 处 `--sample 5` 的 150 条记录。核对器不重做求解，求解器在运行时断言编辑集及原始字节完全相同。
+- `pnpm cader --help` 通过。按手册用新建 fork.dxf 和配套网表执行 `pnpm cader drawing --input <副本> --network <网表> --repair-multiple 7 --permissions workspace-write`，预期退出 1。用 `pnpm live-smoke --engineering <输入> --authorize-write` 对自建图 `--save-dwg`，真实 DWG 用 `--proof-window 0,0,420,297 --proof-monochrome` 打印。按复制件摘要重绑网表，实机多故障模式亦退出 1。分叉 (135,151) 分别经 1、1、3 根导线至三个网络，漏 5 对、多 24 对，输入摘要未变，无修改产物。最终核验器按真实校样的复开 DXF 对比 chains 与 fork 全部诊断分组、问题与数量，保持一致。
+- 真实几何试验使用私有 `forkstress.py`、`forkstress2.py` 前后回放，人工布置三个端口，按原向、逆序、旋转缩放平移、三端同网、第二臂开断、两端同网六个条件检查。独立筛选 `forkcross2.py` 使用端点与其他线段间的面积和夹角计算距离，并检查新增点重合。原图和开断版均无额外触点的 11,712 个片段，70,272 个条件通过，其中 154 个未中分。额外触点组内 2,364 个开断变体未达到孤立路径的预期，保留为限制。原始 7,128 个多段片段复跑六变体共 42,768 项通过。
+- `pnpm typecheck`、`pnpm test` 2,430、`pnpm smoke` 通过。分叉专项 27 项、核对及配套输入专项 12 项通过。最终 `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、8 个相关 benchmark 脚本 Ruff、`uv run --project cader-mcp pytest -q cader-mcp/tests` 3,154 项、Python MCP smoke 均通过。无真实模型调用。
+- 证据位于 `.cader/runs/p347-20261227/` 下的 `old2to5.log`、`new2to6.log`、`local50.log`、`forkcross2.log`、`fork/log.txt`、`fork/readback-final.log` 及 `fork/final-*.log`。
+
+- `node docs/development/atlas/build.mjs --verify` 核验 54 阶段、351 项指标，缺失与告警 0，离线交互 36 项通过。

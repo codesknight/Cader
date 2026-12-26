@@ -89,7 +89,7 @@ pnpm live-smoke --engineering "sheet.png" --authorize-write --small-text
 
 下节 `--network` 的 JSON 可增加 `"reference_attribute":"REFDES"`，用位号组成端口名，如 `"R1:p"`。属性标签匹配忽略大小写，每个受检 INSERT 需有唯一的同名属性，位号非空、唯一并与预期精确匹配。字段或歧义会阻止通过。省略时按句柄匹配。
 
-## P3.47 (2026-12-27) · 跨工程设备核对和多故障修复
+## P3.50 (2026-12-27) · 跨工程设备核对和多故障修复
 
 先用独立的设计网表检查原生 DXF 或 DWG。网表必须绑定本次输入摘要。电气参考中的 `expected_nets` 给出应当相通的各组端口。不可用待检图纸推断出的接线自证正确。可用 [自建样图和符号库](../../benchmark/README.md) 复现。
 
@@ -103,12 +103,13 @@ pnpm cader drawing --input "$d/joint.dxf" --network "$d/joint.json" --repair-mul
 pnpm cader drawing --input "$d/three-arm.dxf" --network "$d/three-arm.json" --repair-multiple 7 --permissions workspace-write
 pnpm cader drawing --input "$d/mixed.dxf" --network "$d/mixed.json" --repair-multiple 7 --permissions workspace-write
 pnpm cader drawing --input "$d/chains.dxf" --network "$d/chains.json" --repair-multiple 7 --permissions workspace-write
+pnpm cader drawing --input "$d/fork.dxf" --network "$d/fork.json" --repair-multiple 7 --permissions workspace-write
 pnpm live-smoke --engineering "faults.dwg" --authorize-write --network faults.json --repair-multiple 7
 ```
 
 第一条绘图命令预期退出 1，复核 `runDirectory/sheet-1/network-failure.json`。其中 `issues` 给出具体问题。`fault_groups` 按完整网络分组，`net` 与 `nets` 的序号从 0 开始，对应 `expected_nets`。`split_net` 表示需要接通的端口仍然分离，`merged_nets` 表示不同网络被接通，`unresolved_net` 含无法判定的端口。一个故障可能造成多对连接缺失。
 
-`--repair-multiple` 允许在新副本整批延伸 2 至 8 个独立端点，按全图编辑数计。同网分支可垂直接回同一条完好干线。还支持 `joint` 样图中的三端口网络。两条来自不同设备的孤立直线须能沿不同的水平或垂直方向无阻挡地接回第三个设备的唯一空闲引脚，且 `junctions` 中有重合的接点。`three-arm` 示例中，三条直线各自连接一台独立设备，沿三个不同方向接回同一个无引脚接点。网表必须声明该点，模型空间须有唯一可见的同心圆标记，半径大于容差且小于最短缺口。回执中的 `junction` 会记录圆的句柄和接点坐标。三处均通过核验后才恢复 19 对连接。可同时修复其他网络的两端子直连。`same-net` 示例用两次编辑补回 9 对连接。每个断口的延伸上限为指定图纸单位数与现有线长四分之一中的较小值。只允许完整的单层具名网表。与其他修复模式、`--edits` 和 `--proof-window` 互斥。不能消除全部问题、误接、交叉延伸、链式修复、同网干线不唯一或证据不足时整批拒绝。若已完成诊断，可检查运行目录的 `network-diagnostic.json`。`mixed` 示例应退出 1 且不生成修改图。`merged_nets` 中的 `split_members` 列出同时存在断线的网络，`contact_evidence` 按直接端口证据记录单根导线冲突（`wire`）、跨网接触点（`contact`）和连接不同网络的桥线（`bridge`）。`chains` 示例应退出 1。它包含两条分别经过 2 根和 3 根无直接端口标识导线的跨网路径。`chain` 中的 `wires` 按遍历顺序列出句柄，`contacts` 标明两端接触点及对应的网络序号，`via` 记录中间接点。无标记的内部交叉不建立连接。分叉、环路或缺少端口依据时可能无法给出唯一路径。不能按列表长度推断真实故障数或自动删线。成功时 `sheet-1/multiple-repair.json` 保留改前、各项决策、编辑和模拟结果，`gap` 为最大位移。复开后核对整图。使用对应版本的 `rollback.json` 整批撤销，DWG 使用 `sheet-1/dwg-save/rollback.json`。实机异常先对账。
+`--repair-multiple` 允许在新副本整批延伸 2 至 8 个独立端点，按全图编辑数计。同网分支可垂直接回同一条完好干线。还支持 `joint` 样图中的三端口网络。两条来自不同设备的孤立直线须能沿不同的水平或垂直方向无阻挡地接回第三个设备的唯一空闲引脚，且 `junctions` 中有重合的接点。`three-arm` 示例中，三条直线各自连接一台独立设备，沿三个不同方向接回同一个无引脚接点。网表必须声明该点，模型空间须有唯一可见的同心圆标记，半径大于容差且小于最短缺口。回执中的 `junction` 会记录圆的句柄和接点坐标。三处均通过核验后才恢复 19 对连接。可同时修复其他网络的两端子直连。`same-net` 示例用两次编辑补回 9 对连接。每个断口的延伸上限为指定图纸单位数与现有线长四分之一中的较小值。只允许完整的单层具名网表。与其他修复模式、`--edits` 和 `--proof-window` 互斥。不能消除全部问题、误接、交叉延伸、链式修复、同网干线不唯一或证据不足时整批拒绝。若已完成诊断，可检查运行目录的 `network-diagnostic.json`。`mixed` 示例应退出 1 且不生成修改图。`merged_nets` 中的 `split_members` 列出同时存在断线的网络，`contact_evidence` 按直接端口证据记录单根导线冲突（`wire`）、跨网接触点（`contact`）和连接不同网络的桥线（`bridge`）。`chains` 示例应退出 1。它包含两条分别经过 2 根和 3 根无直接端口标识导线的跨网路径。`chain` 中的 `wires` 按遍历顺序列出句柄，`contacts` 标明两端接触点及对应的网络序号，`via` 记录中间接点。无标记的内部交叉不建立连接。`fork` 示例应退出 1，报告独立桥线、三网分叉与断线。仅当三条支路从同一 `point` 沿导线端点分别连至三个不同的已知网络时生成 `fork`。每个 `arms` 条目按从中心向外的顺序列出 `wires`、`via` 和唯一的终点 `contact`。悬空、中途搭接、再次分叉、环路或缺少端口依据时可能无法给出此证据。不能按列表长度推断真实故障数或自动删线。成功时 `sheet-1/multiple-repair.json` 保留改前、各项决策、编辑和模拟结果，`gap` 为最大位移。复开后核对整图。使用对应版本的 `rollback.json` 整批撤销，DWG 使用 `sheet-1/dwg-save/rollback.json`。实机异常先对账。
 
 可在网表 JSON 中加入 `equipment`，提供目标工程族 `family`、位号到预期类别的完整映射 `expected` 和来自其他资料族的轮廓清单 `prototypes`。每个原型含 `family`、`category` 和 `outline`。用独立复核的符号库和分类制作清单，方法见上述样图。相同工程族不计入支持。程序依赖提供者如实划分来源，不能自动证明两份资料独立。实例轮廓未匹配、仅定义匹配（`definition_only`）、冲突及类别不符均阻止验收和修复。成功时见 `sheet-1/model.json` 的 `verification.network.equipment`。省略此字段不核验设备类别。类别匹配不能证明型号、接线要求或整图工程合格。
 

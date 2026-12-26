@@ -70,3 +70,52 @@ def test_campaign_sample_never_selects_two_ends_of_one_wire(fixture_api):
     subset = list(campaign.cases(options, 3, 4))
     assert len(set(subset)) == 4 and set(subset) <= set(groups)
     assert list(campaign.cases(options, 3, 4)) == subset
+
+
+def test_exhaustive_population_checks_damage_and_distinct_wires(fixture_api):
+    audit = importlib.import_module("eagle_audit")
+    sheet = audit.sheet
+    data = b"""<eagle><drawing><schematic><sheets><sheet><nets><net><segment>
+<wire x1="0" y1="0" x2="4" y2="0" layer="91"/>
+<wire x1="4" y1="0" x2="4" y2="4" layer="91"/>
+<wire x1="4" y1="4" x2="0" y2="4" layer="91"/>
+</segment></net></nets></sheet></sheets></schematic></drawing></eagle>"""
+    options = {
+        "N": [(0, ("x1", "0", "1")), (0, ("x2", "4", "3")), (1, ("y1", "0", "1"))],
+        "M": [(2, ("x1", "4", "3"))],
+    }
+    pop = audit.Population(data, options)
+
+    def trial(group):
+        edits = {i: edit for _, i, edit in group}
+        return dict(
+            input_sha256=sheet.sha(sheet.patch(data, edits)),
+            changes=[(i, e[0]) for i, e in edits.items()],
+            nets=len({n for n, _, _ in group}),
+            status="recovered",
+            missing=1,
+        )
+
+    def cases(sample=None):
+        return [trial(g) for g in audit.eagle_campaign.cases(options, 2, sample)]
+
+    rows = cases()
+    assert pop.counts[2:4] == [5, 2]
+    result = audit.check_group(pop, 2, None, rows)
+    assert result["tested"] == 5 and result["by_nets"][1]["recovered"] == 2
+    assert audit.check_group(pop, 2, 2, cases(2))["tested"] == 2
+    with pytest.raises(ValueError, match="different sample"):
+        audit.check_group(pop, 2, 2, [r for r in rows if r not in cases(2)][:2])
+    with pytest.raises(ValueError, match="duplicate case"):
+        audit.check_group(pop, 2, None, rows[:-1] + rows[:1])
+    with pytest.raises(ValueError, match="incomplete"):
+        audit.check_group(pop, 2, None, rows[:-1])
+    for change in [
+        dict(nets=5),
+        dict(input_sha256="0" * 64),
+        dict(status="wrong"),
+        dict(status="refused"),
+        dict(changes=[(0, "x1"), (0, "x2")]),
+    ]:
+        with pytest.raises(ValueError):
+            audit.check_group(pop, 2, None, [{**rows[0], **change}, *rows[1:]])

@@ -6,7 +6,7 @@
 
 ## 可编辑的接线纠错样图
 
-[生成器](make_repair_demo.py) 在新目录生成 10 组自建 A3 样图。每组含 DXF 和绑定该文件的 JSON 网表。三组端口来自事先定义的接线要求。无需客户资料或付费模型，已有目录会被拒绝。
+[生成器](make_repair_demo.py) 在新目录生成 11 组自建 A3 样图。每组含 DXF 和绑定该文件的 JSON 网表。三组端口来自事先定义的接线要求。无需客户资料或付费模型，已有目录会被拒绝。
 
 ```powershell
 uv run --project cader-mcp --locked --group corpus python benchmark/make_repair_demo.py .cader/runs/demo-new
@@ -26,6 +26,7 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 | same-net | 少 9 对 | 同网三组端口由两条分支分别接回同一干线，去重后恢复 17/17 |
 | joint | 少 3 对 | 两条独立直线回到有接点标记的第三个引脚，恢复 19/19 |
 | three-arm | 少 3 对 | 三端口各自带一条直线，接点无引脚，沿三个方向回接至显式圆心，恢复 19/19 |
+| fork | 少 5 对，多 24 对 | 三网分叉、并行桥线和端点脱离同时存在，按支路核对路径并拒绝写图 |
 | chains | 少 6 对，多 7 对 | 两条跨网路径各含 2 和 3 根导线，核对路径次序，拒绝写入 |
 | mixed | 少 6 对，多 7 对 | 两条桥线和一处误接触点，拒绝整批修复 |
 | short | 多 4 对 | 水平线在交点断成两段造成误接，三种模式均应拒绝 |
@@ -44,6 +45,7 @@ pnpm cader drawing --input "$d/joint.dxf" --network "$d/joint.json" --repair-mul
 pnpm cader drawing --input "$d/three-arm.dxf" --network "$d/three-arm.json" --repair-multiple 7 --permissions workspace-write
 pnpm cader drawing --input "$d/mixed.dxf" --network "$d/mixed.json" --repair-multiple 7 --permissions workspace-write
 pnpm cader drawing --input "$d/chains.dxf" --network "$d/chains.json" --repair-multiple 7 --permissions workspace-write
+pnpm cader drawing --input "$d/fork.dxf" --network "$d/fork.json" --repair-multiple 7 --permissions workspace-write
 ```
 
 `multiple-equipment.json` 已包含相同的 `equipment.prototypes` 数组。用其他工程测试时需替换目标资料族、位号和类别表、端口表、网表及相应摘要，保留独立来源记录。试验中双故障从 11/17 恢复为 17/17。原型冲突、类别错误、同源证据或任何未解决的断线都会阻止整批修复。
@@ -213,3 +215,15 @@ pnpm live-smoke --engineering "$fixed/result.dwg" --authorize-write --proof-wind
 ```
 
 按回读数据库中的真实端点绑定编辑前置条件，验证各对象的来源、块位置及变换、引脚位置、导线几何和接点。端子对由对应 EAGLE 状态与板图比对得出。投影中存在通过标签跨段连接的网络，不能只用 DWG 接触几何推导原始网络。图框和字体采用近似呈现，原设计授权与署名要求继续适用。
+
+## 枚举结果复核
+
+[eagle_audit.py](eagle_audit.py) 按工程和缺口数量验证已有的 JSONL。每根导线可保持完好，或从其可扰动的端点中选取一个。按导线逐个更新组合数，检查漏项和重复。工具还从固定版本重新拼接坐标替换，核对损坏输入的 SHA-256、变更导线及涉及网络数。抽样时核对固定种子选中的集合。它不重新运行求解器，逐字节复原和编辑集合的断言在 [原试验](eagle_campaign.py) 中执行。
+
+```powershell
+$d = ".cader/runs/sparkfun"
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_audit.py "$d" "$d/audit.json" "$d/multiple.jsonl" --sparkfun --sizes 2 3 4 5 6 --all
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_audit.py .cader/runs/boards .cader/runs/pilot-audit.json .cader/runs/pilot.jsonl --walrus .cader/runs/walrus --sizes 2 3 4 --sample 5
+```
+
+报告可按不同规模分成多个输入文件。每个工程在同一档的记录须连续，输出文件须为新路径。出现失败、异常接受、记录截断或摘要不符时，不能把剩余记录视作通过。
