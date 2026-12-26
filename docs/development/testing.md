@@ -1872,3 +1872,7 @@ P3.45 追加实机 `pnpm live-smoke --engineering` 带 `--authorize-write` 在�
 - `pnpm typecheck`、`pnpm test` 2,430 通过。初次 benchmark Ruff 导入顺序提示已修复，7 个相关脚本及 `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 通过。投影专项 28 项、`uv run --project cader-mcp pytest -q cader-mcp/tests` 3,140 通过，Python MCP smoke 退出 0。无付费模型。
 
 - `node docs/development/atlas/build.mjs --verify` 核验 53 个阶段、345 项指标，缺失与告警 0，离线交互 36 项通过。
+
+### P3.49 · 两种依赖环境
+
+首次 [CI](https://github.com/codesknight/Cader/actions/runs/51989573714) Python 失败，保留结果。隔离 uv 缓存缺少 Ruff，默认缓存沙箱写入被拒。使用原生缓存与新 UV_PROJECT_ENVIRONMENT 运行 `uv sync --project cader-mcp --locked`，确认无 ezdxf 后 `uv run --project cader-mcp pytest -q cader-mcp/tests` 725 通过、353 跳过。另 `uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_projection.py` 28 项全过。含 CAD 库的原环境全量 3,140 项通过，Ruff 检查与格式、Python MCP smoke、`pnpm typecheck`、`pnpm test` 2,430 项通过。

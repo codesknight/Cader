@@ -4,8 +4,9 @@ import importlib
 import math
 from pathlib import Path
 
-import ezdxf
 import pytest
+
+ezdxf = pytest.importorskip("ezdxf")
 
 
 @pytest.fixture
