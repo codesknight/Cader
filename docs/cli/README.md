@@ -89,6 +89,10 @@ Open `small-text.json` in the returned `runDirectory`. It includes hashes of the
 
 In the optional `--network` JSON below, set `"reference_attribute":"REFDES"` to identify ports by designator, for example `"R1:p"`. Each checked INSERT needs exactly one attribute with that tag (case insensitive) and a unique nonempty value matching the reference exactly. Ambiguous values and fields block verification. Omit this option to use insertion handles.
 
+## P3.36 (2026-12-26) · Verify block terminals
+
+Full-sheet redraw aligns a unique terminal and wire only where the original ink and the remaining trace support a continuous run. Private `engine/final/*.semantic.json` records the repairs. The `aligned_endpoints` count includes only adjusted endpoints confirmed on DXF readback. Check plotted gaps, reference designators and independent electrical connectivity separately.
+
 ## P3.35 (2026-12-26) · Ports and junctions in image redraws
 
 Full-sheet redraw checks both leads of hollow rectangles, circular outlines, stroke centres and solid junction dots. Unmarked crossings remain uncertain and do not join the axes. Observed locations and ports do not confirm equipment type or design intent. Check port connectivity, editable entities and reopened plots separately, including small gaps at device leads.

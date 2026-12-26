@@ -355,9 +355,11 @@ def redraw(job, *, small=None, coexist=None):
             counts[row["type"]] += 1
     leads = []
     if semantic:
+        from .sheet_leads import align_leads, terminal_ends, verify_alignment
         from .sheet_repair import port_stubs, repair, repair_branches, repair_nets, restore_routes
 
         stubs = []
+        terminals = []
         from .sheet_semantics import compare, identify, insert_body, network
 
         doc.layers.add("DEVICES")
@@ -401,6 +403,7 @@ def redraw(job, *, small=None, coexist=None):
                 body.append((stub, False, 1))
                 stubs.append(dict(kind="symbol_port", device=i, path=stub.tolist()))
         if body:
+            terminals.extend(terminal_ends(rec, body))
             device.update(insert_body(doc, rec, tags.get(i, {}).get("kind", "unknown"), body))
             counts["INSERT"] += 1
         leads.extend(rec["ports"])
@@ -410,6 +413,9 @@ def redraw(job, *, small=None, coexist=None):
 
         paths, graph = restore(ink, paths, data["records"], data.get("frames", []))
         (out / (key + ".graph.json")).write_text(json.dumps(graph))
+    if semantic:
+        paths, aligned = align_leads(ink, residual, paths, terminals)
+        stubs.extend(aligned)
     for args in paths:
         emit(*args)
     # Thinning can retract tips where a crop meets a conductor. Fill only missing
@@ -501,6 +507,7 @@ def redraw(job, *, small=None, coexist=None):
             devices=devices,
             source_network=expected,
             output_network=actual,
+            aligned_endpoints=verify_alignment(doc.modelspace(), aligned),
             before=compare(expected, before),
             after=compare(expected, actual),
             edits=edits,

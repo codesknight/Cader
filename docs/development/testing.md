@@ -1764,3 +1764,13 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - 本机 `.cader/runs/p335-20261226/`。用 board.py 生成三个输入与独立坐标、分组。运行 `pnpm live-smoke --chat-redraw <png> --authorize-write` 两次，alpha 改前 12,089 token、改后 12,173 token。均为真实模型和 AutoCAD，未通过质量验收。另加 `--local-only` 实测 alpha、beta、gamma，gamma 修正后再测。用 `pnpm live-smoke --engineering <结果 DWG> --authorize-write` 独立导出 5 份数据库。执行 score.py、audit.py、gaps.py、seams.py，原生几何与打印指标分列。没有完整 DSH app profile 或现场网表验收。
 
 - `node docs/development/atlas/build.mjs --verify` 和隔离浏览器 `check-ui.mjs` 验证 39 阶段、267 指标，缺失与警告均为 0，界面 36 项通过。
+
+## 2026-12-26 · P3.36 中心线与端点 [#32](https://github.com/codesknight/Cader/issues/32)
+
+- 执行 `pnpm typecheck`、`pnpm test` 通过 2,422 项，`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests` 通过 2,926 项，聚焦 60 项。新增 29 项含六组 PNG 至 DXF 读回，纳入 vision CI。
+- 私有 `.cader/runs/p336-20261226/`，`benchmark.py real2 50`、`benchmark.py real3 50`。固定 P3.35 的 50 张图预测与 P3.4 标签。仅切换对齐步骤，在临时目录分别执行完整语义重绘和 DXF 独立复开，留两份统计及摘要。real2 精确 2,368 处，双向核实后 real3 为 2,422 处。执行 `judge.py real3` 复算变动。
+- `pnpm live-smoke --chat-redraw <png> --authorize-write --local-only` 复测先前三组和新建断口样本。新增竖向完整样本去掉 `--local-only`，规划 5,547、评审 6,570 token。每例用 `pnpm live-smoke --engineering <输出 DWG> --authorize-write` 独立读取。执行 native.py、audit.py、gaps.py 和 status.py。三组旧图使用双向端点保护前的代码，更新后重跑 DXF 仍为 48/48。真实 CAD 样本均先于新增 DXF 读回断言，未做完整 DSH app profile 验收。
+
+- 增加复开断言后再以 `verify.py` 复跑 50 个重绘，50/50 通过，2,337 个修改端点全部在块内外找到。与独立坐标集比较有一处目标原本已有其他线端覆盖，因此净新增 2,336 处。两轮的实体接触集合、覆盖与拓扑计数完全相同。
+
+- 本机 `node docs/development/atlas/build.mjs --verify` 验证 40 个阶段、272 项指标，缺失和警告为零。隔离浏览器 `check-ui.mjs` 36 项通过。
