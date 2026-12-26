@@ -1724,3 +1724,4 @@ Windows · Node 24.9.0 · pnpm 11.28.5 · uv 0.11.15 · Python 3.11.15。基于�
 - `.cader/corpus-env/Scripts/python.exe -m pytest -q cader-mcp/tests/test_native_netcheck.py cader-mcp/tests/test_native_connections.py` 使用 ezdxf 1.4.4，通过 58 项，含 8 项新增测试。[故障分项](atlas/06-engineering.md)。原始输出在 `.cader/runs/p330-20261226/`。
 - `pnpm typecheck` 通过。受限环境首次 `pnpm test` 2,337 通过、83 失败，含硬链接 EPERM。另在普通环境复核。未调用模型服务、真实 CAD、完整 DSH app 或训练。
 - 普通本机环境使用 Node 24.9.0 与 pnpm 11.28.5 复跑 `pnpm typecheck` 和 `pnpm test`，类型检查通过，2,420 项测试通过，0 失败、0 跳过。原始记录为 `typecheck-local.log` 和 `node-local.log`。
+- [29b565f 的 CI](https://github.com/codesknight/Cader/actions/runs/51911915505) 五项通过。执行 `node docs/development/atlas/build.mjs --verify`，34 阶段、242 项指标、305 条手册链接，缺失 0，警告 0。执行本机 `node .cader/runs/p330-20261226/check-ui.mjs`，沿用隔离无头 Chrome 脚本，更新阶段数并新增首页入口、P3.30 正文及四项指标检查，36 项通过。

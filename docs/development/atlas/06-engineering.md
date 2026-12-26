@@ -18,3 +18,4 @@
 复现使用带 ezdxf 的 corpus 环境运行 `uv run --project cader-mcp --group corpus pytest -q cader-mcp/tests/test_native_netcheck.py cader-mcp/tests/test_native_connections.py`。本机实测记录在 `.cader/runs/p330-20261226/joint.log`。
 
 独立性由评测组织者保证，摘要只能确认版本。检查覆盖已索引表项和实体、模型空间明示的 LINE 与开放直段 LWPOLYLINE 导线及指定块端口。它不能给全新句柄的重绘图评分，也没有验证实印、真实 DWG 或真实工程网表。`engineering_verified` 保持为假。下一步用独立工程样本验证端口定义与错误定位，再接入受控纠错。
+全库离线回归记录在 `.cader/runs/p330-20261226/python-test.log` 和 `.cader/runs/p330-20261226/node-local.log`。
