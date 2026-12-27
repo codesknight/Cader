@@ -11,6 +11,27 @@ import eagle_campaign as campaign
 import walrus_sheet as sheet
 
 BASELINE = "5a83c3548b8e0dcea54cf4ddcd7c7800b02afa1b46832d7345473c67eed93b91"
+REMAINING = "957d3f515866266f54a301bd723917363512b346caa2639184022948bff7eded"
+
+
+def remaining(reports):
+    """Read a frozen export of all P3.52 refusals, independent of current rules."""
+    cases = {}
+    for report in reports:
+        with report.open(encoding="utf8") as stream:
+            for line in stream:
+                row = json.loads(line)
+                digest = row["input_sha256"]
+                sheet.require(
+                    row["status"] == "refused"
+                    and digest not in cases
+                    and len(digest) == 64,
+                    "invalid refusal record",
+                )
+                cases[digest] = row
+    signature = hashlib.sha256("".join(sorted(cases)).encode()).hexdigest()
+    sheet.require(len(cases) == 7969 and signature == REMAINING, "wrong P3.52 cohort")
+    return cases
 
 
 def selected(reports):
@@ -58,7 +79,7 @@ def replay(sources, cases, output):
                 "different damaged input",
             )
             sheet.require(result["status"] != "wrong", "incorrect acceptance")
-            cohort = "same_net" if row["nets"] == 1 else "q280_extra"
+            cohort = "same_net" if row["nets"] == 1 else "multi_net"
             transitions[cohort, row["status"], result["status"]] += 1
             result.update(sheet=name, size=row["size"], previous=row["status"])
             print(json.dumps(result, separators=(",", ":")), file=out)
@@ -70,9 +91,11 @@ if __name__ == "__main__":
     for field in ("walrus", "adafruit", "sparkfun", "output"):
         parser.add_argument(field, type=Path)
     parser.add_argument("reports", type=Path, nargs="+")
+    parser.add_argument("--remaining", action="store_true")
     args = parser.parse_args()
     sources = chain(
         campaign.sources(args.walrus, args.adafruit),
         campaign.sources(None, args.sparkfun),
     )
-    print(replay(sources, selected(args.reports), args.output))
+    select = remaining if args.remaining else selected
+    print(replay(sources, select(args.reports), args.output))

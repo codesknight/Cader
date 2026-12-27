@@ -104,3 +104,66 @@ def test_no_grid_or_duplicate_header_has_no_candidates():
     for e in list(other.modelspace().query("LINE")):
         other.modelspace().delete_entity(e)
     assert not api["inspect"](other)["tables"]
+
+
+def test_header_fragments_and_contiguous_grid_segments():
+    doc = schedule()
+    ms = doc.modelspace()
+    for item in list(ms.query("LINE")):
+        x = item.dxf.start.x
+        ms.delete_entity(item)
+        ms.add_line((x, 25), (x, 30))
+        ms.add_line((x, 5), (x, 25))
+    ms.delete_entity(ms.query("MTEXT").first)
+    ms.add_text("起", dxfattribs={"insert": (4, 27), "height": 1})
+    ms.add_text("点", dxfattribs={"insert": (16, 27), "height": 1})
+    (table,) = api["inspect"](doc)["tables"]
+    assert len(table["headers"]["start"]) == 2 and len(table["rows"]) == 4
+    ms.add_text("点", dxfattribs={"insert": (15, 27), "height": 1})
+    assert not api["inspect"](doc)["tables"]
+
+
+def test_material_records_are_not_terminal_evidence():
+    doc = ezdxf.new()
+    ms = doc.modelspace()
+    for x in range(0, 81, 20):
+        ms.add_line((x, 0), (x, 10))
+    for y in [0, 5, 10]:
+        ms.add_line((0, y), (80, y))
+    for y, words in [(7, ["设备名称", "规格型号", "单位", "数量"]), (2, ["X", "T", "个", "9"])]:
+        for j, s in enumerate(words):
+            ms.add_text(s, dxfattribs={"insert": (3 + 20 * j, y), "height": 1})
+    data = api["inspect"](doc)
+    assert not data["tables"] and not data["signoff_verified"]
+    assert data["material_tables"][0]["rows"][0]["values"]["quantity"] == "9"
+
+
+def test_related_text_witnesses_never_join_different_models(tmp_path):
+    models = []
+    for i, words in enumerate([["Ａ", "Q1", "B", "P2", "Q2"], ["A", "P1"]]):
+        src = tmp_path / f"{i}.json"
+        src.write_text(
+            json.dumps(
+                {
+                    "drawing": {
+                        "entities": [
+                            {"handle": str(j), "plain_text": v} for j, v in enumerate(words)
+                        ]
+                    }
+                }
+            ),
+            encoding="utf8",
+        )
+        models.append((src, hashlib.sha256(src.read_bytes()).hexdigest()))
+    report = api["inspect"](schedule())
+    result = api["related_models"](report, models)
+    assert result["counts"] == dict(
+        eligible=4, code_present=2, code_unique=1, all_fields_one_model=1
+    )
+    assert not result["connectivity_verified"] and not result["write_authorized"]
+    assert len(report["tables"][0]["rows"][0]["text_hits"]["code"]) == 2
+    with pytest.raises(ValueError, match="distinct"):
+        api["related_models"](report, models + models)
+    models[1][0].write_text("{}", encoding="utf8")
+    with pytest.raises(ValueError, match="digest"):
+        api["related_models"](report, models)

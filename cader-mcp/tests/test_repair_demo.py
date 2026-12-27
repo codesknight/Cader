@@ -605,3 +605,39 @@ def test_routed_joint_rejects_backtracking_slants_and_loops(points):
     view = SimpleNamespace(lines=edges, wires=edges, tol=1e-6)
     with pytest.raises(ValueError):
         _trace_arm(view, edges, nodes[0], {nodes[-1]})
+
+
+def test_three_nets_routed_terminal_and_tee(samples, tmp_path):
+    source = samples / "routed-mixed.dxf"
+    result = build(
+        source, tmp_path, digest(source), network=source.with_suffix(".json"), repair_multiple=7
+    )
+    assert result["edits"] == 6 and result["sheets"][0]["network_passed"]
+    proof = json.loads((tmp_path / "sheet-1/multiple-repair.json").read_bytes())
+    assert proof["missed_pairs"] == 13
+    traced = [r for r in proof["resolutions"] if "arm_handles" in r]
+    assert [r["kind"] for r in traced] == ["junction", "terminal"]
+    assert all(len(r["arm_handles"]) == 5 and r["arm_handles"][-1] == r["handle"] for r in traced)
+
+
+@pytest.mark.parametrize("fault", ["backward", "break", "fork", "obstruction"])
+def test_routed_terminal_blocks_entire_batch(samples, fault, tmp_path):
+    from cader_mcp.native_multiple_repair import plan_multiple
+
+    source = samples / "routed-mixed.dxf"
+    params = json.loads(source.with_suffix(".json").read_bytes())
+    del params["sha256"]
+    doc = ezdxf.readfile(source)
+    ms = doc.modelspace()
+    (lead,) = [e for e in ms.query('LINE[layer=="WIRE"]') if e.dxf.start == (210, 77, 0)]
+    if fault == "break":
+        lead.dxf.end = (210, 97)
+    elif fault == "fork":
+        ms.add_line((222, 104), (228, 104), dxfattribs={"layer": "WIRE"})
+    elif fault == "backward":
+        lead.dxf.start = (210, 103)
+    else:
+        ms.add_line((206, 75), (214, 75), dxfattribs={"layer": "WIRE"})
+    doc.saveas(tmp_path / "route.dxf")
+    with pytest.raises(ValueError):
+        plan_multiple(tmp_path / "route.dxf", params, max_gap=7)

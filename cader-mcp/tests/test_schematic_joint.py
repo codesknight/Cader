@@ -352,3 +352,72 @@ def test_verified_joint_requires_remote_pad_for_label_and_distinct_lead_groups()
     assert not valid()
     pins["B", "3"] = pins.pop(("A", "3"))
     assert valid()
+
+
+def test_folded_pair_requires_independent_board_peer_and_no_foreign_contact():
+    dec = api["D"]
+    ends = {(0, 0), (20, 0)}
+    pins = {("A", "1"): (0, 0), ("B", "1"): (20, 0)}
+    entries = api["NetEntries"]()
+    entries.add((10, 0))
+    entries.label_count = 1
+    entries.verified = entries.distinct_pins = True
+    entries.owners = {"A", "B", "C"}
+    entries.peers = {"C"}
+    wires = [((0, 0), (dec("19.6"), 0)), ((dec("19.8"), 0), (17, 0))]
+    segment = ("N", [0, 1], pins, entries, {(20, 0)})
+    limit = dec("0.6")
+
+    def plan(lines, pts):
+        return api["plan"](
+            ({"faults": [{"segment": 0}], "unexpected": []}, lines, [segment], pts), limit
+        )
+
+    assert plan(wires, ends) == {0: ("x2", "19.6", "20"), 1: ("x1", "19.8", "20")}
+    for unsafe, points in [
+        (wires + [((19, -1), (19, 1))], ends),
+        (wires, ends | {(17, 0)}),
+        ([wires[0], wires[1][::-1]], ends),
+        ([wires[0], ((19, 0), (17, 0))], ends),
+    ]:
+        with pytest.raises(ValueError):
+            plan(unsafe, points)
+    entries.peers = {"A"}
+    with pytest.raises(ValueError):
+        plan(wires, ends)
+    entries.peers = {"C"}
+    entries.verified = False
+    with pytest.raises(ValueError):
+        plan(wires, ends)
+
+
+def test_labelled_arms_require_explicit_cross_reference_or_separate_board_peers():
+    entries = api["NetEntries"]()
+    entries.verified = entries.distinct_pins = entries.local_pair = True
+    entries.add((10, 0))
+    entries.label_count = 1
+    wires = [((-10, 0), (-1, 0)), ((10, 0), (1, 0)), ((0, 10), (0, 1))]
+    pins = {("A", "1"): (-10, 0), ("B", "1"): (0, 10)}
+    segment = ("N", [0, 1, 2], pins, entries, {(0, 0)})
+    found = [(i, 1, int(i == 2), (0, 0)) for i in range(3)]
+
+    def ok():
+        return api["labelled_tee"](wires, segment, found, (0, 0))
+
+    assert not ok()
+    entries.xrefs.add((10, 0))
+    assert ok()
+    entries.local_pair = False
+    assert not ok()
+    entries.xrefs.clear()
+    del pins["B", "1"]
+    entries.add((0, 6))
+    entries.label_count = 2
+    entries.owners = {"A", "B", "C"}
+    entries.peers = {"B"}
+    entries.inline_peers = {"B"}
+    assert not ok()
+    entries.inline_peers = {"C"}
+    assert ok()
+    entries.label_count += 1
+    assert not ok()

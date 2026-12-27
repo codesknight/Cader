@@ -104,15 +104,15 @@ def plan_terminal(material, params, *, max_gap):
     )
 
 
-def terminal_candidate(doc, view, before, anchor, target, tip, max_gap):
+def terminal_candidate(doc, view, before, anchor, target, tip, max_gap, *, route=None):
     """Validate one isolated pin-to-pin extension against the entire untouched drawing."""
     if anchor.split(":", 1)[0] == target.split(":", 1)[0]:
         raise ValueError("expected distinct devices")
     component = next(n for n in before["networks"] if anchor in n["ports"])
-    if component["ports"] != [anchor] or len(component["wires"]) != 1:
+    if component["ports"] != [anchor] or (route is None and len(component["wires"]) != 1):
         raise ValueError("expected a single isolated conductor")
     tol = before["tolerance"]
-    handle = component["wires"][0]
+    handle = route[0][-1] if route else component["wires"][0]
     if view.blockers or handle not in view.lines or tip not in view.wires[handle]:
         raise ValueError("expected a single straight wire")
     wire = view.wires[handle]
@@ -121,9 +121,19 @@ def terminal_candidate(doc, view, before, anchor, target, tip, max_gap):
     ports = {name: _point(p) for name, p in before["ports"].items()}
     dest = ports[target]
     direction = (tip - fixed).normalize()
+    origin, outward = fixed, direction
+    if route:
+        handles, path = route
+        if (
+            len(handles) != len(component["wires"])
+            or set(handles) != set(component["wires"])
+            or path[-2:] != [fixed, tip]
+        ):
+            raise ValueError("wrong terminal path")
+        origin, outward = path[0], (path[1] - path[0]).normalize()
     extension = dest - tip
     if (
-        ports[anchor].distance(fixed) > tol
+        ports[anchor].distance(origin) > tol
         or fixed.z != tip.z
         or tip.z != dest.z
         or not tol < extension.magnitude <= min(max_gap, fixed.distance(tip) / 4)
@@ -131,7 +141,7 @@ def terminal_candidate(doc, view, before, anchor, target, tip, max_gap):
         or direction.cross(extension).magnitude > tol
     ):
         raise ValueError("terminal outside straight extension limit")
-    _facing_pin(doc, view, before, anchor, fixed, direction)
+    _facing_pin(doc, view, before, anchor, origin, outward)
     pin = _facing_pin(doc, view, before, target, dest, -direction)
     if not view._clear(handle, tip, dest, pin) or any(
         _contacts(

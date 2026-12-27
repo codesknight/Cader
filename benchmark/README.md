@@ -321,3 +321,18 @@ uv run --project cader-mcp --locked --group corpus python benchmark/eagle_batch.
 每条记录核验受损文件摘要、线端集合、网络数和批次覆盖。仅在缩短区间不进入其他可变段的候选搜索范围时复用同一图、同一段、同一组坐标改动的 XML 检查和规划。每组重新做跨段互斥和编辑数检查。接受时要求局部补丁还原原字节且总编辑集合等于预期逆操作。按图、阶数、新旧状态、拒绝原因及单网与否取首例调用完整 `trial` 复核。无法证明隔离时中止，须使用 `eagle_campaign.py` 重跑。只有三臂接点且板图分网核对通过时，才使用独立焊盘、供电口和同网远端证据。裸标签不能单独授权回接。不得将公开板图视作现场签认网表。
 
 `make_repair_demo.py` 同时生成 `routed.dxf` 和 `routed.json`，用于测试由五根 LINE 组成的引线和三臂接点。参见[原生绘改命令](../docs/cli/README.zh-CN.md)。
+
+### P3.53 现场表格与定向复验
+
+```powershell
+uv run --project cader-mcp --locked --group corpus python benchmark/cable_schedule.py "$source" "$report" --related-model "$model1" "$sha1" --related-model "$model2" "$sha2"
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_replay.py "$walrus" "$adafruit" "$sparkfun" "$out" "$refusals" --remaining
+```
+
+第一条接受复开的 DXF 和可选的关联图 `model.json`、SHA-256 对。使用原生读图回执中的模型摘要，每份只提供一次。电缆表可在有界、连续的表头格内按横坐标拼接分散的起点与终点标题，保留源句柄。材料表要求设备名称、规格型号、单位和数量四列相邻。正文多值、空值、重号和边界歧义保留待核查。材料行不能推定位号或端子。跨图只按 NFKC、去空白、忽略大小写后的整字段匹配，在本机保存模型摘要及句柄，不据此断言同名对象相同或授权修改。
+
+第二条逐个构造完整 XML，复验 `f37df53` 拒绝的 7,969 个输入。准备 `$refusals` 时在该版本使用 `eagle_campaign.sources` 构建每张图的 `eagle_batch.Replay((data, devices, pads))`，遍历上述五份 P3.51 报告。先用 `population.identify(row,row["size"])` 验证输入，再将 `run(row)` 的两个返回值写回 `status` 和 `reason`，仅把 refused 行保存为 JSONL。工具核对去重后的受损文件摘要集合，再以独立原图字节和期望逆操作判分。
+
+只在板图分网完全一致的 EAGLE 专项考虑两类额外见证。第一类为完整双设备网络、唯一交叉引用端或具备两个不同远端物理器件的双标签三臂。第二类是同一段内原本就有重叠的反向折返线，须有标记引脚、两端设备、独立同网远端、线内标签、无第三线和唯一延伸方向。两条共用末段的编辑作为一个整体与其他修改检查交互。该资格不适用于原生 DWG。任意重叠和普通文字都不构成写入依据。固定试验只覆盖已知种类的线端缩短。
+
+`make_repair_demo.py` 新增 `routed-mixed`，用独立设计声明配合三网六处断线的可编辑合成图。详见[命令示例](../docs/cli/README.zh-CN.md)。

@@ -1936,3 +1936,25 @@ pnpm live-smoke --engineering "$fixed" --authorize-write --edits "$save/rollback
 - `pnpm typecheck`、`pnpm test`（2,430）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,196）、`uv run --project cader-mcp cader-mcp smoke` 及专项 benchmark Ruff 检查、格式检查均通过。Harness 为组件测试，未测付费模型和完整 DSH app。
 
 - `node docs/development/atlas/build.mjs --verify` 检查到 56 个阶段、366 条指标、零缺失，浏览器 36 项检查通过。续测目录增加单字母批次识别。三版 DWG、网表、回执、回滚与摘要在本机 `.cader/runs/p352b-20261227/P352-DWG-check.zip`，解包核对 12 项一致。
+
+### 2026-12-27 · P3.53 · [#32](https://github.com/codesknight/Cader/issues/32)
+
+复用 P3.52 目录变量，`$log` 换成本机 `.cader/runs/p353-20261227`。不提交现场明细及原始输出。
+
+```powershell
+& $app benchmark/eagle_replay.py $base $ada "$old/holdout" "$log/resolved.jsonl" "$log/refusals.jsonl" --remaining
+& $app benchmark/eagle_batch.py $base $ada "$old/holdout" $old "$log/batch.json"
+& $app benchmark/eagle_disagreements.py "$old/holdout" "$log/mixed4.jsonl"
+& $app benchmark/eagle_disagreements.py $ada "$log/mixed10.jsonl" --walrus $base
+& $app "$log/review.py"
+pnpm live-smoke --engineering "$dwg" --authorize-write
+& $app benchmark/make_repair_demo.py "$log/demo"
+pnpm live-smoke --engineering "$source" --authorize-write --save-dwg
+pnpm live-smoke --engineering "$copy" --authorize-write --network "$binding" --repair-multiple 7
+pnpm live-smoke --engineering "$fixed" --authorize-write --edits "$save/rollback.json"
+pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420,297" --proof-monochrome
+```
+
+- 原始拒绝集以受损输入 SHA-256 集合固定。7,966 个多网、3 个同网直接重建 XML，全部逐字节恢复且编辑集正确。固定回归 98 个分组、926,971 组全部通过，245 次分层整图对照一致。局部状态复用和高阶抽样口径见[复现说明](../../benchmark/README.md)。20,722 组错配合并断线均拒写，两份报告与上一阶段逐文件同摘要。
+- 现场原生图仅执行不带编辑参数的读图，首测 4/8，追加 14/14。失败样本保留在 `blind/status.log`。审核辅助脚本按原生模型摘要复核设备表与电缆表，仅作字段定位。合成 `routed-mixed` DWG 实机三版文件和复开证据经 `verify.py`、`scale3.py`、`scale.py` 检查。3 倍版有一个边缘像素越界，6 倍版通过。核对压缩包内 15 个文件。
+- 最终 `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,206 项）、`uv run --project cader-mcp cader-mcp smoke` 和 benchmark Ruff 检查均通过。本轮没有调用付费模型，未验完整 DSH app 或现场图自动修改。

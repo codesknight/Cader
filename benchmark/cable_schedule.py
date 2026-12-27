@@ -11,13 +11,15 @@ import io
 import json
 import math
 import re
-from collections import Counter
+import unicodedata
+from collections import Counter, defaultdict
 from itertools import pairwise
 from pathlib import Path
 
 import ezdxf
 
 HEADERS = {"code": "电缆编号", "start": "起点", "end": "终点"}
+MATERIAL = {"name": "设备名称", "model": "规格型号", "unit": "单位", "quantity": "数量"}
 
 
 def strokes(layout):
@@ -72,15 +74,30 @@ def column(at, vertical, tolerance):
     right = min((u for u, _ in active if u > x), default=None)
     if left is None or right is None or right - left <= tolerance:
         return None
-    floor = max(
-        min(lo for u, lo in active if u == boundary) for boundary in (left, right)
-    )
+
+    def bottom(boundary):
+        level_y = min(lo for u, lo in active if u == boundary)
+        # Some tables draw separate header and body borders. Only follow
+        # collinear, touching segments, never jump a blank band.
+        for hi, lo in sorted(
+            (
+                (hi, lo)
+                for x0, lo, hi, z0 in vertical
+                if z == z0 and abs(x0 - boundary) < 1e-8
+            ),
+            reverse=True,
+        ):
+            if hi + 1e-8 >= level_y:
+                level_y = min(level_y, lo)
+        return level_y
+
+    floor = max(map(bottom, (left, right)))
     return left, right, floor
 
 
 def panel(header, labels, grid):
     horizontal, vertical = grid
-    start = header["start"]
+    start = next(iter(header.values()))
     h, y, z = start["h"], start["y"], start["z"]
     tol = h * 0.15
     bounds = {k: column(v, vertical, tol) for k, v in header.items()}
@@ -154,39 +171,114 @@ def panel(header, labels, grid):
         )
         if not reasons:
             record["values"] = {k: vs[0]["value"] for k, vs in items.items()}
-            if record["values"]["start"] == record["values"]["end"]:
+            if (
+                "start" in header
+                and record["values"]["start"] == record["values"]["end"]
+            ):
                 record["issues"].append("same_endpoint")
         rows.append(record)
-    return dict(headers={k: v["handle"] for k, v in header.items()}, rows=rows)
+    return dict(
+        headers={k: v.get("parts", v["handle"]) for k, v in header.items()}, rows=rows
+    )
+
+
+def header_cells(anchor, labels, grid, schema):
+    """Read contiguous header cells. Never merge separate data fields."""
+    h, y, z = anchor["h"], anchor["y"], anchor["z"]
+    tol = h * 0.15
+    horizontal, vertical = grid
+    bound = column(anchor, vertical, tol)
+    if not bound:
+        return None
+    left = bound[0]
+    cells = {}
+    for field, token in schema.items():
+        right = min(
+            (
+                x
+                for x, lo, hi, level in vertical
+                if level == z and lo < y < hi and x > left + 1e-8
+            ),
+            default=None,
+        )
+        if right is None or right - left <= tol:
+            return None
+        cuts = [
+            v
+            for v, a, b, level in horizontal
+            if level == z and a <= left + tol and b >= right - tol
+        ]
+        low = max((v for v in cuts if v < y), default=None)
+        high = min((v for v in cuts if v > y), default=None)
+        if low is None or high is None:
+            return None
+        group = sorted(
+            (
+                v
+                for v in labels
+                if v["z"] == z and left <= v["x"] <= right and low <= v["y"] <= high
+            ),
+            key=lambda v: v["x"],
+        )
+        if (
+            not group
+            or "".join(item["label"] for item in group) != token
+            or any(
+                not item["flat"]
+                or not item["label"]
+                or abs(item["y"] - y) >= 0.6 * h
+                or not left < item["x"] < right
+                or (column(item, vertical, tol) or ())[:2] != (left, right)
+                for item in group
+            )
+            or any(b["x"] - a["x"] < tol for a, b in pairwise(group))
+        ):
+            return None
+        cells[field] = dict(group[0])
+        if len(group) > 1:
+            cells[field]["parts"] = [v["handle"] for v in group]
+        left = right
+    return cells
 
 
 def inspect(doc):
     tables = []
+    materials = []
     for layout in doc.layouts:
         labels = list(texts(layout))
-        starts = [v for v in labels if v["flat"] and v["label"] == HEADERS["start"]]
+        starts = [
+            v
+            for v in labels
+            if v["flat"] and v["label"] in (HEADERS["code"], MATERIAL["name"])
+        ]
         if not starts:
             continue
         grid = strokes(layout)
         for start in starts:
-            h = start["h"]
-            same = [
-                v
-                for v in labels
-                if v["flat"]
-                and v["z"] == start["z"]
-                and abs(v["y"] - start["y"]) < h * 0.6
-                and abs(v["x"] - start["x"]) < h * 80
-            ]
-            choices = {
-                k: [v for v in same if v["label"] == token]
-                for k, token in HEADERS.items()
-            }
-            if not all(len(v) == 1 for v in choices.values()):
+            cable = start["label"] == HEADERS["code"]
+            header = header_cells(start, labels, grid, HEADERS if cable else MATERIAL)
+            if cable and not header:
+                # Older layouts place other fields between the code and the
+                # two endpoints. Only intact, unambiguous labels qualify.
+                choices = {
+                    k: [
+                        v
+                        for v in labels
+                        if v["flat"]
+                        and v["z"] == start["z"]
+                        and abs(v["y"] - start["y"]) < start["h"] * 0.6
+                        and abs(v["x"] - start["x"]) < start["h"] * 80
+                        and v["label"] == token
+                    ]
+                    for k, token in HEADERS.items()
+                }
+                if all(len(v) == 1 for v in choices.values()):
+                    header = {k: v[0] for k, v in choices.items()}
+            if not header:
                 continue
-            table = panel({k: v[0] for k, v in choices.items()}, labels, grid)
+            table = panel(header, labels, grid)
             if table:
-                tables.append(table)
+                (tables if cable else materials).append(table)
     codes = Counter(
         value.casefold()
         for t in tables
@@ -202,6 +294,7 @@ def inspect(doc):
         engineering_verified=False,
         signoff_verified=False,
         tables=tables,
+        material_tables=materials,
     )
 
 
@@ -260,7 +353,55 @@ def compare(data, register, digest):
     )
 
 
-def main(source, report, register=None, register_sha256=None):
+def related_models(data, models):
+    """Index literal text witnesses. Co-occurrence never establishes connectivity."""
+
+    def normalized(text):
+        return re.sub(r"\s+", "", unicodedata.normalize("NFKC", text)).casefold()
+
+    by_text = defaultdict(list)
+    digests = set()
+    for file, digest in models:
+        path = Path(file)
+        if path.is_symlink() or not path.is_file() or digest in digests:
+            raise ValueError("expected distinct local models")
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != digest:
+            raise ValueError("wrong model digest")
+        digests.add(digest)
+        for entity in json.loads(raw)["drawing"]["entities"]:
+            word = entity.get("plain_text")
+            if word and normalized(word):
+                by_text[normalized(word)].append(
+                    dict(model_sha256=digest, handle=entity["handle"])
+                )
+    counts = Counter()
+    for table in data["tables"]:
+        for row in table["rows"]:
+            if row["issues"]:
+                continue
+            counts["eligible"] += 1
+            row["text_hits"] = hits = {
+                k: by_text.get(normalized(v), []) for k, v in row["values"].items()
+            }
+            code_hits = hits["code"]
+            counts["code_present"] += bool(code_hits)
+            counts["code_unique"] += len(code_hits) == 1
+            common = set.intersection(
+                *({h["model_sha256"] for h in items} for items in hits.values())
+            )
+            counts["all_fields_one_model"] += bool(common)
+    return dict(
+        scope="text-only",
+        model_digests=sorted(digests),
+        counts=dict(counts),
+        connectivity_verified=False,
+        signoff_verified=False,
+        write_authorized=False,
+    )
+
+
+def main(source, report, register=None, register_sha256=None, *, models=None):
     if source.suffix.lower() != ".dxf" or not source.is_file() or source.is_symlink():
         raise ValueError("local DXF required")
     if (register is None) != (register_sha256 is None):
@@ -269,6 +410,8 @@ def main(source, report, register=None, register_sha256=None):
     data = inspect(ezdxf.readfile(source))
     if register is not None:
         data["cross_check"] = compare(data, register, register_sha256)
+    if models:
+        data["related"] = related_models(data, models)
     if hashlib.sha256(source.read_bytes()).hexdigest() != digest:
         raise ValueError("source changed")
     with report.open("x", encoding="utf8") as out:
@@ -290,5 +433,18 @@ if __name__ == "__main__":
     parser.add_argument("report", type=Path)
     parser.add_argument("--register", type=Path)
     parser.add_argument("--register-sha256")
+    parser.add_argument(
+        "--related-model",
+        nargs=2,
+        action="append",
+        metavar=("MODEL_JSON", "SHA256"),
+        help="compare literal text only, repeat for each related drawing",
+    )
     args = parser.parse_args()
-    main(args.source, args.report, args.register, args.register_sha256)
+    main(
+        args.source,
+        args.report,
+        args.register,
+        args.register_sha256,
+        models=args.related_model,
+    )

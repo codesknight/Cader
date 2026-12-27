@@ -7,7 +7,7 @@ import io
 import json
 import re
 import xml.etree.ElementTree as ET
-from collections import defaultdict
+from collections import Counter, defaultdict
 from decimal import Decimal
 from itertools import combinations
 from pathlib import Path
@@ -170,6 +170,12 @@ class NetEntries(set):
         super().__init__()
         self.supplies = set()
         self.peers = set()
+        self.inline_peers = set()
+        self.xrefs = set()
+        self.local_pair = False
+        self.label_count = 0
+        self.owners = set()
+        self.distinct_pins = False
         self.verified = False
 
 
@@ -203,7 +209,11 @@ def collect(schematic, devices, reference_pads, *, disagreements=None):
                         observed[terminal] = name
                         pins[terminal] = points[key]
             entries.update(entries.supplies)
-            entries.update(map(xy, segment.findall("label")))
+            for label in segment.findall("label"):
+                entries.label_count += 1
+                entries.add(xy(label))
+                if label.get("xref") == "yes":
+                    entries.xrefs.add(xy(label))
             for e in segment.findall("wire"):
                 a, b = xy(e, "1"), xy(e, "2")
                 require(
@@ -221,16 +231,33 @@ def collect(schematic, devices, reference_pads, *, disagreements=None):
         # An off-segment witness must be a complete, unbranched connection
         # between a board pad and a named entry, independent of all repairs.
         peers = defaultdict(set)
+        inline = defaultdict(set)
+        inventory = defaultdict(set)
+        for pad, net in reference_pads.items():
+            inventory[net].add(pad)
         for name, indices, pins, entries, marks in segments:
             if len(indices) == len(pins) == len(entries) == 1 and not marks:
                 a, b = wires[indices[0]]
                 port, point = next(iter(pins.items()))
                 if a != b and {a, b} == {point, *entries}:
                     peers[name].add(port[0])
-        for name, _, _, entries, marks in segments:
+                elif (
+                    point in (a, b)
+                    and not entries.supplies
+                    and entries.label_count == 1
+                    and not entries.intersection((a, b))
+                    and contains((a, b), next(iter(entries)))
+                ):
+                    inline[name].add(port[0])
+        at = Counter(points.values())
+        for name, _, pins, entries, marks in segments:
             entries.verified = True
             if marks:
+                entries.distinct_pins = all(at[pt] == 1 for pt in pins.values())
+                entries.owners = {pad[0] for pad in inventory[name]}
                 entries.peers.update(peers[name])
+                entries.inline_peers.update(inline[name])
+                entries.local_pair = len(pins) == 2 and inventory[name] == pins.keys()
     else:
         require(
             observed.keys() == reference_pads.keys(), "pad inventory differs from board"
@@ -637,6 +664,59 @@ def board_arms(wires, groups, segment, leads):
     return len(owners) >= 2 and bool(entries.peers - owners)
 
 
+def labelled_tee(wires, segment, found, spot):
+    """Three direct arms only. Never trace evidence through another repair."""
+    _, indices, pins, entries, marks = segment
+    if (
+        not isinstance(entries, NetEntries)
+        or not entries.verified
+        or not entries.distinct_pins
+        or entries.supplies
+        or len(indices) != 3
+        or marks != {spot}
+        or len(found) != 3
+        or entries.label_count != len(entries)
+        or len(set(pins.values())) != len(pins)
+        or {i for i, _, _, dest in found if dest == spot} != set(indices)
+    ):
+        return False
+    labels = set()
+    styles = set()
+    ends = set()
+    for i, side, _, _ in found:
+        end = wires[i][1 - side]
+        hits = {pt for pt in entries if contains(wires[i], pt)}
+        if end in pins.values() and not hits:
+            ends.add(end)
+        elif end not in pins.values() and len(hits) == 1:
+            labels.update(hits)
+            styles.add(end in hits)
+        else:
+            return False
+    if ends != set(pins.values()) or labels != entries:
+        return False
+    owners = {pad[0] for pad in pins}
+    if len(pins) == 2:
+        # An explicit cross-reference terminates the only non-device arm.
+        return (
+            entries.local_pair
+            and len(owners) == 2
+            and len(labels) == 1
+            and labels == entries.xrefs
+            and styles == {True}
+        )
+    # Two labelled arms require two distinct off-segment board owners,
+    # one witnessed at a wire end, the other on an uninterrupted wire.
+    return (
+        len(pins) == 1
+        and len(labels) == 2
+        and len(styles) == 2
+        and len(entries.owners) == 3
+        and len(entries.peers) == len(entries.inline_peers) == 1
+        and entries.owners == owners | entries.peers | entries.inline_peers
+    )
+
+
 def supported_joint(wires, segment, groups, found, loose, spot):
     """Trace a lead past other breaks, never through another floating joint."""
     leads = [i for i, _, _, dest in found if dest == spot]
@@ -647,7 +727,7 @@ def supported_joint(wires, segment, groups, found, loose, spot):
             lines, parts, segment, leads
         )
 
-    if witnessed(wires, groups):
+    if witnessed(wires, groups) or labelled_tee(wires, segment, found, spot):
         return True
     # Only simulate unique candidates ending at marks still on the conductor.
     # A forest is required: no support may depend on completing a loop.
@@ -663,7 +743,91 @@ def supported_joint(wires, segment, groups, found, loose, spot):
     return len(joined) == len(groups) - len(anchored) and witnessed(trial, joined)
 
 
+class FoldedPair(tuple):
+    """One proven pair sharing a final span, checked as a unit against other edits."""
+
+
+def folded_pair(wires, segment, points, limit):
+    """EAGLE-only endpoint topology for a returning stub already on its own feed.
+
+    Require two explicit board pins and an independent same-net peer. The
+    only admissible edit on either wire is to its endpoint at the marked pin.
+    Never infer a junction from a coincident line in a native DWG.
+    """
+    _, indices, pins, entries, marks = segment
+    if (
+        not isinstance(entries, NetEntries)
+        or not entries.verified
+        or not entries.distinct_pins
+        or len(indices) != 2
+        or len(marks) != 1
+        or len(pins) != 2
+        or len(entries) != 1
+        or entries.supplies
+        or entries.label_count != 1
+    ):
+        return None
+    owners = {pad[0] for pad in pins}
+    if (
+        len(owners) != 2
+        or len(entries.owners) != 3
+        or len(entries.peers) != 1
+        or entries.owners != owners | entries.peers
+    ):
+        return None
+    dest = next(iter(marks))
+    label = next(iter(entries))
+    ends = set(pins.values())
+    if len(ends) != 2 or dest not in ends:
+        return None
+    source = (ends - {dest}).pop()
+    axis = int(source[0] == dest[0])
+    span = (source, dest)
+    if source[1 - axis] != dest[1 - axis] or label in ends or not contains(span, label):
+        return None
+    if any(contains(span, p) for p in points - ends) or any(
+        intersects(span, w) for j, w in enumerate(wires) if j not in indices
+    ):
+        return None
+    feeds = [i for i in indices if source in wires[i]]
+    if len(feeds) != 1:
+        return None
+    feed = feeds[0]
+    stub = next(i for i in indices if i != feed)
+    # Opposite XML traversal, labelled feed, unlabelled nested return.
+    side = 1 - wires[feed].index(source)
+    back = wires[stub][side]
+    if (
+        back in ends
+        or not contains(wires[feed], back)
+        or not contains(wires[feed], label)
+        or contains((back, dest), label)
+        or back == wires[feed][side]
+    ):
+        return None
+    edits = []
+    for i, end in ((feed, side), (stub, 1 - side)):
+        tip = wires[i][end]
+        fixed = wires[i][1 - end]
+        if tip == dest:
+            continue
+        length = tip[axis] - fixed[axis]
+        delta = dest[axis] - tip[axis]
+        if (
+            not contains(span, tip)
+            or length * delta <= 0
+            or abs(delta) > min(limit, abs(length) / 4)
+        ):
+            return None
+        change = ("xy"[axis] + str(end + 1), str(tip[axis]), str(dest[axis]))
+        edits.append((i, tip, dest, change))
+    return FoldedPair(edits)
+
+
 def segment_edits(wires, segment, points, limit):
+    folded = folded_pair(wires, segment, points, limit)
+    if folded:
+        return folded
     groups = components(wires, segment[1])
     found = list(candidates(wires, segment, points, limit))
     loose = segment[4] - {p for i in segment[1] for p in wires[i]}
@@ -728,9 +892,10 @@ def combine(plans):
     changes = {}
     extensions = []
     for ordinal, edits in plans:
+        previous = extensions.copy() if isinstance(edits, FoldedPair) else extensions
         for i, tip, dest, change in edits:
             require(
-                i not in changes and compatible(ordinal, tip, dest, extensions),
+                i not in changes and compatible(ordinal, tip, dest, previous),
                 "interacting repairs",
             )
             extensions.append((ordinal, tip, dest))

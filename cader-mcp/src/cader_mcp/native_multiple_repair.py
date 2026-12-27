@@ -203,15 +203,23 @@ def plan_multiple(material, params, *, max_gap):
             target = next(iter(dangling))
             anchor = next(iter(group - dangling))
             net = next((n for n in before["networks"] if anchor in n["ports"]), None)
-            if not net or len(net["wires"]) != 1:
+            if not net or net["ports"] != [anchor] or not net["wires"]:
                 raise ValueError("terminal has no isolated conductor")
-            ends = tips.intersection(view.wires.get(net["wires"][0], ()))
-            if len(ends) != 1:
-                raise ValueError("no unique wire end for terminal")
+            route = None
+            if len(net["wires"]) > 1:
+                route = _trace_arm(view, net["wires"], _point(before["ports"][anchor]), tips)
+                tip = route[1][-1]
+            else:
+                ends = tips.intersection(view.wires.get(net["wires"][0], ()))
+                if len(ends) != 1:
+                    raise ValueError("no unique wire end for terminal")
+                tip = next(iter(ends))
             edit, gap = terminal_candidate(
-                doc, view, before, anchor, target, next(iter(ends)), max_gap
+                doc, view, before, anchor, target, tip, max_gap, route=route
             )
             detail = dict(kind="terminal", anchor=anchor, terminal=target, gap=gap)
+            if route:
+                detail["arm_handles"] = route[0]
             vacant.remove(target)
             plans = [(edit, detail)]
         elif len(group) == 3 and len(fault["groups"]) == 3 and not relevant and loose:

@@ -70,6 +70,20 @@ test('every endpoint must match its design group, pre-edit fault and exact inver
     await writeFile(join(folder,'rollback.json'),JSON.stringify({edits:undo}));
     await writeFile(join(dir,'network.json'),design+' ');
     await assert.rejects(verify(proof));
+    await writeFile(join(dir,'network.json'),design);
+    ports['A:p']=[-3,0,0];
+    before.networks[0]!.wires.push('AB');
+    simulated.networks[0]!.wires.push('AB');
+    const route={type:'LINE',layout:'Model',handle:'AB',geometry:{start:[0,0,0],end:ports['A:p']}};
+    const candidate={...proof,before:{...before,tolerance:1e-6},
+      resolutions:[{...resolutions[0],arm_handles:['AB','5']},resolutions[1]]};
+    await writeFile(join(folder,'model.json'),JSON.stringify({drawing:{entities:[route]},verification:{network:simulated}}));
+    assert.deepEqual((await verify(candidate)).edits,edits);
+    await assert.rejects(verify(proof));
+    await assert.rejects(verify({...candidate,resolutions:[{...resolutions[0],arm_handles:['AB','6']},resolutions[1]]}));
+    route.geometry.start=[1,0,0];
+    await writeFile(join(folder,'model.json'),JSON.stringify({drawing:{entities:[route]},verification:{network:simulated}}));
+    await assert.rejects(verify(candidate));
   }finally{await rm(dir,{recursive:true,force:true});}
 });
 

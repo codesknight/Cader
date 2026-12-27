@@ -256,7 +256,7 @@ async function checkMultipleRepair(folder:string, value:unknown, drawing:unknown
     gap:z.number().positive()});
   const arm=item.extend({arm_handles:z.array(z.string().regex(/^[0-9a-f]+$/i)).min(2).optional()});
   const resolutions = z.discriminatedUnion('kind',[
-    item.extend({kind:z.literal('terminal'),terminal:z.string()}).strict(),
+    arm.extend({kind:z.literal('terminal'),terminal:z.string()}).strict(),
     item.extend({kind:z.literal('branch'),host:z.string()}).strict(),
     arm.extend({kind:z.literal('joint'),terminal:z.string()}).strict(),
     arm.extend({kind:z.literal('junction'),point,marker:z.string().regex(/^[0-9a-f]+$/i)}).strict(),
@@ -348,15 +348,7 @@ async function checkMultipleRepair(folder:string, value:unknown, drawing:unknown
         if(!src || !port || !isDeepStrictEqual(src.ports,[arm.anchor]) ||
            tip.some((v,j)=>j!==axis&&(v!==fixed[j]||v!==at[j])) ||
            delta*length<=0 || Math.abs(delta)>Math.abs(length)/4)throw Error();
-        const trace=arm.arm_handles;
-        if(trace){
-          const after=simulated.networks.find(n=>n.wires.includes(arm.handle));
-          if(!before.tolerance || trace.at(-1)!==arm.handle || trace.length!==src.wires.length ||
-             new Set(trace).size!==trace.length || !isDeepStrictEqual(new Set(trace),new Set(src.wires)) ||
-             trace.some(h=>!after?.wires.includes(h)||before.networks.some(n=>n!==src&&n.wires.includes(h))) ||
-             trace.slice(0,-1).some(h=>edits.some(e=>e.handle===h)))throw Error();
-          checkArmPath(drawing,trace,port,fixed,tip,before.tolerance);
-        }else if(src.wires.length!==1 || !isDeepStrictEqual(port,fixed))throw Error();
+        if(!arm.arm_handles && (src.wires.length!==1 || !isDeepStrictEqual(port,fixed)))throw Error();
         directions.add(axis+' '+Math.sign(delta));
       }
       if(directions.size!==arms.length)throw Error();
@@ -400,6 +392,22 @@ async function checkMultipleRepair(folder:string, value:unknown, drawing:unknown
     const old=edit.expected[index];
     const next='start' in edit.endpoint?edit.endpoint.start:edit.endpoint.end;
     const distance=Math.hypot(next[0]-old[0],next[1]-old[1],next[2]-old[2]);
+    if(r.kind!=='branch'){
+      const trace=r.arm_handles;
+      if(!isDeepStrictEqual(source.ports,[r.anchor]))throw Error();
+      if(trace){
+        const port=before.ports[r.anchor],fixed=edit.expected[1-index]!;
+        if(!port || !before.tolerance || trace.at(-1)!==r.handle || trace.length!==source.wires.length ||
+           new Set(trace).size!==trace.length || !isDeepStrictEqual(new Set(trace),new Set(source.wires)) ||
+           trace.some(h=>!repaired?.wires.includes(h)||before.networks.some(n=>n!==source&&n.wires.includes(h))) ||
+           trace.slice(0,-1).some(h=>edits.some(e=>e.handle===h)))throw Error();
+        checkArmPath(drawing,trace,port,fixed,old,before.tolerance);
+        const axis=fixed[0]===old[0]?1:0;
+        if(next.some((v,k)=>k!==axis&&Math.abs(v-old[k]!)>before.tolerance!) ||
+           (next[axis]-old[axis])*(old[axis]-fixed[axis])<=0 ||
+           distance>Math.abs(old[axis]-fixed[axis])/4)throw Error();
+      }else if(source.wires.length!==1)throw Error();
+    }
     const open=issues.findIndex(v=>v.code==='open_wire_end'&&isDeepStrictEqual(v.point,old));
     if(open<0||Math.abs(distance-r.gap)>r.gap*1e-12)throw Error();
     issues.splice(open,1);
