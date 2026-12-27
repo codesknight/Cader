@@ -1980,3 +1980,13 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - 本机 `.cader/runs/p356-20261227/` 的 `fresh.py`、`hold.py` 用冻结脚本和摘要首测。旧图 140 个局部候选，新包 0/3。`paths.py` 重算 98 处同组路径并检查原网络不变。`replay.py` 复现 86 组重新编号案例与同锚点反例。
 - 实机用 `pnpm live-smoke --engineering <工作副本> --authorize-write` 复开。自建 DXF 加 `--save-dwg`。另开只读运行加 `--proof-window <窗口> --proof-monochrome`。执行 `gateall.py` 和 `finalcheck.py`。现场 A、B 受损图 2× 与 4× 的变化像素分别 85/122 和 44/76，自建图为 478/1419。三组修复后均 0/0。现场两图回滚与受损版均 0/0。独立建图的句柄错位对照仍失败。检查新版 A3 整页，复核标题、编号和引用位置。报告 20 个本地链接可打开对应文件。
 - `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,233 项）、`uv run --project cader-mcp cader-mcp smoke` 及 benchmark Ruff 均通过。未运行完整 DSH app 或付费模型。
+
+### P3.57 · 2026-12-27 · #32
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_project.py cader-mcp/tests/test_terminal_banks.py` 修正测试边线后 16/16。覆盖四向旋转、非等距与冲突格、普通表、第三文件重号、并行电缆、过期摘要、同锚点、框外墨迹。Ruff 初检的两个 E741 变量名已修正。
+- 本机 `.cader/runs/p357-20261227/` 的 `freeze57.py`、`measure.py dev`、`lock.py`、`measure.py held` 固定首次输入及方法，冻结版本保留在 frozen。留出目录分别 46/47、89/89、18/19，旧圆形模板 0/155。后验 `neg57.py`、`retest.py` 同侧字段复测为 45/47、87/89、18/19。旧三图仍 0/3。缺独立答案，均为候选覆盖。
+- `project57.py` 以 P3.53 原生读回摘要重算，分别为 91 和 29 条电缆。两组各有 51 和 21 个起止名称，均只在本组建图。117 处归属中 28 处可索引回本地网络。`replay57.py` 重放 291 组混合故障，86 组普通锚点模拟通过，同锚点 60+22 组恢复、4 组拒改。隔离声明为构造输入。
+- `checkframe.py` 对 P3.56 的实机打印回执离线复算，旧版两档像素差 0 但两框有右侧墨迹。新版修复双档差 0，损坏对照差 478、1,419。另两份现场模型窗未检测到相符大框。`aux57.py`、`thumb.py` 与 `retest.py` 筛查资料并对独立图页做双框检查，7 张中 6 张框外无墨迹，1 张待核。未重新调用 CAD、真实模型或完整 DSH app profile。
+- `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,242 项）、`uv run --project cader-mcp cader-mcp smoke`、专项脚本 Ruff 检查与格式复查均通过。原始日志在同目录 qa。
+
+- `node docs/development/atlas/build.mjs --verify` 检查 61 阶段、406 项指标、175 份文档，缺失 0、警告 0。离线 Chrome 运行本机 `check-ui.mjs` 36 项通过，`review-test.mjs` 核查复核页链接、图片、筛选与 120 条复位通过。

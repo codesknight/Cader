@@ -23,7 +23,7 @@ def visible(doc, e):
     )
 
 
-def collect(doc, normalize):
+def collect(doc, normalize, *, grid=False):
     labels = []
     attrs = []
 
@@ -69,9 +69,12 @@ def collect(doc, normalize):
                     present=True,
                 )
             )
-        if abs((angle + 180) % 360 - 180) > 1e-6 or any(c.isspace() for c in value):
+        period = 90 if grid else 360
+        if abs(angle - round(angle / period) * period) > 1e-6 or any(
+            c.isspace() for c in value
+        ):
             return
-        if NUMBER.fullmatch(text):
+        if grid or NUMBER.fullmatch(text):
             labels.append(
                 dict(
                     x=pos.x,
@@ -82,6 +85,7 @@ def collect(doc, normalize):
                     insert=owner,
                     left=left,
                     kind=e.dxftype(),
+                    **({"quarter": round(angle / 90) % 4} if grid else {}),
                 )
             )
 

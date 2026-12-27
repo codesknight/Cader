@@ -381,3 +381,11 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 - `terminal_acceptance.assess((base_dir, base_report), (result_dir, result_report), declared, sheet_map=...)` 输入受信任本机 live-smoke 的运行目录和对应只读打印回执。要求同视窗 A3 黑白、模型范围在窗内、原生读回与打印件摘要一致。检查声明网络、可选跨页关系、模型标签、原生实体和可编辑短接线。LINE 坐标允许最多 1e-8 图纸单位的数值偏差，打印按 2× 和 4× 渲染逐像素核对。scoped_match 仅指给定模型空间范围与基准一致。相同基准可能同样含错，仍需核对版面和设计依据。
 
 匿名复验用 `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_banks.py cader-mcp/tests/test_terminal_strip.py`。
+
+### P3.57 · 矩形端子候选和图框
+
+沿用 `terminal_strip.py` 的只读入口。`grids` 按文字方向投影到局部坐标，保留四边线、格号、邻近字段的句柄。要求至少四个单格数字沿同一列单调排列，允许 90° 倍数旋转、间距变化和小幅跳号。只使用平面直线和可见单行标注。普通目录也可能命中。`referenced_grid_indices` 仅列出同侧至少三个不同字段且每格该侧无冲突的排，字段仍可能来自其他列。
+
+在同一工程范围内调用 `terminal_grid.cross_references({dxf_digest: report["grids"], ...})`，只列出成组重现的字段。不同版本先去重。调用 `terminal_project.reconstruct(paths, expected)` 可从接线图、布置图和电缆表重建电缆记录。两个字典均以 `wiring`、`layout`、`schedule` 为键，分别传本机 DXF Path 和预存 SHA-256。返回的标签连通分量仅表示表列名称共现，局部网序号仅限该接线图。禁止把同名、电缆归属或同一分组当作导体连接。
+
+`terminal_acceptance.assess(..., expected_frames=2)` 在两档 A3 单色样张上检查指定数量的大矩形和 5 mm 外侧留白，允许框线占 0.5 mm。省略时不检查。横向 A3 内外双框使用 `terminal_frame.inspect_nested_sheet` 单独检查外框以外墨迹。缺框、版式不适用或留白不足需复核。两者均不校验图签内容或赋予写权限。

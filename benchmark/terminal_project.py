@@ -1,0 +1,114 @@
+"""Rebuild a project-scoped cable graph from three pinned read-only DXFs."""
+
+from collections import Counter, defaultdict
+from hashlib import sha256
+
+import cable_schedule
+import ezdxf
+from terminal_strip import analyze, bundle_evidence, correspondence, norm, primitives
+
+
+def _components(edges):
+    neighbors = defaultdict(set)
+    for e in edges:
+        a, b = e["ends"]
+        neighbors[a].add(b)
+        neighbors[b].add(a)
+    result = []
+    for node in sorted(neighbors):
+        if node not in neighbors:
+            continue
+        pending = {node}
+        group = set()
+        while pending:
+            current = pending.pop()
+            group.add(current)
+            pending.update(neighbors.pop(current) - group)
+        result.append(sorted(group))
+    return result
+
+
+def _graph(rows, matches, bundles, nets):
+    """Exact schedule names denote label nodes, never unique physical devices."""
+    counts = Counter(norm(c) for r in rows for c in r["fields"]["code"])
+    register = {norm(r["values"]["code"]): r for r in rows if not r["issues"]}
+    tags = Counter(m["code"] for m in matches)
+    locals_seen = Counter(tuple(t["local"]) for t in bundles)
+    groups = defaultdict(list)
+    for t in bundles:
+        if t["level"] == "cross_drawing" and locals_seen[tuple(t["local"])] == 1:
+            groups[t["code"]].append(t)
+    indexed = {
+        tuple(n[1:]): i for i, net in enumerate(nets) for n in net if n[0] == "strip"
+    }
+    edges = []
+    for m in matches:
+        key = m["code"]
+        row = register.get(key)
+        if (
+            not row
+            or counts[key] != 1
+            or tags[key] != 1
+            or row["handles"] != m["schedule"]
+        ):
+            continue
+        ends = [norm(row["values"][k]) for k in ("start", "end")]
+        if not all(ends) or ends[0] == ends[1]:
+            continue
+        ports = []
+        for t in groups[key]:
+            if (
+                t["schedule"] == m["schedule"]
+                and t["layout"] == m["layout"]
+                and t["evidence"][-1] == m["wiring"][0]
+            ):
+                ports.append(
+                    dict(
+                        local=t["local"],
+                        path=t["evidence"],
+                        net=indexed.get(tuple(t["local"])),
+                    )
+                )
+        edges.append(dict(ends=ends, evidence=m, terminals=ports))
+    return dict(
+        cables=edges,
+        label_components=_components(edges),
+        local_nets=nets,
+        unmatched_codes=sorted(counts.keys() - {e["evidence"]["code"] for e in edges}),
+        core_links=[],
+        signoff_verified=False,
+        write_authorized=False,
+    )
+
+
+def reconstruct(paths, expected):
+    """Use caller-pinned source hashes. All handles and local nets are file-local."""
+    roles = {"schedule", "wiring", "layout"}
+    if (
+        set(paths) != roles
+        or set(expected) != roles
+        or len(set(expected.values())) != 3
+    ):
+        raise ValueError("three distinct project files required")
+    docs = {}
+    for role, path in paths.items():
+        if path.is_symlink() or path.suffix.lower() != ".dxf" or not path.is_file():
+            raise ValueError("expected regular project DXF")
+        if sha256(path.read_bytes()).hexdigest() != expected[role]:
+            raise ValueError("source digest mismatch")
+        docs[role] = ezdxf.readfile(path)
+    if any(
+        sha256(path.read_bytes()).hexdigest() != expected[k]
+        for k, path in paths.items()
+    ):
+        raise ValueError("source changed during read")
+    rows = [
+        r for t in cable_schedule.inspect(docs["schedule"])["tables"] for r in t["rows"]
+    ]
+    wiring = docs["wiring"]
+    report = analyze(wiring)
+    matches = correspondence(rows, primitives(wiring)[0], primitives(docs["layout"])[0])
+    bundles = bundle_evidence(wiring, report["ports"], rows, matches)
+    return dict(
+        sources=dict(expected), **_graph(rows, matches, bundles, report["nets"])
+    )

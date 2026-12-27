@@ -441,6 +441,7 @@ def indirect_paths(report):
 
 def analyze(doc, declarations=None):
     from terminal_banks import inspect_banks
+    from terminal_grid import aligned_references, inspect_grids
     from terminal_jumper import contacts, networks
     from terminal_mixed import mixed
 
@@ -451,7 +452,11 @@ def analyze(doc, declarations=None):
         hits=hits,
         nets=networks(result, hits),
         banks=inspect_banks(doc, lines, circles, norm),
+        grids=inspect_grids(doc, lines, norm),
     )
+    result["referenced_grid_indices"] = [
+        i for i, row in enumerate(result["grids"]) if any(aligned_references(row))
+    ]
     if declarations is not None:
         result["diagnosis"] = mixed(result, lines, circles, declarations)
     return result

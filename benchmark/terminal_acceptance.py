@@ -133,7 +133,7 @@ def _editable(doc, report):
     )
 
 
-def assess(before, after, declared, *, sheet_map=None):
+def assess(before, after, declared, *, sheet_map=None, expected_frames=None):
     """Each argument is (trusted local run directory, corresponding live-smoke report)."""
     import numpy as np
     from cader_mcp.native_dwg import _verify
@@ -163,11 +163,16 @@ def assess(before, after, declared, *, sheet_map=None):
         native = False
     editable = _editable(right, b)
     pixels = {}
+    frames = {}
     for scale in (2, 4):
         x, y = _render(pdf1, scale), _render(pdf2, scale)
         if x.shape != y.shape:
             raise ValueError("print dimensions differ")
         pixels[str(scale)] = int(np.count_nonzero(x != y))
+        if expected_frames is not None:
+            from terminal_frame import inspect_frames
+
+            frames[str(scale)] = [inspect_frames(im, expected_frames) for im in (x, y)]
     for (folder, report), expected in ((before, sha1), (after, sha2)):
         if (
             _digest(folder / "dwg-proof/proof.pdf") != report["plot"]["sha256"]
@@ -183,10 +188,12 @@ def assess(before, after, declared, *, sheet_map=None):
         native_comparison=native,
         editable_jumpers=editable,
         changed_pixels=pixels,
+        frame_checks=frames or None,
         review_contacts=len(b["diagnosis"]["review"]),
         page_links=pages,
         scoped_match=all((topology, geometry, native, editable))
         and not any(pixels.values())
+        and all(check["ok"] for pair in frames.values() for check in pair)
         and pages is not False,
         engineering_verified=False,
         signoff_verified=False,

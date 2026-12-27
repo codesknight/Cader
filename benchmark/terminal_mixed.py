@@ -6,12 +6,12 @@ from math import sqrt
 from terminal_jumper import EPS, contacts, diagnose, pair
 
 
-def _assign(lost, options):
+def _assign(lost, options, *, required=frozenset()):
     """Enumerate at most two distinct injective explanations, never break a tie."""
     found = []
 
     def visit(todo, used, chosen):
-        if len(found) >= 2:
+        if len(found) >= 2 or len(required - used) > len(todo):
             return
         if not todo:
             found.append(chosen)

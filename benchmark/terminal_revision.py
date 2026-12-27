@@ -79,12 +79,18 @@ def reconcile(ports, baseline, current, declared):
                 expected=[[other[0], other[1], 0], [other[2], other[3], 0]],
                 endpoint={"start" if start else "end": [*target, 0]},
             )
-    ways = _assign(missing, options)
+    # Count only complete explanations. Under the added-short model every
+    # non-bridge must belong to an original edge, even at a shared anchor.
+    cross = set(diagnose(report, current, [], declared)["bridges"])
+    required = {
+        hit["handle"]
+        for hit in observed
+        if not hit["exact"] or hit["pair"] not in cross
+    }
+    ways = _assign(missing, options, required=required)
     if len(ways) != 1:
         result["status"] = "ambiguous" if ways else "review"
         return result
-    groups = diagnose(report, current, [], declared)
-    cross = set(groups["bridges"])
     changes = []
     matches = []
     for edge, h in ways[0]:
