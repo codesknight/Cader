@@ -1,0 +1,194 @@
+"""Compare two read-only AutoCAD proof runs. Results are scoped, never sign-off."""
+
+import json
+from collections import Counter
+from hashlib import sha256
+from math import dist
+
+import ezdxf
+from terminal_copy import _links, signature
+from terminal_revision import page_links
+from terminal_strip import analyze
+
+
+def _digest(file):
+    if file.is_symlink() or not file.is_file():
+        raise ValueError("expected a regular proof file")
+    return sha256(file.read_bytes()).hexdigest()
+
+
+def _load(folder, record):
+    pdf = folder / "dwg-proof/proof.pdf"
+    dxf = folder / "dwg-read/database.dxf"
+    receipt = json.loads((folder / "dwg-read/receipt.json").read_bytes())
+    plot = record["plot"]
+    digest = _digest(folder / "source.dwg")
+    if (
+        not record["ok"]
+        or not record["original_unchanged"]
+        or record["edits"] != 0
+        or record["source"]["format"] != "dwg"
+        or not receipt["original_unchanged"]
+        or not (
+            digest
+            == record["source"]["sha256"]
+            == receipt["source"]
+            == plot["source_sha256"]
+        )
+        or receipt["dxf"] != _digest(dxf)
+        or plot["sha256"] != _digest(pdf)
+        or not plot["monochrome"]
+        or plot["paper_mm"] != [420, 297]
+    ):
+        raise ValueError("inconsistent native proof")
+    return ezdxf.readfile(dxf), pdf, receipt["dxf"]
+
+
+def _covers_model(doc, window):
+    from ezdxf import bbox
+
+    left, bottom, right, top = window
+    bounds = bbox.extents(doc.modelspace(), fast=True)
+    return bool(
+        bounds.has_data
+        and left <= bounds.extmin.x
+        and bottom <= bounds.extmin.y
+        and right >= bounds.extmax.x
+        and top >= bounds.extmax.y
+    )
+
+
+def _render(file, scale):
+    import pypdfium2 as pdfium
+
+    with pdfium.PdfDocument(file) as doc:
+        if len(doc) != 1:
+            raise ValueError("expected a single proof page")
+        page = doc[0]
+        if any(
+            abs(v * 25.4 / 72 - mm) > 0.5
+            for v, mm in zip(page.get_size(), (420, 297), strict=True)
+        ):
+            raise ValueError("unexpected print size")
+        bitmap = page.render(scale=scale, grayscale=True)
+        try:
+            image = bitmap.to_numpy().copy().squeeze()
+            if image.min() >= 250:
+                raise ValueError("empty proof")
+            return image
+        finally:
+            bitmap.close()
+
+
+def _geometry(reference, result):
+    """Strict model tags. Only LINE endpoint round-off may use a tolerance."""
+    first = signature(reference)
+    second = signature(result)
+    if first == second:
+        return True, 0.0
+    # For unequal tags, require matching handles and identical non-coordinate tags.
+    from ezdxf.lldxf.tagwriter import TagCollector
+
+    def fields(doc):
+        for e in doc.modelspace():
+            collector = TagCollector(dxfversion=doc.dxfversion, optional=False)
+            e.export_dxf(collector)
+            yield e.dxf.handle, collector.tags
+
+    rhs = dict(fields(result))
+    largest = 0.0
+    for key, tags in fields(reference):
+        other = rhs.pop(key, None)
+        if other is None or len(tags) != len(other):
+            return False, None
+        for (code, a), (other_code, b) in zip(tags, other, strict=True):
+            if code != other_code:
+                return False, None
+            if a == b:
+                continue
+            if reference.entitydb[key].dxftype() != "LINE" or code not in {
+                10,
+                11,
+                20,
+                21,
+                30,
+                31,
+            }:
+                return False, None
+            largest = max(largest, dist([a], [b]))
+    return not rhs and largest <= 1e-8, largest
+
+
+def _editable(doc, report):
+    counts = Counter(e.dxftype() for e in doc.modelspace())
+    handles = [hit["handle"] for hit in report["hits"] if hit["exact"]]
+    return bool(
+        handles
+        and (counts["TEXT"] or counts["MTEXT"])
+        and all(
+            doc.entitydb[h].dxftype() == "LINE"
+            and not doc.layers.get(doc.entitydb[h].dxf.layer).is_locked()
+            for h in handles
+        )
+    )
+
+
+def assess(before, after, declared, *, sheet_map=None):
+    """Each argument is (trusted local run directory, corresponding live-smoke report)."""
+    import numpy as np
+    from cader_mcp.native_dwg import _verify
+
+    left, pdf1, sha1 = _load(*before)
+    right, pdf2, sha2 = _load(*after)
+    if before[1]["plot"]["window"] != after[1]["plot"]["window"]:
+        raise ValueError("incompatible print windows")
+    if not all(
+        _covers_model(doc, before[1]["plot"]["window"]) for doc in (left, right)
+    ):
+        raise ValueError("print window clips model")
+    a, b = analyze(left, declared), analyze(right, declared)
+    pages = None
+    if sheet_map is not None:
+        expected = _links(left, a, sheet_map)
+        current = _links(right, b, sheet_map)
+        pages = bool(expected) and page_links(expected, current)["status"] == "match"
+    topology = a["nets"] == b["nets"] and all(
+        v["diagnosis"]["status"] == "declared_pairs_match" for v in [a, b]
+    )
+    geometry, drift = _geometry(left, right)
+    try:
+        _verify(left, right)
+        native = True
+    except ValueError:
+        native = False
+    editable = _editable(right, b)
+    pixels = {}
+    for scale in (2, 4):
+        x, y = _render(pdf1, scale), _render(pdf2, scale)
+        if x.shape != y.shape:
+            raise ValueError("print dimensions differ")
+        pixels[str(scale)] = int(np.count_nonzero(x != y))
+    for (folder, report), expected in ((before, sha1), (after, sha2)):
+        if (
+            _digest(folder / "dwg-proof/proof.pdf") != report["plot"]["sha256"]
+            or _digest(folder / "source.dwg") != report["source"]["sha256"]
+            or _digest(folder / "dwg-read/database.dxf") != expected
+        ):
+            raise ValueError("proof changed")
+    return dict(
+        scope="declared jumpers and model-space proof",
+        topology=topology,
+        model_geometry=geometry,
+        maximum_coordinate_delta=drift,
+        native_comparison=native,
+        editable_jumpers=editable,
+        changed_pixels=pixels,
+        review_contacts=len(b["diagnosis"]["review"]),
+        page_links=pages,
+        scoped_match=all((topology, geometry, native, editable))
+        and not any(pixels.values())
+        and pages is not False,
+        engineering_verified=False,
+        signoff_verified=False,
+        write_authorized=False,
+    )

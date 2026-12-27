@@ -369,3 +369,15 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 混合编辑仅允许将越过目标的线端收短，再按原有规则延长小缺口。遇到未匹配的新增线、分支端点、覆盖不足或多解，整批停写。保留原有同层完全重叠片段，在 collinear_review 中标明。候选输出仍需独立检查，未提供删除新增短接线、自动获取签认或通用碰撞检查能力。
 
 匿名复验可运行 `uv run --project cader-mcp pytest -q cader-mcp/tests/test_field_evidence.py cader-mcp/tests/test_terminal_strip.py`。
+
+## P3.56 · 异构接点、版本比对和模型空间验收
+
+沿用 `terminal_strip.py` 的只读用法。banks.rows 保留水平等距圆排与连续编号的局部对应，包括单排、共用编号的双排、编号的 TEXT、MTEXT 或顶层 INSERT 的可见 ATTRIB。单排要求数字落在接点中心附近或每个点都有竖引线。双排要求两排共用同一组文字且对齐。隐藏属性不作为可见标注，只保留附属关系、标签和是否有值。局部候选不进入已确认端子图。提供布置图及电缆表时，indirect_paths 记录无直接电缆路径的端子、短接同组端子和引脚。peer_bundles 仅描述同组端子的电缆证据，core 留空。
+
+以下接口用于本地受控验证，均无 CAD 写授权。运行环境使用 cader-mcp 项目 Python，并将 benchmark 置于模块搜索路径。
+
+- `terminal_revision.reconcile(ports, baseline, current, declared)` 对齐同一坐标系下的短接线。baseline 和 current 使用 terminal_strip.primitives 提取的平面直线。用未动一端的坐标、方向和端子对求唯一分配，不要求两版句柄相同。最多八个候选。只有明确跨已声明组的新增线可列为移除候选。修复后所有输入直线的几何和图层多重集须与基准相同。仅凭分组关系、无几何依据时不可使用。
+- `terminal_copy.simulate_copy(reference, damaged, declared, sheet_map)` 仅在可见的平面 LINE、CIRCLE、TEXT 测试图内生成内存副本。sheet_map 将排号绑定到图页，引用采用 `P1/X1/1->P2/X2/1` 形式。明确两端、页对相同、一个端点保留、唯一可配时允许修复引用。交换多解、孤立引用、其他实体变化均拒绝。返回前核对完整模型空间实体标签和局部连通分量。输入文档保持不变。此路径不提供既有 DWG 原地删线。
+- `terminal_acceptance.assess((base_dir, base_report), (result_dir, result_report), declared, sheet_map=...)` 输入受信任本机 live-smoke 的运行目录和对应只读打印回执。要求同视窗 A3 黑白、模型范围在窗内、原生读回与打印件摘要一致。检查声明网络、可选跨页关系、模型标签、原生实体和可编辑短接线。LINE 坐标允许最多 1e-8 图纸单位的数值偏差，打印按 2× 和 4× 渲染逐像素核对。scoped_match 仅指给定模型空间范围与基准一致。相同基准可能同样含错，仍需核对版面和设计依据。
+
+匿名复验用 `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_banks.py cader-mcp/tests/test_terminal_strip.py`。

@@ -1973,3 +1973,10 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - `buildmix.py` 冻结两组原图端子对并建立受控故障。每图三次 `pnpm live-smoke --engineering <副本> --authorize-write --edits <绑定计划>`。先用 `solve55.py` 或 `solve55A.py` 求解，再用对应 `check55` 脚本比对保留逆操作。执行 `verify.py`、`verifyA.py` 检查三版原生摘要及非目标实体。最终 `final.py` 重算端点与真实写入计划逐句柄完全吻合。首轮磁盘不足，使用 NTFS 无损压缩 P3.54 和 P3.55 隔离运行目录，未删除图纸。
 
 - 本地回归通过。执行 `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,226 项）、`uv run --project cader-mcp cader-mcp smoke` 和 benchmark Ruff。执行 `node docs/development/atlas/build.mjs --verify`，59 个阶段、390 项指标、缺失和警告均为 0，本机页面 36 项通过。未调用付费模型，未验完整 DSH app。
+
+## 2026-12-27 · P3.56 · [#32](https://github.com/codesknight/Cader/issues/32)
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_banks.py cader-mcp/tests/test_terminal_strip.py` 14 项通过。含隐藏属性、可见实例、双排共号、多解停写、越界视窗、打印摘要变更及受控混合修复。首次对离圆端点断言错误，见 bugs.md。
+- 本机 `.cader/runs/p356-20261227/` 的 `fresh.py`、`hold.py` 用冻结脚本和摘要首测。旧图 140 个局部候选，新包 0/3。`paths.py` 重算 98 处同组路径并检查原网络不变。`replay.py` 复现 86 组重新编号案例与同锚点反例。
+- 实机用 `pnpm live-smoke --engineering <工作副本> --authorize-write` 复开。自建 DXF 加 `--save-dwg`。另开只读运行加 `--proof-window <窗口> --proof-monochrome`。执行 `gateall.py` 和 `finalcheck.py`。现场 A、B 受损图 2× 与 4× 的变化像素分别 85/122 和 44/76，自建图为 478/1419。三组修复后均 0/0。现场两图回滚与受损版均 0/0。独立建图的句柄错位对照仍失败。检查新版 A3 整页，复核标题、编号和引用位置。报告 20 个本地链接可打开对应文件。
+- `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,233 项）、`uv run --project cader-mcp cader-mcp smoke` 及 benchmark Ruff 均通过。未运行完整 DSH app 或付费模型。

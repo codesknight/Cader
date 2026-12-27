@@ -1,0 +1,175 @@
+"""Anonymous horizontal terminal layouts, copy-only repair and independent proof checks."""
+
+import importlib
+from pathlib import Path
+
+import pytest
+
+ezdxf = pytest.importorskip("ezdxf")
+
+
+@pytest.fixture
+def api(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "benchmark"))
+    return tuple(
+        importlib.import_module("terminal_" + name)
+        for name in ("strip", "revision", "copy", "acceptance")
+    )
+
+
+def test_mtext_pair_and_hidden_attributes(api):
+    ts, *_ = api
+    doc = ezdxf.new()
+    m = doc.modelspace()
+    doc.blocks.new("MARK").add_circle((0, 0), 1)
+    for i in range(5):
+        x = 5 * i
+        m.add_circle((x, 7), 1)
+        m.add_circle((x, -7), 1)
+        m.add_mtext(str(i + 1), dxfattribs={"insert": (x - 1, 1), "char_height": 2})
+        ref = m.add_blockref("MARK", (x, 30))
+        ref.add_attrib("ID", f"T{i}", (x, 30), dxfattribs={"height": 2, "flags": 1})
+    report = ts.analyze(doc)
+    assert not report["edges"]
+    (bank,) = report["banks"]["rows"]
+    assert bank["kind"] == "paired" and len(bank["contacts"]) == 5
+    assert len(report["banks"]["attributes"]) == 5
+    assert all(a["hidden"] and "value" not in a for a in report["banks"]["attributes"])
+    m.add_mtext("3", dxfattribs={"insert": (9, 1), "char_height": 2})
+    assert not ts.analyze(doc)["banks"]["rows"]
+
+
+def test_attribute_uses_instance_placement_not_definition(api):
+    ts, *_ = api
+    doc = ezdxf.new()
+    doc.blocks.new("TAG")
+    m = doc.modelspace()
+    for i in range(6):
+        pt = (i * 5, 0)
+        m.add_circle(pt, 1)
+        inst = m.add_blockref("TAG", pt)
+        inst.add_attrib("N", str(i + 1), pt, dxfattribs={"height": 1.5})
+    (row,) = ts.analyze(doc)["banks"]["rows"]
+    assert len({v["insert"] for v in row["contacts"]}) == 6
+    inst.dxf.invisible = 1
+    assert not ts.analyze(doc)["banks"]["rows"]
+
+
+def test_no_bundle_inference_from_shared_network(api):
+    ts, *_ = api
+    report = dict(
+        ports=[dict(strip="X", terminal="1", issues=["unlabelled"])],
+        nets=[[["strip", "X", "1"], ["strip", "X", "2"], ["pin", "D", "1"]]],
+        bundle_candidates=[dict(local=["X", "2"], code="C")],
+    )
+    (row,) = ts.indirect_paths(report)
+    assert row["core"] is None and row["peer_bundles"][0]["code"] == "C"
+    assert row["pins"] == [["D", "1"]]
+
+
+def fixture_model():
+    doc = ezdxf.new()
+    m = doc.modelspace()
+    for j in range(2):
+        a = 90 * j
+        for x in range(0, 61, 10):
+            m.add_line((x + a, 0), (x + a, 56))
+        for y in (20, 28, 36):
+            m.add_line((a, y), (a + 60, y))
+        m.add_text(f"X{j + 1}", dxfattribs={"insert": (a - 5, 23), "rotation": 90})
+        for v in range(6):
+            x = a + 5 + 10 * v
+            m.add_circle((x, 24), 1)
+            m.add_text(str(v + 1), dxfattribs={"insert": (x, 30), "rotation": 90})
+        for i in (0, 1, 2, 4):
+            m.add_line((a + 6 + i * 10, 24), (a + 14 + i * 10, 24))
+    m.add_text("P1/X1/1->P2/X2/1", dxfattribs={"insert": (0, 80)})
+    return doc
+
+
+def test_copy_only_changed_and_added_jumper_and_page(api):
+    ts, _, copy, accept = api
+    reference = fixture_model()
+    current = fixture_model()
+    links = [v["pair"] for v in ts.analyze(reference)["hits"]]
+    m = current.modelspace()
+    m.query("TEXT")[-1].dxf.text = "P1/X1/1->P2/X2/4"
+    wires = [e for e in m.query("LINE") if e.dxf.start.y == 24]
+    wires[0].dxf.end = (24, 24)
+    wires[2].dxf.start = (26.2, 24)
+    m.add_line((36, 24), (44, 24))
+    initial = copy.signature(current)
+    page_map = {"X1": "P1", "X2": "P2"}
+    restored, result = copy.simulate_copy(reference, current, links, page_map)
+    assert result["line_edits"] == 2 and result["removed_bridges"] == result["page_edits"] == 1
+    assert not result["write_authorized"] and initial == copy.signature(current)
+    assert accept._geometry(reference, restored) == (True, 0.0)
+    assert not accept._geometry(reference, current)[0]
+    m.add_circle((22, 70), 2)
+    with pytest.raises(ValueError, match="model differs"):
+        copy.simulate_copy(reference, current, links, page_map)
+
+
+def test_absent_anchor_and_duplicate_explanations_never_choose_by_handle(api):
+    _, revision, *_ = api
+    marks = [
+        dict(strip="X", terminal=str(i), issues=[], marker=dict(x=i * 10, y=0, r=1, handle=str(i)))
+        for i in range(5)
+    ]
+    p = [("X", str(i)) for i in range(5)]
+    declared = dict(pairs=[[p[0], p[1]], [p[3], p[4]]], isolated=[p[2]])
+    a = [(1, 0, 9, 0, "a", "0"), (31, 0, 39, 0, "b", "0")]
+    b = [(19, 0, 1, 0, "7", "0"), (31, 0, 39, 0, "8", "0"), (1, 0, 29, 0, "9", "0")]
+    for lines in (b, b[::-1]):
+        res = revision.reconcile(marks, a, lines, declared)
+        assert res["status"] == "ambiguous" and not res["remove"]
+    b[-1] = (1, 0.01, 29, 0.01, "9", "0")
+    assert not revision.reconcile(marks, a, b, declared)["remove"]
+    rim = (1 - 0.01**2) ** 0.5
+    b[-1] = (rim, 0.01, 30 - rim, 0.01, "9", "0")
+    res = revision.reconcile(marks, a, b, declared)
+    assert res["status"] == "simulated" and res["remove"][0]["handle"] == "9"
+    b.append((12, 3, 16, 3, "outside", "0"))
+    assert not revision.reconcile(marks, a, b, declared)["edits"]
+
+
+def test_page_aliases_do_not_resolve_swaps(api):
+    _, revision, *_ = api
+    a, b, c, d = [(k, "X", n) for k in ("P1", "P2") for n in ("1", "2")]
+    expected = [(a, c), (b, d)]
+    assert revision.page_links(expected, [(a, d), (b, c)])["status"] == "review"
+    with pytest.raises(ValueError):
+        revision.page_links(expected, [(a, c), (a, d)])
+    assert revision.page_links(expected, [(a, c), (b, ("P3", "X", "2"))])["status"] == "review"
+
+
+def test_clipped_window_and_changed_proof_rejected(api, tmp_path):
+    import json
+
+    *_, gate = api
+    doc = fixture_model()
+    assert gate._covers_model(doc, [-30, -30, 200, 120])
+    assert not gate._covers_model(doc, [0, 0, 200, 120])
+    (tmp_path / "dwg-read").mkdir()
+    (tmp_path / "dwg-proof").mkdir()
+    doc.saveas(tmp_path / "dwg-read/database.dxf")
+    (tmp_path / "source.dwg").write_bytes(b"fixture")
+    pdf = tmp_path / "dwg-proof/proof.pdf"
+    pdf.write_bytes(b"first")
+    digest = gate._digest(tmp_path / "source.dwg")
+    receipt = dict(
+        source=digest, dxf=gate._digest(tmp_path / "dwg-read/database.dxf"), original_unchanged=True
+    )
+    (tmp_path / "dwg-read/receipt.json").write_text(json.dumps(receipt))
+    record = dict(
+        ok=True,
+        original_unchanged=True,
+        edits=0,
+        source=dict(format="dwg", sha256=digest),
+        plot=dict(
+            sha256=gate._digest(pdf), source_sha256=digest, monochrome=True, paper_mm=[420, 297]
+        ),
+    )
+    pdf.write_bytes(b"other")
+    with pytest.raises(ValueError, match="inconsistent native proof"):
+        gate._load(tmp_path, record)

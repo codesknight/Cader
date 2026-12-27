@@ -408,14 +408,50 @@ def bundle_evidence(doc, ports, rows, matches):
     return results
 
 
+def indirect_paths(report):
+    """Expose same-net paths from unlabelled terminals without assigning cores."""
+    labels = {tuple(b["local"]): b for b in report["bundle_candidates"]}
+    nets = {
+        tuple(node[1:]): net
+        for net in report["nets"]
+        for node in net
+        if node[0] == "strip"
+    }
+    paths = []
+    for port in report["ports"]:
+        key = (port["strip"], port["terminal"])
+        if port["issues"] != ["unlabelled"] or key in labels:
+            continue
+        net = nets.get(key, [])
+        peers = [list(n[1:]) for n in net if n[0] == "strip" and tuple(n[1:]) != key]
+        adjacent = [labels[tuple(p)] for p in peers if tuple(p) in labels]
+        pins = [list(n[1:]) for n in net if n[0] == "pin"]
+        paths.append(
+            dict(
+                local=list(key),
+                peers=peers,
+                pins=pins,
+                peer_bundles=adjacent,
+                marker="marker" in port,
+                core=None,
+            )
+        )
+    return paths
+
+
 def analyze(doc, declarations=None):
+    from terminal_banks import inspect_banks
     from terminal_jumper import contacts, networks
     from terminal_mixed import mixed
 
     result = reconstruct(doc)
     _, lines, circles = primitives(doc)
     hits = contacts(result["ports"], lines)
-    result.update(hits=hits, nets=networks(result, hits))
+    result.update(
+        hits=hits,
+        nets=networks(result, hits),
+        banks=inspect_banks(doc, lines, circles, norm),
+    )
     if declarations is not None:
         result["diagnosis"] = mixed(result, lines, circles, declarations)
     return result
@@ -452,6 +488,7 @@ def main(source, report, *, layout=None, schedule=None, pairs=None):
         result["bundle_candidates"] = bundle_evidence(
             doc, result["ports"], rows, result["matches"]
         )
+        result["indirect_paths"] = indirect_paths(result)
     for path, digest in files.items():
         if digest != hashlib.sha256(path.read_bytes()).hexdigest():
             raise ValueError("source changed")
