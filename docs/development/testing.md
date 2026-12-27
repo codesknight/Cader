@@ -2087,3 +2087,12 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,372 项）、`uv run --project cader-mcp cader-mcp smoke` 及专项 Ruff 和格式检查通过。记录在本机 `.cader/runs/p358-20261227/qa14/`。
 
 - `node docs/development/atlas/build.mjs --verify` 核验 62 阶段、414 指标，缺项与警告均为零。离线 Chrome 的 `check-ui.mjs`、`review-test.mjs`、`pages-test.mjs`、`guarded-test.mjs`、`channels-test.mjs`、`cables-test.mjs`、`bands-test.mjs`、`numeric-test.mjs`、`exterior-test.mjs`、`intervals-test.mjs` 和 `titles-test.mjs` 通过。新表复核 18 个图页链接，筛选重置 28 行。
+
+### 2026-12-28 · P3.58 · #32 · 原生目录与图页定位
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_{cores,banks,project,strip,channels,cable_review,single_band,numeric,exterior,titles}.py`（按文件名展开）189 项通过。覆盖目录指纹、首行、连续行次、表线缺失、跨行、同页冲突、空页、重复句柄和引脚证据变化。
+- 本机 `.cader/runs/p358-20261227/` 的 `routes67.py` 重放两组四文件。原版与恢复版目录记录和图页定位一致。去除目录来源和新增目录报告后，与旧三图结果逐字段相同。`report67.py` 从结果回查并输出审阅表。
+- 初次 `controls67.py` 缺少 `pairwise` 导入，修正后复跑并以 `perturb67.py` 扩展。两方向混用目录均拒绝匹配。196 次单项撤除表头、竖线、目录自身或普通行字段和 50 次撤除完整行界均拒绝解析。8 次只去掉重线之一仍维持原记录。28 次替换图名、26 次改变张数、65 次去掉图页、22 次对调相邻图签均阻止相关分组。以上为读回副本内存扰动。
+- `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,408 项）、`uv run --project cader-mcp cader-mcp smoke` 及专项 Ruff 和格式检查通过。记录在本机 `.cader/runs/p358-20261227/qa15/`。
+
+- `node docs/development/atlas/build.mjs --verify` 校验 62 阶段、414 指标，缺项和警告均为零。本机离线 Chrome 的 `check-ui.mjs`、`review-test.mjs`、`pages-test.mjs`、`guarded-test.mjs`、`channels-test.mjs`、`cables-test.mjs`、`bands-test.mjs`、`numeric-test.mjs`、`exterior-test.mjs`、`intervals-test.mjs`、`titles-test.mjs` 和 `catalog-test.mjs` 通过。目录页检查 57 个页链接、18 处图签，电缆筛选为 58、58、4 条，重置 120 行。

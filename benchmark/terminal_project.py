@@ -1,4 +1,4 @@
-"""Rebuild a project-scoped cable graph from three pinned read-only DXFs."""
+"""Rebuild a cable graph from three pinned DXFs and an optional drawing index."""
 
 from collections import Counter, defaultdict
 from hashlib import sha256
@@ -86,12 +86,16 @@ def _graph(rows, matches, bundles, nets):
 def reconstruct(paths, expected, *, expected_model_sheets=None):
     """Use caller-pinned source hashes. All handles and local nets are file-local."""
     roles = {"schedule", "wiring", "layout"}
+    if "catalog" in paths:
+        if expected_model_sheets is None:
+            raise ValueError("catalog requires an expected wiring sheet count")
+        roles.add("catalog")
     if (
         set(paths) != roles
         or set(expected) != roles
-        or len(set(expected.values())) != 3
+        or len(set(expected.values())) != len(roles)
     ):
-        raise ValueError("three distinct project files required")
+        raise ValueError("distinct project files required for every role")
     docs = {}
     for role, path in paths.items():
         if path.is_symlink() or path.suffix.lower() != ".dxf" or not path.is_file():
@@ -127,7 +131,6 @@ def reconstruct(paths, expected, *, expected_model_sheets=None):
             "overlap"
         ):
             raise ValueError("missing or overlapping wiring frames")
-        extra["title_review"] = project_titles(docs, layout)
         extra["channel_context"] = channel_context(wiring, report, layout, bundles)
         owners = layout["owners"]
         words, lines, circles = primitives(wiring)
@@ -158,6 +161,7 @@ def reconstruct(paths, expected, *, expected_model_sheets=None):
         )
     graph = _graph(rows, matches, bundles, report["nets"])
     if expected_model_sheets is not None:
+        extra["title_review"] = project_titles(docs, layout, cables=graph["cables"])
         tags = {
             c["evidence"]["code"]: c["evidence"]["wiring"][0] for c in graph["cables"]
         }

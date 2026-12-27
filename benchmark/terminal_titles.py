@@ -171,21 +171,25 @@ def _summary(layout, rows, rejected):
     )
 
 
-def project_titles(docs, wiring_layout):
+def project_titles(docs, wiring_layout, *, cables=()):
     """Compare drawing identifiers in three pinned readbacks without exporting text."""
     reports = {}
     records = []
+    layouts = {}
+    by_role = {}
     for role in ("wiring", "schedule", "layout"):
         doc = docs[role]
         layout = wiring_layout if role == "wiring" else inspect_model_sheets(doc, 1)
         rows, rejected = _extract(doc, layout)
+        layouts[role] = layout
+        by_role[role] = rows
         reports[role] = _summary(layout, rows, rejected)
         records.extend(rows)
     numbers = Counter((r["prefix"], r["sequence"]) for r in records)
     common = _consistent(records)
     repeated = sum(v > 1 for v in numbers.values())
     sequence = [n for _, n in numbers]
-    return dict(
+    result = dict(
         files=reports,
         consistent_identifiers=common
         and not repeated
@@ -203,6 +207,13 @@ def project_titles(docs, wiring_layout):
         signoff_verified=False,
         write_authorized=False,
     )
+    if "catalog" in docs:
+        from terminal_catalog import review
+
+        result["catalog"] = review(
+            docs["catalog"], layouts, by_role, result["consistent_identifiers"], cables
+        )
+    return result
 
 
 def compare_titles(models, layouts):
