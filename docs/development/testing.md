@@ -1958,3 +1958,10 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - 原始拒绝集以受损输入 SHA-256 集合固定。7,966 个多网、3 个同网直接重建 XML，全部逐字节恢复且编辑集正确。固定回归 98 个分组、926,971 组全部通过，245 次分层整图对照一致。局部状态复用和高阶抽样口径见[复现说明](../../benchmark/README.md)。20,722 组错配合并断线均拒写，两份报告与上一阶段逐文件同摘要。
 - 现场原生图仅执行不带编辑参数的读图，首测 4/8，追加 14/14。失败样本保留在 `blind/status.log`。审核辅助脚本按原生模型摘要复核设备表与电缆表，仅作字段定位。合成 `routed-mixed` DWG 实机三版文件和复开证据经 `verify.py`、`scale3.py`、`scale.py` 检查。3 倍版有一个边缘像素越界，6 倍版通过。核对压缩包内 15 个文件。
 - 最终 `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,206 项）、`uv run --project cader-mcp cader-mcp smoke` 和 benchmark Ruff 检查均通过。本轮没有调用付费模型，未验完整 DSH app 或现场图自动修改。
+
+## 2026-12-27 · P3.54 · [#32](https://github.com/codesknight/Cader/issues/32)
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_strip.py cader-mcp/tests/test_native_dwg_edit.py` 34 项通过，含重复标注、冲突、未知隔离、阻挡、混合候选和原生字体重导出正反例。模拟 CAD 与实机记录分开。
+- 本机 `.cader/runs/p354-20261227/` 下用项目 Python 执行 `extract.py`、`freeze.py`、`report.py`，分别从原生读回快照提取、冻结和核对。执行 `uncertain.py` 与 `declared.py` 对比同一批 291 组局部注入，前者不设未知点分组，后者增加构造的隔离声明。输入不包含逆操作。两轮均未放行编辑。
+- `damage.py` 生成受控试验。实机以 `pnpm live-smoke --engineering <输入副本> --authorize-write --edits <绑定计划>` 分别注入、纠错和回滚。B 注入未得到成功回执，`audit.py damaged98` 与 `check_reopen.py` 单独对账，未重放。A 注入成功。各轮先 `solve.py`，再 `score54.py`。最终 `verify54.py` 检查源文件摘要、两图端子关系与非目标实体、回滚摘要和原有偏差，结果见 `verified.json`。
+- 初次 Ruff 报测试导入分组，修复后 `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 及 benchmark Ruff 均通过。`pnpm test` 首轮 2,429/2,430，D 盘空间不足导致 256 MiB 加一字节的截断测试 ENOSPC。改用系统临时目录后 2,430/2,430。保留上限和断言。`pnpm typecheck`、`pnpm smoke`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,216 项）、`uv run --project cader-mcp cader-mcp smoke` 通过。未运行完整 DSH app profile 或付费模型。

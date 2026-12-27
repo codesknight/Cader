@@ -336,3 +336,18 @@ uv run --project cader-mcp --locked --group corpus python benchmark/eagle_replay
 只在板图分网完全一致的 EAGLE 专项考虑两类额外见证。第一类为完整双设备网络、唯一交叉引用端或具备两个不同远端物理器件的双标签三臂。第二类是同一段内原本就有重叠的反向折返线，须有标记引脚、两端设备、独立同网远端、线内标签、无第三线和唯一延伸方向。两条共用末段的编辑作为一个整体与其他修改检查交互。该资格不适用于原生 DWG。任意重叠和普通文字都不构成写入依据。固定试验只覆盖已知种类的线端缩短。
 
 `make_repair_demo.py` 新增 `routed-mixed`，用独立设计声明配合三网六处断线的可编辑合成图。详见[命令示例](../docs/cli/README.zh-CN.md)。
+
+## P3.54 · 端子排和水平短接线
+
+对原生复开后的单张模型空间 DXF 做只读分析。用 `cable_schedule.py` 的本地 JSON 和同工程另一张布置图一起核对编号。下例所有输入、输出均应放在私有运行目录。输出必须是新文件。
+
+```powershell
+uv run --project cader-mcp python benchmark/terminal_strip.py $wiringDxf $report --schedule $scheduleJson --layout $layoutDxf
+uv run --project cader-mcp python benchmark/terminal_strip.py $damagedDxf $diagnosis --pairs $declarationsJson
+```
+
+- 适用范围为扁平正交端子排、旋转 TEXT、成列插孔与水平 LINE 对圆形标记的接触。端子以图内排号和端号标识。重叠同值引用保留全部句柄，冲突、多义或缺失不补线。nets 合并明确引用和双端闭合短接线。空白、引线穿越、其他对象和未见图页仍属未知。
+- 跨图匹配要求电缆表编号单值且两图各出现一次。近旁设备描述包含一个端名为候选，布置图另有唯一对端全名时加注证据。名称可能为子串或多条电缆共用，不能代替线芯到端子的设计依据。
+- 声明格式示例为 `{"pairs":[[["X1","1"],["X1","2"]]],"isolated":[["X1","3"]]}`。也可只给 pairs 数组。isolated 表示明确独立的端子，不能由空白自动生成。诊断分别列出缺边、额外边、跨已声明组的边、单端间隙和保向误接候选。误接边也可能跨组。多解原样保留。
+- 仅为最多八处同排、单端偏离且另一端已锚定的唯一缺边生成候选。需有同层已闭合线作参照，延长量至多半径的一半且小于线长四分之一，复算恢复声明关系。只检查可见平面 LINE 和 CIRCLE 的局部干涉。声明外已有偏差保留在 review。分析结果没有写入权限，不能替代独立签认或通用整图碰撞检查。
+- 匿名复验用 `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_strip.py cader-mcp/tests/test_native_dwg_edit.py`。受控注入与评分须分开，先冻结端子对，求解后再与保留的逆操作核对。

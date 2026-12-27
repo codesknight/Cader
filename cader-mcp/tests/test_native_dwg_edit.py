@@ -68,13 +68,31 @@ def fake(monkeypatch, snapshot, corrupt=None):
         out = work / "database.dxf"
         if work.parent.name == "dwg-save":
             shutil.copyfile(work.parent.parent / "drawing.dxf", out)
-            if corrupt in ("other", "text", "layer"):
+            if corrupt in (
+                "other",
+                "text",
+                "layer",
+                "omitted",
+                "renamed",
+                "family",
+                "case",
+                "omitted_layer",
+            ):
                 doc = ezdxf.readfile(out)
+                style = doc.styles.get("Standard")
+                if corrupt in ("omitted", "omitted_layer", "family"):
+                    style.dxf.font = ""
+                if corrupt == "family":
+                    style.set_extended_font_data("Other")
+                if corrupt == "case":
+                    style.dxf.font = "TEST.TTF"
+                if corrupt == "renamed":
+                    style.dxf.font = "other.ttf"
                 if corrupt == "other":
                     doc.modelspace().query("CIRCLE").first.dxf.radius = 3
                 if corrupt == "text":
                     doc.modelspace().query("TEXT").first.dxf.text = "WRONG"
-                if corrupt == "layer":
+                if corrupt in ("layer", "omitted_layer"):
                     doc.layers.get("0").dxf.color = 12
                 doc.saveas(out)
         else:
@@ -90,6 +108,34 @@ def fake(monkeypatch, snapshot, corrupt=None):
 def build(folder, source, patch):
     folder.mkdir()
     return engineering.build(source, folder, bridge.digest(source), edits=patch, autocad=True)
+
+
+@pytest.mark.parametrize(
+    "change", ["omitted", "case", "renamed", "family", "omitted_layer", "missing_family"]
+)
+def test_reexport_bound_to_verified_style_and_scope(project, monkeypatch, change):
+    root, source, dxf, edits = project
+    doc = ezdxf.readfile(dxf)
+    style = doc.styles.get("Standard")
+    style.dxf.font = "test.ttf"
+    if change != "missing_family":
+        style.set_extended_font_data("Fixture")
+    doc.saveas(dxf)
+    fake(monkeypatch, dxf, "omitted" if change == "missing_family" else change)
+    folder = root / "font"
+    if change not in ("case", "omitted"):
+        with pytest.raises(ValueError, match="font|mismatch"):
+            build(folder, source, edits)
+        assert not (folder / "sheet-1/dwg-save/rollback.json").exists()
+        return
+    build(folder, source, edits)
+    save = folder / "sheet-1/dwg-save"
+    receipt = json.loads((save / "receipt.json").read_bytes())
+    assert receipt["revision"]["reexported_font_names"] == 1
+    fake(monkeypatch, save / "dwg-read/database.dxf")
+    build(root / "undo", save / "result.dwg", save / "rollback.json")
+    restored = json.loads((root / "undo/sheet-1/dwg-save/receipt.json").read_bytes())
+    assert restored["revision"]["after"] == receipt["revision"]["before"]
 
 
 def test_reopen_and_undo_direct_edit_in_distinct_working_copies(project, monkeypatch):

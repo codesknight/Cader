@@ -3,6 +3,7 @@
 import json
 import math
 import re
+from dataclasses import replace
 
 from . import native_dwg as dwg
 from . import native_revision
@@ -171,6 +172,37 @@ def _seal(doc, handles, synthetic=False):
     )
 
 
+def _verified_font_export(expected, actual, restoring):
+    """Limit any comparison adjustment to a verified AutoCAD STYLE re-export."""
+    stats = dwg._verify(expected, actual)
+    changes = {}
+    for style in expected.styles:
+        name = style.dxf.name
+        saved = actual.styles.get(name).dxf.font
+        original = style.dxf.font
+        if original == saved:
+            continue
+        # Never rebase an existing rollback target, introduce a new file,
+        # change a path, or equate different named files. _verify also checks
+        # family, bold and italic for an omitted TrueType filename.
+        if (
+            restoring
+            or not original
+            or any(c in original for c in ":/\\")
+            or (
+                saved
+                and (
+                    not original.isascii()
+                    or not saved.isascii()
+                    or original.lower() != saved.lower()
+                )
+            )
+        ):
+            raise ValueError("changed native font export")
+        changes[name] = saved
+    return stats, changes
+
+
 def save_revision(original, material, expected, audit, plan):
     """Check the expected model and inverse before any native write, then reopen."""
     folder = expected.parent
@@ -225,7 +257,20 @@ def save_revision(original, material, expected, audit, plan):
     saved = dwg.digest(target)
     reopened = dwg.extract(target, work)
     actual = dwg._database(reopened)
-    stats = dwg._verify(doc, actual)
+    stats, changes = _verified_font_export(doc, actual, rev.restore)
+    if changes:
+        # Recompute both sides with exactly the exported filenames. Do not
+        # modify either on-disk snapshot or mask any other table attributes.
+        old = dwg._database(material)
+        for name, font in changes.items():
+            old.styles.get(name).dxf.font = font
+            doc.styles.get(name).dxf.font = font
+        before, untouched = _seal(old, handles, synthetic)
+        after, others = _seal(doc, handles, synthetic)
+        if others != untouched:
+            raise ValueError("native font comparison changed scope")
+        rev = replace(rev, before=before, untouched=untouched)
+        del old
     if synthetic != _implicit_layer(reopened) or _seal(actual, handles, synthetic) != (
         after,
         untouched,
@@ -248,6 +293,7 @@ def save_revision(original, material, expected, audit, plan):
             unchanged_entities=untouched[0],
             unchanged_sha256=untouched[1],
             synthetic_defpoints=synthetic,
+            reexported_font_names=len(changes),
             inverse_checked=True,
             rollback_verified=bool(rev.restore),
         ),

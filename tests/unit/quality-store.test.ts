@@ -1,5 +1,6 @@
 import test from'node:test';import assert from'node:assert/strict';
 import{mkdir,mkdtemp,writeFile,open,rm}from'node:fs/promises';import{join,resolve}from'node:path';
+import{tmpdir}from'node:os';
 import{readQualityManifest,QUALITY_MANIFEST_MAX_BYTES,InteractiveSession}from'@cader/profile';
 async function directory(){const root=resolve('.cader/tests');await mkdir(root,{recursive:true});return mkdtemp(join(root,'quality-size-'));}
 function manifest(){return {version:1,task_id:'large-fixture',original_request:'画一个圆',request_sha256:'a'.repeat(64),phase:'pending_verification',round:0,checks:[],visual_calls:[],model_runs:[],plan:{version:1,domain:'generic',components:[],visual_required:true,requirements:[]},execution:{frozen:false,local_connection_id:null,scratch:null,operations:[],session_counts:{committed:0,unknown:0}},quality_accepted:false,padding:'x'.repeat(17_000_000)};}
@@ -12,7 +13,8 @@ test('large native evidence manifest remains complete and resumes through CLI wi
  }finally{await session.dispose();await rm(root,{recursive:true,force:true});}
 });
 test('oversized and malformed private quality records return recoverable CLI errors without disposing the owner',async()=>{
- const root=await directory(),path=join(root,'quality.json'),session=await InteractiveSession.create(process.cwd(),root);const owner=session.execution;let disposals=0;const dispose=owner.dispose.bind(owner);owner.dispose=async()=>{disposals++;await dispose();};
+ // Windows can allocate the entire 256 MiB fixture on truncate. Keep it off the drawing volume.
+ const root=await mkdtemp(join(tmpdir(),'cader-quality-size-')),path=join(root,'quality.json'),session=await InteractiveSession.create(process.cwd(),root);const owner=session.execution;let disposals=0;const dispose=owner.dispose.bind(owner);owner.dispose=async()=>{disposals++;await dispose();};
  try{const file=await open(path,'w');try{await file.truncate(QUALITY_MANIFEST_MAX_BYTES+1);}finally{await file.close();}session.state.qualityRun=path;
   const tooLarge=await session.execute('/quality');assert.equal(tooLarge.error,true);assert.match(tooLarge.text,/QUALITY_MANIFEST_TOO_LARGE/);assert.equal(disposals,0);assert.equal(session.execution,owner);assert.ok((await session.execute('/help')).text.includes('/quality'));
   await writeFile(path,'{"broken":');const invalid=await session.execute('/quality resume');assert.equal(invalid.error,true);assert.match(invalid.text,/QUALITY_MANIFEST_INVALID/);assert.equal(disposals,0);
