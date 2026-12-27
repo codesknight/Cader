@@ -612,3 +612,64 @@ def test_contact_edits_reject_ninth_change_and_unresolved_destination(api):
     wrong = lines[:-1] + [(81, 0, 99, 0, "replacement", "0")]
     with pytest.raises(ValueError, match="unresolved"):
         contact_edits(ports, lines, wrong, pairs)
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["added_first", "no_cut", "text", "color", "lock", "hidden", "stale", "late", "extension"],
+)
+def test_ordered_dxf_history_is_read_only(api, tmp_path, case, monkeypatch):
+    from hashlib import sha256
+
+    from terminal_history import review_dxf_history
+
+    ts = api[0]
+    declared = [v["pair"] for v in ts.analyze(fixture_model())["hits"]]
+    files = []
+    for phase in range(3):
+        doc = fixture_model()
+        m = doc.modelspace()
+        if phase:
+            extra = m.add_line((6, 24), (54, 24))
+            if phase == 1:
+                if case == "text":
+                    m.add_text("unrelated")
+                elif case == "color":
+                    extra.dxf.color = 2
+                elif case == "lock":
+                    doc.layers.get("0").lock()
+                elif case == "hidden":
+                    extra.dxf.invisible = 1
+                elif case == "extension":
+                    extra.new_extension_dict()
+            else:
+                original = next(e for e in m.query("LINE") if tuple(e.dxf.start) == (6, 24, 0))
+                m.delete_entity(original)
+                moved = m.add_line((44, 24), (6, 24))
+                assert moved.dxf.handle != extra.dxf.handle
+        path = tmp_path / f"{phase}.dxf"
+        doc.saveas(path, fmt="bin")
+        files.append((path, sha256(path.read_bytes()).hexdigest()))
+    if case == "no_cut":
+        assert review_dxf_history(declared, files[::2])["remaining"] == 2
+    elif case == "added_first":
+        result = review_dxf_history(declared, files)
+        assert result["source_digests"] == [k for _, k in files]
+        assert result["status"] == "conditional_unique" and not result["history_verified"]
+        assert not result["edits"] and not result["remove"] and not result["write_authorized"]
+        assert all(sha256(p.read_bytes()).hexdigest() == v for p, v in files)
+    else:
+        if case == "stale":
+            files[1] = (files[1][0], "0" * 64)
+        elif case == "late":
+            reader = ezdxf.readfile
+
+            def tamper(path):
+                doc = reader(path)
+                if path == files[-1][0]:
+                    files[0][0].write_bytes(b"stale")
+                return doc
+
+            monkeypatch.setattr(ezdxf, "readfile", tamper)
+        with pytest.raises(ValueError):
+            review_dxf_history(declared, files)

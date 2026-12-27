@@ -12,16 +12,18 @@ ADDRESS = r"P[0-9]+/[A-Z]+[0-9]+/[0-9]+"
 LINK = re.compile(f"({ADDRESS})->({ADDRESS})")
 
 
+def entity_tags(doc, entity):
+    """Return entity tags except the entity ID and its space owner."""
+    tags = TagCollector(dxfversion=doc.dxfversion, optional=False)
+    entity.export_dxf(tags)
+    if not tags.tags:
+        raise ValueError("missing DXF tags")
+    return tuple((k, repr(v)) for k, v in tags.tags if k not in {5, 330})
+
+
 def signature(doc):
     """Compare all model-space DXF tags except entity ID and its space owner."""
-    records = Counter()
-    for e in doc.modelspace():
-        tags = TagCollector(dxfversion=doc.dxfversion, optional=False)
-        e.export_dxf(tags)
-        if not tags.tags:
-            raise ValueError("missing DXF tags")
-        records[tuple((k, repr(v)) for k, v in tags.tags if k not in {5, 330})] += 1
-    return records
+    return Counter(entity_tags(doc, e) for e in doc.modelspace())
 
 
 def _links(doc, report, sheet_map):

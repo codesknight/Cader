@@ -2169,3 +2169,10 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - `uv run --project cader-mcp pytest -q` 指定 15 个端子测试文件，371 项通过。执行 `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,590 项）、`uv run --project cader-mcp cader-mcp smoke` 和端子与清册模块 Ruff 检查，全部通过。证据见 `qa25/`。
 
 - `node docs/development/atlas/build.mjs --verify` 核验 62 阶段及 414 指标，无缺失和警告。20 个离线 Chrome 审阅脚本通过，四文件比较页的 27 个链接、22 行、6 组仅新增明细检出的差异和两工程筛选符合预期。
+
+### 2026-12-28 · P3.58 · #32 · 同锚点历史核查
+
+- 本机 `.cader/runs/p358-20261227/` 运行 `history76v2.py`。在 4 组同锚点受控故障中，每次完整读回 6,074 条基准线，重排线序、句柄和方向。仅首尾 4 次均保留双解。只给一份中间记录时，24 次中 16 次在假设下唯一，8 次仍为双解。三个事件分开记录的 24 次均条件下唯一。另 16 个不一致次序全部拒绝。所有结果均无修改操作。
+- `perm76.py` 用 3 组人工小图独立枚举动作次序和记录子集，11,520 条带来源轨迹归并成 2,743 个可区分观测。存活解释数、各线来源计数和全部最小核对集合与独立枚举一致。执行 `profile76v2.py`、`dxf76.py`，对 4 组各取 3 个中间状态，从既有原生读回生成隔离二进制 DXF，重排受影响句柄后复开并核实摘要。12 次中 8 次条件下唯一，4 次仍为双解。没有实际修订记录或新 CAD 操作。
+- `uv run --project cader-mcp pytest -q` 指定 16 个端子测试文件，396 项通过。执行 `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,615 项）、`uv run --project cader-mcp cader-mcp smoke` 和基准端子模块 Ruff 检查通过。见 `qa26/`。执行 `node docs/development/atlas/build.mjs --verify`，62 阶段、414 指标，无缺失和警告。21 个离线 Chrome 审阅脚本通过，历史页 7 种选项、13 行和 8 个链接符合预期。
+- 下一组探索运行 `adjacent76.py`、`adj76v2.py` 和 `reject76.py`。首版私有脚本直接切片 Vec3 出错，改成元组后重试。两套已知工程共 65 对共享端子的严格连接。只向局部求解器提供每对两条线、端子清单及原图端子对，构造 924 次双故障，859 次与原坐标和分类一致，65 次双错端因两线落到同一端子对而拒绝。未做整图复原或 DWG 写入，不并入历史核查样本。

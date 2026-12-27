@@ -535,3 +535,12 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 - `changed_sources` 列出摘要变化，`changed_sections` 保留重建报告中包括本地句柄在内的差异。`facts` 按记录重数列出两版总数、缺失与新增。端子直连、局部网络、同排接点、相邻电缆与引脚的最小导通条件分开核查。不同文件的线句柄不作为对应键。
 - 电缆标注按各自文件中的实际位置比对。规格乘数相同仍要比对规格文字。独立可读但不符合单缆解析规则的单元格只进入 `unparsed_specifications`，不计算芯数。目录项按文件角色与目录序号比较张数和匹配状态。
 - `different` 表示发现差异。`insufficient` 表示观测不足或有无法解释的显式线芯端点。`observations_equal` 仅表示本次被比较的观测一致。若没有可用的显式端点块，`core_observations` 为 `unobserved` 或 `review`。文件角色不能代替图页编号，显式块也不能代替独立清册。核对独立登记表仍需单独使用 `terminal_cores.compare`。比较不授予写权限，明细含私有图纸标注，应在本机保管。
+
+### 同锚点多解的有序历史核查
+
+`terminal_history.review_history(ports, declared, snapshots)` 接收原端子、端子对及隔离声明，以及有序的 `(完整 LINE 列表, snapshot_digest)` 序列。首尾为原图与受损图，可以没有中间记录。仅核查 `terminal_revision.reconcile` 已确认的多解，不替代原求解器。适用于同一坐标系、同源且端子不变的受控历史。每条受影响原线只移动一次，新增线以最终形状出现，不允许删除、回退或中途再次移动。快照本身不能证明这些前提。
+
+- 逐段比较含重数的全部 LINE 端点与图层。原线消失的区间必须与对应受损形状出现的区间相同。允许一个区间发生多个变化。同一时段内无法推断先后。跨版本不以句柄排序选解。
+- `conditional_unique` 表示在给定历史假设下剩一解，`ambiguous` 表示仍有多解，`inconsistent` 表示中间记录与模型冲突，`review` 表示没有可用的多解依据。摘要失配直接报错。所有结果都不生成编辑或删除指令。
+- `minimum_checkpoints` 给出可保留同样解释集合的全部最小记录组合。索引从原图 0 开始，连续相同状态仅取首次。若中间记录不能再缩小解释集合，结果为 `[[]]`。每个解释的来源计数仅用于核查，未验证真实修订历史。
+- `review_dxf_history(declared, files)` 接收有序的 `(DXF 路径对象, SHA256)`。复核前后文件摘要、模型空间中不可变的实体标签、端子与引脚、图层开关及锁定状态。变化仅限同样式可编辑平面 LINE。未验证块定义、打印效果或未被记录的操作。
