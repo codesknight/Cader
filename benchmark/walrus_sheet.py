@@ -245,14 +245,39 @@ def inspect_sheet(data, devices, pads):
     return _inspect(data, devices, pads, disagreements=None)
 
 
+class UnverifiedContact(ValueError):
+    """The available evidence cannot establish a physical pin contact."""
+
+
+def require_contact(condition, reason):
+    if not condition:
+        raise UnverifiedContact(reason)
+
+
 def diagnose_sheet(data, devices, pads):
     """Read-only evidence. Never pass discrepant assignments to the repair planner."""
     disagreements = []
-    proof = _inspect(data, devices, pads, disagreements=disagreements)[0]
+    uncertain = {}
+    try:
+        proof = _inspect(
+            data, devices, pads, disagreements=disagreements, uncertain=uncertain
+        )[0]
+    except UnverifiedContact as err:
+        if not disagreements:
+            raise
+        # The reference conflict is known even when continuity cannot be inferred.
+        return dict(assignments=disagreements, unresolved=str(err))
+    if uncertain:
+        return dict(
+            assignments=disagreements,
+            unresolved=next(iter(uncertain.values())),
+            uncertain_pairs=sorted(uncertain),
+            partial=proof,
+        )
     return dict(proof, assignments=disagreements)
 
 
-def _inspect(data, devices, pads, *, disagreements):
+def _inspect(data, devices, pads, *, disagreements, uncertain=None):
     # Only use the pinned project XML and local controlled variants. No DTD expansion.
     require(b"<!ENTITY" not in data and b"<![CDATA" not in data, "unexpected XML")
     scheme = ET.fromstring(data).find("drawing/schematic")
@@ -273,16 +298,34 @@ def _inspect(data, devices, pads, *, disagreements):
             direct = set(pins.values())
             # Two bare pins may touch without any connecting wire only if the board
             # independently identifies exactly that pair and no third endpoint.
-            direct_pair = (
+            bare_pair = (
                 not entries
                 and not local_supply
                 and len(pins) == 2
-                and {p for p, net in pads.items() if net == name} == pins.keys()
                 and len(elements[ordinal].findall("pinref")) == 2
                 and len({p[0] for p in pins}) == 2
                 and sum(pt in direct for pt in pin_map.values()) == 2
             )
-            require(
+            direct_pair = (
+                bare_pair
+                and {p for p, net in pads.items() if net == name} == pins.keys()
+            )
+            # An isolated, disputed pair cannot bridge any other terminals. Its
+            # two possible contact states differ by exactly one unordered pair.
+            if (
+                uncertain is not None
+                and disagreements
+                and bare_pair
+                and not direct_pair
+                and len(direct) == 1
+                and not marks
+                and sum(s[0] == name for s in segments) == 1
+                and not any(contains(w, next(iter(direct))) for w in wires)
+            ):
+                uncertain[tuple(sorted(pins))] = "unsupported segment without wires"
+                observed.update(dict.fromkeys(pins, (name, ordinal)))
+                continue
+            require_contact(
                 len(direct) == 1
                 and not marks
                 and (
@@ -304,19 +347,30 @@ def _inspect(data, devices, pads, *, disagreements):
             # A free label or a dot on its own is not a physical anchor.
             physical = [pin for pin, pt in pins.items() if pt == spot]
             supplies = [key for key in local_supply if pin_map[key] == spot]
-            paired = (
+            two_devices = (
                 len(physical) == 2
                 and not supplies
                 and len({pin[0] for pin in physical}) == 2
-                and all(pads[pin] == name for pin in physical)
             )
+            paired = two_devices and all(pads[pin] == name for pin in physical)
+            if (
+                uncertain is not None
+                and disagreements
+                and two_devices
+                and not paired
+                and spot not in entries
+            ):
+                uncertain[tuple(sorted(physical))] = (
+                    "floating junction without unique pin"
+                )
+                paired = True  # Still subject to the geometry checks below.
             bare = (
                 not physical
                 and not supplies
                 and spot not in points
                 and spot not in entries
             )
-            require(
+            require_contact(
                 (len(physical) + len(supplies) == 1 or paired or bare)
                 and list(pin_map.values()).count(spot) == len(physical) + len(supplies)
                 and not any(contains(w, spot) for w in wires),
@@ -347,6 +401,10 @@ def _inspect(data, devices, pads, *, disagreements):
             )
     require(observed.keys() == pads.keys(), "incomplete pad coverage")
     required, actual = pairs(pads), pairs(observed)
+    if uncertain:
+        # Compare only relationships invariant to every isolated contact state.
+        required.difference_update(uncertain)
+        actual.difference_update(uncertain)
     proof = dict(
         devices=len(devices),
         pads=len(pads),
@@ -363,7 +421,7 @@ def _inspect(data, devices, pads, *, disagreements):
 
 
 def candidates(wires, segment, points, limit):
-    _, indices, pins, entries, marks = segment
+    _, indices, _, entries, marks = segment
     for i in indices:
         for side, tip in enumerate(wires[i]):
             if tip in points or tip in entries or tip in marks:
@@ -422,6 +480,43 @@ def compatible(segment, tip, dest, previous):
     return True
 
 
+def separate_devices(wires, groups, pins, leads):
+    """Each lead must reach a different component with disjoint device owners."""
+    owners = set()
+    sources = set()
+    for i in leads:
+        group = next(g for g in groups if i in g)
+        ends = {pt for j in group for pt in wires[j]}
+        devices = {pad[0] for pad, pt in pins.items() if pt in ends}
+        if not devices or devices & owners or i in sources:
+            return False
+        owners.update(devices)
+        sources.update(group)
+    return True
+
+
+def supported_joint(wires, segment, groups, found, loose, spot):
+    """Trace a lead past other breaks, never through another floating joint."""
+    leads = [i for i, _, _, dest in found if dest == spot]
+    pins = segment[2]
+    if separate_devices(wires, groups, pins, leads):
+        return True
+    # Only simulate unique candidates ending at marks still on the conductor.
+    # A forest is required: no support may depend on completing a loop.
+    anchored = [(i, side, dest) for i, side, _, dest in found if dest not in loose]
+    if not anchored:
+        return False
+    trial = list(wires)
+    for i, side, dest in anchored:
+        line = list(trial[i])
+        line[side] = dest
+        trial[i] = tuple(line)
+    joined = components(trial, segment[1])
+    return len(joined) == len(groups) - len(anchored) and separate_devices(
+        trial, joined, pins, leads
+    )
+
+
 def plan(snapshot, limit):
     proof, wires, segments, points = snapshot
     require(
@@ -458,22 +553,11 @@ def plan(snapshot, limit):
             ]
             if spot not in points:
                 # An explicit bare junction alone does not justify extending any lead.
-                # Each approach must already belong to a different board-backed component.
                 validate_joint(arms, spot, limit, count=3)
-                owners = set()
-                sources = set()
-                for i, _, _, dest in found:
-                    if dest != spot:
-                        continue
-                    group = next(g for g in groups if i in g)
-                    ends = {pt for j in group for pt in wires[j]}
-                    devices = {pad[0] for pad, pt in segment[2].items() if pt in ends}
-                    require(
-                        devices and not devices & owners and i not in sources,
-                        "three-arm junction without independent devices",
-                    )
-                    owners.update(devices)
-                    sources.update(group)
+                require(
+                    supported_joint(wires, segment, groups, found, loose, spot),
+                    "three-arm junction without independent devices",
+                )
             elif sum(pt == spot for pt in segment[2].values()) == 2:
                 require(len(arms) == 1, "expected one lead at coincident device pins")
             else:

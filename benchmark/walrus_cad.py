@@ -122,7 +122,11 @@ def symbol_geometry(block, symbol, variant, gate):
             a, b = point(obj, "2")
             block.add_solid([(x, y), (a, y), (x, b), (a, b)])
         elif obj.tag == "polygon":
-            block.add_lwpolyline([point(v) for v in obj.findall("vertex")], close=True)
+            vertices = [
+                (*point(v), math.tan(math.radians(float(v.get("curve", "0"))) / 4))
+                for v in obj.findall("vertex")
+            ]
+            block.add_lwpolyline(vertices, format="xyb", close=True)
         elif obj.tag == "frame":
             x, y = point(obj, "1")
             a, b = point(obj, "2")

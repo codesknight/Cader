@@ -123,3 +123,48 @@ def test_flag_extends_away_from_wire(projection, rotation, left):
     t = ms.query("TEXT").first
     assert (t.dxf.insert.x < 12) == left and t.dxf.insert.y == 6
     assert t.dxf.rotation == 0 and t.dxf.layer == "NET" and t.dxf.text == "SDA"
+
+
+@pytest.mark.parametrize(
+    "change", ["flat", "reverse", "open", "shift_pin", "copy", "hidden", "width", "circle", "fill"]
+)
+def test_contours_include_arc_sign_closing_edge_and_pin_tip(projection, change):
+    symbol = projection.sheet.ET.fromstring("""<symbol>
+        <polygon>
+          <vertex x="0" y="0" curve="90"/>
+          <vertex x="2" y="0"/><vertex x="2" y="2" curve="-30"/>
+        </polygon>
+        <pin x="5" y="0" length="short" name="A" visible="off" rot="R90"/>
+        <circle x="0" y="7" radius="2"/>
+        <rectangle x1="5" y1="4" x2="6" y2="5"/>
+    </symbol>""")
+    variant = projection.sheet.ET.fromstring("<device/>")
+    doc = ezdxf.new()
+    block = doc.blocks.new("TEST")
+    projection.cad.symbol_geometry(block, symbol, variant, "G")
+    verify = projection.verify_contours
+    assert verify(block, symbol) == 4
+    path = block.query("LWPOLYLINE").first
+    assert math.isclose(path[0][4], math.sqrt(2) - 1) and math.isclose(
+        path[-1][4], math.tan(math.radians(-7.5))
+    )
+    if change == "flat":
+        path[-1] = (2, 2)
+    elif change == "reverse":
+        path[0] = (0, 0, 0, 0, -path[0][4])
+    elif change == "open":
+        path.closed = False
+    elif change == "shift_pin":
+        block.query("LINE").first.dxf.end = (5, 2.5)
+    elif change == "copy":
+        block.add_entity(path.copy())
+    elif change == "hidden":
+        path.dxf.invisible = 1
+    elif change == "width":
+        path.dxf.const_width = 2
+    elif change == "circle":
+        block.query("CIRCLE").first.dxf.radius = 1.99
+    elif change == "fill":
+        block.query("SOLID").first.dxf.vtx2 = (5, 6)
+    with pytest.raises(ValueError):
+        verify(block, symbol)

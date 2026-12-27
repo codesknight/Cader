@@ -227,3 +227,36 @@ uv run --project cader-mcp --locked --group corpus python benchmark/eagle_audit.
 ```
 
 报告可按不同规模分成多个输入文件。每个工程在同一档的记录须连续，输出文件须为新路径。出现失败、异常接受、记录截断或摘要不符时，不能把剩余记录视作通过。
+
+## 跨资料冲突与设备清单对照
+
+用上文固定的 Walrus、Adafruit 或 SparkFun 目录运行。结果文件必须使用新路径。每个跨网焊盘对只配一组双缺口，按既定顺序轮换。不能把数量解释成所有错接与断线组合的笛卡尔积。
+
+```powershell
+$a = ".cader/runs/boards"
+$w = ".cader/runs/walrus"
+$d = ".cader/runs/sparkfun"
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_disagreements.py "$a" "$a/conflicts.jsonl" --walrus "$w"
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_disagreements.py "$a" "$a/inventory.jsonl" --walrus "$w" --inventory
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_disagreements.py "$d" "$d/inventory.jsonl" --inventory
+```
+
+- 先检查严格修复是否拒绝，另用只读入口定位资料差异。只有两个引脚孤立共点、无第三引脚和过线时，才可以将两者通断记入 `uncertain_pairs`，在 `partial` 中列出其余可确定的关系。无导线时还要求同名网只有这一段，且无标记和供电端。其他无法核对的接点只返回已知归属冲突和未决原因。出现 `unresolved` 不能整体通过。
+- `--inventory` 对每个接线器件分别注入缺件、不同封装和不同明示标称值，每图另加一个未放置器件。缺少原文明示值标作 `not_declared`，当前图内没有替换值标作 `no_contrast`，均不算拦截成功。
+- [形状核对](eagle_symbols.py) 从库的圆弧角度和顶点独立重建预期，检查回读符号中的直线、引脚两端、圆弧、闭合多边形及矩形。核对几何与数量，未验证字体及印刷填充效果等同原图。
+- 高阶试验在既有十张图上逐图逐档抽样，四张 SparkFun 图可单独全枚举。下面的命令耗时较长，保留输入目录和逐行结果以供审计。
+
+```powershell
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_campaign.py "$w" "$a" "$a/high.jsonl" --sizes 6 7 8 --sample 10000
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_audit.py "$a" "$a/high-audit.json" "$a/high.jsonl" --walrus "$w" --sizes 6 7 8 --sample 10000
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_campaign.py --sparkfun "$d" "$d/upper.jsonl" --sizes 7 8 --all
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_audit.py "$d" "$d/upper-audit.json" "$d/upper.jsonl" --sparkfun --sizes 7 8 --all
+```
+
+### 三支路中途再次断线
+
+[离线求解器](walrus_sheet.py) 先沿原有导线检查每条支路的器件归属。若不足，只将已对准、处于长度上限内、目标仍有导线的候选放入内存副本。每次试接必须恰好减少一个连通分量，三支路分别追到互不重叠的器件集合。处于悬空状态的标记不能为另一处断线作证。仍按整批编辑检查交叉、冲突和复验结果。在上面相同的冻结输入运行全枚举，可按 `input_sha256` 对比旧报告。独立枚举的数据表与挑出的历史拒绝项复测须分列。
+
+针对缺口长度，可在同一组端点上将原偏差依次乘以 0.5、1.25，或在各引线间交替乘以 0.25 和 1.5。越界反例选择组内首根原长至少 3.1 mm 的线，把该处缺口改成 0.61 mm，保持 0.6 mm 上限。没有足够长度的线时不计该项。
+
+用同一 SparkFun 输入目录，将前述投影命令中的选择项 `bme680` 换为 `bme680-joint` 并指定新的输出目录，即可复测同一网络的三路悬空叠加支路断线。这个回放来自已知拒绝项，固定的是受损原理图摘要及故障注入索引。正常情况下匹配端子对应为 148 → 154 → 148。

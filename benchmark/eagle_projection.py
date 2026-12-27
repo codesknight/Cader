@@ -10,6 +10,7 @@ import eagle_holdout as boards
 import ezdxf
 import walrus_cad as cad
 import walrus_sheet as sheet
+from eagle_symbols import verify_contours
 from walrus_sheet import require, sha
 
 # Known recoverable four-gap examples. See README for selection criteria.
@@ -21,6 +22,10 @@ EXAMPLES = {
     "bme680": (
         [[0, "y2"], [1, "x1"], [14, "y2"], [15, "x1"]],
         "433070f90baa66712c1bc3d3e16feb6b7981cc8ac0f1ec12f67d8495d937d5b4",
+    ),
+    "bme680-joint": (
+        [[54, "x2"], [55, "x2"], [56, "y1"], [57, "y1"]],
+        "72b407737e41b9459647a6361e8ab2c7fa08799a03370fd03cb93e741398a599",
     ),
     "tmp117": (
         [[28, "x1"], [29, "y1"], [35, "x1"], [36, "y1"]],
@@ -34,7 +39,8 @@ EXAMPLES = {
 
 
 def replay(folder, key):
-    (name,) = [n for n in boards.SPARKFUN if n.split("/")[0] == key]
+    board = key.removesuffix("-joint")
+    (name,) = [n for n in boards.SPARKFUN if n.split("/")[0] == board]
     _, source, devices, pads, _ = next(
         boards.inputs(folder, {name: boards.SPARKFUN[name]})
     )
@@ -93,6 +99,7 @@ def verify_geometry(doc, schematic, devices, pads, handles):
     libs = sheet.library_index(scheme)
     parts = sheet.index(scheme.findall("parts/part"))
     checked = 0
+    contours = 0
     for i, inst in enumerate(instances, 1):
         name = inst.attrib["part"]
         block = "SYMBOL_" + str(i)
@@ -123,6 +130,7 @@ def verify_geometry(doc, schematic, devices, pads, handles):
         ]
         gate = sheet.index(model.findall("gates/gate"))[inst.attrib["gate"]]
         symbol = sheet.index(lib.findall("symbols/symbol"))[gate.attrib["symbol"]]
+        contours += verify_contours(doc.blocks[block], symbol)
         matrix = ref.matrix44()
         starts = [
             matrix.transform(line.dxf.start) for line in doc.blocks[block].query("LINE")
@@ -135,6 +143,7 @@ def verify_geometry(doc, schematic, devices, pads, handles):
         wires=len(wires),
         instances=len(refs),
         pins=checked,
+        contours=contours,
         junctions=len(dots),
         pairs=proof["matched_pairs"],
         missed=len(proof["missing"]),

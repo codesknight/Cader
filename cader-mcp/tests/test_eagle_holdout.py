@@ -119,3 +119,56 @@ def test_exhaustive_population_checks_damage_and_distinct_wires(fixture_api):
     ]:
         with pytest.raises(ValueError):
             audit.check_group(pop, 2, None, [{**rows[0], **change}, *rows[1:]])
+
+
+def test_mixed_failure_does_not_invent_continuity(fixture_api, monkeypatch):
+    api = importlib.import_module("eagle_disagreements")
+    a, b = ("A", "1"), ("B", "1")
+    pads = {a: "T1", b: "T2"}
+
+    def reject(*args):
+        raise ValueError("schematic pad assignments disagree with board")
+
+    conflicts = [
+        dict(terminal=a, board="T2", schematic="T1"),
+        dict(terminal=b, board="T1", schematic="T2"),
+    ]
+
+    def unsupported(*args):
+        return dict(assignments=conflicts, unresolved="unsupported segment without wires")
+
+    monkeypatch.setattr(api.sheet, "repair", reject)
+    monkeypatch.setattr(api.sheet, "diagnose_sheet", unsupported)
+    row = api.disagree(b"", {}, pads, {}, a, b)
+    assert row == dict(
+        repair="refused", unresolved="unsupported segment without wires", assignments=conflicts
+    )
+    monkeypatch.setattr(api.sheet, "diagnose_sheet", reject)
+    with pytest.raises(ValueError, match="assignments"):
+        api.disagree(b"", {}, pads, {}, a, b)
+    monkeypatch.setattr(api.sheet, "repair", lambda *args: None)
+    with pytest.raises(AssertionError, match="ignored"):
+        api.disagree(b"", {}, pads, {}, a, b)
+
+
+def test_inventory_rejects_missing_extra_and_wrong_value(fixture_api):
+    api = importlib.import_module("eagle_disagreements")
+    fixture = importlib.import_module("test_schematic_joint")
+    source = (
+        fixture.sheet()
+        .replace(b'="9"', b'="10"')
+        .replace(b'name="A" library', b'name="A" value="R1" library')
+    )
+    devices = {k: {"Package": "K", "Value": "R1" if k == "A" else "R2"} for k in "ABC"}
+    original = {k: dict(v) for k, v in devices.items()}
+    rows = list(api.check_inventory(source, devices, {(k, "1"): "N" for k in devices}))
+    assert devices == original
+    assert [r["case"] for r in rows if r["status"] == "refused"] == [
+        "absent",
+        "Value",
+        "absent",
+        "absent",
+        "extra",
+    ]
+    assert [r["reference"] for r in rows if r["status"] == "not_declared"] == ["B", "C"]
+    assert sum(r["status"] == "no_contrast" for r in rows) == 3

@@ -1886,3 +1886,17 @@ P3.45 追加实机 `pnpm live-smoke --engineering` 带 `--authorize-write` 在�
 - 证据位于 `.cader/runs/p347-20261227/` 下的 `old2to5.log`、`new2to6.log`、`local50.log`、`forkcross2.log`、`fork/log.txt`、`fork/readback-final.log` 及 `fork/final-*.log`。
 
 - `node docs/development/atlas/build.mjs --verify` 核验 54 阶段、351 项指标，缺失与告警 0，离线交互 36 项通过。
+
+## 2026-12-27 · P3.51 · #32
+
+- 用 `uv run --project cader-mcp --locked --group corpus python benchmark/eagle_disagreements.py` 分别复核 SparkFun 与 `--walrus` 十图，另用 `--inventory` 检查器件反例。两版输出逐行核对冲突端子、断线位置及输入摘要，465 组保留局部通断，未把无法判定的关系计为已验证。
+- 用 [评测说明](../../benchmark/README.md) 中的 `eagle_campaign.py` 和 `eagle_audit.py` 核验实际覆盖与文件摘要。旧十图 2 至 5 处全量、6 至 8 处每档每图最多 10,000 组，四张 SparkFun 2 至 8 处全部枚举。按网络数和规模累计 926,971 组，原规则精确恢复 826,713 组，拒绝 100,258 组，未观察到错误接受。
+- 本地 `distance51.py 380` 在每图的 2、4、6、8 处各按固定种子取最多 380 组，15,573 组在基准、半长、1.25 倍及交替 0.25/1.5 倍下各恢复 13,147 组、拒绝 2,426 组，无结论翻转。0.61 mm 越界拒绝 15,077 组，496 组无线段满足长度条件。该试验在新规则前执行。
+- 本地 `profile52.py`、`retry52.py`、`confirm51.py` 选择历史三臂拒绝组合，核对新规则逐字节恢复、逆编辑、原输入 SHA-256 和长度对照。新增 2,447 组精确恢复。只统计原拒绝项，禁止相加声称新规则全量通过。
+- `pnpm typecheck`、`pnpm test` 2,430 项、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests` 3,172 项、`uv run --project cader-mcp cader-mcp smoke` 通过。9 个评测脚本按 `ruff check --config cader-mcp/pyproject.toml` 和默认格式检查通过。单独在根目录按默认 lint 规则检查还提示既有及新增 `dict()` 风格问题。无付费模型调用。
+- 原始记录保存在 `.cader/runs/p347-20261227/` 的 `mixed-audit.log`、`invstats51.log`、`measure51.log`、`distsum.log`、`confirm51.log`、`fork-extra.log`、`contours/validate.log`、`contours/recheck/`。
+
+- 通过 `benchmark/eagle_projection.py`、`pnpm live-smoke --engineering`、`--save-dwg`、`--edits`、回读 `--check` 和 `--proof-window "-12,-4,261,189" --proof-monochrome` 核对四图及新增 bme680-joint。后者复开核对 4,080 个对象，4 个端点改动，53 个差异像素全部位于窗口内，撤销差异零。证据在 `.cader/runs/p347-20261227/contours/bme680-joint/proof.log`。新增投影选项后复跑 `uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_schematic_joint.py cader-mcp/tests/test_eagle_projection.py cader-mcp/tests/test_eagle_holdout.py` 69 项通过。
+- `node docs/development/atlas/build.mjs --verify` 55 个阶段、357 项指标，缺失和告警为零。档案离线交互 36 项通过。
+
+- 本地六个可切换案例在 1440、950、390 像素宽度下的离线 Chromium 交互各 556 项通过。压缩包共 71 个文件，20 份 DWG 和对应 PDF，23 项端点编辑逐项核对逆操作。SHA-256 清单与 ZIP 解码回读一致。另含两种拒绝修复的故障图，已计入 20 份。

@@ -92,6 +92,16 @@ def test_two_coincident_pads_require_board_agreement_and_one_clear_lead():
     assert result == data.replace(b'x2="9"', b'x2="10"').replace(b'y2="1"', b'y2="0"')
     assert len(edits) == 2 and after["matched_pairs"] == 6
     assert before["matched_pairs"] == 1 and (("B", "1"), ("D", "1")) not in before["missing"]
+    a, b, c, d = ((k, "1") for k in "ABCD")
+    partial = api["diagnose_sheet"](data, devices, {**pads, d: "M"})
+    assert partial["uncertain_pairs"] == [(b, d)] and "missing" not in partial
+    assert partial["partial"]["missing"] == [(a, b), (a, c), (b, c)]
+    assert not partial["partial"]["unexpected"]
+    assert partial["partial"]["faults"] == before["faults"]
+    touching = data.replace(
+        b"</segment>", b'<wire x1="8" y1="0" x2="12" y2="0" layer="91"/></segment>'
+    )
+    assert "partial" not in api["diagnose_sheet"](touching, devices, {**pads, d: "M"})
     with pytest.raises(ValueError, match="assignments"):
         api["repair"](data, devices, {**pads, ("D", "1"): "M"}, api["D"]("2"))
     with pytest.raises(ValueError, match="pin off conductor"):
@@ -161,3 +171,70 @@ def test_exact_library_identity_on_schematic():
         repair(data)
     with pytest.raises(ValueError, match="missing library identity"):
         repair(data.replace(b'library="L"', b'library="L" library_urn="unknown"'))
+
+
+def test_disputed_touching_pins_report_membership_without_inventing_connectivity():
+    scheme = api["ET"].fromstring(sheet())
+    segment = scheme.find(".//segment")
+    for element in list(segment):
+        if element.tag != "pinref" or element.get("part") == "C":
+            segment.remove(element)
+    for inst in scheme.findall(".//instance"):
+        if inst.get("part") in ("A", "B"):
+            inst.set("x", "0")
+            inst.set("y", "0")
+    data = api["ET"].tostring(scheme)
+    devices = {k: dict(Package="K") for k in "ABC"}
+    a, b = ("A", "1"), ("B", "1")
+    assert api["inspect_sheet"](data, devices, {a: "N", b: "N"})[0]["matched_pairs"] == 1
+    changed = {a: "N", b: "P"}
+    conflict = api["diagnose_sheet"](data, devices, changed)
+    assert conflict["assignments"] == [dict(terminal=b, board="P", schematic="N")]
+    assert conflict["unresolved"] == "unsupported segment without wires"
+    assert conflict["uncertain_pairs"] == [(a, b)]
+    assert not conflict["partial"]["unexpected"] and "unexpected" not in conflict
+    with pytest.raises(ValueError, match="assignments"):
+        api["repair"](data, devices, changed, api["D"]("0.6"))
+    scheme.find(".//instance").set("x", "1")
+    assert "partial" not in api["diagnose_sheet"](api["ET"].tostring(scheme), devices, changed)
+    with pytest.raises(api["UnverifiedContact"]):
+        api["diagnose_sheet"](api["ET"].tostring(scheme), devices, {a: "N", b: "N"})
+
+
+@pytest.mark.parametrize(
+    "condition", ["clear", "same_device", "loose", "label_only", "blocked", "too_far"]
+)
+def test_three_detached_arms_with_a_second_gap_on_the_way_to_a_device(condition):
+    dec = api["D"]
+    offset = dec("0.4")
+    gap = dec("0.61") if condition == "too_far" else offset
+    lines = [
+        ((-10, 0), (-offset, 0)),
+        ((offset, 0), (10, 0)),
+        ((0, offset), (0, 5 - offset if condition == "loose" else 5)),
+        ((0, 5 + gap), (0, 10)),
+    ]
+    pins = {("A", "1"): (-10, 0), ("B", "1"): (10, 0)}
+    if condition != "label_only":
+        pins[("A" if condition == "same_device" else "C", "2")] = (0, 10)
+    if condition == "blocked":
+        lines.append(((-1, dec("5.2")), (1, dec("5.2"))))
+    segment = ("N", [0, 1, 2, 3], pins, {(0, 10)}, {(0, 0), (0, 5)})
+    snapshot = (
+        {"faults": [{"segment": 0}], "unexpected": []},
+        lines,
+        [segment],
+        set(pins.values()),
+    )
+    original = lines.copy()
+    if condition == "clear":
+        assert api["plan"](snapshot, dec(".6")) == {
+            0: ("x2", "-0.4", "0"),
+            1: ("x1", "0.4", "0"),
+            2: ("y1", "0.4", "0"),
+            3: ("y1", "5.4", "5"),
+        }
+    else:
+        with pytest.raises(ValueError):
+            api["plan"](snapshot, dec(".6"))
+    assert original == lines
