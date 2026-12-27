@@ -260,3 +260,42 @@ uv run --project cader-mcp --locked --group corpus python benchmark/eagle_audit.
 针对缺口长度，可在同一组端点上将原偏差依次乘以 0.5、1.25，或在各引线间交替乘以 0.25 和 1.5。越界反例选择组内首根原长至少 3.1 mm 的线，把该处缺口改成 0.61 mm，保持 0.6 mm 上限。没有足够长度的线时不计该项。
 
 用同一 SparkFun 输入目录，将前述投影命令中的选择项 `bme680` 换为 `bme680-joint` 并指定新的输出目录，即可复测同一网络的三路悬空叠加支路断线。这个回放来自已知拒绝项，固定的是受损原理图摘要及故障注入索引。正常情况下匹配端子对应为 148 → 154 → 148。
+
+## P3.52 现场资料预检
+
+[现场预检脚本](field_evidence.py) 只读一张 DWG 及两份规范化清单，不调用 CAD、不签发通过结论。原始资料与签认文件留在授权目录。输入摘要取自已冻结的资料登记记录，报告使用新路径。仅传图纸时，登记缺少的范围、设备和端子依据。文件头及摘要检查不能证明 DWG 可复开。
+
+```powershell
+uv run --project cader-mcp python benchmark/field_evidence.py .cader/runs/field-review.json --drawing "$dwg" "$dwgSha" --scope "$project" "$drawing" "$revision" "$sheet" --devices "$inventory" "$inventorySha" --network "$netlist" "$netlistSha"
+```
+
+清单用 UTF-8 CSV，每个端子一行，保留前导零和大小写。多页工程分别登记，跨页连接另行核验。两份表均由外部依据转换，不能由待验图反推。
+
+| 文件 | 列名及次序 |
+|---|---|
+| 设备与端子 | `project,drawing,revision,sheet,device,terminal,kind` |
+| 端子分网 | `project,drawing,revision,sheet,device,terminal,state,net` |
+
+已接端子用 `connected` 并填写网络，明示未接用 `unconnected` 且网络留空。来源不明时保留缺项，不推断未接。检查版本、重复端子、同一设备类型冲突和两表双向缺项。`coverage_complete` 只表示两份清单端子集合相同。即使覆盖完整，仍须对照 DWG 图签、实际对象、独立签认和变更授权。此脚本不授予写入权限。
+
+## P3.52 跨工程复核
+
+以下每行是一族，所有同名 .sch 与 .brd 成对文件放在相应子目录中，取仓库根或 Hardware 目录内的文件，保留文件名大小写、空格和原始拼写。输入以 [固定 SHA-256](eagle_holdout.py) 为准。仅列来源，不分发第三方设计。Adafruit 两个仓库的许可文件为 CC BY-SA 3.0，SparkFun 三个仓库的硬件许可为 CC BY-SA 4.0。按各自原始许可保留署名。
+
+| 根目录 | 子目录 | 上游固定版本 | 配对数 |
+|---|---|---|---:|
+| 第一批 | clock | [Adafruit PCF8523](https://github.com/adafruit/Adafruit-PCF8523-RTC-Breakout-PCB/tree/4ec7e14d667a2d075430da0980c35c4f049e860b) | 3 |
+| 第一批 | encoder | [SparkFun Qwiic Twist](https://github.com/sparkfun/Qwiic_Twist/tree/f9bbde3fad9b549a7cbdb31b192a003f8ffae182/Hardware) | 1 |
+| 第一批 | motion | [Adafruit ADXL345](https://github.com/adafruit/Adafruit_ADXL345_PCB/tree/0d863e1e75eeb2bbb8324bbc15c622388ea3f0de) | 3 |
+| 第二批 | button | [SparkFun Qwiic Button](https://github.com/sparkfun/Qwiic_Button/tree/e89a82fe2ddb293bfe0d6d9f63ccf4782a77c359/Hardware) | 1 |
+| 第二批 | relay | [SparkFun Qwiic Relay](https://github.com/sparkfun/Qwiic_Relay/tree/68fed0ebfe4ea963a69497c696047c61dd3f1b70/Hardware) | 1 |
+
+```powershell
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_holdout.py "$first" "$first/recheck.json" --generalization
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_holdout.py "$second" "$second/recheck.json" --transfer
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_replay.py "$walrus" "$adafruit" "$sparkfun" "$out" "$old2to5" "$sample6to8" "$four2to6" "$four7" "$four8"
+```
+
+前两条先只用原理图内的放置、器件库与引脚映射预测，再读取板图检查器件、封装和端子归属。纯丝印及空值且仅有说明层线条与文字、没有焊盘和信号的板上注释单列。只在有明确标记的可编辑线端构造同网双缺口，要求原字节和准确逆编辑集合均还原。当前版本只能复测，首轮结果另见 [开发记录](../docs/development/2026-12-27.md)。
+
+最后一条使用 P3.51 既有的五份受损输入 JSONL 报告。按原工程、规模、摘要、旧结论和网络数固定 4,877 个单网组合及另 45 个 BME280 高阶组合。拒绝重复、截断、分母或旧结论变化。重建受损输入并检查新旧结论迁移。原始报告缺失时，须使用新三臂规则引入前的冻结结果，不能用新版跑出的结论替代。

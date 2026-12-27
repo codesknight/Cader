@@ -143,11 +143,32 @@ def ports(schematic, sheet, devices):
     return points, physical, supply - physical.keys()
 
 
+def supply_names(schematic, supply):
+    """A generic positive supply can have an explicit instance voltage."""
+    parts = index(schematic.findall("parts/part"))
+    names = {}
+    for key in supply:
+        part = parts[key[0]]
+        value = part.get("value")
+        if (
+            key[2] == "VCC"
+            and part.get("deviceset") == "VCC"
+            and value
+            and re.fullmatch(r"[0-9]+(?:\.[0-9]+)?V", value)
+            and D(value[:-1]) > 0
+        ):
+            names[key] = value
+        else:
+            names[key] = key[2]
+    return names
+
+
 def collect(schematic, devices, reference_pads, *, disagreements=None):
     sheets = schematic.findall("sheets/sheet")
     require(len(sheets) == 1, "single sheet only")
     sheet = sheets[0]
     points, physical, supply = ports(schematic, sheet, devices)
+    supply_nets = supply_names(schematic, supply)
     nets = index(sheet.findall("nets/net"))
     wires, segments, used, observed = [], [], set(), {}
     for name, net in nets.items():
@@ -162,7 +183,7 @@ def collect(schematic, devices, reference_pads, *, disagreements=None):
                 require(key not in used, "duplicate schematic pin")
                 used.add(key)
                 if key in supply:
-                    require(key[2] == name, "wrong supply")
+                    require(supply_nets[key] == name, "wrong supply")
                     entries.add(points[key])
                 else:
                     require(key in physical, "pin without a physical pad")
@@ -175,10 +196,7 @@ def collect(schematic, devices, reference_pads, *, disagreements=None):
             for e in segment.findall("wire"):
                 a, b = xy(e, "1"), xy(e, "2")
                 require(
-                    e.get("layer") == "91"
-                    and e.get("curve") is None
-                    and a != b
-                    and (a[0] == b[0] or a[1] == b[1]),
+                    e.get("layer") == "91" and e.get("curve") is None,
                     "unsupported conductor",
                 )
                 indices.append(len(wires))
@@ -203,16 +221,48 @@ def collect(schematic, devices, reference_pads, *, disagreements=None):
 
 def contains(wire, p):
     a, b = wire
+    if a[0] != b[0] and a[1] != b[1] and orientation(a, b, p) != 0:
+        return False
     return all(min(x, y) <= v <= max(x, y) for x, y, v in zip(a, b, p, strict=True))
 
 
+def orientation(a, b, p):
+    return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+
+
 def intersects(first, second):
-    return all(
+    if not all(
         max(min(a, b), min(c, d)) <= min(max(a, b), max(c, d))
         for (a, b), (c, d) in zip(
             zip(*first, strict=True), zip(*second, strict=True), strict=True
         )
+    ):
+        return False
+    a, b = first
+    c, d = second
+    return (
+        orientation(a, b, c) * orientation(a, b, d) <= 0
+        and orientation(c, d, a) * orientation(c, d, b) <= 0
     )
+
+
+def check_bend(wires, indices, i, reserved):
+    """A 45-degree bend can carry continuity but cannot be a repair target."""
+    a, b = wires[i]
+    require(abs(a[0] - b[0]) == abs(a[1] - b[1]), "unsupported conductor")
+    require(not any(contains((a, b), p) for p in reserved), "marked bend")
+    contacts = []
+    for j, edge in enumerate(wires):
+        if j == i or not intersects((a, b), edge):
+            continue
+        shared = {a, b}.intersection(edge)
+        u, v = edge
+        require(
+            j in indices and len(shared) == 1 and (u[0] == v[0] or u[1] == v[1]),
+            "ambiguous bend contact",
+        )
+        contacts.extend(shared)
+    require(len(contacts) == 2 and set(contacts) == {a, b}, "unanchored bend")
 
 
 def components(wires, indices):
@@ -288,11 +338,40 @@ def _inspect(data, devices, pads, *, disagreements, uncertain=None):
     observed = {}
     faults = []
     elements = scheme.findall("sheets/sheet/nets/net/segment")
+    reserved = points.union(*(s[3] | s[4] for s in segments))
     for ordinal, (name, indices, pins, entries, marks) in enumerate(segments):
         local_supply = {
             (ref.attrib["part"], ref.attrib["gate"], ref.attrib["pin"])
             for ref in elements[ordinal].findall("pinref")
         } & supply
+        for i in indices:
+            a, b = wires[i]
+            if a == b:
+                # Keep the XML wire index, but never treat a dot as a free lead.
+                require(
+                    len(indices) == 1
+                    and marks == {a}
+                    and not entries
+                    and len(pins) == 2
+                    and set(pins.values()) == {a}
+                    and len({pin[0] for pin in pins}) == 2
+                    and len(elements[ordinal].findall("pinref")) == 2
+                    and list(pin_map.values()).count(a) == 2
+                    and not any(
+                        j != i and contains(edge, a) for j, edge in enumerate(wires)
+                    ),
+                    "unsupported zero-length contact",
+                )
+                if {p for p, net in pads.items() if net == name} != pins.keys():
+                    if (
+                        uncertain is None
+                        or not disagreements
+                        or sum(s[0] == name for s in segments) != 1
+                    ):
+                        raise UnverifiedContact("unverified zero-length contact")
+                    uncertain[tuple(sorted(pins))] = "unverified zero-length contact"
+            elif a[0] != b[0] and a[1] != b[1]:
+                check_bend(wires, indices, i, reserved)
         groups = components(wires, indices)
         if not groups:
             direct = set(pins.values())
@@ -353,6 +432,13 @@ def _inspect(data, devices, pads, *, disagreements, uncertain=None):
                 and len({pin[0] for pin in physical}) == 2
             )
             paired = two_devices and all(pads[pin] == name for pin in physical)
+            # collect() already matched the supply pin name to the segment.
+            # A label alone cannot back a physical pad or authorize a repair.
+            powered = (
+                len(physical) == len(supplies) == 1
+                and physical[0][0] != supplies[0][0]
+                and pads[physical[0]] == name
+            )
             if (
                 uncertain is not None
                 and disagreements
@@ -371,7 +457,7 @@ def _inspect(data, devices, pads, *, disagreements, uncertain=None):
                 and spot not in entries
             )
             require_contact(
-                (len(physical) + len(supplies) == 1 or paired or bare)
+                (len(physical) + len(supplies) == 1 or paired or bare or powered)
                 and list(pin_map.values()).count(spot) == len(physical) + len(supplies)
                 and not any(contains(w, spot) for w in wires),
                 "floating junction without unique pin",
@@ -379,7 +465,7 @@ def _inspect(data, devices, pads, *, disagreements, uncertain=None):
             for pin in physical:
                 # Two coincident pads in the same explicit segment stay in contact
                 # with each other even when the wire to the rest of the net is open.
-                observed[pin] = (name, ordinal, spot)
+                observed[pin] = name if powered else (name, ordinal, spot)
         for group in groups:
             ends = {p for i in group for p in wires[i]}
             # EAGLE uses the containing net for disconnected labelled segments.
@@ -423,6 +509,9 @@ def _inspect(data, devices, pads, *, disagreements, uncertain=None):
 def candidates(wires, segment, points, limit):
     _, indices, _, entries, marks = segment
     for i in indices:
+        a, b = wires[i]
+        if a == b or (a[0] != b[0] and a[1] != b[1]):
+            continue
         for side, tip in enumerate(wires[i]):
             if tip in points or tip in entries or tip in marks:
                 continue
@@ -629,6 +718,8 @@ def shortfalls(original, devices, pads):
     options = defaultdict(list)
     for name, indices, _, _, marks in segments:
         for i in indices:
+            if wires[i][0] == wires[i][1]:
+                continue
             for side, tip in enumerate(wires[i]):
                 if tip not in marks:
                     continue
@@ -657,7 +748,8 @@ def pair_matrix(original, devices, pads):
             except ValueError as err:
                 row.update(status="refused", reason=str(err))
             else:
-                require(result == original and len(edits) == 2, "incorrect recovery")
+                inverse = {i: (key, new, old) for i, (key, old, new) in (a, b)}
+                require(result == original and edits == inverse, "incorrect recovery")
                 row.update(status="recovered", missing=len(before["missing"]))
             rows.append(row)
     return rows

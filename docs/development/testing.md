@@ -1904,3 +1904,14 @@ P3.45 追加实机 `pnpm live-smoke --engineering` 带 `--authorize-write` 在�
 ## 2026-12-27 · 下一阶段规划核验 · #32
 
 [方案](2026-12-27-next-engineering.md) 的 4 个阶段标题、9 条本地链接和来自路线、日报的 2 条入口均经路径检查。用 P3.51 汇总记录复核单网分母及 Qwiic BME280 失败组数。`node docs/development/atlas/build.mjs --verify` 核对 55 个已记录阶段、357 项指标，零缺失、零告警。规划阶段未计入已完成阶段。`pnpm typecheck`、`pnpm test` 2,430 项通过。仅修改文档，未执行新盲测、Python 改动、实机写入或付费模型试验。
+
+## 2026-12-27 · P3.52 · #32
+
+- 本机只读扫描授权资料和 ZIP。DWG 摘要与 17 个原件路径一致。213 项表格按内容去重后可读 173 份，另 1 个临时锁文件。用 `benchmark/field_evidence.py` 的 `assess` 核验 9 个真实候选，全部报告依据不足。用规范化 CSV 构造错版、重复、缺项、明示未接及完整覆盖对照，即使两表完全一致也不出具签认结论。两张历史异常保留为未验证。没有向远端提交私有数据。
+- `de669b8` 对第一批按固定原理图和板图 SHA-256 调用 `eagle_holdout.measure`，3/7 进入，268 组通过。第一版修正后 519/520，追加同点供电证据后 520/520。首批修正后冻结求解器，第二批首测 0/2，保留错误。按[复测说明](../../benchmark/README.md)运行 `uv run --project cader-mcp --locked --group corpus python benchmark/eagle_holdout.py` 的 `--generalization` 和 `--transfer` 两批，结果分别为 520/520 和 69/69。板图用于交叉核对，无法证明现场设备识别率。
+- 离线交叉检查 `checks2.py` 重建九图全部同网双缺口，调用 `eagle_campaign.trial` 独立核对还原字节及逆编辑。对每图用种子 352 从所有异网焊盘对抽 32 对，循环配前 10 组或全部可用双断线，核对拒绝和已确定端子关系。首轮在零长度接点出现冲突中止。修复后 288/288 组拒绝，4 组保留部分诊断。设备反例 417 组拒绝，42 个标称值未明示。
+- 以旧十图及 SparkFun 四图的原报告重建 4,877 个单网输入和 45 个 BME280 多网输入，按摘要逐个对比新旧结论。早期本地脚本两轮逐行一致。旧 20,722 组对调试验在本阶段改动前运行 `benchmark/eagle_disagreements.py`，两份 JSONL 对应摘要均与前次相同。未对最终版本重跑旧 20,722 组或完整 926,971 组。
+- `pnpm typecheck`、`pnpm test` 2,430 项、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests` 3,190 项、`uv run --project cader-mcp cader-mcp smoke` 通过。评测脚本按项目 Ruff 配置及默认格式检查通过。锁定 corpus 组执行 test_eagle_holdout、test_schematic_joint、test_eagle_projection、test_field_evidence 共 87 项通过。未变更 Harness 或运行时 CLI。
+- 证据根目录 `.cader/runs/p352-20261227/`。现场核查见 `register.json`、`extra.log`、`media.log`，首测见 `first.log`、`fresh/first.json`，复验见 `generalization.log`、`transfer.log`、`checks2.log`、`paired2.log` 和 `regression/`。离线复核页 `review.html` 在 1366 和 390 像素宽度下检查表格、页内导航、折叠及页面溢出，链接检查无缺失。
+
+- 最终 `uv run --project cader-mcp ruff check --config cader-mcp/pyproject.toml benchmark/eagle_replay.py` 通过。用项目解释器执行 `benchmark/eagle_replay.py`，固定输入集合摘要后重建 4,922 个损坏输入，所有输出字段与前一次回放的对应字段逐条一致，见 `.cader/runs/p352-20261227/paired-final.log`。另用 `node docs/development/atlas/build.mjs --verify` 核对 56 阶段、363 项指标，零缺失零告警，档案交互 36 项通过。

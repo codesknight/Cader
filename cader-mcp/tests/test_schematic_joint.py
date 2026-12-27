@@ -187,6 +187,24 @@ def test_disputed_touching_pins_report_membership_without_inventing_connectivity
     devices = {k: dict(Package="K") for k in "ABC"}
     a, b = ("A", "1"), ("B", "1")
     assert api["inspect_sheet"](data, devices, {a: "N", b: "N"})[0]["matched_pairs"] == 1
+    contact = data.replace(
+        b"</segment>",
+        b'<junction x="0" y="0"/><wire layer="91" x1="0" y1="0" x2="0" y2="0"/></segment>',
+    )
+    assert api["inspect_sheet"](contact, devices, {a: "N", b: "N"})[0]["matched_pairs"] == 1
+    assert not api["shortfalls"](contact, devices, {a: "N", b: "N"})
+    disputed = api["diagnose_sheet"](contact, devices, {a: "N", b: "X"})
+    assert disputed["uncertain_pairs"] == [(a, b)] and "missing" not in disputed
+    assert not disputed["partial"]["unexpected"]
+    with pytest.raises(ValueError, match="assignments"):
+        api["repair"](contact, devices, {a: "N", b: "X"}, api["D"](".6"))
+    for bad in (
+        contact.replace(b'<junction x="0" y="0"/>', b""),
+        contact.replace(b'x1="0"', b'x1="1"').replace(b'x2="0"', b'x2="1"'),
+        contact.replace(b"</segment>", b'<wire layer="91" x1="0" y1="0" x2="0" y2="1"/></segment>'),
+    ):
+        with pytest.raises(ValueError, match="zero-length"):
+            api["inspect_sheet"](bad, devices, {a: "N", b: "N"})
     changed = {a: "N", b: "P"}
     conflict = api["diagnose_sheet"](data, devices, changed)
     assert conflict["assignments"] == [dict(terminal=b, board="P", schematic="N")]
@@ -238,3 +256,49 @@ def test_three_detached_arms_with_a_second_gap_on_the_way_to_a_device(condition)
         with pytest.raises(ValueError):
             api["plan"](snapshot, dec(".6"))
     assert original == lines
+
+
+def test_passive_bend_requires_two_clear_ends_and_no_crossing():
+    bend = ((2, 0), (4, 2))
+    left, right = ((0, 0), (2, 0)), ((4, 2), (6, 2))
+    wires = [left, bend, right]
+    check = api["check_bend"]
+    check(wires, range(3), 1, set())
+    assert api["contains"](bend, (3, 1)) and not api["contains"](bend, (3, 2))
+    assert not api["intersects"](bend, ((2, 2), (3, 2)))
+    for lines, reserved in [
+        (wires, {(3, 1)}),
+        (wires[:2], set()),
+        (wires + [((3, 0), (3, 2))], set()),
+        (wires + [((2, 0), (2, 2))], set()),
+        ([left, ((2, 0), (5, 2)), right], set()),
+    ]:
+        with pytest.raises(ValueError):
+            check(lines, range(len(lines)), 1, reserved)
+
+
+def test_coincident_supply_requires_exact_network_and_no_third_pin():
+    raw = (
+        sheet()
+        .replace(
+            b"</symbols>",
+            b'<symbol name="POWER"><pin name="N" x="0" y="0" direction="sup"/></symbol></symbols>',
+        )
+        .replace(
+            b"</devicesets>",
+            b'<deviceset name="POWER"><gates><gate name="G" symbol="POWER"/></gates>'
+            b'<devices><device name=""/></devices></deviceset></devicesets>',
+        )
+        .replace(b"</parts>", b'<part name="P" library="L" deviceset="POWER" device=""/></parts>')
+        .replace(b"</instances>", b'<instance part="P" gate="G" x="10" y="10"/></instances>')
+        .replace(b"<segment>", b'<segment><pinref part="P" gate="G" pin="N"/>')
+    )
+    assert len(repair(raw)[1]) == 2
+    with pytest.raises(ValueError, match="wrong supply"):
+        repair(raw.replace(b'pin name="N"', b'pin name="Z"').replace(b'pin="N"', b'pin="Z"'))
+    with pytest.raises(ValueError, match="floating junction"):
+        repair(
+            raw.replace(
+                b'<symbol name="POWER">', b'<symbol name="POWER"><pin name="Z" x="0" y="0"/>'
+            )
+        )

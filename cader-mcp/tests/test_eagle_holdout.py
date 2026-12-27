@@ -36,6 +36,40 @@ def test_only_pure_silkscreen_can_be_omitted(fixture_api, layer):
         fixture_api.reference(board('<circle layer="21"/>', name="M"))
 
 
+def test_documentation_only_annotation_cannot_hide_a_contact(fixture_api):
+    xml = board('<text layer="51">Instructions</text><wire layer="51"/>')
+    no_value = xml.replace(b'value="label"', b'value=""')
+    assert fixture_api.reference(no_value)[2] == ["M"]
+    for changed in (
+        xml,
+        no_value.replace(b"<wire", b'<pad name="2"/><wire'),
+        no_value.replace(b"51", b"1"),
+    ):
+        assert not fixture_api.reference(changed)[2]
+
+
+def test_predict_without_board_and_report_each_assignment_error(fixture_api):
+    sample = importlib.import_module("test_schematic_joint").sheet()
+    prediction = fixture_api.predict(sample)
+    assert prediction[1] == {(n, "1"): "N" for n in "ABC"}
+    devices = {"A": {"Package": "other"}, "B": {"Package": "K"}, "D": {"Package": "K"}}
+    pads = {("A", "1"): "P", ("B", "1"): "N", ("D", "1"): "N"}
+    diff = fixture_api.compare_prediction(prediction, devices, pads)
+    assert len(diff) == 6 and all(v == 1 for v in diff.values())
+
+
+@pytest.mark.parametrize(
+    "value,expected", [("3.3V", "3.3V"), ("0V", "VCC"), ("GND", "VCC"), ("3V3", "VCC")]
+)
+def test_supply_override_scoped_to_positive_voltage(fixture_api, value, expected):
+    scheme = fixture_api.ET.fromstring(
+        f'<schematic><parts><part name="A" deviceset="VCC" value="{value}"/></parts></schematic>'
+    )
+    vcc = ("A", "G", "VCC")
+    gnd = ("A", "G", "GND")
+    assert fixture_api.supply_names(scheme, {vcc, gnd}) == {vcc: expected, gnd: "GND"}
+
+
 @pytest.mark.parametrize(
     "shape",
     [

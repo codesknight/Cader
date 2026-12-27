@@ -10,10 +10,12 @@ from walrus_sheet import (
     inspect_sheet,
     library_index,
     pair_matrix,
+    ports,
     read,
     require,
     resolve_library,
     sha,
+    supply_names,
 )
 
 # Public project commit IDs and licensing are in README.md. PCB elements, not a signed BOM.
@@ -79,6 +81,50 @@ SPARKFUN = {
 }
 
 
+GENERALIZATION = {
+    "clock/Adafrruit PCF8523 QT": (
+        "5b5e85be4327cc10a0bf66bb2dac3d781af34b7f2cc3d465c08f340ae7a546b4",
+        "a6f25e971d63bde33f12b66a94beea01f11e71e8e2e6a7a73e8dded9f094eb5b",
+    ),
+    "clock/Adafruit PCF8523 RTC HVSON": (
+        "52be9c4f5768feb8cb6727c5f630536017ac3750d2e20d040c0a3e59f2737aeb",
+        "266f83c904f0838b730547c2ac56d2603f82e1f6c1840d5e2426cebdc952d245",
+    ),
+    "clock/Adafruit PCF8523 RTC SOIC-8": (
+        "b10ba3d6071ffb75dc2aa9968dcab071e16af7b8712a80b383332fcd49058ca8",
+        "4bf70d44546e150981360a1b6846473cfa52f58762b667b834ae4ff52ea93ca7",
+    ),
+    "encoder/Qwiic Twist": (
+        "2afd89dd49a475c41da70d2f1560173acd1cf91c5db2c142bdde63b15516a1d7",
+        "dfed45e9931decad58f1f23342074318c8881930a878545e39d298638c7c0551",
+    ),
+    "motion/ADXL345 STEMMA QT": (
+        "0e5600cbe023e6e8d5ce2a45cc83f97e7a651879c001fdcdc0c7d73f60241164",
+        "1dda7529faac26f3a075fa7c4ec9e705adc9aa0ae46119f785a8f67781a3fe7e",
+    ),
+    "motion/Adafruit ADXL345 Triple-Axis Accelerometer": (
+        "3da0b3171bd3161c7e1d4f463f654afd692fd4462fda7fce7cf705daa40e12fe",
+        "099fc377c48302106172eefef08e4343f9bc2a6099cd578070c9ed283f320c2c",
+    ),
+    "motion/Adafruit_ADXL345": (
+        "28c3e75b0f9cb06a37450ca77710c18b0bf3c37f77cf60d442450d2fca4f86c9",
+        "d1b3c5443f2bd0e1519adfa11fd2cd9d5b7dcf98138964766e638288d09a751d",
+    ),
+}
+
+
+TRANSFER = {
+    "button/Qwiic_Button": (
+        "25bc8fdd93d1510385b9621aece5b182ba709d6c7d31f36d6d3152237e1ecb0d",
+        "c2783580884e2a6cfbae09d2224165c3b5d5da435c00d818f0dd3c50dadfbce4",
+    ),
+    "relay/Qwiic_Relay": (
+        "a4b8c86832512c284634a2d040d071303ced8144226c656c53ea7c227de1e56a",
+        "cabba680aea74d1f0e2cb3e4524a9f695218fc105e8aeac28f6acbc7dbd519ec",
+    ),
+}
+
+
 def reference(board):
     pcb = ET.fromstring(board).find("drawing/board")
     libraries = library_index(pcb)
@@ -105,13 +151,68 @@ def reference(board):
         silk = bool(shapes) and all(
             item.get("layer") in ("21", "22") for item in shapes
         )
-        if silk and all(
+        note = (
+            not e.get("value")
+            and {item.tag for item in shapes} == {"text", "wire"}
+            and all(item.get("layer") in ("51", "52") for item in shapes)
+        )
+        if (silk or note) and all(
             item.tag in {"wire", "text", "rectangle", "polygon", "circle"}
             for item in shapes
         ):
             require(not any(k[0] == name for k in pads), "connected graphic")
             graphics.append(name)
     return devices, pads, graphics
+
+
+def predict(sch):
+    """Read placed packages and named terminals from the schematic alone."""
+    scheme = ET.fromstring(sch).find("drawing/schematic")
+    libraries = library_index(scheme)
+    parts = index(scheme.findall("parts/part"))
+    devices = {}
+    for name, part in parts.items():
+        lib = resolve_library(libraries, part)
+        model = index(lib.findall("devicesets/deviceset"))[part.attrib["deviceset"]]
+        device = index(model.findall("devices/device"))[part.attrib["device"]]
+        if device.get("package"):
+            devices[name] = dict(
+                Package=device.attrib["package"], Value=part.get("value")
+            )
+    pages = scheme.findall("sheets/sheet")
+    require(len(pages) == 1, "single sheet only")
+    _, physical, supply = ports(scheme, pages[0], devices)
+    supply_nets = supply_names(scheme, supply)
+    pads = {}
+    for net, element in index(pages[0].findall("nets/net")).items():
+        for ref in element.findall("segment/pinref"):
+            key = tuple(ref.attrib[k] for k in ("part", "gate", "pin"))
+            if key in supply:
+                require(supply_nets[key] == net, "wrong supply")
+                continue
+            require(key in physical and physical[key], "unmapped schematic terminal")
+            for pad in physical[key]:
+                endpoint = key[0], pad
+                require(endpoint not in pads, "repeated schematic endpoint")
+                pads[endpoint] = net
+    return devices, pads
+
+
+def compare_prediction(prediction, devices, pads):
+    expected, terminals = prediction
+    return {
+        "missing_devices": len(devices.keys() - expected.keys()),
+        "extra_devices": len(expected.keys() - devices.keys()),
+        "wrong_package": sum(
+            devices[k]["Package"] != expected[k]["Package"]
+            for k in expected.keys() & devices.keys()
+        ),
+        "missing_terminals": len(pads.keys() - terminals.keys()),
+        "extra_terminals": len(terminals.keys() - pads.keys()),
+        "wrong_net": sum(
+            pads[k] != terminals[k] for k in terminals.keys() & pads.keys()
+        ),
+    }
 
 
 def inputs(folder, cases):
@@ -126,13 +227,28 @@ def inputs(folder, cases):
         yield name, sch, devices, pads, omitted
 
 
-def measure(folder, cases):
+def measure(folder, cases, *, predict_first=False):
     results = {}
+    predictions = {}
+    if predict_first:
+        # Complete every schematic prediction before opening the first board.
+        for name, (digest, _) in cases.items():
+            sch = read(folder / (name + ".sch"))
+            require(sha(sch) == digest, "unfrozen input")
+            try:
+                predictions[name] = predict(sch)
+            except (ValueError, KeyError, ET.ParseError) as err:
+                results[name] = dict(status="unsupported", reason=str(err))
     for name, sch, devices, pads, omitted in inputs(folder, cases):
+        if name in results:
+            continue
         row = results[name] = dict(
             devices=len(devices), pads=len(pads), board_graphics=omitted
         )
         try:
+            if predict_first:
+                row["comparison"] = compare_prediction(predictions[name], devices, pads)
+                require(not any(row["comparison"].values()), "prediction mismatch")
             proof = inspect_sheet(sch, devices, pads)[0]
             require(
                 not any(proof[k] for k in ("faults", "missing", "unexpected")),
@@ -158,9 +274,17 @@ if __name__ == "__main__":
     batch = parser.add_mutually_exclusive_group()
     batch.add_argument("--holdout", action="store_true")
     batch.add_argument("--sparkfun", action="store_true")
+    batch.add_argument("--generalization", action="store_true")
+    batch.add_argument("--transfer", action="store_true")
     args = parser.parse_args()
     cases = SPARKFUN if args.sparkfun else HOLDOUT if args.holdout else CASES
-    results = measure(args.source, cases)
+    if args.generalization:
+        cases = GENERALIZATION
+    if args.transfer:
+        cases = TRANSFER
+    results = measure(
+        args.source, cases, predict_first=args.generalization or args.transfer
+    )
     with args.report.open("x", encoding="utf-8") as out:
         json.dump(results, out, indent=2)
     for name, row in results.items():
