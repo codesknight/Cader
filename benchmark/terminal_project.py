@@ -83,7 +83,7 @@ def _graph(rows, matches, bundles, nets):
     )
 
 
-def reconstruct(paths, expected):
+def reconstruct(paths, expected, *, expected_model_sheets=None):
     """Use caller-pinned source hashes. All handles and local nets are file-local."""
     roles = {"schedule", "wiring", "layout"}
     if (
@@ -113,8 +113,20 @@ def reconstruct(paths, expected):
     bundles = bundle_evidence(
         wiring, report["ports"], rows, matches, pin_edges=report["edges"]
     )
+    extra = {}
+    if expected_model_sheets is not None:
+        from terminal_channels import channel_context
+        from terminal_frame import inspect_model_sheets
+
+        layout = inspect_model_sheets(wiring, expected_model_sheets)
+        if len(layout["frames"]) != expected_model_sheets or layout["issues"].get(
+            "overlap"
+        ):
+            raise ValueError("missing or overlapping wiring frames")
+        extra["channel_context"] = channel_context(wiring, report, layout, bundles)
     return dict(
         sources=dict(expected),
+        **extra,
         continuity=trace_unlabelled(report, primitives(wiring)[1], bundles),
         **_graph(rows, matches, bundles, report["nets"]),
     )

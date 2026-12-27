@@ -408,3 +408,11 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 精确窗口的 `assess_print_set` 另外返回 `edge_review_pages`。在每个纸边内侧 1 mm 检查长直笔画，排除四角。共有缺边不会产生像素差，`scoped_print_match` 仍只反映两版差异、内框与框间留白，不能证明外框完整。需要复核的页应参照原生图框位置另打样。
 
 使用 `terminal_frame.guarded_window(frame)` 生成横向两侧各加 5 个模型单位、纵向按 A3 比例扩展的专用窗口。打印前先检查扩展范围是否包含邻图或其他实体。将同一组图框的两版独立回执传给 `assess_print_set(..., guarded=True)`。要求每页四条外框线在同一组角点相交且连续、框外无明显墨迹、内框与框间留白通过，并按两档栅格逐像素比较。精确窗口和扩展窗口混用会拒绝。扩展打印约缩至 97.67%，仅用于复核。精确窗口的实际裁切情况及现场签认不能由缩印替代。
+
+### P3.58 续 · 跨页端子编号复核
+
+`terminal_project.reconstruct(paths, expected, expected_model_sheets=N)` 在三图校验后，另查接线图内 N 个模型空间图框，缺框或重叠拒绝。省略参数时保留既有返回结构。新增的 `channel_context` 与电气图分离。
+
+- 从端子排的显式引脚引用进入另一页，要求设备和端子排一一对应、两排引脚等距、表格连续。按每排间距归一化，读取引脚外侧同列两个水平整数。近号须等于显式端子，远号须等于相邻无标注格。多重编号、句柄共用、跨框错配均不接受。
+- `candidates` 中的 `pin_edge` 属于有显式引用的主端子。`local` 仅为由次号复核的位置。两个编号、页框、主引用、可选竖排“备用”均保留句柄。命中“备用”又有电缆分组时标记 `spare_with_bundle`。两端均有唯一分组时才比较 `same_bar`。
+- `primary_matches` 统计近号相符，含次号有争议的情况。另见 `review`。当前规则限定于上述双排版式，不扩展电气边、不分配芯号、不授权写图。

@@ -2019,3 +2019,11 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - `edgevectors.py pages`、`edgevectors.py guard` 用 PyMuPDF 独立检查矢量长边，两种窗口分别为每页 2 条、4 条，与栅格复核一致。`guardreport.py` 生成两册审阅副本并逐页比对 2×、4× 渲染摘要，36 + 21 页一致。仅供复核，原窗外框风险及框外实体不清零。
 
 - `node docs/development/atlas/build.mjs --verify` 62 阶段、414 指标、176 文档，缺失和警告均为零。离线 Chrome 检查 36 项、98 行筛选及原窗索引通过。初版缩印索引测试沿用了单链接行的 57 个链接断言，实际每行两个版本。修正测试后 `guarded-test.mjs` 验证 114 个分图链接、两份合订本路径与 11 页端子筛选通过。
+
+### P3.58 续 · 2026-12-28 · #32 · 设备列反查
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_cores.py cader-mcp/tests/test_terminal_banks.py cader-mcp/tests/test_terminal_project.py cader-mcp/tests/test_terminal_strip.py cader-mcp/tests/test_terminal_channels.py` 46 项通过。覆盖隐藏文字、主次号漂移、错页、重复号、节距错误、设备多重归属、失效证据及备用冲突。
+- `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,265 项）、`uv run --project cader-mcp cader-mcp smoke`、专项 Ruff 和格式检查均通过。本机日志 `.cader/runs/p358-20261227/qa6/`。
+- 私有运行目录中以项目 Python 执行 `channelcheck.py`、`channel_gate.py`、`channel_report.py`。两组三图的原有字段逐项相同。原生恢复版读回复算 174 + 91 对，结果与基线一致。逐对在提取后的列字段中删主号、删次号或替换次号，共 795 项均拒绝对应候选。这是字段层负例。核对 173 对已知分组横线属图内对照，不能当作独立真值。
+
+- `node docs/development/atlas/build.mjs --verify` 校验 62 阶段、414 指标，无缺项或警告。运行目录内 `check-ui.mjs`、`review-test.mjs`、`pages-test.mjs`、`guarded-test.mjs`、`channels-test.mjs` 离线 Chrome 通过，反查表双页链接存在，可筛出 6 个无次号位置并重置至 98 行。
