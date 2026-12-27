@@ -2140,3 +2140,12 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（初版 3,514 项，复验 3,515 项）、`uv run --project cader-mcp cader-mcp smoke` 及清册和端子专项 Ruff 检查通过。见 `qa21/`、`qa22/`。Python smoke 保留既有 lifespan 注解警告。
 
 - `node docs/development/atlas/build.mjs --verify` 核验 62 阶段、414 指标，缺失与警告均为 0。17 个离线 Chrome 审阅脚本通过，新增 `endpoints-test.mjs` 验证 120 条记录、41 对对向电缆、202 个图页链接及编号冲突筛选。
+
+### P3.58 · #32 · 2026-12-28 · 接点假设与联合核对
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_{cores,banks,project,strip,channels,cable_review,single_band,numeric,exterior,titles,identity,repeated,endpoints,reachability}.py`（展开文件名）316 项通过。四节点 6 条边分别取无边、固定、待核状态，共 729 张图，对照独立的连通分组合并算法核验可达集合、关键接点和最小排除集合。另覆盖 8 条待核边全枚举、9 条超限、错页、重复实体与证据不一致。
+- 本机 `.cader/runs/p358-20261227/` 内 `gate73v2.py` 对两套原生读回和恢复副本重建四文件结果，新增字段逐项一致，原有结果不变。`trim73.py` 在读回的内存模型中将所选线段端点调整至实际圆周交点，对 38 组局部条件重算线段与接点。164 次端子与局部条件组合的相邻电缆及引脚可达集合均与枚举相符。恢复后逐条复核直线原值，未保存 DWG。`page73.py` 生成本机审阅。
+
+- `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,535 项）、`uv run --project cader-mcp cader-mcp smoke` 及端子与清册模块 Ruff 检查通过，见 `qa23/`。Python smoke 保留既有 lifespan 注解警告。
+
+- `node docs/development/atlas/build.mjs --verify` 核验 62 阶段、414 指标，缺失与警告均为 0。18 个离线 Chrome 审阅脚本通过。新增 `contact-test.mjs` 验证 98 行、114 个链接、16 个接点开关及筛选，切换后可达电缆的位置从 23 变为 29，可达引脚的位置从 3 变为 7，复位后恢复。

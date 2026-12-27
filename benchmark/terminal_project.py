@@ -230,6 +230,7 @@ def reconstruct(paths, expected, *, expected_model_sheets=None):
         from terminal_endpoints import review_endpoints
         from terminal_grid import coincident_rules
         from terminal_identity import page_identity
+        from terminal_reachability import review_reachability
         from terminal_repeated import review_repeated
 
         extra["page_identity"] = page_identity(
@@ -290,6 +291,9 @@ def reconstruct(paths, expected, *, expected_model_sheets=None):
         )
         extra["endpoint_review"] = review_endpoints(
             rows, graph["cables"], words, owners
+        )
+        extra["contact_review"] = review_reachability(
+            continuity, report["ports"], owners, bundles
         )
     return dict(
         sources=dict(expected),
