@@ -1990,3 +1990,12 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,242 项）、`uv run --project cader-mcp cader-mcp smoke`、专项脚本 Ruff 检查与格式复查均通过。原始日志在同目录 qa。
 
 - `node docs/development/atlas/build.mjs --verify` 检查 61 阶段、406 项指标、175 份文档，缺失 0、警告 0。离线 Chrome 运行本机 `check-ui.mjs` 36 项通过，`review-test.mjs` 核查复核页链接、图片、筛选与 120 条复位通过。
+
+### P3.58 · 2026-12-27 · #32
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_cores.py cader-mcp/tests/test_terminal_banks.py cader-mcp/tests/test_terminal_project.py` 23 项通过。含同网芯号互换、隐藏属性、重复输入、网表矛盾、快照失配、穿越接点、非目标变化及跨框反例。
+- 本机 `.cader/runs/p358-20261227/` 的 `intake58.py`、`intake_read.py` 扩展筛查资料。`reroute.py` 复算缺引线位置，`version.py` 重放 291 组，86 组同锚点仍为 82 组唯一、4 组多解，给出已冻结的构造追加前快照后 4 组全部模拟恢复。未把附加前提结果算作无条件解决。
+- `source58.py` 准备两份独立测试副本和故障。运行 `pnpm live-smoke --engineering <副本> --authorize-write --edits <摘要绑定计划>` 注入。用 `native.py` 求解并用 `compare.py` 核验保留的逆操作后，以上述命令另存修复图。`audit.py` 核验原始摘要、回读 DXF、网络、图元和 24,617 / 15,021 个非目标实体。对四份新图分别执行 `pnpm live-smoke --engineering <副本> --authorize-write --proof-window <原窗口> --proof-monochrome`，基准来自 P3.56。运行 `gate58.py`、`sheetgate.py`，受损 A 和 B 整窗像素变化分别为 88/124、48/80，修复后两档均为零，模型可编辑。框外检查拒绝两图。未逐页实机打印，未调用真实模型或完整 DSH app profile。
+- `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,249 项）、`uv run --project cader-mcp cader-mcp smoke` 及专项脚本的 Ruff 和格式检查均通过。日志见同目录 qa。
+
+- `node docs/development/atlas/build.mjs --verify` 核对 62 个阶段、414 项指标、175 份文档，缺失与警告均为零。离线 Chrome 执行本机 `check-ui.mjs` 36 项通过，`review-test.mjs` 核对工作副本、证据链接、端子筛选及 98 条复位通过。

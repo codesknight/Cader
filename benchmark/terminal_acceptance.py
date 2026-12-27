@@ -133,7 +133,15 @@ def _editable(doc, report):
     )
 
 
-def assess(before, after, declared, *, sheet_map=None, expected_frames=None):
+def assess(
+    before,
+    after,
+    declared,
+    *,
+    sheet_map=None,
+    expected_frames=None,
+    expected_model_sheets=None,
+):
     """Each argument is (trusted local run directory, corresponding live-smoke report)."""
     import numpy as np
     from cader_mcp.native_dwg import _verify
@@ -162,6 +170,29 @@ def assess(before, after, declared, *, sheet_map=None, expected_frames=None):
     except ValueError:
         native = False
     editable = _editable(right, b)
+    model_sheets = None
+    if expected_model_sheets is not None:
+        from terminal_frame import inspect_model_sheets, sheet_references
+
+        layouts = [
+            inspect_model_sheets(d, expected_model_sheets) for d in (left, right)
+        ]
+        paths = [sheet_references(v, r) for v, r in zip(layouts, (a, b), strict=True)]
+        model_sheets = dict(
+            frame_counts=[len(v["frames"]) for v in layouts],
+            issues=[v["issues"] for v in layouts],
+            empty_text=[v["empty_text"] for v in layouts],
+            margins=[
+                sum(len(f["margin"]) for f in v["frames"].values()) for v in layouts
+            ],
+            references=[len(p["paths"]) for p in paths],
+            same_references=paths[0] == paths[1],
+            same_layout=layouts[0] == layouts[1],
+            ok=all(v["ok"] for v in layouts)
+            and layouts[0] == layouts[1]
+            and paths[0] == paths[1]
+            and not paths[0]["unresolved"],
+        )
     pixels = {}
     frames = {}
     for scale in (2, 4):
@@ -189,11 +220,13 @@ def assess(before, after, declared, *, sheet_map=None, expected_frames=None):
         editable_jumpers=editable,
         changed_pixels=pixels,
         frame_checks=frames or None,
+        model_sheets=model_sheets,
         review_contacts=len(b["diagnosis"]["review"]),
         page_links=pages,
         scoped_match=all((topology, geometry, native, editable))
         and not any(pixels.values())
         and all(check["ok"] for pair in frames.values() for check in pair)
+        and (model_sheets is None or model_sheets["ok"])
         and pages is not False,
         engineering_verified=False,
         signoff_verified=False,

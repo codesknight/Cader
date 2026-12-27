@@ -1,5 +1,6 @@
 """Clearance check for large axis-aligned panels in monochrome A3 proofs."""
 
+from collections import defaultdict
 from itertools import combinations
 
 import numpy as np
@@ -92,3 +93,149 @@ def inspect_nested_sheet(image):
     result["exterior"] = {k: int(np.count_nonzero(v)) for k, v in outside.items()}
     result["ok"] = not any(result["exterior"].values())
     return result
+
+
+def _box(poly):
+    if (
+        poly.dxftype() != "LWPOLYLINE"
+        or not poly.closed
+        or len(poly) != 4
+        or poly.dxf.elevation != 0
+        or tuple(poly.dxf.extrusion) != (0, 0, 1)
+    ):
+        return None
+    pts = [(float(x), float(y)) for x, y, bulge in poly.get_points("xyb") if not bulge]
+    if len(set(pts)) != 4:
+        return None
+    xs, ys = zip(*pts, strict=True)
+    if (
+        len(set(xs)) != 2
+        or len(set(ys)) != 2
+        or any(
+            x != u and y != v
+            for (x, y), (u, v) in zip(pts, pts[1:] + pts[:1], strict=True)
+        )
+    ):
+        return None
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _contains(outer, inner, tol):
+    a, b, c, d = outer
+    x, y, u, v = inner
+    return a - tol <= x and b - tol <= y and u <= c + tol and v <= d + tol
+
+
+def _overlap(a, b):
+    # A horizontal or vertical LINE has a zero-area box but can cross a sheet.
+    return all(a[i + 2] > b[i] + 1e-6 and b[i + 2] > a[i] + 1e-6 for i in (0, 1))
+
+
+def inspect_model_sheets(doc, expected):
+    """Inspect 1:1 landscape A3 frames defined by two nested polylines.
+
+    Extents are conservative model-space bounds. Outside entities, ambiguous
+    ownership and estimated text overruns require review, not automatic edits.
+    """
+    from ezdxf import bbox
+    from terminal_banks import visible
+
+    if type(expected) is not int or expected < 1:
+        raise ValueError("positive sheet count required")
+    frames = {}
+    for e in doc.modelspace().query("INSERT"):
+        if e.mcount != 1 or not visible(doc, e) or e.attribs:
+            continue
+        definition = e.block()
+        if definition is None or len(definition) != 2:
+            continue
+        children = list(e.virtual_entities())
+        if len(children) != 2 or not all(visible(doc, k) for k in children):
+            continue
+        boxes = [_box(k) for k in children]
+        if None in boxes:
+            continue
+        outer, inner = sorted(boxes, key=lambda t: t[2] - t[0], reverse=True)
+        a, b, c, d = outer
+        if (
+            abs(c - a - 420) > 0.01
+            or abs(d - b - 297) > 0.01
+            or not _contains(outer, inner, -1e-6)
+        ):
+            continue
+        if inner[2] - inner[0] < 0.8 * 420 or inner[3] - inner[1] < 0.8 * 297:
+            continue
+        frames[e.dxf.handle] = dict(outer=outer, inner=inner, entities=0, margin=[])
+    issues = defaultdict(list)
+    for a, b in combinations(frames, 2):
+        if _overlap(frames[a]["outer"], frames[b]["outer"]):
+            issues["overlap"].append((a, b))
+    cache = bbox.Cache()
+    owners = {}
+    empty_text = 0
+    for e in doc.modelspace():
+        h = e.dxf.handle
+        if h in frames or e.dxf.get("invisible", 0):
+            continue
+        if e.dxftype() == "TEXT" and not e.dxf.text:
+            empty_text += 1
+            continue
+        if e.dxf.layer in doc.layers:
+            layer = doc.layers.get(e.dxf.layer)
+            if layer.is_off() or layer.is_frozen():
+                continue
+        bounds = bbox.extents([e], fast=True, cache=cache)
+        if not bounds.has_data:
+            issues["unknown"].append(h)
+            continue
+        lo, hi = bounds.extmin, bounds.extmax
+        box = (lo.x, lo.y, hi.x, hi.y)
+        candidates = [k for k, r in frames.items() if _contains(r["outer"], box, 1e-6)]
+        if len(candidates) != 1:
+            code = "outside"
+            if candidates:
+                code = "ambiguous"
+            elif any(_overlap(box, r["outer"]) for r in frames.values()):
+                code = "crossing"
+            issues[code].append(h)
+            continue
+        owner = candidates[0]
+        owners[h] = owner
+        frame = frames[owner]
+        frame["entities"] += 1
+        if not _contains(frame["inner"], box, 1e-6):
+            frame["margin"].append(h)
+    ok = (
+        len(frames) == expected
+        and not issues
+        and all(r["entities"] and not r["margin"] for r in frames.values())
+    )
+    return dict(
+        frames=frames, owners=owners, issues=dict(issues), empty_text=empty_text, ok=ok
+    )
+
+
+def sheet_references(layout, report):
+    """Qualify a reference only when every source and target entity has one owner."""
+    owners = layout["owners"]
+    paths = []
+    rejected = 0
+    for edge in report["edges"]:
+        evidence = edge["evidence"]
+        source = {owners.get(h) for h in evidence[:-3]}
+        target = {owners.get(h) for h in evidence[-3:]}
+        if (
+            len(evidence) < 6
+            or len(source) != 1
+            or len(target) != 1
+            or None in source | target
+            or source == target
+        ):
+            rejected += 1
+            continue
+        paths.append(
+            dict(
+                source_sheet=next(iter(source)), target_sheet=next(iter(target)), **edge
+            )
+        )
+    return dict(paths=paths, unresolved=rejected)

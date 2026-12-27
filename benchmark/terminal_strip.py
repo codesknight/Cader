@@ -480,6 +480,8 @@ def main(source, report, *, layout=None, schedule=None, pairs=None):
     if pairs:
         result["pairs_sha256"] = files[pairs]
     if layout:
+        from terminal_observation import trace_unlabelled
+
         data = read(schedule, ".json")
         other = read(layout, ".dxf")
         if files[layout] == files[source]:
@@ -494,6 +496,9 @@ def main(source, report, *, layout=None, schedule=None, pairs=None):
             doc, result["ports"], rows, result["matches"]
         )
         result["indirect_paths"] = indirect_paths(result)
+        result["continuity"] = trace_unlabelled(
+            result, primitives(doc)[1], result["bundle_candidates"]
+        )
     for path, digest in files.items():
         if digest != hashlib.sha256(path.read_bytes()).hexdigest():
             raise ValueError("source changed")

@@ -123,6 +123,14 @@ def test_absent_anchor_and_duplicate_explanations_never_choose_by_handle(api):
     for lines in (b, b[::-1]):
         res = revision.reconcile(marks, a, lines, declared)
         assert res["status"] == "ambiguous" and not res["remove"]
+        prior = [(1, 0, 19, 0, "old", "0"), a[1]]
+        digest = revision.snapshot_digest(prior)
+        case = revision.reconcile(marks, a, lines, declared, before_append=(prior, digest))
+        assert case["status"] == "simulated" and case["remove"][0]["handle"] == "9"
+        assert not case["write_authorized"]
+        for checkpoint in ((a, digest), (a, revision.snapshot_digest(a))):
+            bad = revision.reconcile(marks, a, lines, declared, before_append=checkpoint)
+            assert not bad["edits"] and not bad["remove"]
     b[-1] = (1, 0.01, 29, 0.01, "9", "0")
     assert not revision.reconcile(marks, a, b, declared)["remove"]
     rim = (1 - 0.01**2) ** 0.5
@@ -173,3 +181,18 @@ def test_clipped_window_and_changed_proof_rejected(api, tmp_path):
     pdf.write_bytes(b"other")
     with pytest.raises(ValueError, match="inconsistent native proof"):
         gate._load(tmp_path, record)
+
+
+def test_model_plan_simulates_only_endpoint_repairs(api):
+    ts, _, copy, _ = api
+    a, b = fixture_model(), fixture_model()
+    declared = [v["pair"] for v in ts.analyze(a)["hits"]]
+    wire = next(e for e in b.modelspace().query("LINE") if e.dxf.start.y == 24)
+    wire.dxf.end = (13.8, 24)
+    before = copy.signature(b)
+    result = copy.plan_model_repair(a, b, declared)
+    assert result["edits"][0]["handle"] == wire.dxf.handle and not result["write_authorized"]
+    assert before == copy.signature(b)
+    b.modelspace().add_text("unrelated", dxfattribs={"insert": (300, 300)})
+    with pytest.raises(ValueError, match="differs"):
+        copy.plan_model_repair(a, b, declared)

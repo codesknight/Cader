@@ -5,6 +5,7 @@ from hashlib import sha256
 
 import cable_schedule
 import ezdxf
+from terminal_observation import trace_unlabelled
 from terminal_strip import analyze, bundle_evidence, correspondence, norm, primitives
 
 
@@ -110,5 +111,7 @@ def reconstruct(paths, expected):
     matches = correspondence(rows, primitives(wiring)[0], primitives(docs["layout"])[0])
     bundles = bundle_evidence(wiring, report["ports"], rows, matches)
     return dict(
-        sources=dict(expected), **_graph(rows, matches, bundles, report["nets"])
+        sources=dict(expected),
+        continuity=trace_unlabelled(report, primitives(wiring)[1], bundles),
+        **_graph(rows, matches, bundles, report["nets"]),
     )

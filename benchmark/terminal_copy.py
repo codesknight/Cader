@@ -127,3 +127,46 @@ def simulate_copy(reference, damaged, declared, sheet_map):
         write_authorized=False,
         signoff_verified=False,
     )
+
+
+def plan_model_repair(reference, damaged, declared):
+    """Dry-run endpoint-only corrections against a trusted same-lineage model.
+
+    No creation/deletion, paper-space edits or handle-based tie breaking.
+    The caller binds the plan to a checked DWG digest before native execution.
+    """
+    from terminal_acceptance import _geometry
+    from terminal_observation import links
+
+    before = analyze(reference, declared)
+    after = analyze(damaged, declared)
+    if before["ports"] != after["ports"] or before["edges"] != after["edges"]:
+        raise ValueError("terminal inventory changed")
+    baseline = primitives(reference)[1]
+    current = primitives(damaged)[1]
+    plan = reconcile(before["ports"], baseline, current, declared)
+    if plan["status"] != "simulated" or plan["remove"] or not plan["edits"]:
+        raise ValueError("no unique endpoint-only repair")
+    simulated = copy.deepcopy(damaged)
+    for cmd in plan["edits"]:
+        ent = simulated.entitydb[cmd["handle"]]
+        if (
+            ent.dxftype() != "LINE"
+            or simulated.layers.get(ent.dxf.layer).is_locked()
+            or ent.xdata
+            or ent.has_extension_dict
+            or [list(ent.dxf.start), list(ent.dxf.end)] != cmd["expected"]
+        ):
+            raise ValueError("stale or protected target")
+        attr, point = next(iter(cmd["endpoint"].items()))
+        setattr(ent.dxf, attr, point)
+    result = analyze(simulated, declared)
+    if (
+        result["diagnosis"]["status"] != "declared_pairs_match"
+        or before["nets"] != result["nets"]
+        or not _geometry(reference, simulated)[0]
+        or links(before["ports"], baseline)
+        != links(result["ports"], primitives(simulated)[1])
+    ):
+        raise ValueError("simulation differs from original model")
+    return plan

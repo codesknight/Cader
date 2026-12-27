@@ -1,6 +1,8 @@
 """Copy-only revision proposals. No stable entity handles are required across versions."""
 
+import json
 from collections import Counter
+from hashlib import sha256
 from math import dist
 
 from terminal_jumper import EPS, contacts, diagnose, pair
@@ -15,12 +17,22 @@ def _shape(line):
     return (*_tips(line), line[5])
 
 
-def reconcile(ports, baseline, current, declared):
+def snapshot_digest(lines):
+    """Pin geometry and layer multiplicities independently of LINE ordering."""
+    data = json.dumps(sorted(map(_shape, lines)), ensure_ascii=False, allow_nan=False)
+    return sha256(data.encode()).hexdigest()
+
+
+def reconcile(ports, baseline, current, declared, *, before_append=None):
     """Use the unchanged end of each original jumper to resolve competing edges.
 
     Input views must use the same coordinate frame and immutable terminal markers.
     Compare all supplied lines as a multiset. An unmatched new bridge requires
     explicit evidence that the two terminal groups must be disjoint.
+
+    Optional before_append is a trusted (pre-append snapshot, pinned digest)
+    immediately preceding a known single LINE addition in the same lineage.
+    The digest detects stale inputs, not the authenticity of the edit history.
     """
     result = dict(
         status="review", write_authorized=False, edits=[], remove=[], matches=[]
@@ -87,6 +99,27 @@ def reconcile(ports, baseline, current, declared):
         for hit in observed
         if not hit["exact"] or hit["pair"] not in cross
     }
+    if before_append is not None:
+        prior, digest = before_append
+        if (
+            len(prior) != len(baseline)
+            or len(current) != len(prior) + 1
+            or snapshot_digest(prior) != digest
+        ):
+            return result
+        previous = Counter(map(_shape, prior))
+        now = Counter(map(_shape, current))
+        if previous - now:
+            return result
+        extra = next(iter(now - previous))
+        if now[extra] != 1:
+            return result
+        added = next(h for h, line in seen.items() if _shape(line) == extra)
+        if added in required or not any(h["handle"] == added for h in observed):
+            return result
+        for candidates in options.values():
+            candidates.discard(added)
+        result["before_append_sha256"] = digest
     ways = _assign(missing, options, required=required)
     if len(ways) != 1:
         result["status"] = "ambiguous" if ways else "review"

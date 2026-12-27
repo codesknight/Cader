@@ -153,3 +153,31 @@ def test_equal_prints_can_both_be_out_of_frame(modules):
     assert frame.inspect_nested_sheet(image)["ok"]
     image[3, 200] = 210
     assert frame.inspect_nested_sheet(image)["exterior"]["top"] == 1
+
+
+def test_nested_model_sheets_have_exclusive_ownership(modules):
+    frame = modules[-1]
+    d = ezdxf.new()
+    block = d.blocks.new("PANEL")
+    for x, y in [(0, 0), (10, 10)]:
+        block.add_lwpolyline([(x, y), (420 - x, y), (420 - x, 297 - y), (x, 297 - y)], close=True)
+    m = d.modelspace()
+    refs = [m.add_blockref("PANEL", (x, 0)) for x in (0, 500)]
+    paths = [[m.add_line((x + k, 20), (x + k, 25)).dxf.handle for k in range(3)] for x in (40, 550)]
+    m.add_text("")
+    check = frame.inspect_model_sheets(d, 2)
+    assert check["ok"] and check["empty_text"] == 1
+    source, target = paths
+    report = dict(edges=[dict(local=["X", "1"], remote=["Y", "2"], evidence=source + target)])
+    (link,) = frame.sheet_references(check, report)["paths"]
+    assert link["target_sheet"] == refs[1].dxf.handle
+    del check["owners"][source[0]]
+    assert frame.sheet_references(check, report)["unresolved"] == 1
+    m.add_line((20, 20), (600, 20))
+    m.add_line((0, 3), (50, 3))
+    m.add_line((471, 100), (484, 100))
+    check = frame.inspect_model_sheets(d, 2)
+    assert not check["ok"] and check["frames"][refs[0].dxf.handle]["margin"]
+    assert set(check["issues"]) == {"outside", "crossing"}
+    refs[1].dxf.insert = (50, 0)
+    assert "overlap" in frame.inspect_model_sheets(d, 2)["issues"]

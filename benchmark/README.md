@@ -389,3 +389,10 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 在同一工程范围内调用 `terminal_grid.cross_references({dxf_digest: report["grids"], ...})`，只列出成组重现的字段。不同版本先去重。调用 `terminal_project.reconstruct(paths, expected)` 可从接线图、布置图和电缆表重建电缆记录。两个字典均以 `wiring`、`layout`、`schedule` 为键，分别传本机 DXF Path 和预存 SHA-256。返回的标签连通分量仅表示表列名称共现，局部网序号仅限该接线图。禁止把同名、电缆归属或同一分组当作导体连接。
 
 `terminal_acceptance.assess(..., expected_frames=2)` 在两档 A3 单色样张上检查指定数量的大矩形和 5 mm 外侧留白，允许框线占 0.5 mm。省略时不检查。横向 A3 内外双框使用 `terminal_frame.inspect_nested_sheet` 单独检查外框以外墨迹。缺框、版式不适用或留白不足需复核。两者均不校验图签内容或赋予写权限。
+
+### P3.58 · 端子、线芯与原生工作副本
+
+- 接线图附带清册、布置图时，`continuity` 单独记录端点分别精确接触圆周的微斜 LINE。遇中间标记、重复线或圆周误差时保留复核。该路径不修改原有可写跳线集合。相邻端子所属电缆不能推断本端芯号。
+- `terminal_cores.compare((project, drawing, revision), sheets, cores)` 只覆盖同一图集内的跨文件点对点线芯。各页 `sheets[sheet]` 的 `dxf`、`devices`、`network` 分别传本地文件与预先冻结的 SHA-256 二元组。设备和端子网表沿用 field_evidence 表头，网名按项目统一。源页 `cores[sheet]` 的表头为 `project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_sheet,to_device,to_terminal`。每根芯只声明一次。模型空间顶层块实例须有唯一可见属性 CABLE、CORE、DEVICE、TERMINAL。工具核对图页、设备、端子与线芯，不能认证来源或签字。报告含原始字段，仅限本机。
+- `terminal_revision.reconcile` 可选 `before_append=(prior_lines, pinned_digest)`。仅在已独立确认同一版本链最后一步只追加一条 LINE 时使用。摘要由 `snapshot_digest` 在该步之前生成。集合差、重复、隔离约束或原图还原不满足即停。摘要本身无法证明操作顺序。
+- `terminal_copy.plan_model_repair` 仅模拟同源模型端点修复，拒绝新增或删除实体。实际工作副本仍须独立绑定 DWG 摘要和原生写入授权。对横向 1:1 A3 嵌套双框块，可用 `terminal_acceptance.assess(..., expected_model_sheets=n)` 核查源图与结果的图框归属、边界及跨页引脚。外接框为估算值，框外图例或标注仍需人核。
