@@ -1,28 +1,34 @@
 """Conservative, location-blind diagnosis of mixed jumper faults on copies."""
 
 from collections import Counter
+from itertools import islice
 from math import sqrt
 
 from terminal_jumper import EPS, contacts, diagnose, pair
 
 
-def _assign(lost, options, *, required=frozenset()):
-    """Enumerate at most two distinct injective explanations, never break a tie."""
-    found = []
+def _assignments(lost, options, *, required=frozenset()):
+    """Yield complete injective explanations covering every required observation."""
 
     def visit(todo, used, chosen):
-        if len(found) >= 2 or len(required - used) > len(todo):
+        if len(required - used) > len(todo):
             return
         if not todo:
-            found.append(chosen)
+            yield chosen
             return
         first, *rest = todo
         for edge in sorted(options[first]):
             if edge not in used:
-                visit(rest, used | {edge}, chosen + [(first, edge)])
+                yield from visit(rest, used | {edge}, chosen + [(first, edge)])
 
-    visit(sorted(lost, key=lambda item: (len(options[item]), item)), set(), [])
-    return found
+    yield from visit(
+        sorted(lost, key=lambda item: (len(options[item]), item)), set(), []
+    )
+
+
+def _assign(lost, options, *, required=frozenset()):
+    """Enumerate at most two distinct injective explanations, never break a tie."""
+    return list(islice(_assignments(lost, options, required=required), 2))
 
 
 def explain(result, hits, reference, inventory=None):

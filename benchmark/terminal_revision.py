@@ -3,10 +3,11 @@
 import json
 from collections import Counter
 from hashlib import sha256
+from itertools import chain
 from math import dist
 
 from terminal_jumper import EPS, contacts, diagnose, pair
-from terminal_mixed import _assign
+from terminal_mixed import _assign, _assignments
 
 
 def _tips(line):
@@ -23,6 +24,97 @@ def snapshot_digest(lines):
     return sha256(data.encode()).hexdigest()
 
 
+def _apply_tip(line, cmd):
+    x, y, u, v, h, layer = line
+    if "start" in cmd["endpoint"]:
+        x, y, _ = cmd["endpoint"]["start"]
+    else:
+        u, v, _ = cmd["endpoint"]["end"]
+    return x, y, u, v, h, layer
+
+
+def _overlaps(choices, seen, targets):
+    """Flag disputed horizontal LINEs covering a fixed tip's changed interval.
+
+    This local veto is not a clearance check for other entities or branches.
+    """
+    disputed = {h for handles in choices.values() if len(handles) > 1 for h in handles}
+    found = []
+    for edge, handles in sorted(choices.items()):
+        if len(handles) != 1:
+            continue
+        current = next(iter(handles))
+        for a, b in zip(_tips(seen[current]), _tips(targets[edge]), strict=True):
+            lo, hi = sorted((a[0], b[0]))
+            if hi - lo <= EPS or abs(a[1] - b[1]) > EPS:
+                continue
+            for h in sorted(disputed):
+                (x, y), (u, v) = _tips(seen[h])
+                if (
+                    max(abs(a[1] - y), abs(a[1] - v)) <= EPS
+                    and min(u, hi) - max(x, lo) > EPS
+                ):
+                    found.append(dict(fixed=current, disputed=h))
+    return found
+
+
+def _consensus(ways, targets, observed, edits, baseline, seen):
+    """Read-only invariants of ALL assignments, bounded by 8! in reconcile.
+
+    Shape checks can veto the entire report. They cannot break a tie. Check
+    unchanged geometry once and every possible replacement against its own
+    original. Report sub-EPS anchor drift instead of interpreting a rounding
+    difference as evidence about the identity of an added LINE. Require
+    invariant matches to restore both tips exactly.
+    """
+    active = {hit["handle"] for hit in observed}
+    excluded = {line[4] for line in targets.values()}
+    unaffected = Counter(_shape(v) for k, v in baseline.items() if k not in excluded)
+    if unaffected != Counter(_shape(v) for k, v in seen.items() if k not in active):
+        return None
+    choices = {edge: set() for edge in targets}
+    always_extra = active.copy()
+    sometimes_extra = set()
+    drift = {edge: 0.0 for edge in targets}
+    count = 0
+    for way in ways:
+        count += 1
+        extra = active - {h for _, h in way}
+        always_extra &= extra
+        sometimes_extra.update(extra)
+        for edge, h in way:
+            if h not in choices[edge]:
+                line = _apply_tip(seen[h], edits[edge, h])
+                original = targets[edge]
+                if line[5] != original[5]:
+                    return None
+                for a, b in zip(_tips(line), _tips(original), strict=True):
+                    delta = dist(a, b)
+                    if not delta <= EPS:
+                        return None
+                    drift[edge] = max(drift[edge], delta)
+                choices[edge].add(h)
+    if count < 2 or any(drift[k] for k, v in choices.items() if len(v) == 1):
+        return None
+    return dict(
+        explanations=count,
+        max_disputed_tip_delta=max(drift.values(), default=0.0),
+        disputed_overlaps=_overlaps(choices, seen, targets),
+        fixed_matches=[
+            dict(original=k, current=next(iter(v)))
+            for k, v in sorted(choices.items())
+            if len(v) == 1
+        ],
+        disputed_matches=[
+            dict(original=k, candidates=sorted(v))
+            for k, v in sorted(choices.items())
+            if len(v) > 1
+        ],
+        fixed_extras=sorted(always_extra),
+        disputed_extras=sorted(sometimes_extra - always_extra),
+    )
+
+
 def reconcile(ports, baseline, current, declared, *, before_append=None):
     """Use the unchanged end of each original jumper to resolve competing edges.
 
@@ -33,6 +125,10 @@ def reconcile(ports, baseline, current, declared, *, before_append=None):
     Optional before_append is a trusted (pre-append snapshot, pinned digest)
     immediately preceding a known single LINE addition in the same lineage.
     The digest detects stale inputs, not the authenticity of the edit history.
+
+    Ambiguous cases may include consensus evidence about invariant matches.
+    This is a diagnosis only. Even invariant edits could interact with a
+    disputed branch, so no partial repair or removal is proposed.
     """
     result = dict(
         status="review", write_authorized=False, edits=[], remove=[], matches=[]
@@ -120,25 +216,33 @@ def reconcile(ports, baseline, current, declared, *, before_append=None):
         for candidates in options.values():
             candidates.discard(added)
         result["before_append_sha256"] = digest
-    ways = _assign(missing, options, required=required)
-    if len(ways) != 1:
-        result["status"] = "ambiguous" if ways else "review"
+    ways = _assignments(missing, options, required=required)
+    first_way = next(ways, None)
+    if first_way is None:
+        return result
+    second_way = next(ways, None)
+    if second_way is not None:
+        result["status"] = "ambiguous"
+        summary = _consensus(
+            chain((first_way, second_way), ways),
+            {k: lines[old[k]["handle"]] for k in missing},
+            observed,
+            edits,
+            lines,
+            seen,
+        )
+        if summary:
+            result["consensus"] = summary
         return result
     changes = []
     matches = []
-    for edge, h in ways[0]:
-        line = seen[h]
+    for edge, h in first_way:
         cmd = edits[edge, h]
-        x, y, u, v, _, layer = line
-        if "start" in cmd["endpoint"]:
-            x, y, _ = cmd["endpoint"]["start"]
-        else:
-            u, v, _ = cmd["endpoint"]["end"]
-        seen[h] = (x, y, u, v, h, layer)
+        seen[h] = _apply_tip(seen[h], cmd)
         changes.append(cmd)
         matches.append(dict(original=edge, current=h))
     removals = []
-    assigned = {h for _, h in ways[0]}
+    assigned = {h for _, h in first_way}
     for hit in observed:
         h = hit["handle"]
         if h in assigned:

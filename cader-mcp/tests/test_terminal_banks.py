@@ -123,6 +123,15 @@ def test_absent_anchor_and_duplicate_explanations_never_choose_by_handle(api):
     for lines in (b, b[::-1]):
         res = revision.reconcile(marks, a, lines, declared)
         assert res["status"] == "ambiguous" and not res["remove"]
+        assert res["consensus"] == dict(
+            explanations=2,
+            max_disputed_tip_delta=0.0,
+            disputed_overlaps=[],
+            fixed_matches=[],
+            disputed_matches=[dict(original=(p[0], p[1]), candidates=["7", "9"])],
+            fixed_extras=[],
+            disputed_extras=["7", "9"],
+        )
         prior = [(1, 0, 19, 0, "old", "0"), a[1]]
         digest = revision.snapshot_digest(prior)
         case = revision.reconcile(marks, a, lines, declared, before_append=(prior, digest))
@@ -139,6 +148,84 @@ def test_absent_anchor_and_duplicate_explanations_never_choose_by_handle(api):
     assert res["status"] == "simulated" and res["remove"][0]["handle"] == "9"
     b.append((12, 3, 16, 3, "outside", "0"))
     assert not revision.reconcile(marks, a, b, declared)["edits"]
+
+
+def ambiguous_set():
+    pts = [("X", str(i)) for i in range(9)]
+    ports = [
+        dict(strip=s, terminal=t, issues=[], marker=dict(x=int(t) * 10, y=0, r=1, handle=t))
+        for s, t in pts
+    ]
+    declared = dict(pairs=[pts[:2], pts[5:7]], isolated=pts[2:5] + pts[7:])
+    before = [(1, 0, 9, 0, "orig1", "0"), (51, 0, 59, 0, "orig2", "0")]
+    after = [
+        (1, 0, 19, 0, "a", "0"),
+        (1, 0, 29, 0, "b", "0"),
+        (39, 0, 1, 0, "c", "0"),
+        (51.2, 0, 59, 0, "d", "0"),
+        (71, 0, 79, 0, "e", "0"),
+    ]
+    return pts, ports, declared, before, after
+
+
+def test_consensus_requires_every_assignment_and_keeps_edits_empty(api):
+    _, revision, *_ = api
+    pts, ports, declared, before, after = ambiguous_set()
+    for lines in [after, after[::-1]]:
+        res = revision.reconcile(ports, before, lines, declared)
+        assert res["status"] == "ambiguous" and not res["write_authorized"]
+        assert not res["matches"] and not res["edits"] and not res["remove"]
+        assert res["consensus"] == dict(
+            explanations=3,
+            max_disputed_tip_delta=0.0,
+            disputed_overlaps=[],
+            fixed_matches=[dict(original=tuple(pts[5:7]), current="d")],
+            disputed_matches=[dict(original=tuple(pts[:2]), candidates=["a", "b", "c"])],
+            fixed_extras=["e"],
+            disputed_extras=["a", "b", "c"],
+        )
+        assert not revision.reconcile(ports, before, lines, declared["pairs"]).get("consensus")
+
+
+def test_fixed_open_can_be_covered_by_both_disputed_lines(api):
+    _, revision, *_ = api
+    pts, ports, _, before, after = ambiguous_set()
+    declared = dict(pairs=[pts[:2], pts[2:4]], isolated=pts[4:])
+    before[1] = (21, 0, 29, 0, "orig2", "0")
+    after = [after[2], (1, 0, 49, 0, "b", "0"), (29, 0, 21.2, 0, "d", "0")]
+    res = revision.reconcile(ports, before, after, declared)
+    assert res["status"] == "ambiguous" and not res["edits"] and not res["remove"]
+    assert res["consensus"]["disputed_overlaps"] == [
+        dict(fixed="d", disputed=h) for h in ("b", "c")
+    ]
+
+
+def test_disputed_anchor_roundoff_does_not_resolve_identity(api):
+    _, revision, *_ = api
+    _, ports, declared, before, after = ambiguous_set()
+    after[2] = (39, 0, 1.0000001, 0, "c", "0")
+    res = revision.reconcile(ports, before, after, declared)
+    assert res["status"] == "ambiguous" and not res["edits"] and not res["remove"]
+    assert res["consensus"]["explanations"] == 3
+    assert res["consensus"]["max_disputed_tip_delta"] == pytest.approx(1e-7)
+
+
+@pytest.mark.parametrize("change", ["layer", "outside", "near", "multiplicity"])
+def test_consensus_never_uses_shape_as_tie_breaker(api, change):
+    _, revision, *_ = api
+    _, ports, declared, before, after = ambiguous_set()
+    if change == "layer":
+        after[2] = (*after[2][:5], "different")
+    elif change == "near":
+        after[3] = (51.2, 0, 59.0000001, 0, "d", "0")
+    else:
+        after.append((3, 8, 5, 8, "f", "0"))
+        if change == "multiplicity":
+            before.append((3, 8, 5, 8, "g", "0"))
+            after.append((3, 8, 5, 8, "h", "0"))
+    res = revision.reconcile(ports, before, after, declared)
+    assert res["status"] == "ambiguous" and "consensus" not in res
+    assert not res["edits"] and not res["remove"]
 
 
 def test_page_aliases_do_not_resolve_swaps(api):

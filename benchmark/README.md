@@ -416,3 +416,11 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 - 从端子排的显式引脚引用进入另一页，要求设备和端子排一一对应、两排引脚等距、表格连续。按每排间距归一化，读取引脚外侧同列两个水平整数。近号须等于显式端子，远号须等于相邻无标注格。多重编号、句柄共用、跨框错配均不接受。
 - `candidates` 中的 `pin_edge` 属于有显式引用的主端子。`local` 仅为由次号复核的位置。两个编号、页框、主引用、可选竖排“备用”均保留句柄。命中“备用”又有电缆分组时标记 `spare_with_bundle`。两端均有唯一分组时才比较 `same_bar`。
 - `primary_matches` 统计近号相符，含次号有争议的情况。另见 `review`。当前规则限定于上述双排版式，不扩展电气边、不分配芯号、不授权写图。
+
+### P3.58 续 · 同锚点双解的共同诊断
+
+当 `terminal_revision.reconcile` 返回 `ambiguous` 时，若未涉及的 LINE 多重集及候选校验均通过，另附 `consensus`。算法在最多 8 条观测内枚举所有满足约束的单射。每条非桥线或未接通线必须得到解释。仅在判断唯一性时才可在第二解停止。
+
+- `explanations` 是约束下的完整解释数。`fixed_matches` 和 `disputed_matches` 区分所有解释中不变的匹配和仍有多个来源的匹配。`fixed_extras` 和 `disputed_extras` 描述新增线的身份归属。
+- 未涉及实体在输入 LINE 范围内逐形状、图层和重数核对。每种可能匹配都要求同层。固定匹配恢复后的端点须精确相等。争议匹配按原有锚点容差判断并报告 `max_disputed_tip_delta`，不按浮点尾差选择解释。
+- `disputed_overlaps` 列出与固定端点改动区间共线重叠的争议线。空表也不能证明完整空间净空。多解始终返回空的 `matches`、`edits` 和 `remove`，禁止按局部结果单独改图。
