@@ -135,3 +135,115 @@ def test_position_alone_never_proves_a_pair(channel, change):
     else:
         r["edges"][0]["evidence"][1] = "other"
     assert not channel.channel_context(d, r, layout, [])["candidates"]
+
+
+def indexed_example():
+    doc, report, layout, a, b, _ = example()
+    owners = layout["owners"]
+    m = doc.modelspace()
+
+    def field(x, y, value, angle):
+        e = m.add_text(value, height=3, rotation=angle).set_placement((x, y))
+        owners[e.dxf.handle] = "device"
+        return e
+
+    # Upper/lower alternate by column. References traverse lower then upper.
+    indices = [
+        field(0, -14, "12", 90),
+        field(20, -14, "14", 90),
+        field(0, 34, "11", 90),
+        field(20, 34, "13", 90),
+    ]
+    labels = [a, b, field(20, -28, "3", 0), field(0, 48, "4", 0), field(20, 48, "5", 0)]
+    for j, pin in enumerate(["A1", "B0", "B1", None], start=3):
+        number, handle = f"n{j}", f"ref{j}"
+        item = dict(
+            strip="X",
+            terminal=str(j),
+            heading="head",
+            number=number,
+            bounds=[10 * (j - 1), 0, 10 * j, 10],
+            reference_handles=[],
+            issues=["unlabelled"],
+        )
+        owners[number] = "strip"
+        if pin:
+            item.update(reference="D-1-" + pin, reference_handles=[handle], issues=[])
+            owners[handle] = "strip"
+            report["edges"].append(
+                dict(
+                    local=["X", str(j)],
+                    remote=["D-1", pin],
+                    evidence=["head", number, handle, "dev", "P" + pin, "M" + pin],
+                )
+            )
+        report["ports"].append(item)
+    return doc, report, layout, indices, labels
+
+
+def test_only_one_trailing_number_is_missing(channel):
+    d, r, layout, indices, labels = indexed_example()
+    result = channel.channel_context(d, r, layout, [])
+    (audit,) = result["intervals"]
+    assert audit["isolated_tail"] == "6"
+    assert [v["index_label"] for v in audit["spans"]] == [e.dxf.handle for e in indices]
+    assert [v["agrees"] for v in audit["spans"]] == [True, True, True, False]
+    assert audit["spans"][-1]["terminals"] == ["5", "6"]
+    assert audit["spans"][-1]["printed"] == ["5"]
+    assert [p["local"] for p in result["candidates"]] == [("X", "2")]
+    # The same inventory can hide a different interval boundary.
+    labels[1].set_placement((20, -55))
+    labels[1].dxf.text, labels[2].dxf.text = "3", "2"
+    changed = channel.channel_context(d, r, layout, [])
+    assert changed["strip_numbers"][0]["absent"] == ["6"]
+    (audit,) = changed["intervals"]
+    assert audit["isolated_tail"] is None
+    assert [v["width_delta"] for v in audit["spans"]] == [-1, 1, 0, -1]
+    assert not audit["spans"][1]["first_matches"]
+
+
+@pytest.mark.parametrize(
+    "change", ["duplicate", "missing", "other_page", "angle", "gap", "extra", "permute", "reverse"]
+)
+def test_incomplete_independent_index_or_reference_order_abstains(channel, change):
+    d, r, layout, indices, _ = indexed_example()
+    e = indices[0]
+    if change in ("duplicate", "extra"):
+        x = 0 if change == "duplicate" else 40
+        t = d.modelspace().add_text("12", height=3, rotation=90).set_placement((x, -14))
+        layout["owners"][t.dxf.handle] = "device"
+    elif change == "missing":
+        e.dxf.invisible = 1
+    elif change == "other_page":
+        layout["owners"][e.dxf.handle] = "other"
+    elif change == "angle":
+        e.dxf.rotation = 0
+    elif change == "gap":
+        e.dxf.text = "19"
+    elif change == "permute":
+        e.dxf.text, indices[1].dxf.text = "14", "12"
+    else:
+        first, second = r["edges"][:2]
+        first["remote"], second["remote"] = second["remote"], first["remote"]
+        a, b = r["ports"][0], r["ports"][2]
+        a["reference"], b["reference"] = b["reference"], a["reference"]
+        first["evidence"][-3:], second["evidence"][-3:] = (
+            second["evidence"][-3:],
+            first["evidence"][-3:],
+        )
+    result = channel.channel_context(d, r, layout, [])
+    assert result["strip_numbers"] and not result["intervals"]
+    assert not result["write_authorized"]
+
+
+@pytest.mark.parametrize(("shift", "accepted"), [(-10, True), (-20, False), (10, False)])
+def test_two_bank_horizontal_registration(channel, shift, accepted):
+    d, r, layout, indices, labels = indexed_example()
+    for e in indices[2:] + labels[3:]:
+        e.translate(shift, 0, 0)
+    for p in r["pins"].values():
+        if p["center"][1] > 0:
+            p["center"][0] += shift
+    result = channel.channel_context(d, r, layout, [])
+    assert result["strip_numbers"]
+    assert bool(result["intervals"]) == accepted

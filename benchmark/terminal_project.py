@@ -170,6 +170,7 @@ def reconstruct(paths, expected, *, expected_model_sheets=None):
             bundles,
             layout["owners"],
             extra["channel_context"]["strip_numbers"],
+            intervals=extra["channel_context"]["intervals"],
         )
     return dict(
         sources=dict(expected),

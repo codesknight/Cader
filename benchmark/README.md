@@ -452,3 +452,9 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 - `terminal_acceptance.assess(..., expected_model_sheets=N)` 的 `model_sheets.exterior` 和 `assess_print_set` 的 `exterior` 均对照两次读回中可见且位于已识别 A3 图页外的对象。支持直线、圆、轻量多段线、两种文字与无属性的单层普通块。按句柄对照 DXF 实体记录，块另比基点和直接子实体。报告仅列特征、差异和未验证项，不输出原文字。未核查样式、图层表及外部资源的一致性。
 - `row_labels` 给出位于左侧、逐行对齐且等高的文字候选。`outlines` 仅报告同层四条轴向线段构成的三处共端点和一处双向出头交点，须包住单页且不接触其他框外直线。二者均无电气含义。
 - `pages[...].window_isolated` 分别按实际原窗或扩窗检查两版图。其他页或框外对象包围盒触窗、范围不明、对象不支持、归属冲突等均不能通过对应的局部打印比对。距离未计墨线宽度和字体替换。单页通过仍须检查 `same_exterior`、`model_layout_clear`、原比例外边线和独立验收依据，框外对象一律保留。
+
+### P3.58 双排设备的端子区间
+
+- 启用 `expected_model_sheets` 后，`channel_context.intervals` 在整排编号清点通过的基础上复核另一种竖排序号。上下排须等长，允许上排向左错开至约半个节距，序号须按上、下交错连续。两排末列都没有对应的竖排序号和水平反号，不能拿来补缺。引脚引用须从端子排首位开始，按下排再上排遍历。
+- 每条显式引用至下一条引用之前的格位构成一个核对区间，末段到排尾。逐段保留端子号、水平反号和竖排序号的句柄。`width_delta` 为反号个数减区间格数。只有之前各段全部匹配且末段仅末号未出现时才记录 `isolated_tail`。这只描述所见编号。
+- `cable_review.interval_positions` 对所有异常区间两侧出现的端子去重，再查每个端子在全排的正反向序号句柄，保留重复和空项。`membership_differs` 单列归属有出入的位置。只有同页且端子号句柄一致的唯一分组才显示路径，`bundle.project` 另核实三图证据。区间不产生引脚分配、芯号、导通结论或写入权限。

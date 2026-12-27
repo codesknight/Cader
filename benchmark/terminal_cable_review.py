@@ -78,7 +78,47 @@ def _bar(paths, tag, owners):
     return paths[0][2]
 
 
-def review(schedule_doc, cables, bundles, owners, numbers):
+def _interval_positions(intervals, numbers, trace):
+    """Report each position once, including repeated returns from other spans."""
+    pages = {row["strip"]: row["source_sheet"] for row in numbers}
+    positions = []
+    for row in intervals:
+        strip = row["strip"]
+        page = pages[strip]
+        handles = {}
+        forward = defaultdict(list)
+        reverse = defaultdict(list)
+        affected = set()
+        for span in row["spans"]:
+            index = span["index_label"]
+            for number, h in zip(span["terminals"], span["numbers"], strict=True):
+                forward[number].append(index)
+                handles[number] = h
+            for number in span["printed"]:
+                reverse[number].append(index)
+            if not span["agrees"]:
+                affected.update(span["terminals"], span["printed"])
+        for number in sorted(affected):
+            local = strip, number
+            path = trace(local, page)
+            if path and (
+                len(forward[number]) != 1 or path["path"][0] != handles.get(number)
+            ):
+                path = None
+            positions.append(
+                dict(
+                    local=local,
+                    number=handles.get(number),
+                    forward=forward[number],
+                    reverse=reverse[number],
+                    membership_differs=forward[number] != reverse[number],
+                    bundle=path,
+                )
+            )
+    return positions
+
+
+def review(schedule_doc, cables, bundles, owners, numbers, *, intervals=()):
     """Compare a factor only for one observed bar with distinct terminal stems."""
     specs = _specifications(schedule_doc)
     counts = Counter(tuple(t["local"]) for c in cables for t in c["terminals"])
@@ -154,6 +194,7 @@ def review(schedule_doc, cables, bundles, owners, numbers):
     return dict(
         comparisons=comparisons,
         conflicts=conflicts,
+        interval_positions=_interval_positions(intervals, numbers, trace),
         write_authorized=False,
         signoff_verified=False,
     )

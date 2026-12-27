@@ -2069,3 +2069,12 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,339 项）、`uv run --project cader-mcp cader-mcp smoke`、专项 Ruff 及格式检查通过。完整记录在本机 `.cader/runs/p358-20261227/qa11/`。
 
 - `node docs/development/atlas/build.mjs --verify` 校验 62 阶段、414 指标，无缺项和警告。本机离线 Chrome 的 `check-ui.mjs`、`review-test.mjs`、`pages-test.mjs`、`guarded-test.mjs`、`channels-test.mjs`、`cables-test.mjs`、`bands-test.mjs`、`numeric-test.mjs`、`exterior-test.mjs` 全部通过。新表筛出 18 个文字、8 条直线、2 个块，重置后 28 行。
+
+### 2026-12-28 · P3.58 · #32 · 端子区间与三图分组
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_{cores,banks,project,strip,channels,cable_review,single_band,numeric,exterior}.py`（按文件名展开）137 项通过。覆盖交错序号、跨页、重复、隐藏、移动、错序、整排错位、相同清单不同分段、重复反号、端子号句柄变更和路径损坏。
+- 本机 `.cader/runs/p358-20261227/` 的 `bank65.py`、`spans65.py`、`tail65.py`、`through65.py`、`tips65.py` 只读检查接点和格位。首次探查误按数组取同组对象，修正为字典后重跑。另一次假设近端序号水平，未取得序号。按实际 90° 竖排位置找到 512 处。
+- `check65.py` 对每个竖排序号分别删除、复制和加一，共 1,536 次内存扰动均拒绝对应整排区间推断。两组旧分析去除新增字段后完整一致。`restore65.py` 将恢复副本重新带入三图流程，除来源指纹外各字段一致。`interval65.py`、`impact65.py` 输出筛选表及逐号清单。此为实机既有读回复验，无新 CAD 或模型调用。
+
+- `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,356 项）、`uv run --project cader-mcp cader-mcp smoke` 及专项 Ruff 和格式检查通过。最终全量记录在本机 `.cader/runs/p358-20261227/qa13/`。
+- `node docs/development/atlas/build.mjs --verify` 校验 62 阶段、414 指标，无缺项和警告。离线 Chrome 执行 `check-ui.mjs`、`review-test.mjs`、`pages-test.mjs`、`guarded-test.mjs`、`channels-test.mjs`、`cables-test.mjs`、`bands-test.mjs`、`numeric-test.mjs`、`exterior-test.mjs` 和 `intervals-test.mjs` 通过。新增表可分筛 491、10、3、8 段和 4、2 处排末情况，重置后 512 行。

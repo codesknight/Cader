@@ -115,3 +115,38 @@ def test_bar_mismatch_keeps_path_provenance_and_missing_side(check):
     b.append(b[-1])
     (row,) = check(d, c, b, o, numbers)["conflicts"]
     assert row["printed_group"] is None and row["bar_relation"] is None
+
+
+@pytest.mark.parametrize("change", ["ok", "owner", "number", "duplicate", "wrong_bar"])
+def test_interval_review_distinguishes_incidental_and_displaced_slots(check, change):
+    d, c, b, o, _ = sample()
+    numbers = [dict(strip="X", source_sheet="p", mismatches=[])]
+    spans = [
+        dict(
+            index_label="a", terminals=["1", "2"], numbers=["nX", "n2"], printed=["1"], agrees=False
+        ),
+        dict(index_label="b", terminals=["3"], numbers=["n3"], printed=["2", "3"], agrees=False),
+        dict(index_label="c", terminals=["4"], numbers=["n4"], printed=["4"], agrees=True),
+        dict(index_label="d", terminals=["5"], numbers=["n5"], printed=["4", "9"], agrees=False),
+    ]
+    if change == "owner":
+        o["nX"] = "other"
+    elif change == "number":
+        spans[0]["numbers"][0] = "changed"
+    elif change == "duplicate":
+        b.append(b[0])
+    elif change == "wrong_bar":
+        c[0]["terminals"][1]["path"][2] = "elsewhere"
+    result = check(d, c, b, o, numbers, intervals=[dict(strip="X", spans=spans)])
+    rows = {p["local"][1]: p for p in result["interval_positions"]}
+    assert len(rows) == 6
+    assert not rows["1"]["membership_differs"] and not rows["3"]["membership_differs"]
+    assert rows["2"]["membership_differs"] and rows["2"]["reverse"] == ["b"]
+    assert rows["4"]["forward"] == ["c"] and rows["4"]["reverse"] == ["c", "d"]
+    assert not rows["5"]["reverse"]
+    assert not rows["9"]["forward"] and rows["9"]["number"] is None
+    if change in {"owner", "number", "duplicate"}:
+        assert rows["1"]["bundle"] is None
+    else:
+        assert rows["1"]["bundle"]["project"] is (change == "ok")
+    assert not result["write_authorized"]

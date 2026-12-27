@@ -49,7 +49,7 @@ def _fields(pins, labels, owners):
                 > 0.05 * pitch
             ):
                 continue
-            for p in bank:
+            for position, p in enumerate(bank):
                 u, v = p["center"]
 
                 column = [
@@ -75,8 +75,98 @@ def _fields(pins, labels, owners):
                     and region[0][2] == 90
                     else None
                 )
-                readings[p["device"], p["pin"]] = dict(digits=digits, spare=spare)
+                indices = [
+                    (t, h)
+                    for d, t, h, a in column
+                    if a == 90 and 0.2 < d < 1 and t.isascii() and t.isdigit()
+                ]
+                readings[p["device"], p["pin"]] = dict(
+                    digits=digits,
+                    spare=spare,
+                    indices=indices,
+                    location=(sign, position),
+                    x=u,
+                    pitch=pitch,
+                )
     return readings
+
+
+def _intervals(row, columns, bank, index_uses):
+    """Audit runs between explicit references. A run is not a net or a pin map.
+
+    The two rows of vertical indices interleave, whereas explicit references
+    traverse the lower row first. Both orders must hold independently. The
+    unnumbered final socket of each bank is excluded, never used as a fallback.
+    """
+    order = sorted(bank, key=lambda k: bank[k]["location"])
+    n = len(order) // 2
+    if n < 3 or [bank[k]["location"] for k in order] != [
+        (sign, j) for sign in (-1, 1) for j in range(n)
+    ]:
+        return None
+    for k in (order[n - 1], order[-1]):
+        if bank[k]["indices"] or bank[k]["digits"]:
+            return None
+    lower, upper = order[: n - 1], order[n:-1]
+    if list(columns) != lower + upper or columns[lower[0]][0] != row[0]["terminal"]:
+        return None
+    # Accept aligned rows and an upper row staggered to the left. Do not pair
+    # two independent regular rows simply because their counts happen to fit.
+    pitch = bank[lower[0]]["pitch"]
+    offsets = [
+        (bank[a]["x"] - bank[b]["x"]) / pitch
+        for a, b in zip(order[:n], order[n:], strict=True)
+    ]
+    if (
+        min(offsets) < -0.05
+        or max(offsets) > 0.55
+        or max(offsets) - min(offsets) > 0.05
+    ):
+        return None
+    sequence = []
+    for pair in zip(upper, lower, strict=True):
+        for k in pair:
+            labels = bank[k]["indices"]
+            if len(labels) != 1:
+                return None
+            text, h = labels[0]
+            if len(text) > 6 or index_uses[h] != 1:
+                return None
+            sequence.append(int(text))
+    if any(b != a + 1 for a, b in pairwise(sequence)):
+        return None
+
+    starts = [j for j, p in enumerate(row) if not p["issues"]]
+    spans = []
+    for k, (start, stop) in zip(columns, pairwise([*starts, len(row)]), strict=True):
+        _, fields, _ = columns[k]
+        run = [p["terminal"] for p in row[start:stop]]
+        printed = [t for _, t, _ in fields]
+        index, handle = bank[k]["indices"][0]
+        spans.append(
+            dict(
+                remote=k,
+                index=index,
+                index_label=handle,
+                terminals=run,
+                numbers=[p["number"] for p in row[start:stop]],
+                printed=printed,
+                labels=[h for _, _, h in fields],
+                width_delta=len(printed) - len(run),
+                first_matches=printed[0] == run[0],
+                agrees=printed == run,
+            )
+        )
+    last = spans[-1]
+    isolated = (
+        all(v["agrees"] for v in spans[:-1])
+        and last["printed"] == last["terminals"][:-1]
+    )
+    return dict(
+        strip=row[0]["strip"],
+        spans=spans,
+        isolated_tail=row[-1]["terminal"] if isolated else None,
+    )
 
 
 def _context(report, owners, readings, bundles):
@@ -94,6 +184,7 @@ def _context(report, owners, readings, bundles):
     for t in bundles:
         attached[tuple(t["local"])].append(t)
     uses = Counter(h for rec in readings.values() for _, _, h in rec["digits"])
+    index_uses = Counter(h for rec in readings.values() for _, h in rec["indices"])
     spare_counts = Counter(rec["spare"] for rec in readings.values() if rec["spare"])
     claims = Counter(
         (dev, num) for (dev, _), rec in readings.items() for _, num, _ in rec["digits"]
@@ -104,6 +195,7 @@ def _context(report, owners, readings, bundles):
     candidates = []
     review = []
     strip_numbers = []
+    intervals = []
     primary = 0
     for strip, row in rows.items():
         row.sort(key=lambda t: t["bounds"][0])
@@ -209,6 +301,10 @@ def _context(report, owners, readings, bundles):
         ):
             continue
         keys = {p["terminal"] for p in row}
+        bank = {k: v for k, v in readings.items() if k[0] == device}
+        audit = _intervals(row, columns, bank, index_uses)
+        if audit:
+            intervals.append(audit)
         found = Counter(n for _, fields, _ in columns.values() for _, n, _ in fields)
         strip_numbers.append(
             dict(
@@ -231,6 +327,7 @@ def _context(report, owners, readings, bundles):
     return dict(
         primary_matches=primary,
         strip_numbers=strip_numbers,
+        intervals=intervals,
         candidates=candidates,
         review=review,
         signoff_verified=False,
