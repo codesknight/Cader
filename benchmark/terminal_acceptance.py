@@ -239,14 +239,24 @@ def assess(
     )
 
 
-def assess_print_set(original, restored, proofs, expected_count):
+def assess_print_set(original, restored, proofs, expected_count, *, guarded=False):
     """Compare each model-frame proof with the same frame of a second revision.
 
     The two trusted whole-window runs establish document identity. Each key
     in proofs must be a frame handle with exactly two separate read-only runs.
+    Guarded proofs use a separate, slightly reduced scale to show the paper
+    boundary. They must never substitute for the unpadded print set.
     """
     import numpy as np
-    from terminal_frame import inspect_model_sheets, inspect_registered_frame
+    from terminal_frame import (
+        guarded_window,
+        inspect_guarded_frame,
+        inspect_model_sheets,
+        inspect_registered_frame,
+        paper_edge_review,
+    )
+
+    inspect = inspect_guarded_frame if guarded else inspect_registered_frame
 
     anchors = [original, restored]
     models = [_load(*anchor)[0] for anchor in anchors]
@@ -266,6 +276,7 @@ def assess_print_set(original, restored, proofs, expected_count):
     used = set()
     for key, frame in frames.items():
         inputs = proofs[key]
+        window = guarded_window(frame) if guarded else frame["outer"]
         pdfs = []
         for run, anchor in zip(inputs, anchors, strict=True):
             folder, record = run
@@ -275,9 +286,7 @@ def assess_print_set(original, restored, proofs, expected_count):
                 or len(record["plot"]["window"]) != 4
                 or not all(
                     abs(x - y) <= 1e-6
-                    for x, y in zip(
-                        record["plot"]["window"], frame["outer"], strict=True
-                    )
+                    for x, y in zip(record["plot"]["window"], window, strict=True)
                 )
             ):
                 raise ValueError("stale, reused or misplaced sheet proof")
@@ -290,19 +299,38 @@ def assess_print_set(original, restored, proofs, expected_count):
             if a.shape != b.shape:
                 raise ValueError("sheet dimensions differ")
             pixels[str(scale)] = int(np.count_nonzero(a != b))
-            checks[str(scale)] = [inspect_registered_frame(im, frame) for im in (a, b)]
+            checks[str(scale)] = [inspect(im, frame) for im in (a, b)]
+            if not guarded:
+                for check, image in zip(checks[str(scale)], (a, b), strict=True):
+                    check["missing_edge_strokes"] = paper_edge_review(image)
         for run in inputs:
             _proof_files(*run)
         pages[key] = dict(
             changed_pixels=pixels,
             checks=checks,
             match=not any(pixels.values())
-            and all(z["inner_clear"] for pair in checks.values() for z in pair),
+            and all(
+                z["inner_clear"] and (not guarded or z["guarded_outer_clear"])
+                for pair in checks.values()
+                for z in pair
+            ),
         )
     for anchor in anchors:
         _proof_files(*anchor)
     return dict(
         pages=pages,
+        proof_kind="guarded" if guarded else "exact_window",
+        edge_review_pages=None
+        if guarded
+        else [
+            handle
+            for handle, item in pages.items()
+            if any(
+                z["missing_edge_strokes"]
+                for pair in item["checks"].values()
+                for z in pair
+            )
+        ],
         scoped_print_match=all(item["match"] for item in pages.values()),
         model_layout_clear=all(layout["ok"] for layout in layouts),
         outer_clipping_verified=False,

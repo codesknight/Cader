@@ -2009,3 +2009,13 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - 本机执行 `pages58.py prepare`、`page-run.ps1`。对 57 个模型图框逐一运行两次 `pnpm live-smoke --engineering <只读副本> --authorize-write --proof-window <对应图框> --proof-monochrome`。每页核对来源、只读回执、窗口及摘要，`complete58.py` 重查成套覆盖及内框。两套 36/36、21/21 逐页一致。外框边缘未验证，整图模型仍有框外实体。未调用付费模型。
 
 - `node docs/development/atlas/build.mjs --verify` 62 阶段、414 指标、176 份文档，0 缺失及警告。离线 Chrome `check-ui.mjs` 36 项通过。`review-test.mjs`、`pages-test.mjs` 核验本机 98 行复核表、全部单页 PDF 链接、57 行复位和 11 页端子筛选通过。
+
+### P3.58 续 · 2026-12-28 · #32 · 外框复验
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_cores.py cader-mcp/tests/test_terminal_banks.py cader-mcp/tests/test_terminal_project.py cader-mcp/tests/test_terminal_strip.py` 36 项通过。含四角断开、边中断、粗内框、灰色框外墨迹、原窗和扩展窗口错配。
+- `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,255 项）、`uv run --project cader-mcp cader-mcp smoke`、专项 Ruff 和格式检查均通过。日志在本机 `.cader/runs/p358-20261227/qa5/`。
+
+- 在同一私有运行目录中执行 `guard_plan.py` 和 `guard-run.ps1`，先试两对后按既有回执继续另 55 对。使用 `pnpm live-smoke --engineering <工作副本> --authorize-write --proof-window <扩展窗口> --proof-monochrome`，横向每侧扩 5 单位，纵向每侧扩 5×297/420。未改原始 DWG。执行 `gate_guarded.py pages`、`gate_guarded.py guard`，分别核验原窗、保护窗口各 57 对的回执、摘要及两档像素。原窗每页仅两条边有完整长笔画。保护窗口 57 对四边连续且内外框检查通过，原版、恢复版像素差均为零。
+- `edgevectors.py pages`、`edgevectors.py guard` 用 PyMuPDF 独立检查矢量长边，两种窗口分别为每页 2 条、4 条，与栅格复核一致。`guardreport.py` 生成两册审阅副本并逐页比对 2×、4× 渲染摘要，36 + 21 页一致。仅供复核，原窗外框风险及框外实体不清零。
+
+- `node docs/development/atlas/build.mjs --verify` 62 阶段、414 指标、176 文档，缺失和警告均为零。离线 Chrome 检查 36 项、98 行筛选及原窗索引通过。初版缩印索引测试沿用了单链接行的 57 个链接断言，实际每行两个版本。修正测试后 `guarded-test.mjs` 验证 114 个分图链接、两份合订本路径与 11 页端子筛选通过。

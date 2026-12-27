@@ -181,3 +181,46 @@ def test_nested_model_sheets_have_exclusive_ownership(modules):
     assert set(check["issues"]) == {"outside", "crossing"}
     refs[1].dxf.insert = (50, 0)
     assert "overlap" in frame.inspect_model_sheets(d, 2)["issues"]
+
+
+def test_guarded_full_border_with_real_line_weight_and_blank_margin(modules):
+    np = pytest.importorskip("numpy")
+    frame = modules[-1]
+    layout = dict(outer=(100, -297, 520, 0), inner=(125, -292, 515, -5))
+    image = np.full((608, 860), 255, dtype=np.uint8)
+
+    def box(x, y, u, v, t):
+        image[y - t : y + t + 1, x - t : u + t + 1] = 0
+        image[v - t : v + t + 1, x - t : u + t + 1] = 0
+        image[y - t : v + t + 1, x - t : x + t + 1] = 0
+        image[y - t : v + t + 1, u - t : u + t + 1] = 0
+
+    box(10, 7, 850, 601, 0)
+    box(60, 17, 840, 591, 1)
+    image[100:151, 100:118] = 0
+    check = frame.inspect_guarded_frame(image, layout)
+    assert check["inner_clear"] and check["guarded_outer_clear"]
+    assert not check["outer_clipping_verified"]
+    assert check["outer_box"] == [10, 7, 850, 601]
+    for y, x in [(7, 10), (7, 850), (601, 850), (601, 10), (401, 850), (7, 100)]:
+        damaged = image.copy()
+        damaged[y, x] = 255
+        bad = frame.inspect_guarded_frame(damaged, layout)
+        assert bad["inner_clear"] and not bad["guarded_outer_clear"]
+    image[0, 172] = 200
+    check = frame.inspect_guarded_frame(image, layout)
+    assert check["outside_pixels"] == 1 and not check["guarded_outer_clear"]
+
+
+def test_edge_evidence_is_not_inferred_from_inner_frame(modules):
+    np = pytest.importorskip("numpy")
+    frame = modules[-1]
+    image = np.full((594, 840), 255, dtype=np.uint8)
+    image[0, :] = 0
+    image[:, -1] = 0
+    assert frame.paper_edge_review(image) == ["bottom", "left"]
+    image[:, 0] = 0
+    image[-1, :] = 0
+    assert not frame.paper_edge_review(image)
+    image[0, 55] = 255
+    assert frame.paper_edge_review(image) == ["top"]

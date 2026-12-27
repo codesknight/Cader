@@ -227,6 +227,10 @@ def test_bind_complete_print_set_to_frame_windows(api, tmp_path, monkeypatch):
         gate.assess_print_set(a, b, {h: pair[::-1]}, 1)
     result = gate.assess_print_set(a, b, {h: pair}, 1)
     assert result["scoped_print_match"] and not result["engineering_verified"]
+    assert result["proof_kind"] == "exact_window"
+    assert result["edge_review_pages"] == [h]
+    with pytest.raises(ValueError, match="misplaced"):
+        gate.assess_print_set(a, b, {h: pair}, 1, guarded=True)
     image[8, 50] = 0
     assert not gate.assess_print_set(a, b, {h: pair}, 1)["scoped_print_match"]
     image[8, 50] = 255

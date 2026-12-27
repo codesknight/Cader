@@ -402,3 +402,9 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 `terminal_observation` 将穿入圆内且能计算有限线段出口的情况单列为 `review_paths`，绝不写入精确接触集合。第三接点、重复线或对端有缺口时不提供该路径。`terminal_project.reconstruct` 在同一电缆下同时列出有引脚引用和无标注的端子候选。只有与本地引用图元逐项匹配的 `pin` 才携带设备引脚，不能推导线芯或远端接法。
 
 `terminal_acceptance.assess_print_set(original, restored, proofs, expected_count)` 接收两份整窗只读运行及按图框句柄索引的逐页运行对，每个运行传入目录和对应报告。每组窗口须与横向 A3 双框块外矩形一致。工具核对全套覆盖、DWG 和 PDF 摘要、两档栅格、内框及框间留白。仅在四边预期位置各留 1 mm 线宽容差。页面边界上的外框有裁切风险，结果不能代替外框、标题栏和工程签认验收。
+
+### P3.58 续 · 外框笔画复验
+
+精确窗口的 `assess_print_set` 另外返回 `edge_review_pages`。在每个纸边内侧 1 mm 检查长直笔画，排除四角。共有缺边不会产生像素差，`scoped_print_match` 仍只反映两版差异、内框与框间留白，不能证明外框完整。需要复核的页应参照原生图框位置另打样。
+
+使用 `terminal_frame.guarded_window(frame)` 生成横向两侧各加 5 个模型单位、纵向按 A3 比例扩展的专用窗口。打印前先检查扩展范围是否包含邻图或其他实体。将同一组图框的两版独立回执传给 `assess_print_set(..., guarded=True)`。要求每页四条外框线在同一组角点相交且连续、框外无明显墨迹、内框与框间留白通过，并按两档栅格逐像素比较。精确窗口和扩展窗口混用会拒绝。扩展打印约缩至 97.67%，仅用于复核。精确窗口的实际裁切情况及现场签认不能由缩印替代。

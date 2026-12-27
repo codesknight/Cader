@@ -296,3 +296,88 @@ def inspect_registered_frame(image, frame):
         inner_clear=bool(interior and not missing and not any(exterior.values())),
         outer_clipping_verified=False,
     )
+
+
+def guarded_window(frame):
+    """Add a fixed horizontal margin and preserve the A3 aspect ratio."""
+    x, y, u, v = frame["outer"]
+    if abs(u - x - 420) > 0.01 or abs(v - y - 297) > 0.01:
+        raise ValueError("expected a 1:1 landscape A3 frame")
+    margin = 5 * 297 / 420
+    return x - 5, y - margin, u + 5, v + margin
+
+
+def paper_edge_review(image):
+    """Flag missing continuous strokes in the outer 1 mm of an exact-window print.
+
+    Omit the four corners. Even a positive sighting cannot prove a full stroke
+    width at the boundary. Rasterization can also affect stroke visibility.
+    """
+    if (
+        image.ndim != 2
+        or image.shape[0] < 297
+        or abs(image.shape[1] / image.shape[0] - 420 / 297) > 0.01
+    ):
+        raise ValueError("expected landscape A3 raster")
+    t = round(image.shape[1] / 420)
+    ink = image < 160
+    bands = dict(
+        top=ink[:t, t:-t],
+        bottom=ink[-t:, t:-t],
+        left=ink[t:-t, :t].T,
+        right=ink[t:-t, -t:].T,
+    )
+    return [side for side, band in bands.items() if not band.all(axis=1).any()]
+
+
+def _complete_border(mask, box, tolerance):
+    """Find one rectangle of continuous strokes meeting at all four corners."""
+    left, top, right, bottom = box
+
+    # Reject interrupted edge strokes before testing their corner junctions.
+    def candidates(data, center, start, end):
+        return [
+            j
+            for j in range(center - tolerance, center + tolerance + 1)
+            if data[j, start + tolerance : end - tolerance].all()
+        ]
+
+    ls = candidates(mask.T, left, top, bottom)
+    rs = candidates(mask.T, right, top, bottom)
+    ts = candidates(mask, top, left, right)
+    bs = candidates(mask, bottom, left, right)
+    for x in ls:
+        for u in rs:
+            upper = [y for y in ts if mask[y, x : u + 1].all()]
+            lower = [v for v in bs if mask[v, x : u + 1].all()]
+            for y in upper:
+                for v in lower:
+                    if mask[y : v + 1, x].all() and mask[y : v + 1, u].all():
+                        return [x, y, u, v]
+    return None
+
+
+def inspect_guarded_frame(image, frame):
+    """Inspect a reduced-size proof, with independent inner and outer checks.
+
+    A clear result says nothing about clipping at the original 1:1 window.
+    """
+    if image.ndim != 2:
+        raise ValueError("expected a grayscale page")
+    h, w = image.shape
+    a, b, c, d = guarded_window(frame)
+    x, y, u, v = frame["outer"]
+    sx, sy = w / (c - a), h / (d - b)
+    left, right = round((x - a) * sx), round((u - a) * sx)
+    top, bottom = round((d - v) * sy), round((d - y) * sy)
+    t = max(1, round(sx))
+    inside = inspect_registered_frame(image[top:bottom, left:right], frame)
+    edge = _complete_border(image < 160, (left, top, right, bottom), t)
+    outside = image < 235
+    outside[top - t : bottom + t + 1, left - t : right + t + 1] = False
+    return dict(
+        **inside,
+        outer_box=edge,
+        outside_pixels=int(outside.sum()),
+        guarded_outer_clear=edge is not None and not outside.any().item(),
+    )
