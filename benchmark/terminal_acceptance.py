@@ -17,7 +17,7 @@ def _digest(file):
     return sha256(file.read_bytes()).hexdigest()
 
 
-def _load(folder, record):
+def _proof_files(folder, record):
     pdf = folder / "dwg-proof/proof.pdf"
     dxf = folder / "dwg-read/database.dxf"
     receipt = json.loads((folder / "dwg-read/receipt.json").read_bytes())
@@ -41,7 +41,12 @@ def _load(folder, record):
         or plot["paper_mm"] != [420, 297]
     ):
         raise ValueError("inconsistent native proof")
-    return ezdxf.readfile(dxf), pdf, receipt["dxf"]
+    return dxf, pdf, receipt["dxf"]
+
+
+def _load(folder, record):
+    dxf, pdf, digest = _proof_files(folder, record)
+    return ezdxf.readfile(dxf), pdf, digest
 
 
 def _covers_model(doc, window):
@@ -228,6 +233,79 @@ def assess(
         and all(check["ok"] for pair in frames.values() for check in pair)
         and (model_sheets is None or model_sheets["ok"])
         and pages is not False,
+        engineering_verified=False,
+        signoff_verified=False,
+        write_authorized=False,
+    )
+
+
+def assess_print_set(original, restored, proofs, expected_count):
+    """Compare each model-frame proof with the same frame of a second revision.
+
+    The two trusted whole-window runs establish document identity. Each key
+    in proofs must be a frame handle with exactly two separate read-only runs.
+    """
+    import numpy as np
+    from terminal_frame import inspect_model_sheets, inspect_registered_frame
+
+    anchors = [original, restored]
+    models = [_load(*anchor)[0] for anchor in anchors]
+    layouts = [inspect_model_sheets(model, expected_count) for model in models]
+    frames = layouts[0]["frames"]
+    if (
+        len(frames) != expected_count
+        or set(frames) != set(proofs)
+        or layouts[1]["frames"].keys() != frames.keys()
+    ):
+        raise ValueError("incomplete or unexpected sheet proof set")
+    for key, frame in frames.items():
+        other = layouts[1]["frames"][key]
+        if any(frame[k] != other[k] for k in ("outer", "inner")):
+            raise ValueError("sheet geometry changed")
+    pages = {}
+    used = set()
+    for key, frame in frames.items():
+        inputs = proofs[key]
+        pdfs = []
+        for run, anchor in zip(inputs, anchors, strict=True):
+            folder, record = run
+            if (
+                folder.resolve() in used
+                or record["source"]["sha256"] != anchor[1]["source"]["sha256"]
+                or len(record["plot"]["window"]) != 4
+                or not all(
+                    abs(x - y) <= 1e-6
+                    for x, y in zip(
+                        record["plot"]["window"], frame["outer"], strict=True
+                    )
+                )
+            ):
+                raise ValueError("stale, reused or misplaced sheet proof")
+            used.add(folder.resolve())
+            pdfs.append(_proof_files(folder, record)[1])
+        pixels = {}
+        checks = {}
+        for scale in (2, 4):
+            a, b = (_render(f, scale) for f in pdfs)
+            if a.shape != b.shape:
+                raise ValueError("sheet dimensions differ")
+            pixels[str(scale)] = int(np.count_nonzero(a != b))
+            checks[str(scale)] = [inspect_registered_frame(im, frame) for im in (a, b)]
+        for run in inputs:
+            _proof_files(*run)
+        pages[key] = dict(
+            changed_pixels=pixels,
+            checks=checks,
+            match=not any(pixels.values())
+            and all(z["inner_clear"] for pair in checks.values() for z in pair),
+        )
+    for anchor in anchors:
+        _proof_files(*anchor)
+    return dict(
+        pages=pages,
+        scoped_print_match=all(item["match"] for item in pages.values()),
+        model_layout_clear=all(layout["ok"] for layout in layouts),
+        outer_clipping_verified=False,
         engineering_verified=False,
         signoff_verified=False,
         write_authorized=False,

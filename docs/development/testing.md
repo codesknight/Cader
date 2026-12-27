@@ -1999,3 +1999,13 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,249 项）、`uv run --project cader-mcp cader-mcp smoke` 及专项脚本的 Ruff 和格式检查均通过。日志见同目录 qa。
 
 - `node docs/development/atlas/build.mjs --verify` 核对 62 个阶段、414 项指标、175 份文档，缺失与警告均为零。离线 Chrome 执行本机 `check-ui.mjs` 36 项通过，`review-test.mjs` 核对工作副本、证据链接、端子筛选及 98 条复位通过。
+
+### P3.58 续 · 2026-12-28 · #32
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_cores.py cader-mcp/tests/test_terminal_banks.py cader-mcp/tests/test_terminal_project.py cader-mcp/tests/test_terminal_strip.py` 34 项通过。含正反方向圆内穿入、另一端有缺口、重复、穿过第三接点、错页、缺页、共有墨迹、缺边及过期引脚证据。
+- 本机 `.cader/runs/p358-20261227/` 中 `witness.py` 在原版与实机修复副本逐项比对交点且验证原 98 条严格结果未变。`project58.py` 从两组经摘要核验的接线、布置与清册读回重建，277 + 69 处归属，新增 188 + 41 条有引脚路径，旧网络与原 117 条一致。没有新增线芯接通判定。`attribute_scan.py` 为二进制字段初筛，不能排除其他属性名、文字或嵌套结构。`morefiles.py`、`pattern58.py` 检查配套文件与未标注端子，重复模式不作为接线依据。
+- `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,253 项）、`uv run --project cader-mcp cader-mcp smoke` 和相关 benchmark 的 Ruff 及格式检查均通过。以 qa4 日志为准。
+
+- 本机执行 `pages58.py prepare`、`page-run.ps1`。对 57 个模型图框逐一运行两次 `pnpm live-smoke --engineering <只读副本> --authorize-write --proof-window <对应图框> --proof-monochrome`。每页核对来源、只读回执、窗口及摘要，`complete58.py` 重查成套覆盖及内框。两套 36/36、21/21 逐页一致。外框边缘未验证，整图模型仍有框外实体。未调用付费模型。
+
+- `node docs/development/atlas/build.mjs --verify` 62 阶段、414 指标、176 份文档，0 缺失及警告。离线 Chrome `check-ui.mjs` 36 项通过。`review-test.mjs`、`pages-test.mjs` 核验本机 98 行复核表、全部单页 PDF 链接、57 行复位和 11 页端子筛选通过。

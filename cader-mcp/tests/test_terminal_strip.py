@@ -149,6 +149,28 @@ def test_bundle_trace_is_not_an_electrical_union(tools):
     assert not ts.bundle_evidence(doc, ports, rows, matches)
 
 
+def test_pin_path_attaches_to_bundle_only_with_matching_source(tools):
+    ts, _ = tools
+    doc = drawing()
+    m = doc.modelspace()
+    m.add_line((3, 56), (3, 61))
+    m.add_lwpolyline([(3, 61), (10, 61)])
+    m.add_lwpolyline([(6, 61), (6, 95)])
+    tag = m.add_text("C2", dxfattribs={"insert": (4, 64), "height": 3, "rotation": 90})
+    r = ts.reconstruct(doc)
+    rows = [dict(values=dict(code="C2"), fields=dict(code=["C2"]), issues=[], handles=["S"])]
+    matches = [dict(code="C2", wiring=[tag.dxf.handle], layout=["L"])]
+
+    def collect(edges):
+        return ts.bundle_evidence(doc, r["ports"], rows, matches, pin_edges=edges)
+
+    (hit,) = collect(r["edges"])
+    assert hit["level"] == "cross_drawing" and hit["pin"]["remote"] == ["D-1", "A0"]
+    assert not collect([]) and not collect(r["edges"] * 2)
+    hit["pin"]["evidence"][1] = "stale"
+    assert not collect(r["edges"])
+
+
 def test_ambiguous_edges_require_complete_lineage(tools):
     _, j = tools
     from terminal_mixed import explain

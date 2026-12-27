@@ -119,3 +119,32 @@ def test_inconsistent_registers_and_reused_views(api, tmp_path):
     sheets["B"]["dxf"] = sheets["A"]["dxf"]
     with pytest.raises(ValueError, match="reused"):
         module.compare(scope, sheets, cores)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_circle_penetration_is_review_only_even_with_exact_other_end(api, reverse):
+    obs, _ = api
+    ports = [
+        dict(
+            strip="X",
+            terminal=str(j),
+            number=str(j),
+            issues=["unlabelled"],
+            marker=dict(x=10 * j, y=0, r=1, handle=str(j)),
+        )
+        for j in range(3)
+    ]
+    first = (9.2, 0, 0.8, 0, "a", "0") if reverse else (0.8, 0, 9.2, 0, "a", "0")
+    second = (11, 0, 19, 0, "b", "0")
+    ref = dict(ports=ports, edges=[])
+    r = obs.trace_unlabelled(ref, [first, second], [])
+    hit = r["links"][0]
+    assert hit["review"] == "rim_mismatch"
+    assert hit["intersections"] == [(1, 0), (9, 0)]
+    row = r["terminals"][0]
+    assert row["peers"] == [] and row["core"] is None and not r["write_authorized"]
+    assert row["review_paths"][-1]["lines"] == ["a", "b"]
+    for lines in ([first, first], [(0.8, 0, 8.999, 0, "c", "0")], [(0.8, 0, 19.2, 0, "d", "0")]):
+        bad = obs.trace_unlabelled(ref, lines, [])
+        assert not bad["terminals"][0]["review_paths"]
+        assert not any(h["intersections"] for h in bad["links"])

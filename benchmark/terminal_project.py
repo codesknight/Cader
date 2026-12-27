@@ -68,6 +68,7 @@ def _graph(rows, matches, bundles, nets):
                         local=t["local"],
                         path=t["evidence"],
                         net=indexed.get(tuple(t["local"])),
+                        pin=t.get("pin"),
                     )
                 )
         edges.append(dict(ends=ends, evidence=m, terminals=ports))
@@ -109,7 +110,9 @@ def reconstruct(paths, expected):
     wiring = docs["wiring"]
     report = analyze(wiring)
     matches = correspondence(rows, primitives(wiring)[0], primitives(docs["layout"])[0])
-    bundles = bundle_evidence(wiring, report["ports"], rows, matches)
+    bundles = bundle_evidence(
+        wiring, report["ports"], rows, matches, pin_edges=report["edges"]
+    )
     return dict(
         sources=dict(expected),
         continuity=trace_unlabelled(report, primitives(wiring)[1], bundles),

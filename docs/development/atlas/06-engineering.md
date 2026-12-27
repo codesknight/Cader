@@ -467,3 +467,7 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 独立签认 | 追加筛查 16 份 | 0 套核实 | 不作现场交付 |
 
 本机见 `.cader/runs/p358-20261227/review.html`、`.cader/runs/p358-20261227/terminals.csv`、`.cader/runs/p358-20261227/cross-sheet.csv`、`.cader/runs/p358-20261227/revision.json`、`.cader/runs/p358-20261227/native.json`、`.cader/runs/p358-20261227/sheet-gate.json`。
+
+### 2026-12-28 逐页验收复测
+
+原版和修复版共 114 份独立单页打印，36 + 21 个窗口均绑定至相同图框。57 对在两档下像素一致，内框和框间留白检查通过。11 页含端子。外框位于纸边，不能确认完整性，整图验收仍拒绝。三图电缆分组从 117 增至 346 个端子位置，其中 229 个可查设备引脚。7 个圆内线端仅列为交点复核路径。见本机 `.cader/runs/p358-20261227/pages.html`、`.cader/runs/p358-20261227/rim-review.csv`、`.cader/runs/p358-20261227/project-paths.csv`。

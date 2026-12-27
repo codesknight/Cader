@@ -239,3 +239,60 @@ def sheet_references(layout, report):
             )
         )
     return dict(paths=paths, unresolved=rejected)
+
+
+def inspect_registered_frame(image, frame):
+    """Locate inner frame strokes from drawing coordinates, not a blind scan.
+
+    The window must be exactly the outer A3 rectangle. Allow 1 mm around
+    each expected stroke for line weight and rasterization. The outer stroke
+    is on the paper boundary, so clipping of that stroke cannot be ruled out.
+    """
+    if image.ndim != 2:
+        raise ValueError("expected a grayscale page")
+    h, w = image.shape
+    outer, inner = frame["outer"], frame["inner"]
+    a, b, c, d = outer
+    x, y, u, v = inner
+    if (
+        abs(c - a - 420) > 0.01
+        or abs(d - b - 297) > 0.01
+        or not _contains(outer, inner, -2)
+        or h < 297
+        or abs(w / h - 420 / 297) > 0.01
+    ):
+        raise ValueError("unsupported frame registration")
+    sx, sy = w / (c - a), h / (d - b)
+    left, right = round((x - a) * sx), round((u - a) * sx)
+    top, bottom = round((d - v) * sy), round((d - y) * sy)
+    t = max(1, round(sx))
+    mask = image < 160
+    # Require an unbroken line in each predicted band. The strongest row
+    # alone could otherwise hide a gap or a shifted frame corner.
+    rows = slice(top + t, bottom - t)
+    cols = slice(left + t, right - t)
+    missing = []
+    for name, band in (
+        ("left", mask[rows, left - t : left + t + 1].T),
+        ("right", mask[rows, right - t : right + t + 1].T),
+        ("top", mask[top - t : top + t + 1, cols]),
+        ("bottom", mask[bottom - t : bottom + t + 1, cols]),
+    ):
+        if not band.all(axis=1).any():
+            missing.append(name)
+    margin = image < 235
+    bands = dict(
+        top=margin[t : top - t, t : w - t],
+        bottom=margin[bottom + t + 1 : h - t, t : w - t],
+        left=margin[top - t : bottom + t + 1, t : left - t],
+        right=margin[top - t : bottom + t + 1, right + t + 1 : w - t],
+    )
+    exterior = {k: int(np.count_nonzero(z)) for k, z in bands.items()}
+    interior = int(np.count_nonzero(mask[rows, cols]))
+    return dict(
+        missing=missing,
+        margin_pixels=exterior,
+        interior_pixels=interior,
+        inner_clear=bool(interior and not missing and not any(exterior.values())),
+        outer_clipping_verified=False,
+    )

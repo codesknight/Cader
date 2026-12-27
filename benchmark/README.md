@@ -396,3 +396,9 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 - `terminal_cores.compare((project, drawing, revision), sheets, cores)` 只覆盖同一图集内的跨文件点对点线芯。各页 `sheets[sheet]` 的 `dxf`、`devices`、`network` 分别传本地文件与预先冻结的 SHA-256 二元组。设备和端子网表沿用 field_evidence 表头，网名按项目统一。源页 `cores[sheet]` 的表头为 `project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_sheet,to_device,to_terminal`。每根芯只声明一次。模型空间顶层块实例须有唯一可见属性 CABLE、CORE、DEVICE、TERMINAL。工具核对图页、设备、端子与线芯，不能认证来源或签字。报告含原始字段，仅限本机。
 - `terminal_revision.reconcile` 可选 `before_append=(prior_lines, pinned_digest)`。仅在已独立确认同一版本链最后一步只追加一条 LINE 时使用。摘要由 `snapshot_digest` 在该步之前生成。集合差、重复、隔离约束或原图还原不满足即停。摘要本身无法证明操作顺序。
 - `terminal_copy.plan_model_repair` 仅模拟同源模型端点修复，拒绝新增或删除实体。实际工作副本仍须独立绑定 DWG 摘要和原生写入授权。对横向 1:1 A3 嵌套双框块，可用 `terminal_acceptance.assess(..., expected_model_sheets=n)` 核查源图与结果的图框归属、边界及跨页引脚。外接框为估算值，框外图例或标注仍需人核。
+
+### P3.58 续 · 交点与分图打印
+
+`terminal_observation` 将穿入圆内且能计算有限线段出口的情况单列为 `review_paths`，绝不写入精确接触集合。第三接点、重复线或对端有缺口时不提供该路径。`terminal_project.reconstruct` 在同一电缆下同时列出有引脚引用和无标注的端子候选。只有与本地引用图元逐项匹配的 `pin` 才携带设备引脚，不能推导线芯或远端接法。
+
+`terminal_acceptance.assess_print_set(original, restored, proofs, expected_count)` 接收两份整窗只读运行及按图框句柄索引的逐页运行对，每个运行传入目录和对应报告。每组窗口须与横向 A3 双框块外矩形一致。工具核对全套覆盖、DWG 和 PDF 摘要、两档栅格、内框及框间留白。仅在四边预期位置各留 1 mm 线宽容差。页面边界上的外框有裁切风险，结果不能代替外框、标题栏和工程签认验收。

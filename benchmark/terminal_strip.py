@@ -318,7 +318,7 @@ def correspondence(rows, wiring, layout):
     return matches
 
 
-def bundle_evidence(doc, ports, rows, matches):
+def bundle_evidence(doc, ports, rows, matches, *, pin_edges=()):
     """Trace visible stem → horizontal grouping bar → cable leader.
 
     A grouping bar describes a bundle. It must never electrically union the
@@ -351,10 +351,24 @@ def bundle_evidence(doc, ports, rows, matches):
         norm(r["values"]["code"]): r["handles"] for r in rows if not r["issues"]
     }
     cross = {m["code"]: m for m in matches}
+    pins = defaultdict(list)
+    for edge in pin_edges:
+        pins[tuple(edge["local"])].append(edge)
     results = []
     for port in ports:
+        pin = None
         if port["issues"] != ["unlabelled"]:
-            continue
+            key = (port["strip"], port["terminal"])
+            if port["issues"] or "reference" not in port or len(pins[key]) != 1:
+                continue
+            pin = pins[key][0]
+            source = [port["heading"], port["number"], *port["reference_handles"]]
+            if (
+                pin["evidence"][:-3] != source
+                or not port["reference_handles"]
+                or "-".join(pin["remote"]) != port["reference"]
+            ):
+                continue
         left, _, right, _ = port["bounds"]
         pitch = right - left
         top = port["cap"]
@@ -400,6 +414,8 @@ def bundle_evidence(doc, ports, rows, matches):
             evidence=[port["number"], stem, bar, leader, label],
             level="drawing_only",
         )
+        if pin is not None:
+            item["pin"] = pin
         if counts[code] == 1 and code in register:
             item.update(schedule=register[code], level="schedule")
             if code in cross and cross[code]["wiring"][0] == label:

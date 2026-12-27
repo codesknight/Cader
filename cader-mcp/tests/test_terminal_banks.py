@@ -196,3 +196,43 @@ def test_model_plan_simulates_only_endpoint_repairs(api):
     b.modelspace().add_text("unrelated", dxfattribs={"insert": (300, 300)})
     with pytest.raises(ValueError, match="differs"):
         copy.plan_model_repair(a, b, declared)
+
+
+def test_bind_complete_print_set_to_frame_windows(api, tmp_path, monkeypatch):
+    np = pytest.importorskip("numpy")
+    gate = api[-1]
+    doc = ezdxf.new()
+    panel = doc.blocks.new("SHEET")
+    for a, b in [(0, 0), (12, 12)]:
+        panel.add_lwpolyline([(a, b), (420 - a, b), (420 - a, 297 - b), (a, 297 - b)], close=True)
+    m = doc.modelspace()
+    h = m.add_blockref("SHEET", (0, 0)).dxf.handle
+    m.add_line((50, 60), (80, 60))
+    image = np.full((297, 420), 255, dtype=np.uint8)
+    image[[12, 285], 12:409] = 0
+    image[12:286, [12, 408]] = 0
+    image[60, 50:80] = 0
+
+    def proof(name, digest):
+        return tmp_path / name, dict(source=dict(sha256=digest), plot=dict(window=[0, 0, 420, 297]))
+
+    a, b = proof("initial", "a"), proof("fixed", "b")
+    pair = [proof("left", "a"), proof("right", "b")]
+    monkeypatch.setattr(gate, "_load", lambda *_: (doc, None, None))
+    monkeypatch.setattr(gate, "_proof_files", lambda f, r: (None, f, None))
+    monkeypatch.setattr(gate, "_render", lambda *_: image)
+    with pytest.raises(ValueError, match="incomplete"):
+        gate.assess_print_set(a, b, {}, 1)
+    with pytest.raises(ValueError, match="misplaced"):
+        gate.assess_print_set(a, b, {h: pair[::-1]}, 1)
+    result = gate.assess_print_set(a, b, {h: pair}, 1)
+    assert result["scoped_print_match"] and not result["engineering_verified"]
+    image[8, 50] = 0
+    assert not gate.assess_print_set(a, b, {h: pair}, 1)["scoped_print_match"]
+    image[8, 50] = 255
+    image[12, 50] = 255
+    check = gate.assess_print_set(a, b, {h: pair}, 1)
+    assert check["pages"][h]["checks"]["4"][0]["missing"] == ["top"]
+    pair[0][1]["plot"]["window"][0] = 1
+    with pytest.raises(ValueError, match="misplaced"):
+        gate.assess_print_set(a, b, {h: pair}, 1)
