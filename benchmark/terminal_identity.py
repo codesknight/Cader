@@ -8,6 +8,7 @@ import re
 from collections import Counter, defaultdict
 
 from terminal_exterior import inspect_exterior
+from terminal_grid import standalone_band
 
 LABEL = re.compile(r"[A-Z]+")
 HEADING = re.compile(r"([A-Z]+)(-?)([0-9]{1,6})")
@@ -204,12 +205,44 @@ def _references(edges, claims, pairs, names, owners):
     return result
 
 
-def page_identity(doc, layout, catalog, report, single, continuity, words):
+def _standalone(rows, report, words, lines, owners):
+    """A direct title can corroborate one unnumbered strip, never its ordinal."""
+    occurrences = Counter(h for row in rows for h in row["sheets"])
+    found = []
+    for row in rows:
+        page = row["title_sheet"]
+        if (
+            row.get("reason") != "missing_heading"
+            or row["sheets"] != [page]
+            or occurrences[page] != 1
+        ):
+            continue
+        ports = standalone_band(report, words, lines, owners, page, row["row_label"])
+        if not ports:
+            continue
+        heading = ports[0]["heading"]
+        del row["reason"]
+        row.update(
+            supported=True,
+            role="standalone_strip",
+            headings=[heading],
+            by_sheet={page: [heading]},
+        )
+        found.extend(ports)
+    return found
+
+
+def page_identity(
+    doc, layout, catalog, report, single, continuity, words, *, lines=None
+):
     """Use only established panel owners and previously extracted graph evidence."""
     owners = layout["owners"]
     groups = catalog["files"].get("wiring", {}).get("groups", [])
     labels = inspect_exterior(doc, layout)["row_labels"] if groups else []
     rows = _families(groups, labels, words, owners, _headings(report, single))
+    standalone = (
+        _standalone(rows, report, words, lines, owners) if lines is not None else []
+    )
     names = {h: t for _, _, t, h, _, _ in words}
     pairs = _pairings(rows, names)
     matches = _references(
@@ -238,6 +271,7 @@ def page_identity(doc, layout, catalog, report, single, continuity, words):
             )
     return dict(
         groups=rows,
+        standalone_ports=standalone,
         pairs=[dict(strip=a, device=b) for a, b in pairs.items()],
         references=matches,
         unlabelled_context=context,

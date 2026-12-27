@@ -134,7 +134,7 @@ def inspect_grids(doc, lines, normalize):
     return result
 
 
-def _single_band(row, words, lines, owners):
+def _single_band(row, words, lines, owners, *, bare_heading=None):
     """Verify a horizontal strip whose numbers occupy one band of vertical text."""
     from terminal_strip import STRIP
 
@@ -153,7 +153,12 @@ def _single_band(row, words, lines, owners):
     if len(heads) != 1:
         return []
     _, _, name, heading, angle, _ = heads[0]
-    if angle != 90 or not STRIP.fullmatch(name) or owners.get(heading) != page:
+    if angle != 90 or owners.get(heading) != page:
+        return []
+    if bare_heading is None:
+        if not STRIP.fullmatch(name):
+            return []
+    elif heading != bare_heading or not re.fullmatch("[A-Z]+", name):
         return []
     by_id = {line[4]: line for line in lines}
     wall = by_id[cells[0]["edges"][2]]
@@ -252,6 +257,60 @@ def single_band_ports(report, words, lines, owners):
         for p in row
         if p["strip"] not in taken and names[p["strip"]] == counts[p["strip"]] == 1
     ]
+
+
+def coincident_rules(lines):
+    """Index exact copies in either direction without selecting a write target."""
+    groups = defaultdict(list)
+    for x, y, u, v, h, _ in lines:
+        groups[tuple(sorted(((x, y), (u, v))))].append(h)
+    result = {}
+    for handles in groups.values():
+        if len(handles) > 1:
+            options = sorted(handles)
+            result.update(dict.fromkeys(options, options))
+    return result
+
+
+def standalone_band(report, words, lines, owners, sheet, row_label):
+    """Require an exact exterior/heading pair and one complete unannotated grid."""
+    label = next((p for p in words if p[3] == row_label), None)
+    if (
+        not label
+        or row_label in owners
+        or label[4]
+        or not re.fullmatch("[A-Z]+", label[2])
+    ):
+        return []
+    prefix = label[2]
+    related = [
+        w
+        for w in words
+        if w[3] != row_label and re.fullmatch(prefix + r"(?:-?[0-9]+)?", w[2])
+    ]
+    if (
+        len(related) != 1
+        or related[0][2] != prefix
+        or owners.get(related[0][3]) != sheet
+    ):
+        return []
+    grids = [
+        row
+        for row in report["grids"]
+        if any(owners.get(c["handle"]) == sheet for c in row["cells"])
+    ]
+    if len(grids) != 1:
+        return []
+    ports = _single_band(grids[0], words, lines, owners, bare_heading=related[0][3])
+    if not ports or ports[0]["terminal"] != "1" or any(p["annotation"] for p in ports):
+        return []
+    copies = coincident_rules(lines)
+    for port in ports:
+        options = [copies.get(h, [h]) for h in port.pop("edges")]
+        if any(owners.get(h) != sheet for group in options for h in group):
+            return []
+        port["edge_options"] = options
+    return ports
 
 
 def aligned_references(row):

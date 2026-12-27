@@ -2105,3 +2105,12 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,430 项）、`uv run --project cader-mcp cader-mcp smoke`、专项 Ruff 及格式检查通过。记录在本机 `.cader/runs/p358-20261227/qa16/`。
 
 - `node docs/development/atlas/build.mjs --verify` 核验 62 阶段、414 指标，缺失 0、警告 0。离线 Chrome 的 13 个检查脚本均通过。新增 `identity-test.mjs` 核验 98 行筛选、196 个链接、57 页及 16 处冲突。
+
+### P3.58 · #32 · 2026-12-28 · 无编号独立端子排
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_{cores,banks,project,strip,channels,cable_review,single_band,numeric,exterior,titles,identity}.py`（按文件名展开）235 项通过。含单排完整性、外部标记、图框归属、错号、跨页、重线、缺码、重码及路径一致性。
+- 本机 `.cader/runs/p358-20261227/` 内 `gate69v2.py` 核验两套原生读回及恢复版，四文件新增输出一致，原图模型未改动。非新工程首测。`other69.py` 复查相关模型空间文字，`bare69.py` 生成审阅表。
+- `perturb69.py` 首轮因重线保留而未满足撤线断言，`exact69.py` 复查 11 对重合内边线。`perturb69v2.py` 在内存复制单页几何，829 次扰动中 825 次拒绝（含 595 次交换号码），另 4 次仍有一条完整重线，均正确保留。未改写现场文件。
+- `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,454 项）、`uv run --project cader-mcp cader-mcp smoke`、端子与清册模块 Ruff 及格式检查均通过。初版记录 `qa17/`，补齐重线测试后复验记录 `qa18/`。Python smoke 仍有既有 lifespan 注解警告。
+
+- `location69.py` 检查 4 个工程内重码，布置图两对坐标不同，接线图两对分属不同图页，均未自动去重。`node docs/development/atlas/build.mjs --verify` 核验 62 阶段、414 指标，缺失 0、警告 0。离线 Chrome 全部 14 个脚本通过，新增 `bare-test.mjs` 验证 150 个图页链接、30 处待核及缺码、重码筛选。

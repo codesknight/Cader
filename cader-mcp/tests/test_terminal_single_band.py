@@ -145,3 +145,147 @@ def test_never_pick_a_bar_by_handle(modules, tmp_path, offset):
             a, b = item["paths"]
             assert a[:2] == b[:2] and a[2] != b[2] and a[3:] == b[3:]
     assert graph["cable_review"]["comparisons"][0]["relation"] is None
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "none",
+        "annotated",
+        "missing_label",
+        "wrong_label",
+        "same_sheet",
+        "rotate",
+        "duplicate",
+        "numbered_elsewhere",
+        "cut",
+        "skip",
+        "other_grid",
+        "other_sheet",
+        "multi_page",
+        "not_direct",
+        "overlap",
+        "missing_number",
+        "shift",
+    ],
+)
+def test_bare_heading_requires_independent_page_and_grid_evidence(modules, change):
+    strip, grid, _ = modules
+    identity = importlib.import_module("terminal_identity")
+    d = wiring(labels=change == "annotated")
+    m = d.modelspace()
+    heading = m.query("TEXT")[0]
+    heading.dxf.text = "XT"
+    label = m.add_text("XT", height=120).set_placement((-100, 0))
+    if change == "missing_label":
+        label.dxf.invisible = 1
+    elif change == "wrong_label":
+        label.dxf.text = "XR"
+    elif change == "rotate":
+        heading.dxf.rotation = 0
+    elif change in ("duplicate", "numbered_elsewhere"):
+        m.add_text("XT" if change == "duplicate" else "XT1").set_placement((100, 0))
+    elif change == "cut":
+        m.query("LINE")[2].dxf.end = (4, 15)
+    elif change == "skip":
+        m.query("TEXT")[5].dxf.text = "6"
+    elif change == "missing_number":
+        m.query("TEXT")[1].dxf.invisible = 1
+    elif change == "shift":
+        for j in range(5):
+            m.query("TEXT")[1 + j].dxf.text = str(2 + j)
+    words, lines, _ = strip.primitives(d)
+    report = strip.analyze(d)
+    owners = {v.dxf.handle: "P" for v in m}
+    if change != "same_sheet":
+        del owners[label.dxf.handle]
+    if change == "other_grid":
+        report["grids"] *= 2
+    if change == "other_sheet":
+        owners[m.query("LINE")[1].dxf.handle] = "Q"
+    sheets = ["P", "Q"] if change == "multi_page" else ["P"]
+    rows = [dict(sheets=sheets, title_sheet="Q" if change == "not_direct" else "P")]
+    if change == "overlap":
+        rows *= 2
+    exterior = [dict(handle=label.dxf.handle, sheets=["P"])]
+    groups = identity._families(rows, exterior, words, owners, {})
+    ports = identity._standalone(groups, report, words, lines, owners)
+    assert not grid.single_band_ports(report, words, lines, owners)
+    if change == "none":
+        assert groups[0]["supported"] and groups[0]["role"] == "standalone_strip"
+        assert groups[0]["by_sheet"] == {"P": [heading.dxf.handle]}
+        assert [p["terminal"] for p in ports] == list("12345")
+        assert {p["strip"] for p in ports} == {"XT"}
+        assert not identity._pairings(groups, {label.dxf.handle: "XT"})
+    else:
+        assert not ports and not groups[0]["supported"]
+
+
+@pytest.mark.parametrize(
+    "change", ["join", "missing", "duplicate", "bars", "other_sheet", "other_path"]
+)
+def test_band_review_keeps_failed_joins_separate(modules, change):
+    _, _, project = modules
+    path = ["number", "stem", "bar", "leader", "tag"]
+    owners = {h: "A" for h in [*path, "bar2"]}
+    if change == "other_sheet":
+        owners["leader"] = "B"
+    labels = [(1, 2, "Z", "tag", 90, 3)]
+    layout = [(1, 2, "Z", "location", 0, 3)]
+    schedule = [dict(fields={"code": ["Z"]}, handles={"code": ["cell"]})]
+    local = ["XT", "2"]
+    paths = [dict(local=local, evidence=path, code="Z")]
+    reviews = []
+    graph = []
+    if change == "missing":
+        schedule.clear()
+        layout.clear()
+    elif change == "duplicate":
+        schedule.append(dict(fields={"code": ["Z"]}, handles={"code": ["cell2"]}))
+        layout.append((1, 2, "Z", "other", 0, 3))
+    elif change == "bars":
+        reviews = [dict(local=local, paths=[path, [*path[:2], "bar2", *path[3:]]], code="Z")]
+        paths.clear()
+    elif change in ("join", "other_path"):
+        actual = path if change == "join" else [*path[:2], "bar2", *path[3:]]
+        graph = [dict(evidence=dict(code="Z"), terminals=[dict(local=local, path=actual)])]
+    result = project._band_review(schedule, labels, layout, owners, paths, reviews, graph)
+    assert not result["signoff_verified"] and not result["write_authorized"]
+    if change == "other_sheet":
+        assert not result["candidates"]
+        return
+    (item,) = result["candidates"]
+    assert len(item["schedule_cells"]) == len(item["layout_labels"]) == len(schedule)
+    assert len(item["paths"]) == (2 if change == "bars" else 1)
+    assert item["in_project_graph"] == (change == "join")
+    assert item["connection_state"] == "unknown" and "core" not in item
+
+
+def test_standalone_rule_duplicates_are_all_retained(modules):
+    strip, grid, _ = modules
+    d = wiring(labels=False)
+    m = d.modelspace()
+    m.query("TEXT")[0].dxf.text = "XT"
+    owners = {v.dxf.handle: "P" for v in m}
+    label = m.add_text("XT", height=120).set_placement((-100, 0)).dxf.handle
+    original = m.query("LINE")[7].dxf.handle
+    copy = m.add_line((10, 7), (0, 7)).dxf.handle
+    owners[copy] = "P"
+
+    def read():
+        words, lines, _ = strip.primitives(d)
+        return grid.standalone_band(strip.analyze(d), words, lines, owners, "P", label)
+
+    ports = read()
+    assert len(ports) == 5
+    assert all(p["edge_options"][0] == sorted([original, copy]) for p in ports)
+    for key in (original, copy):
+        owners[key] = "other"
+        assert not read()
+        owners[key] = "P"
+        d.entitydb[key].dxf.invisible = 1
+        assert len(read()) == 5
+        d.entitydb[key].dxf.invisible = 0
+    for key in (original, copy):
+        d.entitydb[key].dxf.invisible = 1
+    assert not read()

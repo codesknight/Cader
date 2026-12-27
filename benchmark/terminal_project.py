@@ -83,6 +83,52 @@ def _graph(rows, matches, bundles, nets):
     )
 
 
+def _band_review(rows, wiring, layout, owners, paths, ambiguous, cables):
+    """Keep local bundle paths visible even when a project join is impossible."""
+    schedule = defaultdict(list)
+    for row in rows:
+        for value, handle in zip(
+            row["fields"]["code"], row["handles"]["code"], strict=True
+        ):
+            schedule[norm(value)].append(handle)
+    labels = defaultdict(list)
+    for _, _, value, h, _, _ in layout:
+        labels[value].append(h)
+    tags = defaultdict(list)
+    for _, _, value, h, _, _ in wiring:
+        tags[value].append(h)
+    joined = {
+        (e["evidence"]["code"], tuple(t["local"]), tuple(t["path"]))
+        for e in cables
+        for t in e["terminals"]
+    }
+    evidence = []
+    for item in [*paths, *ambiguous]:
+        code = item["code"]
+        alternatives = item["paths"] if "paths" in item else [item["evidence"]]
+        pages = {owners.get(h) for path in alternatives for h in path}
+        if len(pages) != 1 or None in pages:
+            continue
+        linked = (
+            len(alternatives) == 1
+            and (code, tuple(item["local"]), tuple(alternatives[0])) in joined
+        )
+        evidence.append(
+            dict(
+                local=item["local"],
+                sheet=next(iter(pages)),
+                paths=alternatives,
+                code=code,
+                schedule_cells=schedule[code],
+                layout_labels=labels[code],
+                wiring_labels=tags[code],
+                in_project_graph=linked,
+                connection_state="unknown",
+            )
+        )
+    return dict(candidates=evidence, signoff_verified=False, write_authorized=False)
+
+
 def reconstruct(paths, expected, *, expected_model_sheets=None):
     """Use caller-pinned source hashes. All handles and local nets are file-local."""
     roles = {"schedule", "wiring", "layout"}
@@ -113,7 +159,8 @@ def reconstruct(paths, expected, *, expected_model_sheets=None):
     ]
     wiring = docs["wiring"]
     report = analyze(wiring)
-    matches = correspondence(rows, primitives(wiring)[0], primitives(docs["layout"])[0])
+    layout_words = primitives(docs["layout"])[0]
+    matches = correspondence(rows, primitives(wiring)[0], layout_words)
     bundles = bundle_evidence(
         wiring, report["ports"], rows, matches, pin_edges=report["edges"]
     )
@@ -180,6 +227,7 @@ def reconstruct(paths, expected, *, expected_model_sheets=None):
         )
     continuity = trace_unlabelled(report, primitives(wiring)[1], bundles)
     if "catalog" in docs:
+        from terminal_grid import coincident_rules
         from terminal_identity import page_identity
 
         extra["page_identity"] = page_identity(
@@ -190,7 +238,43 @@ def reconstruct(paths, expected, *, expected_model_sheets=None):
             extra["single_band"],
             continuity,
             words,
+            lines=lines,
         )
+        # Never add the unnumbered strip to numeric pin matching or the graph.
+        standalone = extra["page_identity"]["standalone_ports"]
+        bare_paths = (
+            bundle_evidence(
+                wiring,
+                [dict(p, issues=["unlabelled"]) for p in standalone],
+                rows,
+                matches,
+                bar_reviews=reviews,
+            )
+            if standalone
+            else []
+        )
+        extra["band_review"] = _band_review(
+            rows,
+            words,
+            layout_words,
+            owners,
+            supplemental + bare_paths,
+            reviews,
+            graph["cables"],
+        )
+        copies = coincident_rules(lines)
+        duplicates = {
+            tuple(copies[h]) for p in ports for h in p["edges"] if h in copies
+        }
+        duplicates.update(
+            tuple(group)
+            for p in standalone
+            for group in p["edge_options"]
+            if len(group) > 1
+        )
+        extra["band_review"]["coincident_rules"] = [
+            list(group) for group in sorted(duplicates)
+        ]
     return dict(
         sources=dict(expected),
         **extra,
