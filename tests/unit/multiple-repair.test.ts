@@ -180,7 +180,8 @@ test('three detached leads require the exact circle in model space and three dis
     const mark={type:'CIRCLE',layout:'Model',handle:'FA',geometry:{center:target,radius:0.4}};
     const resolutions=edits.map((e,i)=>({kind:'junction',net:0,handle:e.handle,anchor:names[i],
       point:target,marker:mark.handle,gap:1}));
-    async function check(entities=[mark],arms=resolutions,junctions=[target]){
+    type Segment={type:string,layout:string,handle:string,geometry:{start:number[],end:number[]}};
+    async function check(entities:(typeof mark|Segment)[]=[mark],arms=resolutions,junctions=[target]){
       // Block definitions can contain their own symbol circles outside model space.
       const block={...mark,handle:'BB',layout:null};
       await writeFile(join(folder,'model.json'),JSON.stringify({drawing:{entities:[block,...entities]},verification:{network:simulated}}));
@@ -201,5 +202,22 @@ test('three detached leads require the exact circle in model space and three dis
     await assert.rejects(check([mark,{...mark,handle:'FB',geometry:{center:[10.0000001,10,0],radius:0.1}}]));
     await assert.rejects(check([mark],resolutions.map((r,i)=>i===0?{...r,marker:'FB'}:r)));
     await assert.rejects(check([mark],resolutions.map((r,i)=>i===0?{...r,anchor:'B:p'}:r)));
+    const port=[-10,10,0],corner=[-5,10,0];
+    const line={type:'LINE',layout:'Model',handle:'AB',geometry:{start:corner,end:port}};
+    const next={...line,handle:'AC',geometry:{start:corner,end:fixed[0]!}};
+    shared.ports['A:p']=port;
+    before.networks[0]!.wires.push('AB','AC');
+    simulated.networks[0]!.wires.push('AC','AB');
+    const routed=(trace:string[])=>resolutions.map((r,i)=>i===0?{...r,arm_handles:trace}:r);
+    const trace=routed(['AB','AC','1']);
+    assert.deepEqual((await check([mark,line,next],trace)).edits,edits);
+    await assert.rejects(check([mark,line,next]));
+    await assert.rejects(check([mark,line],trace));
+    await assert.rejects(check([mark,line,next],routed(['AC','AB','1'])));
+    await assert.rejects(check([mark,line,next],routed(['AB','AB','1'])));
+    await assert.rejects(check([mark,line,{...next,layout:'Layout1'}],trace));
+    await assert.rejects(check([mark,line,{...next,geometry:{start:corner,end:[0,9,0]}}],trace));
+    simulated.networks[0]!.wires.pop();
+    await assert.rejects(check([mark,line,next],trace));
   }finally{await rm(dir,{recursive:true,force:true});}
 });

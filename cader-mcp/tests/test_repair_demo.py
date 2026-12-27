@@ -572,3 +572,36 @@ def test_three_arm_tee_refuses_guesses(samples, tmp_path, case):
     doc.saveas(tmp_path / "case.dxf")
     with pytest.raises(ValueError):
         plan_multiple(tmp_path / "case.dxf", params, max_gap=5 if case == "budget" else 7)
+
+
+def test_trace_routed_tee_through_reversed_segments(samples, tmp_path):
+    source = samples / "routed.dxf"
+    original = digest(source)
+    result = build(
+        source, tmp_path, original, network=source.with_suffix(".json"), repair_multiple=7
+    )
+    assert result["edits"] == 3 and result["sheets"][0]["network_passed"]
+    proof = json.loads((tmp_path / "sheet-1/multiple-repair.json").read_bytes())
+    (routed,) = [r for r in proof["resolutions"] if "arm_handles" in r]
+    trace = routed["arm_handles"]
+    assert len(set(trace)) == len(trace) == 5 and trace[-1] == routed["handle"]
+    assert set(trace[:-1]).isdisjoint(r["handle"] for r in proof["resolutions"])
+    assert digest(source) == original
+
+
+@pytest.mark.parametrize(
+    "points",
+    [[(0, 0), (2, 0), (1, 0)], [(0, 0), (2, 2)], [(0, 0), (2, 0), (2, 2), (1, 2), (1, -1)]],
+)
+def test_routed_joint_rejects_backtracking_slants_and_loops(points):
+    from types import SimpleNamespace
+
+    from ezdxf.math import Vec3
+
+    from cader_mcp.native_multiple_repair import _trace_arm
+
+    nodes = list(map(Vec3, points))
+    edges = dict(enumerate(zip(nodes[:-1], nodes[1:], strict=True)))
+    view = SimpleNamespace(lines=edges, wires=edges, tol=1e-6)
+    with pytest.raises(ValueError):
+        _trace_arm(view, edges, nodes[0], {nodes[-1]})

@@ -1915,3 +1915,24 @@ P3.45 追加实机 `pnpm live-smoke --engineering` 带 `--authorize-write` 在�
 - 证据根目录 `.cader/runs/p352-20261227/`。现场核查见 `register.json`、`extra.log`、`media.log`，首测见 `first.log`、`fresh/first.json`，复验见 `generalization.log`、`transfer.log`、`checks2.log`、`paired2.log` 和 `regression/`。离线复核页 `review.html` 在 1366 和 390 像素宽度下检查表格、页内导航、折叠及页面溢出，链接检查无缺失。
 
 - 最终 `uv run --project cader-mcp ruff check --config cader-mcp/pyproject.toml benchmark/eagle_replay.py` 通过。用项目解释器执行 `benchmark/eagle_replay.py`，固定输入集合摘要后重建 4,922 个损坏输入，所有输出字段与前一次回放的对应字段逐条一致，见 `.cader/runs/p352-20261227/paired-final.log`。另用 `node docs/development/atlas/build.mjs --verify` 核对 56 阶段、363 项指标，零缺失零告警，档案交互 36 项通过。
+
+### 2026-12-27 · P3.52 第三批和全量回归 · [#32](https://github.com/codesknight/Cader/issues/32)
+
+本机记录在 `.cader/runs/p352b-20261227/`。下列命令以仓库为根，`$app` 为 cader-mcp 虚拟环境的 Python，`$base`、`$ada`、`$old` 分别指 P3.43、P3.44 和 P3.47 私有运行目录，`$log` 指本轮目录。
+
+```powershell
+& $app benchmark/eagle_holdout.py "$log/fresh" "$log/external.json" --external
+& $app benchmark/eagle_replay.py $base $ada "$old/holdout" "$log/paired-final.jsonl" "$old/expanded.jsonl" "$old/sample678.jsonl" "$old/fourprojects.jsonl" "$old/seven.jsonl" "$old/eight.jsonl"
+& $app benchmark/eagle_batch.py $base $ada "$old/holdout" $old "$log/batch.json"
+& $app benchmark/make_repair_demo.py "$log/demo"
+pnpm live-smoke --engineering "$source" --authorize-write --save-dwg
+pnpm live-smoke --engineering "$dwg" --authorize-write --network "$binding" --repair-multiple 7
+pnpm live-smoke --engineering "$fixed" --authorize-write --edits "$save/rollback.json"
+```
+
+- 起始版 `288b1395` 使用 `first.py` 和未修改的 `measure(..., predict_first=True)` 首测。第三批 4/5，准入后 225/225，复测一致。资料筛查记录为 `field.log` 与 `follow3.log`。
+- `eagle_audit.py` 三批审计 345,141、215,649、366,181。整图 XML 重点回放同网 4,874/4,877，另 45/45。批处理 98 个图与阶数分组，逐例验证变更摘要和逆编辑，复用隔离的局部 XML 状态，263 个分层样本直接整图对照一致，919,002/926,971，拒绝 7,969。未发现错误放行。口径和限制见[当日日志](2026-12-27.md)。
+- 实机 `demo` 三处首次回执失败后对账，回滚通过。`multi` 将 routed 图两条支线末端纵坐标由 211 改至 205，横坐标分别为 176 和 244。生成 DWG 后只重绑定设计声明中的源摘要。另一次实机自动求解 5 处，复开 19 对全符，未变 92 实体，回滚通过，见 `cad.log`。仅合成图，工程交付标志保持 false。
+- `pnpm typecheck`、`pnpm test`（2,430）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,196）、`uv run --project cader-mcp cader-mcp smoke` 及专项 benchmark Ruff 检查、格式检查均通过。Harness 为组件测试，未测付费模型和完整 DSH app。
+
+- `node docs/development/atlas/build.mjs --verify` 检查到 56 个阶段、366 条指标、零缺失，浏览器 36 项检查通过。续测目录增加单字母批次识别。三版 DWG、网表、回执、回滚与摘要在本机 `.cader/runs/p352b-20261227/P352-DWG-check.zip`，解包核对 12 项一致。

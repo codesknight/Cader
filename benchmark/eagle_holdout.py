@@ -113,6 +113,29 @@ GENERALIZATION = {
 }
 
 
+EXTERNAL = {
+    "joystick/Qwiic Joystick": (
+        "208c3e6add22aab057ddc77aca1a3d92ee5d8c8e084aea271a7f68ec340ff965",
+        "a17846c831faea482de2bebfd5a4d39b4f0905b54de5b96ee6fe6fb053b44f38",
+    ),
+    "keypad/Qwiic_keypad": (
+        "c0062316e6e891d2898415903194570a32907a6b1789337758201a926f714920",
+        "ad7f6dc556e79fc8fadcbb98eaa701368dc0b581de4667a1c269544cf574d71b",
+    ),
+    "mux/Qwiic Mux": (
+        "fb55d1f66d7bce9b5c111786a819d48e8e02ce68c1bfc1bb00a2af437a010566",
+        "8350fd5ebf06df616413c6243a5a113f178c8f16d6ff90236ecc33677528c931",
+    ),
+    "humidity/Adafruit Si7021 Original": (
+        "043555c587b0cb1de6a70f2ac8c7a5d0794e853ed7f6d682181964921ba89b1f",
+        "6bc8a2b55091a8d122e4c1cd4057569b5c951d24f0ca3c7726241ac233392e66",
+    ),
+    "humidity/Adafruit Si7021 Temperature and Humidity": (
+        "80d10090b4dac7c7e7f4c4b339340cefc7ac248a37028f4ad9fca9f8ab23c985",
+        "476abc769a815dcfa9a74c83414bba0fdc080299cd7b882b0002fa3db7dbaa17",
+    ),
+}
+
 TRANSFER = {
     "button/Qwiic_Button": (
         "25bc8fdd93d1510385b9621aece5b182ba709d6c7d31f36d6d3152237e1ecb0d",
@@ -275,6 +298,7 @@ if __name__ == "__main__":
     batch.add_argument("--holdout", action="store_true")
     batch.add_argument("--sparkfun", action="store_true")
     batch.add_argument("--generalization", action="store_true")
+    batch.add_argument("--external", action="store_true")
     batch.add_argument("--transfer", action="store_true")
     args = parser.parse_args()
     cases = SPARKFUN if args.sparkfun else HOLDOUT if args.holdout else CASES
@@ -282,8 +306,12 @@ if __name__ == "__main__":
         cases = GENERALIZATION
     if args.transfer:
         cases = TRANSFER
+    if args.external:
+        cases = EXTERNAL
     results = measure(
-        args.source, cases, predict_first=args.generalization or args.transfer
+        args.source,
+        cases,
+        predict_first=args.generalization or args.transfer or args.external,
     )
     with args.report.open("x", encoding="utf-8") as out:
         json.dump(results, out, indent=2)

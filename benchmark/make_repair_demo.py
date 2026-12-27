@@ -25,7 +25,7 @@ SETTINGS = {
 
 
 def reference(path: Path):
-    if path.stem in ("joint", "three-arm"):
+    if path.stem in ("joint", "three-arm", "routed"):
         return {
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
             **SETTINGS,
@@ -36,6 +36,18 @@ def reference(path: Path):
 
 
 def drawing(case):
+    if case == "routed":
+        doc = drawing("three-arm")
+        ms = doc.modelspace()
+        (lead,) = [
+            e for e in ms.query('LINE[layer=="WIRE"]') if e.dxf.start == (54, 93, 0)
+        ]
+        ms.delete_entity(lead)
+        path = [(54, 93), (86, 93), (86, 101), (110, 101), (110, 93), (144, 93)]
+        for i, (a, b) in enumerate(zip(path[:-1], path[1:], strict=True)):
+            start, end = (b, a) if i % 2 else (a, b)
+            ms.add_line(start, end, dxfattribs={"layer": "WIRE"})
+        return doc
     if case not in (
         "nominal",
         "branch",
@@ -264,6 +276,7 @@ def generate(folder: Path):
         "chains",
         "fork",
         "three-arm",
+        "routed",
     ):
         file = folder / (case + ".dxf")
         drawing(case).saveas(file)

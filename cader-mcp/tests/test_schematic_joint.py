@@ -302,3 +302,53 @@ def test_coincident_supply_requires_exact_network_and_no_third_pin():
                 b'<symbol name="POWER">', b'<symbol name="POWER"><pin name="Z" x="0" y="0"/>'
             )
         )
+
+
+def test_batch_xml_replay_checks_hash_and_disallows_neighbour_interference(monkeypatch):
+    import importlib
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "benchmark"))
+    batch = importlib.import_module("eagle_batch")
+    data = sheet().replace(b'="9"', b'="10"')
+    devices = {k: dict(Package="K") for k in "ABC"}
+    source = (data, devices, {(k, "1"): "N" for k in "ABC"})
+    replay = batch.Replay(source)
+    record = batch.campaign.trial(*source, list(replay.tokens.values()))
+    result = replay.replay([record], 2, None)
+    assert result["transitions"] == {"recovered->recovered": 1}
+    assert result["xml_checks"] == 1
+    with pytest.raises(ValueError, match="hash mismatch"):
+        replay.replay([dict(record, input_sha256="0" * 64)], 2, None)
+    with pytest.raises(ValueError, match="dependent segments"):
+        batch.isolation(
+            [((0, 10), (10, 10)), ((10, 10), (10, 0))], [("N", [0]), ("M", [1])], replay.tokens
+        )
+
+
+def test_verified_joint_requires_remote_pad_for_label_and_distinct_lead_groups():
+    entries = api["NetEntries"]()
+    entries.add((0, 10))
+    wires = [((-10, 0), (-1, 0)), ((1, 0), (10, 0)), ((0, 1), (0, 10))]
+    pins = {("A", "1"): (-10, 0), ("B", "2"): (10, 0)}
+    segment = ("N", [0, 1, 2], pins, entries, {(0, 0)})
+
+    def valid():
+        return api["board_arms"](wires, [{0}, {1}, {2}], segment, [0, 1, 2])
+
+    entries.peers.add("C")
+    assert not valid()
+    entries.verified = True
+    assert valid()
+    entries.peers = {"A"}
+    assert not valid()
+    entries.supplies.update(entries)
+    assert valid()
+    pins["A", "2"] = pins.pop(("B", "2"))
+    assert not valid()
+    entries.peers = {"C"}
+    assert valid()
+    assert not api["board_arms"](wires, [{0, 1}, {2}], segment, [0, 1, 2])
+    pins["A", "3"] = (0, 10)
+    assert not valid()
+    pins["B", "3"] = pins.pop(("A", "3"))
+    assert valid()

@@ -359,6 +359,9 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 追加未见工程 | 2 族 2 图 | 首次 0/2 | 均有电源名差异 |
 | 揭盲后复验 | 5 族 9 图 | 589/589 | 同网双缺口，按原字节和逆编辑 |
 | 焊盘对调叠加断线 | 每图抽取 32 对 | 288 组拒绝写入 | 4 组保留局部证据 |
-| 旧同网输入 | 4,308/4,877 | 4,310/4,877 | 净增两组，另 45 组高阶多网难例仍拒绝 |
+| 旧同网输入 | 4,310/4,877 | 4,874/4,877 | 新增 564，另 45 组多网高阶全部恢复 |
+| 第三批未见工程 | 4 族 5 图 | 首次 4/5 | 整族通过 3/4，进入试验的 4 图恢复 225/225 |
+| 多缺口全量回归 | 826,713/926,971 | 919,002/926,971 | 分段复用，263 次整图交叉核对，拒绝 7,969 |
+| 原生 DWG 实机 | 合成图两网五处 | 复开 19/19 对 | 92 个无关实体不变，整批撤销通过 |
 
-证据见 `.cader/runs/p352-20261227/register.json`、`.cader/runs/p352-20261227/first.log`、`.cader/runs/p352-20261227/fresh/first.json`、`.cader/runs/p352-20261227/checks2.log`、`.cader/runs/p352-20261227/paired2.log`。
+证据见 `.cader/runs/p352-20261227/register.json`、`.cader/runs/p352-20261227/first.log`、`.cader/runs/p352-20261227/fresh/first.json`、`.cader/runs/p352-20261227/checks2.log`、`.cader/runs/p352-20261227/paired2.log`。续测见 `.cader/runs/p352b-20261227/fresh/first.json`、`.cader/runs/p352b-20261227/batch.json`、`.cader/runs/p352b-20261227/totals.log`、`.cader/runs/p352b-20261227/cad.log`。

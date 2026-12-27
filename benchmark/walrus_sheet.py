@@ -163,6 +163,16 @@ def supply_names(schematic, supply):
     return names
 
 
+class NetEntries(set):
+    """Keep supply ports distinct from labels even at identical coordinates."""
+
+    def __init__(self):
+        super().__init__()
+        self.supplies = set()
+        self.peers = set()
+        self.verified = False
+
+
 def collect(schematic, devices, reference_pads, *, disagreements=None):
     sheets = schematic.findall("sheets/sheet")
     require(len(sheets) == 1, "single sheet only")
@@ -177,14 +187,14 @@ def collect(schematic, devices, reference_pads, *, disagreements=None):
                 all(e.tag in {"wire", "junction", "label", "pinref"} for e in segment),
                 "unknown object",
             )
-            pins, entries, indices = {}, set(), []
+            pins, entries, indices = {}, NetEntries(), []
             for e in segment.findall("pinref"):
                 key = e.attrib["part"], e.attrib["gate"], e.attrib["pin"]
                 require(key not in used, "duplicate schematic pin")
                 used.add(key)
                 if key in supply:
                     require(supply_nets[key] == name, "wrong supply")
-                    entries.add(points[key])
+                    entries.supplies.add(points[key])
                 else:
                     require(key in physical, "pin without a physical pad")
                     for pad in physical[key]:
@@ -192,6 +202,7 @@ def collect(schematic, devices, reference_pads, *, disagreements=None):
                         require(terminal not in observed, "duplicate board pad")
                         observed[terminal] = name
                         pins[terminal] = points[key]
+            entries.update(entries.supplies)
             entries.update(map(xy, segment.findall("label")))
             for e in segment.findall("wire"):
                 a, b = xy(e, "1"), xy(e, "2")
@@ -207,6 +218,19 @@ def collect(schematic, devices, reference_pads, *, disagreements=None):
         require(
             observed == reference_pads, "schematic pad assignments disagree with board"
         )
+        # An off-segment witness must be a complete, unbranched connection
+        # between a board pad and a named entry, independent of all repairs.
+        peers = defaultdict(set)
+        for name, indices, pins, entries, marks in segments:
+            if len(indices) == len(pins) == len(entries) == 1 and not marks:
+                a, b = wires[indices[0]]
+                port, point = next(iter(pins.items()))
+                if a != b and {a, b} == {point, *entries}:
+                    peers[name].add(port[0])
+        for name, _, _, entries, marks in segments:
+            entries.verified = True
+            if marks:
+                entries.peers.update(peers[name])
     else:
         require(
             observed.keys() == reference_pads.keys(), "pad inventory differs from board"
@@ -584,11 +608,46 @@ def separate_devices(wires, groups, pins, leads):
     return True
 
 
+def board_arms(wires, groups, segment, leads):
+    """Require separate components and three independently witnessed arm ends."""
+    _, _, pins, entries, _ = segment
+    if not isinstance(entries, NetEntries) or not entries.verified:
+        return False
+    owners, used, remote = set(), set(), []
+    for i in leads:
+        group = next(g for g in groups if i in g)
+        if i in used:
+            return False
+        used.update(group)
+        ends = {p for j in group for p in wires[j]}
+        pads = {pad for pad, pt in pins.items() if pt in ends}
+        if pads:
+            owners.update(pad[0] for pad in pads)
+        else:
+            witnesses = entries & ends
+            if len(witnesses) != 1:
+                return False
+            remote.append(witnesses.pop())
+    if not remote:
+        return len(owners) >= 2
+    if len(remote) != 1:
+        return False
+    if remote[0] in entries.supplies:
+        return len(owners) >= 2 or bool(entries.peers - owners)
+    return len(owners) >= 2 and bool(entries.peers - owners)
+
+
 def supported_joint(wires, segment, groups, found, loose, spot):
     """Trace a lead past other breaks, never through another floating joint."""
     leads = [i for i, _, _, dest in found if dest == spot]
     pins = segment[2]
-    if separate_devices(wires, groups, pins, leads):
+
+    def witnessed(lines, parts):
+        return separate_devices(lines, parts, pins, leads) or board_arms(
+            lines, parts, segment, leads
+        )
+
+    if witnessed(wires, groups):
         return True
     # Only simulate unique candidates ending at marks still on the conductor.
     # A forest is required: no support may depend on completing a loop.
@@ -601,9 +660,53 @@ def supported_joint(wires, segment, groups, found, loose, spot):
         line[side] = dest
         trial[i] = tuple(line)
     joined = components(trial, segment[1])
-    return len(joined) == len(groups) - len(anchored) and separate_devices(
-        trial, joined, pins, leads
+    return len(joined) == len(groups) - len(anchored) and witnessed(trial, joined)
+
+
+def segment_edits(wires, segment, points, limit):
+    groups = components(wires, segment[1])
+    found = list(candidates(wires, segment, points, limit))
+    loose = segment[4] - {p for i in segment[1] for p in wires[i]}
+    if loose:
+        for a, b in combinations(segment[1], 2):
+            first, second = wires[a], wires[b]
+            for axis in (0, 1):
+                if len({p[1 - axis] for p in (*first, *second)}) != 1:
+                    continue
+                lower = max(min(p[axis] for p in line) for line in (first, second))
+                upper = min(max(p[axis] for p in line) for line in (first, second))
+                require(lower >= upper, "overlapping conductors at detached junction")
+    require(
+        len(found) == len(groups) + len(loose) - 1,
+        "not every break has a unique target",
     )
+    for spot in loose:
+        arms = [
+            (wires[i][1 - side], wires[i][side])
+            for i, side, _, dest in found
+            if dest == spot
+        ]
+        if spot not in points:
+            # An explicit bare junction alone does not justify extending any lead.
+            validate_joint(arms, spot, limit, count=3)
+            require(
+                supported_joint(wires, segment, groups, found, loose, spot),
+                "three-arm junction without independent devices",
+            )
+        elif sum(pt == spot for pt in segment[2].values()) == 2:
+            require(len(arms) == 1, "expected one lead at coincident device pins")
+        else:
+            validate_joint(arms, spot, limit)
+    edits = []
+    for i, side, axis, dest in found:
+        tip = wires[i][side]
+        require(
+            not any(i in g and any(dest in wires[j] for j in g) for g in groups),
+            "same component",
+        )
+        change = ("xy"[axis] + str(side + 1), str(tip[axis]), str(dest[axis]))
+        edits.append((i, tip, dest, change))
+    return edits
 
 
 def plan(snapshot, limit):
@@ -612,58 +715,26 @@ def plan(snapshot, limit):
         limit.is_finite() and limit > 0 and not proof["unexpected"],
         "invalid limit or short",
     )
+    return combine(
+        (
+            fault["segment"],
+            segment_edits(wires, segments[fault["segment"]], points, limit),
+        )
+        for fault in proof["faults"]
+    )
+
+
+def combine(plans):
     changes = {}
     extensions = []
-    for fault in proof["faults"]:
-        segment = segments[fault["segment"]]
-        groups = components(wires, segment[1])
-        found = list(candidates(wires, segment, points, limit))
-        loose = segment[4] - {p for i in segment[1] for p in wires[i]}
-        if loose:
-            for a, b in combinations(segment[1], 2):
-                first, second = wires[a], wires[b]
-                for axis in (0, 1):
-                    if len({p[1 - axis] for p in (*first, *second)}) != 1:
-                        continue
-                    lower = max(min(p[axis] for p in line) for line in (first, second))
-                    upper = min(max(p[axis] for p in line) for line in (first, second))
-                    require(
-                        lower >= upper, "overlapping conductors at detached junction"
-                    )
-        require(
-            len(found) == len(groups) + len(loose) - 1,
-            "not every break has a unique target",
-        )
-        for spot in loose:
-            arms = [
-                (wires[i][1 - side], wires[i][side])
-                for i, side, _, dest in found
-                if dest == spot
-            ]
-            if spot not in points:
-                # An explicit bare junction alone does not justify extending any lead.
-                validate_joint(arms, spot, limit, count=3)
-                require(
-                    supported_joint(wires, segment, groups, found, loose, spot),
-                    "three-arm junction without independent devices",
-                )
-            elif sum(pt == spot for pt in segment[2].values()) == 2:
-                require(len(arms) == 1, "expected one lead at coincident device pins")
-            else:
-                validate_joint(arms, spot, limit)
-        for i, side, axis, dest in found:
-            tip = wires[i][side]
+    for ordinal, edits in plans:
+        for i, tip, dest, change in edits:
             require(
-                i not in changes
-                and compatible(fault["segment"], tip, dest, extensions),
+                i not in changes and compatible(ordinal, tip, dest, extensions),
                 "interacting repairs",
             )
-            require(
-                not any(i in g and any(dest in wires[j] for j in g) for g in groups),
-                "same component",
-            )
-            extensions.append((fault["segment"], tip, dest))
-            changes[i] = ("xy"[axis] + str(side + 1), str(tip[axis]), str(dest[axis]))
+            extensions.append((ordinal, tip, dest))
+            changes[i] = change
     require(2 <= len(changes) <= 8, "expected two to eight independent shortfalls")
     return changes
 

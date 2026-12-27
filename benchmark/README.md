@@ -299,3 +299,25 @@ uv run --project cader-mcp --locked --group corpus python benchmark/eagle_replay
 前两条先只用原理图内的放置、器件库与引脚映射预测，再读取板图检查器件、封装和端子归属。纯丝印及空值且仅有说明层线条与文字、没有焊盘和信号的板上注释单列。只在有明确标记的可编辑线端构造同网双缺口，要求原字节和准确逆编辑集合均还原。当前版本只能复测，首轮结果另见 [开发记录](../docs/development/2026-12-27.md)。
 
 最后一条使用 P3.51 既有的五份受损输入 JSONL 报告。按原工程、规模、摘要、旧结论和网络数固定 4,877 个单网组合及另 45 个 BME280 高阶组合。拒绝重复、截断、分母或旧结论变化。重建受损输入并检查新旧结论迁移。原始报告缺失时，须使用新三臂规则引入前的冻结结果，不能用新版跑出的结论替代。
+
+### P3.52 第三批首测与多缺口复跑
+
+首测冻结于 `288b1395`。按下表目录保存同名的原厂 SCH 和 BRD，保留各自许可。不要将图板文件加入 Git。`EXTERNAL` 保存 5 对 SHA-256。第三批包含一个双版本工程族，同时统计按图和整族全部通过的比例。此批未针对结果调整供电规则。
+
+| 子目录 | 原厂版本 | 图数 |
+|---|---|---:|
+| joystick | [SparkFun Qwiic Joystick](https://github.com/sparkfun/Qwiic_Joystick/tree/872ce30c7db70375220e67d78398a19f7c60b9ab/Hardware/Qwiic%20Joystick_Eagle) | 1 |
+| keypad | [SparkFun Qwiic Keypad](https://github.com/sparkfun/Qwiic_Keypad/tree/3c219d96fedc362823868bff1757e3e6ec07d017/Hardware) | 1 |
+| mux | [SparkFun Qwiic Mux](https://github.com/sparkfun/Qwiic_Mux_TCA9548A/tree/9548c6af9c1a74b11904dc5b28cc3f25f7cf2ecd/Hardware) | 1 |
+| humidity | [Adafruit Si7021](https://github.com/adafruit/Adafruit-Si7021-PCB/tree/6ab3474d07ba277c08b10f2d322f0f59968b0b9d) | 2 |
+
+```powershell
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_holdout.py "$third" "$third/check.json" --external
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_batch.py "$walrus" "$adafruit" "$sparkfun" "$reports" "$out"
+```
+
+第二条在既有五份报告所在目录读取 `expanded.jsonl`、`sample678.jsonl`、`fourprojects.jsonl`、`seven.jsonl`、`eight.jsonl`。保留原来十张图的 2–5 处全枚举和 6–8 处每图每阶最多一万组固定抽样，以及另四张图的 2–8 处全枚举。全量指这批固定输入，未穷举所有可能的高阶组合。
+
+每条记录核验受损文件摘要、线端集合、网络数和批次覆盖。仅在缩短区间不进入其他可变段的候选搜索范围时复用同一图、同一段、同一组坐标改动的 XML 检查和规划。每组重新做跨段互斥和编辑数检查。接受时要求局部补丁还原原字节且总编辑集合等于预期逆操作。按图、阶数、新旧状态、拒绝原因及单网与否取首例调用完整 `trial` 复核。无法证明隔离时中止，须使用 `eagle_campaign.py` 重跑。只有三臂接点且板图分网核对通过时，才使用独立焊盘、供电口和同网远端证据。裸标签不能单独授权回接。不得将公开板图视作现场签认网表。
+
+`make_repair_demo.py` 同时生成 `routed.dxf` 和 `routed.json`，用于测试由五根 LINE 组成的引线和三臂接点。参见[原生绘改命令](../docs/cli/README.zh-CN.md)。

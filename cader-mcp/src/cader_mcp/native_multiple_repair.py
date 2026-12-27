@@ -51,6 +51,39 @@ def _branches(doc, view, candidates, component, fault):
     return plans
 
 
+def _trace_arm(view, handles, port, tips):
+    """Walk a simple orthogonal chain from the verified port to one free tip."""
+    pending = set(handles)
+    if not pending or not pending <= view.lines.keys():
+        raise ValueError("expected straight joint segments")
+    path = [port]
+    trace = []
+    while pending:
+        at = path[-1]
+        choices = [h for h in pending if at in view.wires[h]]
+        if len(choices) != 1:
+            raise ValueError("broken or branching joint arm")
+        handle = choices[0]
+        pending.remove(handle)
+        wire = view.wires[handle]
+        end = wire[1 - wire.index(at)]
+        if (
+            end.z != at.z
+            or (end.x != at.x and end.y != at.y)
+            or end.distance(at) <= view.tol
+            or (trace and (at - path[-2]).dot(end - at) < 0)
+        ):
+            raise ValueError("invalid joint segment")
+        for a, b in zip(path[:-2], path[1:-1], strict=True):
+            if not _separate(a, b, at, end, view.tol):
+                raise ValueError("self-contacting joint arm")
+        path.append(end)
+        trace.append(handle)
+    if tips.intersection(path) != {path[-1]}:
+        raise ValueError("ambiguous joint tip")
+    return trace, path
+
+
 def _joint(doc, view, before, target, anchors, tips, limit, dest):
     """Two isolated leads to one pin, or three isolated leads to a bare marked tee."""
     ports = {name: _point(pt) for name, pt in before["ports"].items()}
@@ -84,22 +117,17 @@ def _joint(doc, view, before, target, anchors, tips, limit, dest):
     plans, arms = [], []
     for anchor in sorted(anchors):
         net = next((n for n in before["networks"] if anchor in n["ports"]), None)
-        if not net or net["ports"] != [anchor] or len(net["wires"]) != 1:
-            raise ValueError("expected one wire per joint arm")
-        handle = net["wires"][0]
-        if handle not in view.lines:
-            raise ValueError("expected straight joint arm")
+        if not net or net["ports"] != [anchor]:
+            raise ValueError("expected one port per joint arm")
+        trace, path = _trace_arm(view, net["wires"], ports[anchor], tips)
+        handle = trace[-1]
         wire = view.wires[handle]
-        ends = tips.intersection(wire)
-        if len(ends) != 1:
-            raise ValueError("ambiguous joint tip")
-        tip = ends.pop()
+        tip = path[-1]
         side = wire.index(tip)
         fixed = wire[1 - side]
         gap = tip.distance(dest)
         if (
-            fixed != ports[anchor]
-            or gap <= view.tol
+            gap <= view.tol
             or fixed.z != tip.z
             or tip.z != dest.z
             or not view._clear(handle, tip, dest, pins[0] if pins else None)
@@ -112,7 +140,7 @@ def _joint(doc, view, before, target, anchors, tips, limit, dest):
             )
         ):
             raise ValueError("obstructed joint arm")
-        _facing_pin(doc, view, before, anchor, fixed, (tip - fixed).normalize())
+        _facing_pin(doc, view, before, anchor, path[0], (path[1] - path[0]).normalize())
         _check_bodies(doc, tip, dest, view.tol)
         arms.append((fixed, tip))
         edit = dict(
@@ -120,7 +148,10 @@ def _joint(doc, view, before, target, anchors, tips, limit, dest):
             expected=list(map(list, wire)),
             endpoint={("start", "end")[side]: list(dest)},
         )
-        plans.append((edit, dict(**evidence, anchor=anchor, gap=gap)))
+        detail = dict(**evidence, anchor=anchor, gap=gap)
+        if len(trace) > 1:
+            detail["arm_handles"] = trace
+        plans.append((edit, detail))
     if target is None and not view.tol < marker.dxf.radius < min(
         detail["gap"] for _, detail in plans
     ):

@@ -219,15 +219,47 @@ export async function checkEndpointRepair(folder: string, summary: unknown, sour
   return {edits};
 }
 
+/** Follow unchanged LINEs from the physical port, in declared traversal order. */
+function checkArmPath(drawing:unknown, trace:string[], port:z.infer<typeof point>,
+    fixed:z.infer<typeof point>, tip:z.infer<typeof point>, tolerance:number) {
+  const model=z.object({entities:z.array(z.object({
+    handle:z.string(),layout:z.string().nullable(),type:z.string(),geometry:z.unknown(),
+  }))}).parse(drawing);
+  const path=[port];
+  for(const handle of trace.slice(0,-1)){
+    const matches=model.entities.filter(e=>e.handle===handle);
+    const line=matches[0];
+    if(matches.length!==1||line?.type!=='LINE'||line.layout!=='Model')throw Error();
+    const {start,end}=z.object({start:point,end:point}).parse(line.geometry);
+    const at=path.at(-1);
+    if(isDeepStrictEqual(at,start))path.push(end);
+    else if(isDeepStrictEqual(at,end))path.push(start);
+    else throw Error();
+  }
+  if(!isDeepStrictEqual(path.at(-1),fixed))throw Error();
+  path.push(tip);
+  for(let i=1;i<path.length;i++){
+    const a=path[i-1]!,b=path[i]!,axis=a[0]===b[0]?1:0;
+    if(a[2]!==b[2] || (axis===0&&a[1]!==b[1]) || Math.abs(a[axis]-b[axis])<=tolerance ||
+       (i>1&&(a[axis]-path[i-2]![axis])*(b[axis]-a[axis])<0))throw Error();
+    for(let j=1;j<i-1;j++){
+      const c=path[j-1]!,d=path[j]!;
+      if([0,1].every(k=>Math.max(Math.min(a[k]!,b[k]!),Math.min(c[k]!,d[k]!))<=
+          Math.min(Math.max(a[k]!,b[k]!),Math.max(c[k]!,d[k]!))+tolerance))throw Error();
+    }
+  }
+}
+
 /** Reconcile every edit with its design partition, original gap and inverse. */
 async function checkMultipleRepair(folder:string, value:unknown, drawing:unknown) {
   const item = z.object({net:z.number().int().nonnegative(),handle:z.string(),anchor:z.string(),
     gap:z.number().positive()});
+  const arm=item.extend({arm_handles:z.array(z.string().regex(/^[0-9a-f]+$/i)).min(2).optional()});
   const resolutions = z.discriminatedUnion('kind',[
     item.extend({kind:z.literal('terminal'),terminal:z.string()}).strict(),
     item.extend({kind:z.literal('branch'),host:z.string()}).strict(),
-    item.extend({kind:z.literal('joint'),terminal:z.string()}).strict(),
-    item.extend({kind:z.literal('junction'),point,marker:z.string().regex(/^[0-9a-f]+$/i)}).strict(),
+    arm.extend({kind:z.literal('joint'),terminal:z.string()}).strict(),
+    arm.extend({kind:z.literal('junction'),point,marker:z.string().regex(/^[0-9a-f]+$/i)}).strict(),
   ]);
   const snapshot = z.object({
     ports:z.record(z.string(),point), reference_handles:z.record(z.string(),z.string()),
@@ -312,10 +344,19 @@ async function checkMultipleRepair(folder:string, value:unknown, drawing:unknown
         const axis=fixed[0]===tip[0]?1:0;
         const length=tip[axis]-fixed[axis],delta=at[axis]-tip[axis];
         const src=before.networks.find(n=>n.wires.includes(arm.handle));
-        if(src?.wires.length!==1 || !isDeepStrictEqual(src.ports,[arm.anchor]) ||
-           !isDeepStrictEqual(before.ports[arm.anchor],fixed) ||
+        const port=before.ports[arm.anchor];
+        if(!src || !port || !isDeepStrictEqual(src.ports,[arm.anchor]) ||
            tip.some((v,j)=>j!==axis&&(v!==fixed[j]||v!==at[j])) ||
            delta*length<=0 || Math.abs(delta)>Math.abs(length)/4)throw Error();
+        const trace=arm.arm_handles;
+        if(trace){
+          const after=simulated.networks.find(n=>n.wires.includes(arm.handle));
+          if(!before.tolerance || trace.at(-1)!==arm.handle || trace.length!==src.wires.length ||
+             new Set(trace).size!==trace.length || !isDeepStrictEqual(new Set(trace),new Set(src.wires)) ||
+             trace.some(h=>!after?.wires.includes(h)||before.networks.some(n=>n!==src&&n.wires.includes(h))) ||
+             trace.slice(0,-1).some(h=>edits.some(e=>e.handle===h)))throw Error();
+          checkArmPath(drawing,trace,port,fixed,tip,before.tolerance);
+        }else if(src.wires.length!==1 || !isDeepStrictEqual(port,fixed))throw Error();
         directions.add(axis+' '+Math.sign(delta));
       }
       if(directions.size!==arms.length)throw Error();

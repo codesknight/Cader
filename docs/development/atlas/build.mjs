@@ -37,7 +37,8 @@ const ignored=s=>skip.has(s)||/^\.env(?:\.|$)|^credentials?\.|\.pem$|\.key$|^id_
 const matchRoot=name=>{
   let m=name.match(/^corpus-p([0-2])-/i);
   if(m)return 'P'+m[1];
-  m=name.match(/^p3(\d*)-/i);
+  // A follow-up batch (e.g. p352b-20261227) belongs to its original stage.
+  m=name.match(/^p3(?:(\d+)[a-z]?)?-/i);
   if(m)return m[1]?'P3.'+m[1]:'P3';
   return /^(sheet-|vector-|font-|engineering-|agent-|chat-|baidu-|ocr-)/.test(name)?'关联运行':'';
 };
