@@ -2052,3 +2052,12 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,309 项）、`uv run --project cader-mcp cader-mcp smoke`、专项 Ruff 和格式检查通过。见本机 `.cader/runs/p358-20261227/qa9/`。
 
 - `node docs/development/atlas/build.mjs --verify` 校验 62 阶段、414 指标，无缺项和警告。离线 Chrome 执行 `check-ui.mjs`、`review-test.mjs`、`pages-test.mjs`、`guarded-test.mjs`、`channels-test.mjs`、`cables-test.mjs`、`bands-test.mjs` 通过，含 248 行新复核页的链接和筛选重置。
+
+### P3.58 续 · 2026-12-28 · #32 · 数字引脚双向核验
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_cores.py cader-mcp/tests/test_terminal_banks.py cader-mcp/tests/test_terminal_project.py cader-mcp/tests/test_terminal_strip.py cader-mcp/tests/test_terminal_channels.py cader-mcp/tests/test_terminal_cable_review.py cader-mcp/tests/test_terminal_single_band.py cader-mcp/tests/test_terminal_numeric.py` 107 项通过。覆盖两种竖线、极性、重复、错号、错页、隐藏末对、行题多义、反查多解、残缺与过期引用。
+- 私有目录内以项目 Python 执行 `align63.py`、`reverse63.py`、`check63.py`、`numeric_gate63.py`、`exchange63.py` 和 `numpage63.py`。两组三图既有字段不变，恢复版复核一致。逐列撤去引脚文字、端子号、正负号、行题、接点或竖线，962 次均停止识别对应排。去掉重复使用的行题后涉及 850 个不同实体。
+- 对第二文件的恢复版读回仅在内存试换 16 处引用，模型标签多重集替换 16 项，图框归属、旧网组、旧引脚边及三图端子路径不变。撤回后实体与诊断一致。另以反号构造内部自洽基线，26 组整排重复均找出预设候选；26 组局部重复及 13 组双排互换均不生成整排替换假设。不能当作新工程盲测或独立故障真值。
+- `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,326 项）、`uv run --project cader-mcp cader-mcp smoke`、专项 Ruff 及格式检查通过。日志在本机 `.cader/runs/p358-20261227/qa10/`。
+
+- `node docs/development/atlas/build.mjs --verify` 校验 62 阶段、414 指标，无缺项或警告。离线 Chrome 校验 `check-ui.mjs`、`review-test.mjs`、`pages-test.mjs`、`guarded-test.mjs`、`channels-test.mjs`、`cables-test.mjs`、`bands-test.mjs`、`numeric-test.mjs` 通过。新表能分筛 96、16、16 处记录并重置到 128 行。

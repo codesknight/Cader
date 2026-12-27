@@ -438,3 +438,11 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 在 `terminal_project.reconstruct(..., expected_model_sheets=N)` 的接线图页内，`single_band.ports` 记录另一类竖排文字、横向连续编号的端子表。验证左侧唯一排号、等距分格、内横线覆盖整排、外横线与竖向格墙一致、证据同页。允许下方空白或单个形如 `R-1-2` 的标注，原始文字保存在 `annotation`。缺尾格、反向编号、与既有排重名均拒绝。
 
 只有一条几何路径经过端子竖线、分组横线、引出线，且电缆号与清册行、布置图标签相符时，才纳入对应的 `cables[].terminals`。不借用相邻端子的引脚或网号。两条近乎重合的分组横线仅在 `single_band.coincident_bars` 保留全部候选路径，不能按句柄大小选线、合并实体或推断电气导通。
+
+### P3.58 续 · 数字引脚的双向复核
+
+`terminal_project.reconstruct(..., expected_model_sheets=N)` 在 `single_band.numeric_review` 中独立列出端子排正向引用和设备页反向证据。只支持单排等距接点圆、下方竖排数字、上方交错两行端子号和正负极性、左右两段以斜杠分隔且仅一段能匹配已知排号的版式。按接点半径核查两段或三段竖线的布局，间断处不补线。保留原句柄、页框和完整返回候选。
+
+- `claims` 中 `reciprocal` 表示唯一正向引用与设备页的排号、端子号对上。`contested_return` 表示有重复引用且当前排号能对上。`strip_conflict` 说明正向所指设备的反号属于其他端子排。其余复核状态包括号码冲突、返回多解、同页、缺列或缺证据。
+- 反查遍历设备页，包括没有正向引用的设备。仅在全排逐列均有竞争引用、每列都唯一反指同一其他设备、引脚号和极性一致且列数完整时，记录整排 `alternatives`。局部重复、双排对调或多解不生成此项。
+- 该报告只说明图内交叉引用的自洽程度。它不改变 `local_nets`、`pin` 或 `core_links`，不输出改图操作。

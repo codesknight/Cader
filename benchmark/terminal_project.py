@@ -119,6 +119,7 @@ def reconstruct(paths, expected, *, expected_model_sheets=None):
         from terminal_channels import channel_context
         from terminal_frame import inspect_model_sheets
         from terminal_grid import single_band_ports
+        from terminal_numeric import numeric_review
 
         layout = inspect_model_sheets(wiring, expected_model_sheets)
         if len(layout["frames"]) != expected_model_sheets or layout["issues"].get(
@@ -127,7 +128,7 @@ def reconstruct(paths, expected, *, expected_model_sheets=None):
             raise ValueError("missing or overlapping wiring frames")
         extra["channel_context"] = channel_context(wiring, report, layout, bundles)
         owners = layout["owners"]
-        words, lines, _ = primitives(wiring)
+        words, lines, circles = primitives(wiring)
         ports = single_band_ports(report, words, lines, owners)
         pages = {p["number"]: p["sheet"] for p in ports}
 
@@ -142,7 +143,17 @@ def reconstruct(paths, expected, *, expected_model_sheets=None):
             wiring, unbound, rows, matches, bar_reviews=reviews
         )
         bundles.extend(t for t in supplemental if on_sheet(t["evidence"]))
-        extra["single_band"] = dict(ports=ports, coincident_bars=[])
+        extra["single_band"] = dict(
+            ports=ports,
+            numeric_review=numeric_review(
+                ports,
+                owners,
+                words,
+                lines,
+                circles,
+                {p["strip"] for p in report["ports"]},
+            ),
+        )
     graph = _graph(rows, matches, bundles, report["nets"])
     if expected_model_sheets is not None:
         tags = {
