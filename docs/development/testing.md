@@ -2149,3 +2149,14 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,535 项）、`uv run --project cader-mcp cader-mcp smoke` 及端子与清册模块 Ruff 检查通过，见 `qa23/`。Python smoke 保留既有 lifespan 注解警告。
 
 - `node docs/development/atlas/build.mjs --verify` 核验 62 阶段、414 指标，缺失与警告均为 0。18 个离线 Chrome 审阅脚本通过。新增 `contact-test.mjs` 验证 98 行、114 个链接、16 个接点开关及筛选，切换后可达电缆的位置从 23 变为 29，可达引脚的位置从 3 变为 7，复位后恢复。
+
+### 2026-12-28 · P3.58 · #32 · 同排微斜端点与真实 CAD
+
+本机证据位于 `.cader/runs/p358-20261227/`。通过 `delta72.py` 复查候选资料，未发现新增或变更。
+
+- 运行 `probe74.py`、`trial74.py`。以原生读回为基准，49 条严格微斜线双向缩短，另有 86 个端点找到同侧可用错端。27 批共 184 项，逐项比对句柄、端点、坐标及分类一致。未作其余 12 个方向的错端实验。见 `trial74-final.log`。
+- 运行 `source74.py freeze`、`run74.ps1`。用 `pnpm live-smoke --engineering <新副本> --authorize-write --edits <绑定计划>` 分别注入和修复，两套共 4 次。脚本依次求解、调用 `oracle74.py` 核对保留逆操作、另存新副本。`audit74.py` 比较原始摘要、只读 DXF、原生回执及未改动实体。两套各 8 个故障复原，其余 24,616 和 15,020 个实体摘要保持不变。模型标签最大坐标差 0。
+- 用 `proof74.ps1`、`pages74.py prepare`、`pages74.ps1`、`pages74.py`、`gate74.py` 核查 `pnpm live-smoke --engineering <工作副本> --authorize-write --proof-window <窗口> --proof-monochrome` 输出。4 份整窗及 20 份图框打印，基准取之前已核实的同源只读打印。受损 A、B 各少 8 条严格接点，整窗 2× 和 4× 分别变化 100/143、80/142 个像素。修复后整窗与 5 个变动图框的两种窗口均零差异。图页引用 336、176 条复原。全模型检查保留框外与图签拒绝，未重新逐页打印其余 52 个图框。`cross74.py` 比较四文件结果，受损时仅同排连通及接点分析发生变化，恢复后除文件摘要外完全一致。
+- 运行 `uv run --project cader-mcp pytest -q` 指定 14 个端子测试文件，修正误接对照后 348 项通过。`pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,567 项）、`uv run --project cader-mcp cader-mcp smoke`、端子与线芯模块 Ruff 检查通过。见 `qa24/`。未运行付费模型或完整 DSH app profile。
+
+- `node docs/development/atlas/build.mjs --verify` 核验 62 阶段、414 指标，缺失和警告均为零。18 个既有离线 Chrome 脚本通过。这些审阅页保留先前基准，未将旧打印计入本轮 CAD 实测。

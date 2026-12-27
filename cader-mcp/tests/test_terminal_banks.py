@@ -417,3 +417,198 @@ def test_bind_complete_print_set_to_frame_windows(api, tmp_path, monkeypatch):
     pair[0][1]["plot"]["window"][0] = 1
     with pytest.raises(ValueError, match="misplaced"):
         gate.assess_print_set(a, b, {h: pair}, 1)
+
+
+def _contact_models(api, reverse):
+    import copy
+    from math import sqrt
+
+    from terminal_observation import links
+
+    ts = api[0]
+    doc = fixture_model()
+    wires = [e for e in doc.modelspace().query("LINE") if e.dxf.start.y == 24]
+    for j, e in enumerate(wires[:2]):
+        e.dxf.end = (15 + 10 * j - sqrt(1 - 0.02**2), 24.02)
+        if reverse:
+            e.dxf.start, e.dxf.end = e.dxf.end, e.dxf.start
+    ports = ts.analyze(doc)["ports"]
+    declared = [v["pair"] for v in links(ports, ts.primitives(doc)[1]) if not v["review"]]
+    assert len(declared) == 8
+    return doc, copy.deepcopy(doc), declared, [v.dxf.handle for v in wires]
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+def test_contact_plan_strict_tilt_and_horizontal_together(api, reverse):
+    from terminal_contact_repair import plan_contact_repair
+
+    doc, damaged, declared, wires = _contact_models(api, reverse)
+    first, second, third = (damaged.entitydb[h] for h in wires[:3])
+    setattr(first.dxf, "start" if reverse else "end", (13.8, 24.02))
+    setattr(second.dxf, "end" if reverse else "start", (6, 24))
+    third.dxf.end = (33.9, 24)
+    previous = api[2].signature(damaged)
+    plan = plan_contact_repair(doc, damaged, declared[::-1])
+    assert previous == api[2].signature(damaged)
+    assert plan["status"] == "simulated" and not plan["remove"]
+    assert not plan["write_authorized"] and not plan["signoff_verified"]
+    assert {m["current"]: m["fault"] for m in plan["matches"]} == {
+        wires[0]: "open",
+        wires[1]: "wrong_terminal",
+        wires[2]: "open",
+    }
+    for cmd in plan["edits"]:
+        field, point = next(iter(cmd["endpoint"].items()))
+        assert point == list(getattr(doc.entitydb[cmd["handle"]].dxf, field))
+
+
+def test_changed_line_handle_is_local_only(api):
+    from terminal_contact_repair import plan_contact_repair
+
+    doc, damaged, declared, wires = _contact_models(api, False)
+    m = damaged.modelspace()
+    m.delete_entity(damaged.entitydb[wires[0]])
+    current = m.add_line((6.2, 24), doc.entitydb[wires[0]].dxf.end)
+    plan = plan_contact_repair(doc, damaged, declared)
+    assert plan["edits"][0]["handle"] == current.dxf.handle != wires[0]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "missing",
+        "duplicate",
+        "unknown",
+        "invalid",
+        "empty",
+        "reflexive",
+        "penetration",
+        "both",
+        "no_anchor",
+        "off_rim",
+        "wrong_strip",
+        "changed_text",
+        "extra",
+        "locked",
+        "xdata",
+        "reactor",
+        "extension",
+        "thickness",
+        "unchanged",
+        "old_review",
+        "layer",
+        "color",
+    ],
+)
+def test_contact_plan_rejects_uncertain_or_protected_changes(api, case):
+    from terminal_contact_repair import plan_contact_repair
+
+    doc, damaged, declared, wires = _contact_models(api, False)
+    e = damaged.entitydb[wires[0]]
+    e.dxf.start = (6.2, 24)
+    if case == "missing":
+        declared.pop()
+    elif case == "duplicate":
+        declared.append(declared[0][::-1])
+    elif case == "unknown":
+        declared[0] = (("X1", "1"), ("X9", "2"))
+    elif case == "invalid":
+        declared[0] = "12"
+    elif case == "empty":
+        declared = []
+    elif case == "reflexive":
+        declared[0] = (("X1", "1"), ("X1", "1"))
+    elif case == "penetration":
+        e.dxf.start = (5.9, 24)
+    elif case == "both":
+        e.dxf.end = (13.9, 24.02)
+    elif case == "no_anchor":
+        e.dxf.end = e.dxf.end + (1e-7, 0, 0)
+    elif case == "off_rim":
+        e.dxf.start = (7, 24)
+    elif case == "wrong_strip":
+        e.dxf.start = (94, 24)
+    elif case == "changed_text":
+        damaged.modelspace().add_text("extra")
+    elif case == "extra":
+        damaged.modelspace().add_line((36, 24), (44, 24))
+    elif case == "locked":
+        damaged.layers.get("0").lock()
+    elif case == "xdata":
+        e.set_xdata("TEST", [(1000, "data")])
+    elif case == "reactor":
+        e.set_reactors([wires[2]])
+    elif case == "extension":
+        e.new_extension_dict()
+    elif case == "thickness":
+        e.dxf.thickness = 1
+    elif case == "unchanged":
+        e.dxf.start = (6, 24)
+    elif case == "old_review":
+        doc.entitydb[wires[0]].dxf.start = (5.9, 24)
+        declared.pop(0)
+    elif case == "layer":
+        damaged.layers.add("OTHER")
+        e.dxf.layer = "OTHER"
+    else:
+        e.dxf.color = 5
+    with pytest.raises(ValueError):
+        plan_contact_repair(doc, damaged, declared)
+
+
+@pytest.mark.parametrize("case", ["open", "wrong", "changed_review", "protected", "equal"])
+def test_same_strip_contacts_veto_horizontal_false_match(api, case):
+    from math import sqrt
+
+    ts, _, _, gate = api
+    doc, damaged, _, wires = _contact_models(api, False)
+    line = damaged.entitydb[wires[0]]
+    if case == "open":
+        line.dxf.start = (6.2, 24)
+    elif case == "wrong":
+        line.dxf.end = (25 - sqrt(1 - 0.02**2), 24.02)
+    elif case == "changed_review":
+        doc.entitydb[wires[0]].dxf.start = (5.9, 24)
+        line.dxf.start = (6.2, 24)
+    elif case == "protected":
+        line.new_extension_dict()
+    declared = [hit["pair"] for hit in ts.analyze(doc)["hits"] if hit["exact"]]
+    a, b = (ts.analyze(d, declared) for d in (doc, damaged))
+    assert a["diagnosis"]["status"] == b["diagnosis"]["status"] == "declared_pairs_match"
+    assert a["nets"] == b["nets"]
+    report = gate.compare_contacts(doc, damaged, a, b)
+    assert report["match"] == (case in {"equal", "protected"})
+    assert report["missing"] == int(case in {"open", "wrong"})
+    assert report["protected"] == int(case == "protected")
+    if case == "changed_review":
+        assert report["review"] == [1, 1] and not report["review_unchanged"]
+
+
+def test_reference_locked_even_if_copy_unlocked(api):
+    from terminal_contact_repair import plan_contact_repair
+
+    doc, damaged, declared, wires = _contact_models(api, False)
+    doc.layers.get("0").lock()
+    damaged.entitydb[wires[1]].dxf.start = (16.2, 24)
+    with pytest.raises(ValueError, match="protected"):
+        plan_contact_repair(doc, damaged, declared)
+
+
+def test_contact_edits_reject_ninth_change_and_unresolved_destination(api):
+    from terminal_contact_repair import contact_edits
+
+    ports = [
+        dict(strip="X", terminal=str(i), issues=[], marker=dict(x=i * 10, y=0, r=1, handle=f"m{i}"))
+        for i in range(11)
+    ]
+    pairs = [(("X", str(i)), ("X", str(i + 1))) for i in range(9)]
+    lines = [(10 * i + 1, 0, 10 * i + 9, 0, f"h{i}", "0") for i in range(9)]
+    changed = [(x + 0.2, *rest) for x, *rest in lines]
+    with pytest.raises(ValueError, match="outside strict"):
+        contact_edits(ports, lines, changed, pairs)
+    edits, _ = contact_edits(ports, lines, changed[:8] + lines[8:], pairs)
+    assert len(edits) == 8
+    ports[-1]["issues"] = ["conflicting_reference"]
+    wrong = lines[:-1] + [(81, 0, 99, 0, "replacement", "0")]
+    with pytest.raises(ValueError, match="unresolved"):
+        contact_edits(ports, lines, wrong, pairs)

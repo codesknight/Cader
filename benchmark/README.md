@@ -519,3 +519,11 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 - `pivotal` 列出在至少一种假设下能改变目标集合的接点。`minimum_exclusions` 给出最少核对集合，只有独立确认其中某一整组接点均不导通，才能排除本模型的所有新增目标。没有额外目标时两项均为空。
 - `joint_checks` 按局部连通分量合并电缆与引脚的核对需求。端子编号为结果数组的零起始下标。若有位置无法完整枚举，不输出联合核对结论。
 - 可达关系不代表本端子存在直接引线。假设不写入图纸、不修改既有网络、不确认芯号或导通。
+
+### 同排微斜接点的副本模拟与验收
+
+`terminal_contact_repair.plan_contact_repair(reference, damaged, declared)` 接收两份同源的只读 DXF 模型和完整同排端子对列表。端子对的每端为 `[端子排, 端子号]`。列表必须精确覆盖基准中 `terminal_observation.links` 识别的全部严格接点，包括水平和微斜连线。它与只声明水平短接线的 `terminal_copy.plan_model_repair` 分开使用。
+
+- 限制为 1 至 8 条原有平面 LINE，每条仅一端移动。允许缩短脱离圆周，或一端落在同排另一个可识别的端子圆周上。固定锚点、实体图层和保留端的实际坐标必须一致。按端子与几何寻找唯一的一一对应，不根据线句柄或编辑顺序选解。
+- 两侧目标都需可编辑。基准待核线、穿入圆内、额外短接、重复、双端移动和不唯一对应均不放行。模拟后逐项比较端子、显式引脚、水平网络、同排接点以及模型空间实体标签。结果本身不执行 CAD 写入，不证明清单已签认。
+- `terminal_acceptance.assess` 的 `same_strip_contacts` 报告两版严格边和待核边数量，检查严格端子对、待核原因及是否存在有限交点。任一变化会使 `topology` 为假。严格边中受保护的图元会使 `editable_jumpers` 为假。相同待核项仍须单独复查，保持原网表的声明范围。

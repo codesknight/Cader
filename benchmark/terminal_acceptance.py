@@ -138,6 +138,41 @@ def _editable(doc, report):
     )
 
 
+def compare_contacts(left, right, a, b):
+    """Compare observed same-strip links, including tilted and disputed edges.
+
+    No contact is promoted into the declared horizontal jumper network. The
+    check can veto a match even when that network alone looks unchanged.
+    """
+    from terminal_contact_repair import editable_line
+    from terminal_observation import links
+    from terminal_strip import primitives
+
+    def collect(doc, report):
+        hits = links(report["ports"], primitives(doc)[1])
+        strict = Counter(h["pair"] for h in hits if not h["review"])
+        review = Counter(
+            (h["pair"], h["review"], bool(h["intersections"]))
+            for h in hits
+            if h["review"]
+        )
+        return hits, strict, review
+
+    _, expected, pending = collect(left, a)
+    hits, observed, review = collect(right, b)
+    return dict(
+        strict=[expected.total(), observed.total()],
+        review=[pending.total(), review.total()],
+        missing=(expected - observed).total(),
+        unexpected=(observed - expected).total(),
+        review_unchanged=pending == review,
+        match=expected == observed and pending == review,
+        protected=sum(
+            not editable_line(right, h["line"]) for h in hits if not h["review"]
+        ),
+    )
+
+
 def assess(
     before,
     after,
@@ -165,8 +200,11 @@ def assess(
         expected = _links(left, a, sheet_map)
         current = _links(right, b, sheet_map)
         pages = bool(expected) and page_links(expected, current)["status"] == "match"
-    topology = a["nets"] == b["nets"] and all(
-        v["diagnosis"]["status"] == "declared_pairs_match" for v in [a, b]
+    contacts = compare_contacts(left, right, a, b)
+    topology = (
+        contacts["match"]
+        and a["nets"] == b["nets"]
+        and all(v["diagnosis"]["status"] == "declared_pairs_match" for v in [a, b])
     )
     geometry, drift = _geometry(left, right)
     try:
@@ -174,7 +212,7 @@ def assess(
         native = True
     except ValueError:
         native = False
-    editable = _editable(right, b)
+    editable = _editable(right, b) and contacts["protected"] == 0
     model_sheets = None
     if expected_model_sheets is not None:
         from terminal_exterior import compare_exterior
@@ -227,6 +265,7 @@ def assess(
     return dict(
         scope="declared jumpers and model-space proof",
         topology=topology,
+        same_strip_contacts=contacts,
         model_geometry=geometry,
         maximum_coordinate_delta=drift,
         native_comparison=native,
