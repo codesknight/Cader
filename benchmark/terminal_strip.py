@@ -191,6 +191,7 @@ def cells(labels, lines, circles):
                 heading=heading,
                 number=n[3],
                 bounds=[a, floor, b, top],
+                cap=walls[0][2],
                 issues=[],
                 reference_handles=[p[3] for p in refs],
             )
@@ -317,15 +318,106 @@ def correspondence(rows, wiring, layout):
     return matches
 
 
+def bundle_evidence(doc, ports, rows, matches):
+    """Trace visible stem → horizontal grouping bar → cable leader.
+
+    A grouping bar describes a bundle. It must never electrically union the
+    terminals under the bar or imply a particular conductor ordering.
+    """
+    labels, lines, _ = primitives(doc)
+    bars, leaders = [], []
+    for e in doc.modelspace().query("LWPOLYLINE"):
+        if (
+            len(e) != 2
+            or e.closed
+            or e.dxf.invisible
+            or e.dxf.elevation != 0
+            or tuple(e.dxf.extrusion) != (0, 0, 1)
+            or e.dxf.layer not in doc.layers
+        ):
+            continue
+        layer = doc.layers.get(e.dxf.layer)
+        if layer.is_off() or layer.is_frozen():
+            continue
+        (x, y, a), (u, v, b) = e.get_points("xyb")
+        if a or b:
+            continue
+        if abs(y - v) < 1e-6 and x != u:
+            bars.append((min(x, u), max(x, u), y, e.dxf.handle))
+        if abs(x - u) < 1e-6 and y != v:
+            leaders.append((x, min(y, v), max(y, v), e.dxf.handle))
+    counts = Counter(norm(c) for row in rows for c in row["fields"]["code"])
+    register = {
+        norm(r["values"]["code"]): r["handles"] for r in rows if not r["issues"]
+    }
+    cross = {m["code"]: m for m in matches}
+    results = []
+    for port in ports:
+        if port["issues"] != ["unlabelled"]:
+            continue
+        left, _, right, _ = port["bounds"]
+        pitch = right - left
+        top = port["cap"]
+        eps = pitch * 0.001
+        stems = [
+            (x, max(y, v), h)
+            for x, y, u, v, h, _ in lines
+            if left < x < right
+            and abs(x - u) < 1e-6
+            and abs(min(y, v) - top) < eps
+            and 0.4 * pitch < abs(y - v) < 1.3 * pitch
+        ]
+        if len(stems) != 1:
+            continue
+        x, y, stem = stems[0]
+        group = [
+            bar
+            for bar in bars
+            if bar[0] - eps <= x <= bar[1] + eps and abs(bar[2] - y) < eps
+        ]
+        if len(group) != 1:
+            continue
+        a, b, level, bar = group[0]
+        branches = [
+            r
+            for r in leaders
+            if a < r[0] < b and abs(r[1] - level) < eps and r[2] - level > 3 * pitch
+        ]
+        if len(branches) != 1:
+            continue
+        center, y, _, leader = branches[0]
+        fields = [
+            (s, h)
+            for u, v, s, h, rot, size in labels
+            if rot == 90 and 0.3 * size < center - u < size and 0 < v - y < 3 * size
+        ]
+        if len(fields) != 1:
+            continue
+        code, label = fields[0]
+        item = dict(
+            local=[port["strip"], port["terminal"]],
+            code=code,
+            evidence=[port["number"], stem, bar, leader, label],
+            level="drawing_only",
+        )
+        if counts[code] == 1 and code in register:
+            item.update(schedule=register[code], level="schedule")
+            if code in cross and cross[code]["wiring"][0] == label:
+                item.update(layout=cross[code]["layout"], level="cross_drawing")
+        results.append(item)
+    return results
+
+
 def analyze(doc, declarations=None):
-    from terminal_jumper import contacts, diagnose, networks
+    from terminal_jumper import contacts, networks
+    from terminal_mixed import mixed
 
     result = reconstruct(doc)
     _, lines, circles = primitives(doc)
     hits = contacts(result["ports"], lines)
     result.update(hits=hits, nets=networks(result, hits))
     if declarations is not None:
-        result["diagnosis"] = diagnose(result, lines, circles, declarations)
+        result["diagnosis"] = mixed(result, lines, circles, declarations)
     return result
 
 
@@ -356,6 +448,9 @@ def main(source, report, *, layout=None, schedule=None, pairs=None):
             layout_sha256=files[layout],
             schedule_sha256=files[schedule],
             matches=correspondence(rows, primitives(doc)[0], primitives(other)[0]),
+        )
+        result["bundle_candidates"] = bundle_evidence(
+            doc, result["ports"], rows, result["matches"]
         )
     for path, digest in files.items():
         if digest != hashlib.sha256(path.read_bytes()).hexdigest():

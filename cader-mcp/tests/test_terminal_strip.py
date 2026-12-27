@@ -124,3 +124,91 @@ def test_schedule_duplicates_and_opposite_label(tools):
         rows + [dict(fields=dict(code=["C01"]), issues=["conflict"])], wiring, plan
     )
     assert ts.correspondence(rows, wiring, plan[:1])[0]["level"] == "description_candidate"
+
+
+def test_bundle_trace_is_not_an_electrical_union(tools):
+    ts, _ = tools
+    doc = drawing()
+    m = doc.modelspace()
+    m.add_line((17, 56), (17, 61))
+    m.add_line((24, 56), (24, 61))
+    m.add_lwpolyline([(17, 61), (24, 61)])
+    m.add_lwpolyline([(20.5, 61), (20.5, 95)])
+    text = m.add_text("C1", dxfattribs={"insert": (18.6, 64), "height": 3, "rotation": 90})
+    rows = [dict(values=dict(code="C1"), fields=dict(code=["C1"]), issues=[], handles=["T"])]
+    matches = [dict(code="C1", wiring=[text.dxf.handle], layout=["L"])]
+    ports = ts.reconstruct(doc)["ports"]
+    result = ts.bundle_evidence(doc, ports, rows, matches)
+    assert [x["local"][1] for x in result] == ["3", "4"]
+    assert all(x["level"] == "cross_drawing" for x in result)
+    assert len(ts.analyze(doc)["nets"][0]) == 5
+    assert all(
+        x["level"] == "drawing_only" for x in ts.bundle_evidence(doc, ports, rows * 2, matches)
+    )
+    m.add_lwpolyline([(20.5, 61), (20.5, 95)])
+    assert not ts.bundle_evidence(doc, ports, rows, matches)
+
+
+def test_ambiguous_edges_require_complete_lineage(tools):
+    _, j = tools
+    from terminal_mixed import explain
+
+    a, b, c, d, e = [("X", str(v)) for v in range(5)]
+    lost = j.pair(a, b)
+    extra = [j.pair(a, c), j.pair(a, d)]
+    steady = j.pair(d, e)
+    hits = [
+        dict(handle=k, pair=edge, exact=True)
+        for k, edge in zip("ABC", [*extra, steady], strict=True)
+    ]
+    state = dict(
+        open_candidates=[],
+        missing=[lost],
+        unexpected=extra,
+        miswire_candidates=[(lost, item) for item in extra],
+    )
+    ref = [lost, steady]
+    assert len(explain(state, hits, ref)) == 2
+    assert explain(state, hits, ref, {"A": lost, "C": steady}) == [[(lost, extra[0])]]
+    assert not explain(state, hits, ref, {"A": lost})
+    assert not explain(state, hits, ref, {"A": steady, "C": lost})
+
+
+def test_mixed_short_miswire_and_open_with_no_location_hints(tools):
+    _, j = tools
+    from terminal_mixed import mixed
+
+    points = [("X", str(i)) for i in range(6)]
+    ports = [
+        dict(strip=k, terminal=v, issues=[], marker=dict(x=i * 10, y=0, r=1, handle=f"C{i}"))
+        for i, (k, v) in enumerate(points)
+    ]
+    circles = [(i * 10, 0, 1, f"C{i}") for i in range(6)]
+    ref = [(points[i], points[i + 1]) for i in (0, 1, 2, 4)]
+    lines = [
+        (1, 0, 29, 0, "A", "L"),
+        (11.2, 0, 19, 0, "B", "L"),
+        (49, 0, 21, 0, "C", "L"),
+        (41, 0, 49, 0, "D", "L"),
+    ]
+    state = mixed(dict(ports=ports), lines, circles, ref)
+    assert len(state["bridges"]) == 1 and len(state["missing"]) == 3
+    assert len(state["explanations"]) == 1 and not state["write_authorized"]
+    proposed = {v["handle"]: v["endpoint"] for v in state["edits"]}
+    assert proposed == {
+        "A": {"end": [9, 0, 0]},
+        "B": {"start": [11, 0, 0]},
+        "C": {"start": [29, 0, 0]},
+    }
+    blocked = lines + [(11.1, -2, 11.1, 2, "obstruction", "L")]
+    assert not mixed(dict(ports=ports), blocked, circles, ref)["edits"]
+    assert not mixed(dict(ports=ports), lines + [(1, 0, 39, 0, "added", "L")], circles, ref)[
+        "edits"
+    ]
+
+    branch = lines + [(14, 0, 14, 5, "branch", "L")]
+    assert not mixed(dict(ports=ports), branch, circles, ref)["edits"]
+    overlap = lines + [(13, 0, 14, 0, "overlap", "L")]
+    assert mixed(dict(ports=ports), overlap, circles, ref)["collinear_review"] == ["overlap"]
+    prior = dict(pairs=ref, isolated=[], inventory={"A": ref[0]})
+    assert not mixed(dict(ports=ports), lines, circles, prior)["edits"]

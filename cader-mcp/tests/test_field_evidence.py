@@ -76,3 +76,38 @@ def test_bidirectional_coverage(intake):
 def test_reject_stale_duplicate_or_uncertain_terminal(intake, entry):
     with pytest.raises(ValueError):
         intake[1]("project1,D1,A,01,KM1,1,connected,N1\n" + entry)
+
+
+@pytest.mark.parametrize(
+    "fault", ["ok", "short", "missing", "unconnected", "duplicate", "scope", "loop"]
+)
+def test_point_to_point_cores_do_not_grant_signoff(intake, fault):
+    api, _, put = intake
+    scope = ["project1", "D1", "A", "01"]
+    prefix = ",".join(scope) + ","
+
+    def csv(name, header, rows):
+        return put(name, ",".join(header) + "\n" + "".join(prefix + row + "\n" for row in rows))
+
+    end = {"short": "connected,Y", "unconnected": "unconnected,"}.get(fault, "connected,X")
+    devices = csv("d.csv", api.DEVICE, ["U,1,relay", "U,2,relay"])
+    nets = csv("n.csv", api.NETWORK, ["U,1,connected,X", "U,2," + end])
+    target = {"missing": "3", "loop": "1"}.get(fault, "2")
+    wire = "W,1,U,1,U," + target
+    cores = csv("c.csv", api.CORES, [wire] + (["W,１,U,1,U,2"] if fault == "duplicate" else []))
+    if fault == "scope":
+        cores = put("old.csv", cores[0].read_text().replace(",A,", ",B,"))
+
+    def run():
+        return api.assess(
+            put("source.dwg", "AC1032x"), scope=scope, devices=devices, network=nets, cores=cores
+        )
+
+    if fault != "ok":
+        with pytest.raises(ValueError):
+            run()
+        return
+    result = run()
+    assert result["core_endpoints"] == 2 and result["connected_without_core"] == 0
+    assert not result["signoff_verified"] and not result["write_authorized"]
+    assert "relay" not in json.dumps(result)

@@ -1965,3 +1965,11 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - 本机 `.cader/runs/p354-20261227/` 下用项目 Python 执行 `extract.py`、`freeze.py`、`report.py`，分别从原生读回快照提取、冻结和核对。执行 `uncertain.py` 与 `declared.py` 对比同一批 291 组局部注入，前者不设未知点分组，后者增加构造的隔离声明。输入不包含逆操作。两轮均未放行编辑。
 - `damage.py` 生成受控试验。实机以 `pnpm live-smoke --engineering <输入副本> --authorize-write --edits <绑定计划>` 分别注入、纠错和回滚。B 注入未得到成功回执，`audit.py damaged98` 与 `check_reopen.py` 单独对账，未重放。A 注入成功。各轮先 `solve.py`，再 `score54.py`。最终 `verify54.py` 检查源文件摘要、两图端子关系与非目标实体、回滚摘要和原有偏差，结果见 `verified.json`。
 - 初次 Ruff 报测试导入分组，修复后 `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 及 benchmark Ruff 均通过。`pnpm test` 首轮 2,429/2,430，D 盘空间不足导致 256 MiB 加一字节的截断测试 ENOSPC。改用系统临时目录后 2,430/2,430。保留上限和断言。`pnpm typecheck`、`pnpm smoke`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,216 项）、`uv run --project cader-mcp cader-mcp smoke` 通过。未运行完整 DSH app profile 或付费模型。
+
+## 2026-12-27 · P3.55 · [#32](https://github.com/codesknight/Cader/issues/32)
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_field_evidence.py cader-mcp/tests/test_terminal_strip.py` 24 项通过。重叠保护初版将同批待修缺口线列入额外复核，补充已登记缺口集合后通过。含跨网、版本冲突、重复芯线、分支阻断、多解和不完整清单。
+- 本机 `.cader/runs/p355-20261227/` 的 `lock.py` 在读取模型前按来源和 SHA256 冻结。用 `pnpm live-smoke --engineering <副本> --authorize-write` 和 `score.py` 首测。3/3 复开，原端子模板 0/3。附件 `sign.py`、`fast.py` 与 `tracecheck.py` 比较输出一致，86/87 可读。执行 `bundles.py` 核对引线证据及旧网络不变，`revision.py` 对照 291 组及 86 组完整和删项清单。
+- `buildmix.py` 冻结两组原图端子对并建立受控故障。每图三次 `pnpm live-smoke --engineering <副本> --authorize-write --edits <绑定计划>`。先用 `solve55.py` 或 `solve55A.py` 求解，再用对应 `check55` 脚本比对保留逆操作。执行 `verify.py`、`verifyA.py` 检查三版原生摘要及非目标实体。最终 `final.py` 重算端点与真实写入计划逐句柄完全吻合。首轮磁盘不足，使用 NTFS 无损压缩 P3.54 和 P3.55 隔离运行目录，未删除图纸。
+
+- 本地回归通过。执行 `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,226 项）、`uv run --project cader-mcp cader-mcp smoke` 和 benchmark Ruff。执行 `node docs/development/atlas/build.mjs --verify`，59 个阶段、390 项指标、缺失和警告均为 0，本机页面 36 项通过。未调用付费模型，未验完整 DSH app。

@@ -15,6 +15,14 @@ from pathlib import Path
 SCOPE = ["project", "drawing", "revision", "sheet"]
 DEVICE = SCOPE + ["device", "terminal", "kind"]
 NETWORK = SCOPE + ["device", "terminal", "state", "net"]
+CORES = SCOPE + [
+    "cable",
+    "core",
+    "from_device",
+    "from_terminal",
+    "to_device",
+    "to_terminal",
+]
 
 
 def read_frozen(path, expected, drawing=False):
@@ -54,10 +62,10 @@ def table(raw, header, scope):
                 or value.strip() != value
             ):
                 raise ValueError(f"invalid field at record {number}")
-            if key in {"device", "terminal", "net"}:
+            if key in {"device", "terminal", "net", "cable", "core"}:
                 alias = (
                     key,
-                    row[4] if key == "terminal" else "",
+                    row[4] if key in ("terminal", "core") else "",
                     unicodedata.normalize("NFKC", value).casefold(),
                 )
                 if names.setdefault(alias, value) != value:
@@ -71,7 +79,7 @@ def table(raw, header, scope):
                 state == "connected"
             ):
                 raise ValueError(f"invalid terminal state at record {number}")
-        elif kinds.setdefault(row[4], row[6]) != row[6]:
+        elif header == DEVICE and kinds.setdefault(row[4], row[6]) != row[6]:
             raise ValueError(f"inconsistent device type at record {number}")
         records[endpoint] = row[6:]
     if not records:
@@ -79,7 +87,30 @@ def table(raw, header, scope):
     return records
 
 
-def assess(drawing, *, scope=None, devices=None, network=None):
+def check_cores(cores, devices, network):
+    """Validate point-to-point conductors without assuming every net uses a cable."""
+    covered = set()
+    for index, (a, b, c, d) in enumerate(cores.values(), 2):
+        start, end = (a, b), (c, d)
+        if start == end or any(
+            p not in devices or p not in network for p in (start, end)
+        ):
+            raise ValueError(f"unknown or repeated core endpoint at record {index}")
+        if network[start][0] != "connected" or network[start] != network[end]:
+            raise ValueError(f"core and network disagree at record {index}")
+        covered.update((start, end))
+    return dict(
+        cables=len({k for k, _ in cores}),
+        cores=len(cores),
+        core_endpoints=len(covered),
+        connected_without_core=sum(
+            state == "connected" and key not in covered
+            for key, (state, _) in network.items()
+        ),
+    )
+
+
+def assess(drawing, *, scope=None, devices=None, network=None, cores=None):
     read_frozen(*drawing, drawing=True)
     report = {
         "drawing_sha256": drawing[1],
@@ -103,6 +134,15 @@ def assess(drawing, *, scope=None, devices=None, network=None):
         report[role + "_sha256"] = evidence[1]
         if "scope" not in report["missing"]:
             tables[role] = table(data, header, scope)
+    if cores is not None:
+        raw = read_frozen(*cores)
+        report["cores_sha256"] = cores[1]
+        if not report["missing"]:
+            report.update(
+                check_cores(
+                    table(raw, CORES, scope), tables["devices"], tables["network"]
+                )
+            )
     if not report["missing"]:
         inventory = tables["devices"].keys()
         terminals = tables["network"].keys()
@@ -124,7 +164,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--scope", nargs=4, metavar=tuple(SCOPE))
-    for option in ("drawing", "devices", "network"):
+    for option in ("drawing", "devices", "network", "cores"):
         parser.add_argument(
             "--" + option,
             nargs=2,
@@ -141,6 +181,7 @@ if __name__ == "__main__":
         scope=args.scope,
         devices=evidence(args.devices),
         network=evidence(args.network),
+        cores=evidence(args.cores),
     )
     with args.output.open("x", encoding="utf8") as out:
         json.dump(result, out, indent=2)

@@ -351,3 +351,21 @@ uv run --project cader-mcp python benchmark/terminal_strip.py $damagedDxf $diagn
 - 声明格式示例为 `{"pairs":[[["X1","1"],["X1","2"]]],"isolated":[["X1","3"]]}`。也可只给 pairs 数组。isolated 表示明确独立的端子，不能由空白自动生成。诊断分别列出缺边、额外边、跨已声明组的边、单端间隙和保向误接候选。误接边也可能跨组。多解原样保留。
 - 仅为最多八处同排、单端偏离且另一端已锚定的唯一缺边生成候选。需有同层已闭合线作参照，延长量至多半径的一半且小于线长四分之一，复算恢复声明关系。只检查可见平面 LINE 和 CIRCLE 的局部干涉。声明外已有偏差保留在 review。分析结果没有写入权限，不能替代独立签认或通用整图碰撞检查。
 - 匿名复验用 `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_strip.py cader-mcp/tests/test_native_dwg_edit.py`。受控注入与评分须分开，先冻结端子对，求解后再与保留的逆操作核对。
+
+## P3.55 · 线芯表、端子归属与混合故障
+
+在原有 `field_evidence.py` 命令后追加 `--cores <CSV> <SHA256>`，同时提供 scope、drawing、devices 和 network。线芯表限定为同一范围内两端均明确的点对点连接，UTF-8 表头如下。
+
+```csv
+project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to_terminal
+```
+
+每个电缆编号和芯号组合只能出现一次。两端必须不同、在设备表及网表中均存在、处于 connected 状态且属于同一网。拒绝重复芯号、跨版、空接和跨网。connected_without_core 统计没有线芯记录的已接端点，包括可能只在柜内跳接的端点。coverage_complete 仅指设备表和网表端点集合一致。字节摘要、覆盖和行间一致性不能证明签认、来源独立或现场接线正确。默认不签认、不开写。
+
+沿用上节 `terminal_strip.py` 的参数。传入 schedule、layout 时，bundle_candidates 在无引脚引用的端子上查找从表格顶边到横向分组线、纵向引线和唯一电缆文字的连续证据。只处理平面直线和两点无弧的可见轻量多段线。等级为 drawing_only、schedule 或 cross_drawing。保留线和标签句柄。分组线不合并端子网络，不推断芯号。
+
+传入 pairs 时，`terminal_mixed.py` 对缺边和新增边建立保向单端移动候选。最多八处，搜索到第二种完整分配即可判多解。可在包含 pairs、isolated 的声明中额外提供 inventory，对象键为上一版所有声明短接线的句柄，值为相应的端子对。只在已核实同源、句柄未重编的连续版本使用。缺项或冲突拒绝。若缺少连续版本依据，应省略 inventory。
+
+混合编辑仅允许将越过目标的线端收短，再按原有规则延长小缺口。遇到未匹配的新增线、分支端点、覆盖不足或多解，整批停写。保留原有同层完全重叠片段，在 collinear_review 中标明。候选输出仍需独立检查，未提供删除新增短接线、自动获取签认或通用碰撞检查能力。
+
+匿名复验可运行 `uv run --project cader-mcp pytest -q cader-mcp/tests/test_field_evidence.py cader-mcp/tests/test_terminal_strip.py`。
