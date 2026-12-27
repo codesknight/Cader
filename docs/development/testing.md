@@ -2078,3 +2078,12 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 
 - `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,356 项）、`uv run --project cader-mcp cader-mcp smoke` 及专项 Ruff 和格式检查通过。最终全量记录在本机 `.cader/runs/p358-20261227/qa13/`。
 - `node docs/development/atlas/build.mjs --verify` 校验 62 阶段、414 指标，无缺项和警告。离线 Chrome 执行 `check-ui.mjs`、`review-test.mjs`、`pages-test.mjs`、`guarded-test.mjs`、`channels-test.mjs`、`cables-test.mjs`、`bands-test.mjs`、`numeric-test.mjs`、`exterior-test.mjs` 和 `intervals-test.mjs` 通过。新增表可分筛 491、10、3、8 段和 4、2 处排末情况，重置后 512 行。
+
+### 2026-12-28 · P3.58 · #32 · 图签与编号系列
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_{cores,banks,project,strip,channels,cable_review,single_band,numeric,exterior,titles}.py`（按文件名展开）153 项通过。覆盖不同尺度、分字标题、混组、重号、隐藏、转角、表线受损、同句柄换内容和多页覆盖。
+- 本机 `.cader/runs/p358-20261227/` 的 `real66.py` 重新带入原图与恢复版，旧三图输出去除新增项后保持一致。四次联合检查图签均未改变。故障版分别有 88/124、48/80 个差异像素，恢复版两档均为零。整图未放行。`mix66.py` 逐个替换三个角色，两方向 6 次均拒绝混组。对 28 个图签逐项隐藏图号、项目、图名和 6 条表线，252 次均拒绝对应图签，撤回后结果一致。
+- `receipts66.py`、`dup66.py` 和 `equipment66.py` 先查来源再比对内容。4 个输入在原收录目录没有回执，经指纹定位至此前盲测目录，未重复运行 CAD。`catalog66.py`、`checkcat66.py` 与 `report66.py` 用于本机目录试查。初查缺少私有脚本导入，修正路径和导入次序后复跑。未计作通用目录解析或独立签认。
+- `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,372 项）、`uv run --project cader-mcp cader-mcp smoke` 及专项 Ruff 和格式检查通过。记录在本机 `.cader/runs/p358-20261227/qa14/`。
+
+- `node docs/development/atlas/build.mjs --verify` 核验 62 阶段、414 指标，缺项与警告均为零。离线 Chrome 的 `check-ui.mjs`、`review-test.mjs`、`pages-test.mjs`、`guarded-test.mjs`、`channels-test.mjs`、`cables-test.mjs`、`bands-test.mjs`、`numeric-test.mjs`、`exterior-test.mjs`、`intervals-test.mjs` 和 `titles-test.mjs` 通过。新表复核 18 个图页链接，筛选重置 28 行。

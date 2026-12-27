@@ -120,12 +120,14 @@ def reconstruct(paths, expected, *, expected_model_sheets=None):
         from terminal_frame import inspect_model_sheets
         from terminal_grid import single_band_ports
         from terminal_numeric import numeric_review
+        from terminal_titles import project_titles
 
         layout = inspect_model_sheets(wiring, expected_model_sheets)
         if len(layout["frames"]) != expected_model_sheets or layout["issues"].get(
             "overlap"
         ):
             raise ValueError("missing or overlapping wiring frames")
+        extra["title_review"] = project_titles(docs, layout)
         extra["channel_context"] = channel_context(wiring, report, layout, bundles)
         owners = layout["owners"]
         words, lines, circles = primitives(wiring)

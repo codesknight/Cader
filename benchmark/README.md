@@ -458,3 +458,9 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 - 启用 `expected_model_sheets` 后，`channel_context.intervals` 在整排编号清点通过的基础上复核另一种竖排序号。上下排须等长，允许上排向左错开至约半个节距，序号须按上、下交错连续。两排末列都没有对应的竖排序号和水平反号，不能拿来补缺。引脚引用须从端子排首位开始，按下排再上排遍历。
 - 每条显式引用至下一条引用之前的格位构成一个核对区间，末段到排尾。逐段保留端子号、水平反号和竖排序号的句柄。`width_delta` 为反号个数减区间格数。只有之前各段全部匹配且末段仅末号未出现时才记录 `isolated_tail`。这只描述所见编号。
 - `cable_review.interval_positions` 对所有异常区间两侧出现的端子去重，再查每个端子在全排的正反向序号句柄，保留重复和空项。`membership_differs` 单列归属有出入的位置。只有同页且端子号句柄一致的唯一分组才显示路径，`bundle.project` 另核实三图证据。区间不产生引脚分配、芯号、导通结论或写入权限。
+
+### P3.58 图签与跨文件标识
+
+- `terminal_project.reconstruct(..., expected_model_sheets=N)` 的 `title_review` 分清册、接线、布置三个角色。支持一种三行四列的平铺图签，按“图号”锚点匹配两条水平分隔线和四条竖线，在格内读取水平 TEXT，允许“图名”分字。日期和工程名称可以没有单行文字，仍须保留观测状态。插入点落在格内的可见块和 MTEXT、重号、字段冲突、图框归属不唯一等会阻止相应核对。
+- `consistent_identifiers` 检查已识别记录中工程项目、图号前缀、右上字段、非空工程名称及序号唯一性。允许无已识别 A3 框的文件有一个未绑定图签，单列 `unregistered`。`interior_gaps` 是当前输入的图号序号范围内未出现的个数，不能据此断定丢图。报告用句柄回指证据，不输出图名、图号原文。
+- `terminal_acceptance.assess` 启用图页检查时，在 `model_sheets.titles` 核对两版图签字段、编号系列及逐框覆盖。无图签的图页不会自动沿用相邻标题。该保守条件可能拦截合法的多页共用图签，需另核图纸目录。标识相符不验证版次、签认或电气正确性。

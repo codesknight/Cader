@@ -179,12 +179,15 @@ def assess(
     if expected_model_sheets is not None:
         from terminal_exterior import compare_exterior
         from terminal_frame import inspect_model_sheets, sheet_references
+        from terminal_titles import compare_titles
 
         layouts = [
             inspect_model_sheets(d, expected_model_sheets) for d in (left, right)
         ]
         paths = [sheet_references(v, r) for v, r in zip(layouts, (a, b), strict=True)]
+        titles = compare_titles((left, right), layouts)
         model_sheets = dict(
+            titles=titles,
             exterior=compare_exterior((left, right), layouts),
             frame_counts=[len(v["frames"]) for v in layouts],
             issues=[v["issues"] for v in layouts],
@@ -195,7 +198,10 @@ def assess(
             references=[len(p["paths"]) for p in paths],
             same_references=paths[0] == paths[1],
             same_layout=layouts[0] == layouts[1],
-            ok=all(v["ok"] for v in layouts)
+            ok=titles["same_fields"]
+            and titles["complete_coverage"]
+            and titles["consistent_series"]
+            and all(v["ok"] for v in layouts)
             and layouts[0] == layouts[1]
             and paths[0] == paths[1]
             and not paths[0]["unresolved"],
