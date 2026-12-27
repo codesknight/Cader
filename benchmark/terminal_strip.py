@@ -318,11 +318,13 @@ def correspondence(rows, wiring, layout):
     return matches
 
 
-def bundle_evidence(doc, ports, rows, matches, *, pin_edges=()):
+def bundle_evidence(doc, ports, rows, matches, *, pin_edges=(), bar_reviews=None):
     """Trace visible stem → horizontal grouping bar → cable leader.
 
     A grouping bar describes a bundle. It must never electrically union the
     terminals under the bar or imply a particular conductor ordering.
+    When requested, coincident bars go into a separate review queue. Never
+    select a representative entity for these ambiguous paths.
     """
     labels, lines, _ = primitives(doc)
     bars, leaders = [], []
@@ -389,9 +391,17 @@ def bundle_evidence(doc, ports, rows, matches, *, pin_edges=()):
             for bar in bars
             if bar[0] - eps <= x <= bar[1] + eps and abs(bar[2] - y) < eps
         ]
-        if len(group) != 1:
+        if not group:
             continue
         a, b, level, bar = group[0]
+        if len(group) > 1 and (
+            bar_reviews is None
+            or any(
+                max(abs(left - a), abs(right - b), abs(z - level)) > 1e-6
+                for left, right, z, _ in group
+            )
+        ):
+            continue
         branches = [
             r
             for r in leaders
@@ -408,6 +418,18 @@ def bundle_evidence(doc, ports, rows, matches, *, pin_edges=()):
         if len(fields) != 1:
             continue
         code, label = fields[0]
+        if len(group) > 1:
+            bar_reviews.append(
+                dict(
+                    local=[port["strip"], port["terminal"]],
+                    code=code,
+                    paths=[
+                        [port["number"], stem, key, leader, label]
+                        for key in sorted(g[3] for g in group)
+                    ],
+                )
+            )
+            continue
         item = dict(
             local=[port["strip"], port["terminal"]],
             code=code,

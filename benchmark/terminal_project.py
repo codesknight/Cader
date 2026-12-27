@@ -113,12 +113,12 @@ def reconstruct(paths, expected, *, expected_model_sheets=None):
     bundles = bundle_evidence(
         wiring, report["ports"], rows, matches, pin_edges=report["edges"]
     )
-    graph = _graph(rows, matches, bundles, report["nets"])
     extra = {}
     if expected_model_sheets is not None:
         from terminal_cable_review import review
         from terminal_channels import channel_context
         from terminal_frame import inspect_model_sheets
+        from terminal_grid import single_band_ports
 
         layout = inspect_model_sheets(wiring, expected_model_sheets)
         if len(layout["frames"]) != expected_model_sheets or layout["issues"].get(
@@ -126,6 +126,33 @@ def reconstruct(paths, expected, *, expected_model_sheets=None):
         ):
             raise ValueError("missing or overlapping wiring frames")
         extra["channel_context"] = channel_context(wiring, report, layout, bundles)
+        owners = layout["owners"]
+        words, lines, _ = primitives(wiring)
+        ports = single_band_ports(report, words, lines, owners)
+        pages = {p["number"]: p["sheet"] for p in ports}
+
+        def on_sheet(path):
+            return all(owners.get(h) == pages[path[0]] for h in path)
+
+        reviews = []
+        # None of these cells has a resolved device pin. Never feed the
+        # adjacent strings into the jumper graph as electrical references.
+        unbound = [dict(p, issues=["unlabelled"]) for p in ports]
+        supplemental = bundle_evidence(
+            wiring, unbound, rows, matches, bar_reviews=reviews
+        )
+        bundles.extend(t for t in supplemental if on_sheet(t["evidence"]))
+        extra["single_band"] = dict(ports=ports, coincident_bars=[])
+    graph = _graph(rows, matches, bundles, report["nets"])
+    if expected_model_sheets is not None:
+        tags = {
+            c["evidence"]["code"]: c["evidence"]["wiring"][0] for c in graph["cables"]
+        }
+        extra["single_band"]["coincident_bars"] = [
+            v
+            for v in reviews
+            if all(on_sheet(p) and p[-1] == tags.get(v["code"]) for p in v["paths"])
+        ]
         extra["cable_review"] = review(
             docs["schedule"],
             graph["cables"],

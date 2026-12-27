@@ -1,7 +1,7 @@
 """Read-only numbered grid candidates. A cell is not a verified electrical port."""
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from itertools import pairwise
 
 from terminal_banks import collect
@@ -132,6 +132,126 @@ def inspect_grids(doc, lines, normalize):
                     )
                 )
     return result
+
+
+def _single_band(row, words, lines, owners):
+    """Verify a horizontal strip whose numbers occupy one band of vertical text."""
+    from terminal_strip import STRIP
+
+    cells = row["cells"]
+    if row["rotation"] != 90 or row["skipped"] or row["variable_pitch"]:
+        return []
+    low, neg_right, high, neg_left = cells[0]["bounds"]
+    left = -neg_left
+    pitch = neg_left - neg_right
+    right = -cells[-1]["bounds"][1]
+    tol = 1e-6
+    page = owners.get(cells[0]["handle"])
+    if page is None or pitch <= 0:
+        return []
+    heads = [w for w in words if left - pitch < w[0] < left and low < w[1] < high]
+    if len(heads) != 1:
+        return []
+    _, _, name, heading, angle, _ = heads[0]
+    if angle != 90 or not STRIP.fullmatch(name) or owners.get(heading) != page:
+        return []
+    by_id = {line[4]: line for line in lines}
+    wall = by_id[cells[0]["edges"][2]]
+    bottom, cap = sorted((wall[1], wall[3]))
+    if not (pitch < low - bottom < 5 * pitch and pitch < cap - high < 5 * pitch):
+        return []
+    borders = []
+    for level in (bottom, cap):
+        matches = [
+            h
+            for x, y, u, v, h, _ in lines
+            if max(abs(y - level), abs(v - level)) <= tol
+            and min(x, u) <= left + tol
+            and max(x, u) >= right - tol
+        ]
+        if len(matches) != 1 or owners.get(matches[0]) != page:
+            return []
+        borders.extend(matches)
+    result = []
+    for i, cell in enumerate(cells):
+        a, b, c, d = cell["bounds"]
+        x0, x1 = -d, -b
+        handles = [cell["handle"], *cell["edges"]]
+        if (
+            cell["insert"] is not None
+            or any(owners.get(h) != page for h in handles)
+            or int(cell["number"]) != int(cells[0]["number"]) + i
+            or max(
+                abs(a - low),
+                abs(c - high),
+                abs(x0 - left - i * pitch),
+                abs(x1 - x0 - pitch),
+            )
+            > tol
+        ):
+            return []
+        # A truncated run can still be consecutively numbered. Both rules
+        # must cover precisely the full width of this numbered band.
+        for handle in cell["edges"][:2]:
+            rule = by_id[handle]
+            start, end = sorted((rule[0], rule[2]))
+            if max(abs(start - left), abs(end - right)) > tol:
+                return []
+        for handle in cell["edges"][2:]:
+            line = by_id[handle]
+            lo, hi = sorted((line[1], line[3]))
+            if max(abs(lo - bottom), abs(hi - cap)) > tol:
+                return []
+        fields = [w for w in words if x0 <= w[0] <= x1 and bottom <= w[1] <= cap]
+        labels = [w for w in fields if w[3] != cell["handle"]]
+        if (
+            not any(
+                w[3] == cell["handle"] and w[2] == cell["number"] and w[4] == 90
+                for w in fields
+            )
+            or len(labels) > 1
+        ):
+            return []
+        annotation = None
+        if labels:
+            x, y, value, h, ang, _ = labels[0]
+            if not (
+                x0 < x < x1
+                and bottom < y < low
+                and ang == 90
+                and owners.get(h) == page
+                and re.fullmatch(r"[A-Z]+-[0-9]+-[0-9]+", value)
+            ):
+                return []
+            annotation = dict(value=value, handle=h)
+        result.append(
+            dict(
+                strip=name,
+                terminal=cell["number"],
+                heading=heading,
+                number=cell["handle"],
+                bounds=[x0, bottom, x1, high],
+                cap=cap,
+                sheet=page,
+                edges=[*cell["edges"], *borders],
+                annotation=annotation,
+            )
+        )
+    return result
+
+
+def single_band_ports(report, words, lines, owners):
+    """Keep numeric annotations apart from resolved pin edges and local nets."""
+    taken = {p["strip"] for p in report["ports"]}
+    names = Counter(w[2] for w in words if w[4] == 90)
+    rows = [_single_band(row, words, lines, owners) for row in report["grids"]]
+    counts = Counter(row[0]["strip"] for row in rows if row)
+    return [
+        p
+        for row in rows
+        for p in row
+        if p["strip"] not in taken and names[p["strip"]] == counts[p["strip"]] == 1
+    ]
 
 
 def aligned_references(row):

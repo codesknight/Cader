@@ -432,3 +432,9 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 - `channel_context.strip_numbers` 按端子排核对已提取的设备列近号和次号。只有显式引脚全部有可核对的同页数字列，且没有其他带号列时才列入。记录未见、重复、范围外号码和近号不符。号码齐全时仍可能存在错位。
 - `cable_review.conflicts` 把近号不符的两侧分别追溯至接线图的端子、竖线、分组横线、引出线及电缆标注。有三图证据时另标 `project`。路径不全不比较分组。
 - `cable_review.comparisons` 要求电缆编号、起点、终点、电缆规格四栏相邻，前三格句柄与已固定清册行一致。仅提取单缆规格（例如 `AA-1,4×1.5`）中乘号前的整数。对同页、同横线及同一标注下的唯一竖线计数，含一条横线跨多个端子排。数量关系为 `above`、`equal`、`below`，缺证据为 `None`。不展开并列规格。计数不推断实际使用芯数、备用芯数、芯序或接线正确性。
+
+### P3.58 续 · 单带端子排的三图路径
+
+在 `terminal_project.reconstruct(..., expected_model_sheets=N)` 的接线图页内，`single_band.ports` 记录另一类竖排文字、横向连续编号的端子表。验证左侧唯一排号、等距分格、内横线覆盖整排、外横线与竖向格墙一致、证据同页。允许下方空白或单个形如 `R-1-2` 的标注，原始文字保存在 `annotation`。缺尾格、反向编号、与既有排重名均拒绝。
+
+只有一条几何路径经过端子竖线、分组横线、引出线，且电缆号与清册行、布置图标签相符时，才纳入对应的 `cables[].terminals`。不借用相邻端子的引脚或网号。两条近乎重合的分组横线仅在 `single_band.coincident_bars` 保留全部候选路径，不能按句柄大小选线、合并实体或推断电气导通。

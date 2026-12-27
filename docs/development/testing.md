@@ -2044,3 +2044,11 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,294 项）、`uv run --project cader-mcp cader-mcp smoke` 和专项 Ruff 及格式检查通过。日志在 `.cader/runs/p358-20261227/qa8/`。
 
 - `cover58.py` 验证两组各 3 个排末缺反号位置与整排未见号的交集逐项相同。`node docs/development/atlas/build.mjs --verify` 通过，62 阶段、414 指标，无缺项及警告。离线 Chrome 运行 `check-ui.mjs`、`review-test.mjs`、`pages-test.mjs`、`guarded-test.mjs`、`channels-test.mjs`、`cables-test.mjs`，新表能筛出 6 处跨组和 7 条关联电缆并复原 164 行。
+
+### 2026-12-28 · P3.58 续 · #32 · 单带端子排
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_cores.py cader-mcp/tests/test_terminal_banks.py cader-mcp/tests/test_terminal_project.py cader-mcp/tests/test_terminal_strip.py cader-mcp/tests/test_terminal_channels.py cader-mcp/tests/test_terminal_cable_review.py cader-mcp/tests/test_terminal_single_band.py` 90 项通过。含三文件构造集、跨框、短格墙、缺尾号、隐藏排号、重名、重合及错位横线。
+- 私有目录用项目 Python 执行 `branch62.py`、`grid62.py`、`project62.py`、`bar_gate62.py` 和 `bandpage.py`。两组三图原始与恢复版读回一致。对新增待查 62 条逐条反查 66 条横线，独立几何计数与竖线句柄集合均相符。分别隐藏引出线、电缆标注，124 项均停止输出对应路径。另对 4 组双横线轮流隐藏，8 次均只返回剩余横线，恢复后再度拒绝。仅修改内存中的读回对象。
+- `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,309 项）、`uv run --project cader-mcp cader-mcp smoke`、专项 Ruff 和格式检查通过。见本机 `.cader/runs/p358-20261227/qa9/`。
+
+- `node docs/development/atlas/build.mjs --verify` 校验 62 阶段、414 指标，无缺项和警告。离线 Chrome 执行 `check-ui.mjs`、`review-test.mjs`、`pages-test.mjs`、`guarded-test.mjs`、`channels-test.mjs`、`cables-test.mjs`、`bands-test.mjs` 通过，含 248 行新复核页的链接和筛选重置。
