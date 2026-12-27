@@ -1900,3 +1900,7 @@ P3.45 追加实机 `pnpm live-smoke --engineering` 带 `--authorize-write` 在�
 - `node docs/development/atlas/build.mjs --verify` 55 个阶段、357 项指标，缺失和告警为零。档案离线交互 36 项通过。
 
 - 本地六个可切换案例在 1440、950、390 像素宽度下的离线 Chromium 交互各 556 项通过。压缩包共 71 个文件，20 份 DWG 和对应 PDF，23 项端点编辑逐项核对逆操作。SHA-256 清单与 ZIP 解码回读一致。另含两种拒绝修复的故障图，已计入 20 份。
+
+## 2026-12-27 · 下一阶段规划核验 · #32
+
+[方案](2026-12-27-next-engineering.md) 的 4 个阶段标题、9 条本地链接和来自路线、日报的 2 条入口均经路径检查。用 P3.51 汇总记录复核单网分母及 Qwiic BME280 失败组数。`node docs/development/atlas/build.mjs --verify` 核对 55 个已记录阶段、357 项指标，零缺失、零告警。规划阶段未计入已完成阶段。`pnpm typecheck`、`pnpm test` 2,430 项通过。仅修改文档，未执行新盲测、Python 改动、实机写入或付费模型试验。
