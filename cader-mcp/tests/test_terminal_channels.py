@@ -83,6 +83,22 @@ def test_two_explicit_labels_preserve_spare_conflict(channel):
     assert not channel.channel_context(d, r, layout, [])["candidates"][0]["spare_label"]
 
 
+def test_number_inventory_distinguishes_order_and_coverage(channel):
+    d, r, layout, a, b, _ = example()
+    a.dxf.text, b.dxf.text = "2", "1"
+    (row,) = channel.channel_context(d, r, layout, [])["strip_numbers"]
+    assert row["fields"] == row["positions"] == 2 and not row["absent"]
+    assert row["mismatches"][0]["label"] == a.dxf.handle
+    b.dxf.text = "2"
+    (row,) = channel.channel_context(d, r, layout, [])["strip_numbers"]
+    assert row["absent"] == ["1"] and row["repeated"] == ["2"]
+    b.dxf.text = "44"
+    (row,) = channel.channel_context(d, r, layout, [])["strip_numbers"]
+    assert row["outside"] == ["44"]
+    layout["owners"]["ref"] = "wrong_sheet"
+    assert not channel.channel_context(d, r, layout, [])["strip_numbers"]
+
+
 @pytest.mark.parametrize(
     "change",
     [

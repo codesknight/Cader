@@ -424,3 +424,11 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 - `explanations` 是约束下的完整解释数。`fixed_matches` 和 `disputed_matches` 区分所有解释中不变的匹配和仍有多个来源的匹配。`fixed_extras` 和 `disputed_extras` 描述新增线的身份归属。
 - 未涉及实体在输入 LINE 范围内逐形状、图层和重数核对。每种可能匹配都要求同层。固定匹配恢复后的端点须精确相等。争议匹配按原有锚点容差判断并报告 `max_disputed_tip_delta`，不按浮点尾差选择解释。
 - `disputed_overlaps` 列出与固定端点改动区间共线重叠的争议线。空表也不能证明完整空间净空。多解始终返回空的 `matches`、`edits` 和 `remove`，禁止按局部结果单独改图。
+
+### P3.58 续 · 电缆规格与跨页编号复核
+
+`terminal_project.reconstruct(..., expected_model_sheets=N)` 现在还返回以下两组只读证据。省略该参数时返回内容保持原样。
+
+- `channel_context.strip_numbers` 按端子排核对已提取的设备列近号和次号。只有显式引脚全部有可核对的同页数字列，且没有其他带号列时才列入。记录未见、重复、范围外号码和近号不符。号码齐全时仍可能存在错位。
+- `cable_review.conflicts` 把近号不符的两侧分别追溯至接线图的端子、竖线、分组横线、引出线及电缆标注。有三图证据时另标 `project`。路径不全不比较分组。
+- `cable_review.comparisons` 要求电缆编号、起点、终点、电缆规格四栏相邻，前三格句柄与已固定清册行一致。仅提取单缆规格（例如 `AA-1,4×1.5`）中乘号前的整数。对同页、同横线及同一标注下的唯一竖线计数，含一条横线跨多个端子排。数量关系为 `above`、`equal`、`below`，缺证据为 `None`。不展开并列规格。计数不推断实际使用芯数、备用芯数、芯序或接线正确性。

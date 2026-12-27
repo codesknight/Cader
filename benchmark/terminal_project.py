@@ -113,8 +113,10 @@ def reconstruct(paths, expected, *, expected_model_sheets=None):
     bundles = bundle_evidence(
         wiring, report["ports"], rows, matches, pin_edges=report["edges"]
     )
+    graph = _graph(rows, matches, bundles, report["nets"])
     extra = {}
     if expected_model_sheets is not None:
+        from terminal_cable_review import review
         from terminal_channels import channel_context
         from terminal_frame import inspect_model_sheets
 
@@ -124,9 +126,16 @@ def reconstruct(paths, expected, *, expected_model_sheets=None):
         ):
             raise ValueError("missing or overlapping wiring frames")
         extra["channel_context"] = channel_context(wiring, report, layout, bundles)
+        extra["cable_review"] = review(
+            docs["schedule"],
+            graph["cables"],
+            bundles,
+            layout["owners"],
+            extra["channel_context"]["strip_numbers"],
+        )
     return dict(
         sources=dict(expected),
         **extra,
         continuity=trace_unlabelled(report, primitives(wiring)[1], bundles),
-        **_graph(rows, matches, bundles, report["nets"]),
+        **graph,
     )

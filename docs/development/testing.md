@@ -2036,3 +2036,11 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,272 项）、`uv run --project cader-mcp cader-mcp smoke`、专项 Ruff 和格式检查通过。私有日志 `.cader/runs/p358-20261227/qa7/`。
 
 - `node docs/development/atlas/build.mjs --verify` 通过，62 阶段、414 指标，缺项与警告均为零。私有脚本 `check-ui.mjs`、`review-test.mjs`、`pages-test.mjs`、`guarded-test.mjs`、`channels-test.mjs` 离线 Chrome 检查通过。
+
+### P3.58 续 · 2026-12-28 · #32 · 三图电缆数量及跨组对照
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_cores.py cader-mcp/tests/test_terminal_banks.py cader-mcp/tests/test_terminal_project.py cader-mcp/tests/test_terminal_strip.py cader-mcp/tests/test_terminal_channels.py cader-mcp/tests/test_terminal_cable_review.py` 75 项通过。覆盖电缆跨排、路径失配、隐藏表格、重复证据、错号、缺号、并列规格和数量超限等。
+- 私有目录中以项目 Python 运行 `header58.py`、`speccount.py`、`compare_labels.py`、`cablecheck.py`、`cableprobe.py` 和 `cabpage.py`。两组三图旧字段逐项不变，原始和恢复版读回对照一致。对 58 行清册在内存分别改小乘数、改为相同、隐藏、换成并列规格。前两档各 58 项正确标记超量、相等，后两档共 116 项停止比较。恢复后逐字段一致，无源文件变更。
+- `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,294 项）、`uv run --project cader-mcp cader-mcp smoke` 和专项 Ruff 及格式检查通过。日志在 `.cader/runs/p358-20261227/qa8/`。
+
+- `cover58.py` 验证两组各 3 个排末缺反号位置与整排未见号的交集逐项相同。`node docs/development/atlas/build.mjs --verify` 通过，62 阶段、414 指标，无缺项及警告。离线 Chrome 运行 `check-ui.mjs`、`review-test.mjs`、`pages-test.mjs`、`guarded-test.mjs`、`channels-test.mjs`、`cables-test.mjs`，新表能筛出 6 处跨组和 7 条关联电缆并复原 164 行。

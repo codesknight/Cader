@@ -103,6 +103,7 @@ def _context(report, owners, readings, bundles):
         rows[p["strip"]].append(p)
     candidates = []
     review = []
+    strip_numbers = []
     primary = 0
     for strip, row in rows.items():
         row.sort(key=lambda t: t["bounds"][0])
@@ -118,6 +119,7 @@ def _context(report, owners, readings, bundles):
             )
         ):
             continue
+        columns = {}
         for j, p in enumerate(row):
             key = strip, p["terminal"]
             if len(by_port[key]) != 1 or p["issues"] or not p["reference_handles"]:
@@ -147,7 +149,11 @@ def _context(report, owners, readings, bundles):
                 uses[h] != 1 or owners.get(h) != other for _, _, h in digits
             ):
                 issue = "ambiguous_column"
-            elif digits[0][1] != p["terminal"]:
+                review.append(dict(local=key, reason=issue, fields=digits))
+                continue
+            if len(digits) == 1 or digits[1][0] - digits[0][0] >= 0.4:
+                columns[remote] = (p["terminal"], digits, other)
+            if digits[0][1] != p["terminal"]:
                 issue = "primary_mismatch"
             else:
                 primary += 1
@@ -190,8 +196,41 @@ def _context(report, owners, readings, bundles):
                     core=None,
                 )
             )
+        # Count even conflicting numbers. Do not classify a missing number
+        # when an explicit reference or a whole column failed extraction.
+        device = next(iter(devices[strip]))
+        required = {k for k, v in readings.items() if k[0] == device and v["digits"]}
+        pages = {v[2] for v in columns.values()}
+        if (
+            len(pages) != 1
+            or set(columns) != required
+            or len(columns) != sum(not p["issues"] for p in row)
+            or any(p["issues"] and p["issues"] != ["unlabelled"] for p in row)
+        ):
+            continue
+        keys = {p["terminal"] for p in row}
+        found = Counter(n for _, fields, _ in columns.values() for _, n, _ in fields)
+        strip_numbers.append(
+            dict(
+                strip=strip,
+                heading=row[0]["heading"],
+                source_sheet=page,
+                pin_sheet=next(iter(pages)),
+                positions=len(row),
+                fields=found.total(),
+                absent=sorted(keys - found.keys()),
+                repeated=sorted(n for n, count in found.items() if count > 1),
+                outside=sorted(found.keys() - keys),
+                mismatches=[
+                    dict(local=(strip, n), remote=k, printed=f[0][1], label=f[0][2])
+                    for k, (n, f, _) in columns.items()
+                    if f[0][1] != n
+                ],
+            )
+        )
     return dict(
         primary_matches=primary,
+        strip_numbers=strip_numbers,
         candidates=candidates,
         review=review,
         signoff_verified=False,
