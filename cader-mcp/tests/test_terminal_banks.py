@@ -132,10 +132,20 @@ def test_absent_anchor_and_duplicate_explanations_never_choose_by_handle(api):
             fixed_extras=[],
             disputed_extras=["7", "9"],
         )
+        plan = res["evidence_plan"]
+        assert plan["minimum_addition_checks"] == plan["minimum_lineage_checks"] == [["7"], ["9"]]
+        assert plan["distinct_added_sets"] == 2
+        assert plan["worst_remaining_with_all_additions"] == 1
+        assert not plan["write_authorized"]
+        for q, other in zip(plan["questions"], (2, 3), strict=True):
+            assert q["observed_pair"] == (p[0], p[other])
+            assert q["if_added"] == q["if_preexisting"] == 1
+            assert q["by_original"] == [dict(pair=(p[0], p[1]), explanations=1)]
         prior = [(1, 0, 19, 0, "old", "0"), a[1]]
         digest = revision.snapshot_digest(prior)
         case = revision.reconcile(marks, a, lines, declared, before_append=(prior, digest))
         assert case["status"] == "simulated" and case["remove"][0]["handle"] == "9"
+        assert "evidence_plan" not in case
         assert not case["write_authorized"]
         for checkpoint in ((a, digest), (a, revision.snapshot_digest(a))):
             bad = revision.reconcile(marks, a, lines, declared, before_append=checkpoint)
@@ -208,6 +218,79 @@ def test_disputed_anchor_roundoff_does_not_resolve_identity(api):
     assert res["status"] == "ambiguous" and not res["edits"] and not res["remove"]
     assert res["consensus"]["explanations"] == 3
     assert res["consensus"]["max_disputed_tip_delta"] == pytest.approx(1e-7)
+    plan = res["evidence_plan"]
+    assert plan["minimum_addition_checks"] == [["a", "b"], ["a", "c"], ["b", "c"]]
+    assert plan["minimum_lineage_checks"] == plan["minimum_addition_checks"]
+    assert [q["current"] for q in plan["questions"]] == ["a", "b", "c"]
+    assert all(q["if_added"] == 2 and q["if_preexisting"] == 1 for q in plan["questions"])
+
+
+@pytest.mark.parametrize("n", [2, 3])
+def test_append_history_cannot_identify_a_permutation_of_original_lines(api, n):
+    _, revision, *_ = api
+    pts, ports, _, _, _ = ambiguous_set()
+    before = [(1, 0, 9, 0, "orig1", "0"), (1, 0, 19, 0, "orig2", "0")]
+    declared = dict(pairs=[[pts[0], pts[j]] for j in (1, 2)], isolated=pts[3:])
+    after = [(1, 0, 29 + j * 10, 0, str(j), "0") for j in range(n)]
+    result = revision.reconcile(ports, before, after, declared)
+    assert result["status"] == "ambiguous"
+    assert not result["matches"] and not result["remove"] and not result["edits"]
+    assert not result["write_authorized"]
+    plan = result["evidence_plan"]
+    assert plan == revision.reconcile(ports, before[::-1], after[::-1], declared)["evidence_plan"]
+    assert not plan["minimum_addition_checks"]
+    assert plan["distinct_added_sets"] == (1 if n == 2 else 3)
+    assert plan["worst_remaining_with_all_additions"] == 2
+    assert plan["minimum_lineage_checks"] == (
+        [["0"], ["1"]] if n == 2 else [["0", "1"], ["0", "2"], ["1", "2"]]
+    )
+    assert len(plan["questions"]) == n
+    for q in plan["questions"]:
+        assert q["if_added"] == (0 if n == 2 else 2)
+        assert q["if_preexisting"] == 2 * (n - 1)
+        assert q["by_original"] == [dict(pair=(pts[0], pts[j]), explanations=n - 1) for j in (1, 2)]
+    if n == 3:
+        prior = after[:2]
+        check = revision.reconcile(
+            ports, before, after, declared, before_append=(prior, revision.snapshot_digest(prior))
+        )
+        assert check["status"] == "ambiguous" and check["consensus"]["fixed_extras"] == ["2"]
+        reduced = check["evidence_plan"]
+        assert not reduced["minimum_addition_checks"]
+        assert reduced["minimum_lineage_checks"] == [["0"], ["1"]]
+        assert not check["remove"] and not check["edits"]
+
+
+def test_exact_anchor_allows_opposite_histories_even_when_geometry_restores(api):
+    _, revision, *_ = api
+    _, ports, declared, before, after = ambiguous_set()
+    current = [after[i] for i in (0, 1, 3)]
+    for added in ("a", "b"):
+        prior = [t for t in current if t[4] != added]
+        result = revision.reconcile(
+            ports, before, current, declared, before_append=(prior, revision.snapshot_digest(prior))
+        )
+        assert result["status"] == "simulated"
+        assert [m["handle"] for m in result["remove"]] == [added]
+        assert not result["write_authorized"]
+    result = revision.reconcile(ports, before, current, declared)
+    assert result["status"] == "ambiguous"
+    assert result["evidence_plan"]["minimum_addition_checks"] == [["a"], ["b"]]
+    assert not result["edits"] and not result["remove"]
+
+
+def test_minimum_checks_require_evidence_for_each_independent_ambiguity(api):
+    _, revision, *_ = api
+    _, ports, declared, before, after = ambiguous_set()
+    current = [after[0], after[1], (51, 0, 69, 0, "p", "0"), (51, 0, 79, 0, "q", "0")]
+    result = revision.reconcile(ports, before, current, declared)
+    assert result["consensus"]["explanations"] == 4
+    plan = result["evidence_plan"]
+    assert plan["distinct_added_sets"] == 4
+    assert plan["minimum_addition_checks"] == [[x, y] for x in "ab" for y in "pq"]
+    assert plan["minimum_lineage_checks"] == plan["minimum_addition_checks"]
+    assert all(q["if_added"] == q["if_preexisting"] == 2 for q in plan["questions"])
+    assert not result["edits"] and not result["remove"]
 
 
 @pytest.mark.parametrize("change", ["layer", "outside", "near", "multiplicity"])
@@ -225,6 +308,7 @@ def test_consensus_never_uses_shape_as_tie_breaker(api, change):
             after.append((3, 8, 5, 8, "h", "0"))
     res = revision.reconcile(ports, before, after, declared)
     assert res["status"] == "ambiguous" and "consensus" not in res
+    assert "evidence_plan" not in res
     assert not res["edits"] and not res["remove"]
 
 

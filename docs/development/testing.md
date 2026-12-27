@@ -2114,3 +2114,12 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,454 项）、`uv run --project cader-mcp cader-mcp smoke`、端子与清册模块 Ruff 及格式检查均通过。初版记录 `qa17/`，补齐重线测试后复验记录 `qa18/`。Python smoke 仍有既有 lifespan 注解警告。
 
 - `location69.py` 检查 4 个工程内重码，布置图两对坐标不同，接线图两对分属不同图页，均未自动去重。`node docs/development/atlas/build.mjs --verify` 核验 62 阶段、414 指标，缺失 0、警告 0。离线 Chrome 全部 14 个脚本通过，新增 `bare-test.mjs` 验证 150 个图页链接、30 处待核及缺码、重码筛选。
+
+### P3.58 · #32 · 2026-12-28 · 同锚点双解
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_{cores,banks,project,strip,channels,cable_review,single_band,numeric,exterior,titles,identity}.py`（展开文件名）239 项通过。覆盖交换原线、多个独立争议点、已知追加记录仍多解和相反快照。
+- 私有目录 `.cader/runs/p358-20261227/` 中 `oracle70.py` 将 74,584 组匹配约束与全排列独立比对。26,444 组多解的核对集合与分类计数均一致。8 个观测、7 或 8 条原线的完全图分别枚举 40,320 种分配。后者即使查清所有新增线仍有 40,320 解。
+- `plan70.py` 重放 291 组构造试验，其中 86 组进入同锚点复核，82 组模拟复原，4 组双解。对 4 组所在图的 6,074 条基准 LINE 做 24 次顺序、句柄和方向扰动，端子对及条件计数均一致。原注入假设相反历史时 4 组全部转复核，`equal70.py` 精确对齐锚点后两种构造历史共 8 次均可模拟复原。`signature70v2.py` 排查断口方向，`verify70.py` 验证两对完全相同输入与相反历史。`delta70.py` 增量复查资料，`page70.py` 导出审阅。
+- `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,458 项）、`uv run --project cader-mcp cader-mcp smoke`、端子及清册模块 Ruff 与格式检查均通过。见 `qa19/`。Python smoke 保留既有 lifespan 注解警告。
+
+- `node docs/development/atlas/build.mjs --verify` 核验 62 阶段、414 指标，缺失与警告均为 0。离线 Chrome 的 15 个审阅脚本通过，新增 `ambiguity-test.mjs` 核对 4 组、8 个选项、4 个基准图链接和拒写提示。

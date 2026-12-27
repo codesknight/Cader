@@ -3,8 +3,9 @@
 import json
 from collections import Counter
 from hashlib import sha256
-from itertools import chain
-from math import dist
+from itertools import chain, combinations
+from math import dist, prod
+from operator import itemgetter
 
 from terminal_jumper import EPS, contacts, diagnose, pair
 from terminal_mixed import _assign, _assignments
@@ -58,6 +59,63 @@ def _overlaps(choices, seen, targets):
     return found
 
 
+def _minimum_checks(handles, rows):
+    """All smallest fixed sets of observations that separate *every* row."""
+    if len(set(rows)) != len(rows):
+        return []
+    sizes = [len(set(col)) for col in zip(*rows, strict=True)]
+    varying = [i for i, n in enumerate(sizes) if n > 1]
+    for width in range(1, len(varying) + 1):
+        found = []
+        for cols in combinations(varying, width):
+            if prod(sizes[i] for i in cols) < len(rows):
+                continue
+            project = itemgetter(*cols)
+            if len(set(map(project, rows))) == len(rows):
+                found.append([handles[i] for i in cols])
+        if found:
+            return found
+    return []
+
+
+def _evidence_plan(handles, origins, observed):
+    """Count hypothetical record outcomes, never select a source or an edit.
+
+    A row assigns each current LINE its original terminal pair, or None for
+    an addition. An append log only observes the latter distinction. Even a
+    complete log of additions cannot distinguish permutations of old LINEs.
+    """
+    additions = [tuple(edge is None for edge in row) for row in origins]
+    partitions = Counter(additions)
+    pairs = {hit["handle"]: hit["pair"] for hit in observed}
+    questions = []
+    for h, col in zip(handles, zip(*origins, strict=True), strict=True):
+        counts = Counter(col)
+        if len(counts) < 2:
+            continue
+        added = counts.pop(None, 0)
+        questions.append(
+            dict(
+                current=h,
+                observed_pair=pairs[h],
+                if_added=added,
+                if_preexisting=len(origins) - added,
+                by_original=[
+                    dict(pair=edge, explanations=n)
+                    for edge, n in sorted(counts.items())
+                ],
+            )
+        )
+    return dict(
+        questions=questions,
+        distinct_added_sets=len(partitions),
+        worst_remaining_with_all_additions=max(partitions.values()),
+        minimum_addition_checks=_minimum_checks(handles, additions),
+        minimum_lineage_checks=_minimum_checks(handles, origins),
+        write_authorized=False,
+    )
+
+
 def _consensus(ways, targets, observed, edits, baseline, seen):
     """Read-only invariants of ALL assignments, bounded by 8! in reconcile.
 
@@ -76,10 +134,12 @@ def _consensus(ways, targets, observed, edits, baseline, seen):
     always_extra = active.copy()
     sometimes_extra = set()
     drift = {edge: 0.0 for edge in targets}
-    count = 0
+    handles = sorted(active)
+    origins = []
     for way in ways:
-        count += 1
-        extra = active - {h for _, h in way}
+        assignment = {h: edge for edge, h in way}
+        origins.append(tuple(assignment.get(h) for h in handles))
+        extra = active - assignment.keys()
         always_extra &= extra
         sometimes_extra.update(extra)
         for edge, h in way:
@@ -94,10 +154,10 @@ def _consensus(ways, targets, observed, edits, baseline, seen):
                         return None
                     drift[edge] = max(drift[edge], delta)
                 choices[edge].add(h)
-    if count < 2 or any(drift[k] for k, v in choices.items() if len(v) == 1):
+    if len(origins) < 2 or any(drift[k] for k, v in choices.items() if len(v) == 1):
         return None
-    return dict(
-        explanations=count,
+    summary = dict(
+        explanations=len(origins),
         max_disputed_tip_delta=max(drift.values(), default=0.0),
         disputed_overlaps=_overlaps(choices, seen, targets),
         fixed_matches=[
@@ -113,6 +173,7 @@ def _consensus(ways, targets, observed, edits, baseline, seen):
         fixed_extras=sorted(always_extra),
         disputed_extras=sorted(sometimes_extra - always_extra),
     )
+    return summary, _evidence_plan(handles, origins, observed)
 
 
 def reconcile(ports, baseline, current, declared, *, before_append=None):
@@ -126,7 +187,8 @@ def reconcile(ports, baseline, current, declared, *, before_append=None):
     immediately preceding a known single LINE addition in the same lineage.
     The digest detects stale inputs, not the authenticity of the edit history.
 
-    Ambiguous cases may include consensus evidence about invariant matches.
+    Ambiguous cases may include consensus evidence about invariant matches
+    and a plan for distinguishing explanations using independent records.
     This is a diagnosis only. Even invariant edits could interact with a
     disputed branch, so no partial repair or removal is proposed.
     """
@@ -223,7 +285,7 @@ def reconcile(ports, baseline, current, declared, *, before_append=None):
     second_way = next(ways, None)
     if second_way is not None:
         result["status"] = "ambiguous"
-        summary = _consensus(
+        evidence = _consensus(
             chain((first_way, second_way), ways),
             {k: lines[old[k]["handle"]] for k in missing},
             observed,
@@ -231,8 +293,8 @@ def reconcile(ports, baseline, current, declared, *, before_append=None):
             lines,
             seen,
         )
-        if summary:
-            result["consensus"] = summary
+        if evidence:
+            result["consensus"], result["evidence_plan"] = evidence
         return result
     changes = []
     matches = []

@@ -485,3 +485,11 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 - 提供目录的四文件模式额外检查独立成页的纯字母排标题。要求一页有直接图签且只属于一组，框外标记与唯一竖标题完全一致，同系列无其他编号，页内只有一条从 1 开始的完整连续单排，格内无附加标注。结果保留原名，见 `page_identity.standalone_ports` 和角色 `standalone_strip`。不参与设备序号配对。
 - `band_review.candidates` 收录同页的单排端子、引线、横杆、引出线和电缆标注路径。序列中多个横杆候选并列。分别保留清册单元格、布置图和接线图中精确同码的句柄。空列表只说明当前提取范围内没有命中。各文件句柄均按源文件解释。
 - `in_project_graph` 要求电缆码、端子及整条路径与原图模型一致。重合网格边线另列在 `coincident_rules`，无编号排保留每条边的 `edge_options`。它们均不指定编辑目标。清册或图面匹配不等于端子导通或芯号确认。
+
+### P3.58 同锚点多解的最少核对项
+
+`terminal_revision.reconcile` 仅在多解且通过 `consensus` 完整性校验时附上 `evidence_plan`。该字段只报告需要独立核对哪些来源，不接收未经验证的回答，不生成改图命令。
+
+- `questions` 给出各争议 LINE 的当前句柄及观测端子对。句柄只在本次读回中定位实体。`if_added`、`if_preexisting` 和 `by_original` 分别计数假设独立资料证明它为新增、原有或对应指定基准端子对时还剩多少个完整分配。计数不是概率。
+- `minimum_addition_checks` 列出所有最小核对集合。任选一组，若同时获得组内每条线是否为新增的可靠记录，就能在当前模型内区分全部分配。空列表表示即使掌握全部新增记录也无法保证唯一，见 `distinct_added_sets` 和 `worst_remaining_with_all_additions`。
+- `minimum_lineage_checks` 使用更强的资料，每条线须能确认新增身份或唯一对应的原始端子对。两类最小集合均按预先固定的核对项计算。即使只剩一种分配，仍需满足几何精确复原、独立签认和写入权限要求。
