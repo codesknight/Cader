@@ -227,6 +227,7 @@ def reconstruct(paths, expected, *, expected_model_sheets=None):
         )
     continuity = trace_unlabelled(report, primitives(wiring)[1], bundles)
     if "catalog" in docs:
+        from terminal_endpoints import review_endpoints
         from terminal_grid import coincident_rules
         from terminal_identity import page_identity
         from terminal_repeated import review_repeated
@@ -286,6 +287,9 @@ def reconstruct(paths, expected, *, expected_model_sheets=None):
             extra["page_identity"],
             report["ports"] + ports + standalone,
             bundles,
+        )
+        extra["endpoint_review"] = review_endpoints(
+            rows, graph["cables"], words, owners
         )
     return dict(
         sources=dict(expected),

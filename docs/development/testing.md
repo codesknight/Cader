@@ -2131,3 +2131,12 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 
 - `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,486 项）、`uv run --project cader-mcp cader-mcp smoke`、端子与清册模块 Ruff 及格式检查均通过，见 `qa20/`。Python smoke 保留既有 lifespan 注解警告。
 - `node docs/development/atlas/build.mjs --verify` 核验 62 阶段、414 指标，缺失和警告均为 0。16 个离线 Chrome 审阅脚本通过。新增 `repeat-test.mjs` 核验 5 个电缆码、60 条路径、70 个图页链接及同页和跨页筛选。
+
+### P3.58 · #32 · 2026-12-28 · 单标注电缆端点
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_{cores,banks,project,strip,channels,cable_review,single_band,numeric,exterior,titles,identity,repeated,endpoints}.py`（按文件名展开）初版 295 项通过，补充重复名称例证回归后 296 项通过。
+- 本机 `.cader/runs/p358-20261227/` 中 `gate72v2.py` 复核两套原生图纸读回与恢复版的端点信息，新增输出一致，既有四文件输出逐项一致。`order72.py` 复现 43 处例证顺序不稳定。`challenge72v3.py` 复验顺序反转及 364 次派生数据扰动，包括 120 次错页、120 次重复说明、83 次编号变更和 41 次清册端点变化。编号变更后 65 次因反查非唯一而停止对应、18 次标记编号冲突。全部受影响的对向关系均拒绝。`delta72.py` 检查资料增量，`page72.py` 导出审阅表。
+
+- `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（初版 3,514 项，复验 3,515 项）、`uv run --project cader-mcp cader-mcp smoke` 及清册和端子专项 Ruff 检查通过。见 `qa21/`、`qa22/`。Python smoke 保留既有 lifespan 注解警告。
+
+- `node docs/development/atlas/build.mjs --verify` 核验 62 阶段、414 指标，缺失与警告均为 0。17 个离线 Chrome 审阅脚本通过，新增 `endpoints-test.mjs` 验证 120 条记录、41 对对向电缆、202 个图页链接及编号冲突筛选。

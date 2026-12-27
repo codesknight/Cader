@@ -16,7 +16,7 @@ NUMBER = re.compile(r"\([0-9]{3}\)")
 
 def _caption(tag, words, owners):
     x, y, _, h, rotation, height = tag
-    if rotation != 90 or h not in owners:
+    if rotation != 90 or owners.get(h) is None:
         return None
     hits = [
         t
@@ -43,13 +43,15 @@ def _short(name):
     return name
 
 
-def _descriptions(rows, tags, words, owners):
+def _descriptions(rows, tags, words, owners, *, copies=2):
     """Corroborate a prefix on unrelated exact matches before comparing text."""
     names = defaultdict(set)
     support = defaultdict(dict)
     captions = {}
     count = Counter(norm(c) for row in rows for c in row["fields"]["code"])
-    for row in rows:
+    # Retain one reproducible example per distinct endpoint name. A repeated
+    # name is not independent support, even when it occurs on several codes.
+    for row in sorted(rows, key=lambda r: tuple(map(norm, r["fields"]["code"]))):
         for field in ("start", "end"):
             for value in row["fields"][field]:
                 name = norm(value)
@@ -66,7 +68,11 @@ def _descriptions(rows, tags, words, owners):
         prefix, body = text[:2], text[2:]
         if not re.fullmatch(r"[\u4e00-\u9fff]{2}", prefix) or len(body) < 3:
             continue
-        fields = [k for k in ("start", "end") if _short(norm(row["values"][k])) == body]
+        fields = [
+            k
+            for k in ("start", "end")
+            if body in (norm(row["values"][k]), _short(norm(row["values"][k])))
+        ]
         if len(fields) != 1:
             continue
         field = fields[0]
@@ -80,18 +86,19 @@ def _descriptions(rows, tags, words, owners):
                         schedule=row["handles"][field][0],
                     ),
                 )
-        else:
+        if len(labels) == copies:
             captions[code] = (labels, prefix, body, field, name)
     results = {}
     for code, (labels, prefix, body, field, name) in captions.items():
         anchors = support[prefix]
         witnesses = [v for k, v in sorted(anchors.items()) if k != name]
-        if len(witnesses) >= 2 and names[body] == {name}:
+        exact = copies == 1 and name == body
+        if (exact or len(witnesses) >= 2) and names[_short(body)] == {name}:
             results[code] = dict(
                 labels=[t[3] for t in labels],
                 field=field,
                 omitted_number=name != body,
-                witnesses=witnesses,
+                witnesses=[] if exact else witnesses,
             )
     return results
 
