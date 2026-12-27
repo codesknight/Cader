@@ -2096,3 +2096,12 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,408 项）、`uv run --project cader-mcp cader-mcp smoke` 及专项 Ruff 和格式检查通过。记录在本机 `.cader/runs/p358-20261227/qa15/`。
 
 - `node docs/development/atlas/build.mjs --verify` 校验 62 阶段、414 指标，缺项和警告均为零。本机离线 Chrome 的 `check-ui.mjs`、`review-test.mjs`、`pages-test.mjs`、`guarded-test.mjs`、`channels-test.mjs`、`cables-test.mjs`、`bands-test.mjs`、`numeric-test.mjs`、`exterior-test.mjs`、`intervals-test.mjs`、`titles-test.mjs` 和 `catalog-test.mjs` 通过。目录页检查 57 个页链接、18 处图签，电缆筛选为 58、58、4 条，重置 120 行。
+
+### 2026-12-28 · P3.58 · #32 · 页内位号交叉核对
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_{cores,banks,project,strip,channels,cable_review,single_band,numeric,exterior,titles,identity}.py`（按文件名展开）211 项通过。覆盖编号、跨行、双标记、重复、缺失、旋转、结构证据、反号与未知连接状态。
+- 本机 `.cader/runs/p358-20261227/` 中 `gate68.py` 复验两组原生读回与恢复版，新增结果一致，去掉新增字段后原四文件分析完全一致。`perturb68.py` 在两图内分别穷举无图签页的标题归属对调，共 417 组，含组内 140、跨组 277，受影响组均未通过。82 个标题分别重复、隐藏、撤结构证据和改号共 328 次，另 17 次撤行标记，均拒绝相关组。
+- `swap68.py` 另做 10 次整页已归属实体的双向平移，重新计算图框、标题、目录和位号。目录仍相同，4 次组内、6 次跨组均定位到相应编号或系列冲突。均为内存构造负例，未保存 DWG。`page68.py` 输出本地审阅表。`delta68.py` 增量检查未见新文件。
+- `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,430 项）、`uv run --project cader-mcp cader-mcp smoke`、专项 Ruff 及格式检查通过。记录在本机 `.cader/runs/p358-20261227/qa16/`。
+
+- `node docs/development/atlas/build.mjs --verify` 核验 62 阶段、414 指标，缺失 0、警告 0。离线 Chrome 的 13 个检查脚本均通过。新增 `identity-test.mjs` 核验 98 行筛选、196 个链接、57 页及 16 处冲突。

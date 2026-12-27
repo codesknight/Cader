@@ -178,9 +178,22 @@ def reconstruct(paths, expected, *, expected_model_sheets=None):
             extra["channel_context"]["strip_numbers"],
             intervals=extra["channel_context"]["intervals"],
         )
+    continuity = trace_unlabelled(report, primitives(wiring)[1], bundles)
+    if "catalog" in docs:
+        from terminal_identity import page_identity
+
+        extra["page_identity"] = page_identity(
+            wiring,
+            layout,
+            extra["title_review"]["catalog"],
+            report,
+            extra["single_band"],
+            continuity,
+            words,
+        )
     return dict(
         sources=dict(expected),
         **extra,
-        continuity=trace_unlabelled(report, primitives(wiring)[1], bundles),
+        continuity=continuity,
         **graph,
     )
