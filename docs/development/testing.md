@@ -2123,3 +2123,11 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,458 项）、`uv run --project cader-mcp cader-mcp smoke`、端子及清册模块 Ruff 与格式检查均通过。见 `qa19/`。Python smoke 保留既有 lifespan 注解警告。
 
 - `node docs/development/atlas/build.mjs --verify` 核验 62 阶段、414 指标，缺失与警告均为 0。离线 Chrome 的 15 个审阅脚本通过，新增 `ambiguity-test.mjs` 核对 4 组、8 个选项、4 个基准图链接和拒写提示。
+
+### P3.58 · #32 · 2026-12-28 · 两处电缆标注
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_{cores,banks,project,strip,channels,cable_review,single_band,numeric,exterior,titles,identity,repeated}.py`（展开文件名）首次 262 通过、5 失败，调整表头夹具后 267 通过。正例覆盖跨页、同页、精确名称和规格数字三种相对关系，负例覆盖边界数字、重名、漏线与串页等。
+- 本机 `.cader/runs/p358-20261227/` 的 `gate71v2.py` 核对两套原生读回和恢复版，新结果一致，移除新增字段后与上一轮的四文件输出逐项相同。`negative71v2.py` 逐一撤去 60 条引线、变更 60 个位置的页面归属、10 处改说明、10 处叠加横杆、10 处撤销标题支持及 20 次布置图、清册和前缀例证扰动。共 170 次均拒绝受影响的候选。全部只在内存或派生数据中执行。`page71.py` 导出私有复核表。
+
+- `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,486 项）、`uv run --project cader-mcp cader-mcp smoke`、端子与清册模块 Ruff 及格式检查均通过，见 `qa20/`。Python smoke 保留既有 lifespan 注解警告。
+- `node docs/development/atlas/build.mjs --verify` 核验 62 阶段、414 指标，缺失和警告均为 0。16 个离线 Chrome 审阅脚本通过。新增 `repeat-test.mjs` 核验 5 个电缆码、60 条路径、70 个图页链接及同页和跨页筛选。

@@ -229,6 +229,7 @@ def reconstruct(paths, expected, *, expected_model_sheets=None):
     if "catalog" in docs:
         from terminal_grid import coincident_rules
         from terminal_identity import page_identity
+        from terminal_repeated import review_repeated
 
         extra["page_identity"] = page_identity(
             wiring,
@@ -275,6 +276,17 @@ def reconstruct(paths, expected, *, expected_model_sheets=None):
         extra["band_review"]["coincident_rules"] = [
             list(group) for group in sorted(duplicates)
         ]
+        extra["repeated_review"] = review_repeated(
+            docs,
+            rows,
+            words,
+            lines,
+            layout_words,
+            owners,
+            extra["page_identity"],
+            report["ports"] + ports + standalone,
+            bundles,
+        )
     return dict(
         sources=dict(expected),
         **extra,
