@@ -527,3 +527,11 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 - 限制为 1 至 8 条原有平面 LINE，每条仅一端移动。允许缩短脱离圆周，或一端落在同排另一个可识别的端子圆周上。固定锚点、实体图层和保留端的实际坐标必须一致。按端子与几何寻找唯一的一一对应，不根据线句柄或编辑顺序选解。
 - 两侧目标都需可编辑。基准待核线、穿入圆内、额外短接、重复、双端移动和不唯一对应均不放行。模拟后逐项比较端子、显式引脚、水平网络、同排接点以及模型空间实体标签。结果本身不执行 CAD 写入，不证明清单已签认。
 - `terminal_acceptance.assess` 的 `same_strip_contacts` 报告两版严格边和待核边数量，检查严格端子对、待核原因及是否存在有限交点。任一变化会使 `topology` 为假。严格边中受保护的图元会使 `editable_jumpers` 为假。相同待核项仍须单独复查，保持原网表的声明范围。
+
+### 四文件版本核验
+
+`terminal_project_revision.compare(reference, candidate, expected_model_sheets=n)` 比较同一工程的两版原生读回。每版用 `schedule`、`wiring`、`layout`、`catalog` 四个键，各自绑定 `(DXF 路径对象, SHA256)`。传入正整数接线图框数。每个文件角色都要独立，跨版本复用同一文件时必须保持角色。比较结束前重新检查两版来源。
+
+- `changed_sources` 列出摘要变化，`changed_sections` 保留重建报告中包括本地句柄在内的差异。`facts` 按记录重数列出两版总数、缺失与新增。端子直连、局部网络、同排接点、相邻电缆与引脚的最小导通条件分开核查。不同文件的线句柄不作为对应键。
+- 电缆标注按各自文件中的实际位置比对。规格乘数相同仍要比对规格文字。独立可读但不符合单缆解析规则的单元格只进入 `unparsed_specifications`，不计算芯数。目录项按文件角色与目录序号比较张数和匹配状态。
+- `different` 表示发现差异。`insufficient` 表示观测不足或有无法解释的显式线芯端点。`observations_equal` 仅表示本次被比较的观测一致。若没有可用的显式端点块，`core_observations` 为 `unobserved` 或 `review`。文件角色不能代替图页编号，显式块也不能代替独立清册。核对独立登记表仍需单独使用 `terminal_cores.compare`。比较不授予写权限，明细含私有图纸标注，应在本机保管。

@@ -19,8 +19,8 @@ SPEC = re.compile(
 )
 
 
-def _specifications(doc):
-    """Use a fourth contiguous header and keep the original three cell IDs."""
+def _specifications(doc, *, include_unparsed=False):
+    """Keep unparsed single cells only for an explicit text comparison."""
     rows = defaultdict(list)
     for layout in doc.layouts:
         labels = list(schedule.texts(layout))
@@ -51,14 +51,15 @@ def _specifications(doc):
                 if not all(visible(doc, doc.entitydb[h]) for h in handles):
                     continue
                 match = SPEC.fullmatch(row["values"]["spec"])
-                if not match or not match[2].strip("0."):
+                factor = int(match[1]) if match and match[2].strip("0.") else None
+                if factor is None and not include_unparsed:
                     continue
                 rows[code].append(
                     dict(
                         schedule={k: cells[k] for k in schedule.HEADERS},
                         header=panel["headers"]["spec"],
                         cell=cells["spec"][0],
-                        factor=int(match[1]),
+                        factor=factor,
                     )
                 )
     return {k: v[0] for k, v in rows.items() if len(v) == 1}

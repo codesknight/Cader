@@ -150,3 +150,24 @@ def test_interval_review_distinguishes_incidental_and_displaced_slots(check, cha
     else:
         assert rows["1"]["bundle"]["project"] is (change == "ok")
     assert not result["write_authorized"]
+
+
+@pytest.mark.parametrize("case", ["ordinary", "parallel", "hidden", "overlaid"])
+def test_unparsed_specification_comparison_preserves_limits(check, case):
+    from terminal_cable_review import _specifications
+
+    size = "X-1,2X1.5" if case == "ordinary" else "2(X-1,2X1.5)"
+    doc, cables, bundles, owners, cell = sample(size)
+    if case == "hidden":
+        cell.dxf.invisible = 1
+    if case == "overlaid":
+        doc.modelspace().add_text("second", height=1).set_placement((85, 5))
+    raw = _specifications(doc, include_unparsed=True)
+    if case in {"ordinary", "parallel"}:
+        assert raw["C1"]["cell"] == cell.dxf.handle
+        assert raw["C1"]["factor"] == (2 if case == "ordinary" else None)
+        assert raw["C1"]["schedule"] == cables[0]["evidence"]["schedule"]
+    else:
+        assert raw == {}
+    row = check(doc, cables, bundles, owners, [])["comparisons"][0]
+    assert bool(row["spec"]) == (case == "ordinary")

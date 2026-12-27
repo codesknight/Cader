@@ -131,6 +131,11 @@ def _band_review(rows, wiring, layout, owners, paths, ambiguous, cables):
 
 def reconstruct(paths, expected, *, expected_model_sheets=None):
     """Use caller-pinned source hashes. All handles and local nets are file-local."""
+    docs = _load_docs(paths, expected, expected_model_sheets)
+    return _reconstruct(docs, expected, analyze(docs["wiring"]), expected_model_sheets)
+
+
+def _load_docs(paths, expected, expected_model_sheets):
     roles = {"schedule", "wiring", "layout"}
     if "catalog" in paths:
         if expected_model_sheets is None:
@@ -149,16 +154,25 @@ def reconstruct(paths, expected, *, expected_model_sheets=None):
         if sha256(path.read_bytes()).hexdigest() != expected[role]:
             raise ValueError("source digest mismatch")
         docs[role] = ezdxf.readfile(path)
+    _recheck(paths, expected)
+    return docs
+
+
+def _recheck(paths, expected):
     if any(
-        sha256(path.read_bytes()).hexdigest() != expected[k]
+        path.is_symlink()
+        or not path.is_file()
+        or sha256(path.read_bytes()).hexdigest() != expected[k]
         for k, path in paths.items()
     ):
         raise ValueError("source changed during read")
+
+
+def _reconstruct(docs, expected, report, expected_model_sheets):
     rows = [
         r for t in cable_schedule.inspect(docs["schedule"])["tables"] for r in t["rows"]
     ]
     wiring = docs["wiring"]
-    report = analyze(wiring)
     layout_words = primitives(docs["layout"])[0]
     matches = correspondence(rows, primitives(wiring)[0], layout_words)
     bundles = bundle_evidence(

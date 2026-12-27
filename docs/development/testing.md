@@ -2160,3 +2160,12 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - 运行 `uv run --project cader-mcp pytest -q` 指定 14 个端子测试文件，修正误接对照后 348 项通过。`pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,567 项）、`uv run --project cader-mcp cader-mcp smoke`、端子与线芯模块 Ruff 检查通过。见 `qa24/`。未运行付费模型或完整 DSH app profile。
 
 - `node docs/development/atlas/build.mjs --verify` 核验 62 阶段、414 指标，缺失和警告均为零。18 个既有离线 Chrome 脚本通过。这些审阅页保留先前基准，未将旧打印计入本轮 CAD 实测。
+
+### 2026-12-28 · P3.58 · #32 · 四文件版本与同网芯线排列
+
+- 在本机 `.cader/runs/p358-20261227/` 运行 `project75.py`、`cases75v2.py`、`verified75.py`。两工程分别用 36 和 21 个图框，覆盖 790 个主模板端子、512 条直接引脚引用、120 条电缆、466 条端子分组记录、240 个电缆标注位置和 28 条目录记录。三版共 6 份重建与存档字段一致。改动仅发生在新 DXF 副本上，回填目标单元格后模型标签与原记录相同。
+- 22 组结果见 `versions/verified/`。每套原生受损图各缺 8 条严格接点。单独交换清册端点、布置图标注和同设备引脚时，各检测到 2 项缺失及 2 项新增。分别改变目录张数、乘数、截面、并列文字时，各有 1 项缺失及 1 项新增。恢复接线加清册变化、四文件混合变化均检出。两套单独恢复的观测一致，线芯均为未观察到。无新实机 CAD、真实模型或完整 DSH app profile。
+- `perms75.py` 生成构造清单与端点块，联合运行 `terminal_cores.compare` 和 `terminal_project_revision.compare`。4 芯同网 24 种排列包含 1 个原排列、6 个两处错、8 个三处错和 9 个四处错。全部按预期检出。构造文件没有完整工程目录，原排列的工程观测仍判为依据不足。
+- `uv run --project cader-mcp pytest -q` 指定 15 个端子测试文件，371 项通过。执行 `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,590 项）、`uv run --project cader-mcp cader-mcp smoke` 和端子与清册模块 Ruff 检查，全部通过。证据见 `qa25/`。
+
+- `node docs/development/atlas/build.mjs --verify` 核验 62 阶段及 414 指标，无缺失和警告。20 个离线 Chrome 审阅脚本通过，四文件比较页的 27 个链接、22 行、6 组仅新增明细检出的差异和两工程筛选符合预期。
