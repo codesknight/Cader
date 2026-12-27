@@ -446,3 +446,9 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 - `claims` 中 `reciprocal` 表示唯一正向引用与设备页的排号、端子号对上。`contested_return` 表示有重复引用且当前排号能对上。`strip_conflict` 说明正向所指设备的反号属于其他端子排。其余复核状态包括号码冲突、返回多解、同页、缺列或缺证据。
 - 反查遍历设备页，包括没有正向引用的设备。仅在全排逐列均有竞争引用、每列都唯一反指同一其他设备、引脚号和极性一致且列数完整时，记录整排 `alternatives`。局部重复、双排对调或多解不生成此项。
 - 该报告只说明图内交叉引用的自洽程度。它不改变 `local_nets`、`pin` 或 `core_links`，不输出改图操作。
+
+### P3.58 框外实体与分图窗口
+
+- `terminal_acceptance.assess(..., expected_model_sheets=N)` 的 `model_sheets.exterior` 和 `assess_print_set` 的 `exterior` 均对照两次读回中可见且位于已识别 A3 图页外的对象。支持直线、圆、轻量多段线、两种文字与无属性的单层普通块。按句柄对照 DXF 实体记录，块另比基点和直接子实体。报告仅列特征、差异和未验证项，不输出原文字。未核查样式、图层表及外部资源的一致性。
+- `row_labels` 给出位于左侧、逐行对齐且等高的文字候选。`outlines` 仅报告同层四条轴向线段构成的三处共端点和一处双向出头交点，须包住单页且不接触其他框外直线。二者均无电气含义。
+- `pages[...].window_isolated` 分别按实际原窗或扩窗检查两版图。其他页或框外对象包围盒触窗、范围不明、对象不支持、归属冲突等均不能通过对应的局部打印比对。距离未计墨线宽度和字体替换。单页通过仍须检查 `same_exterior`、`model_layout_clear`、原比例外边线和独立验收依据，框外对象一律保留。

@@ -2061,3 +2061,11 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,326 项）、`uv run --project cader-mcp cader-mcp smoke`、专项 Ruff 及格式检查通过。日志在本机 `.cader/runs/p358-20261227/qa10/`。
 
 - `node docs/development/atlas/build.mjs --verify` 校验 62 阶段、414 指标，无缺项或警告。离线 Chrome 校验 `check-ui.mjs`、`review-test.mjs`、`pages-test.mjs`、`guarded-test.mjs`、`channels-test.mjs`、`cables-test.mjs`、`bands-test.mjs`、`numeric-test.mjs` 通过。新表能分筛 96、16、16 处记录并重置到 128 行。
+
+### 2026-12-28 · P3.58 · #32 · 框外实体与打印窗口
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_{cores,banks,project,strip,channels,cable_review,single_band,numeric,exterior}.py`（按文件名展开）120 项通过。首次 Ruff 报 B905，将相邻端点遍历改为 `pairwise` 后通过。包括块内文字等范围变化、新增不支持对象、跨层、分支、重复、交点、缺角、接触窗边和邻页等。
+- 本机 `.cader/runs/p358-20261227/` 的 `verify64.py` 复核 36 + 21 页的原图与恢复版。`gate64.py` 复用 57 页 × 两版 × 两种窗口的已有实机打印，逐页核对两种分辨率下的像素差、边线复核清单、窗口隔离和框外实体记录。四套局部比对均通过，两图 `model_layout_clear` 均为假。未重新打印。位置索引由 `exterior64.py` 生成。
+- `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,339 项）、`uv run --project cader-mcp cader-mcp smoke`、专项 Ruff 及格式检查通过。完整记录在本机 `.cader/runs/p358-20261227/qa11/`。
+
+- `node docs/development/atlas/build.mjs --verify` 校验 62 阶段、414 指标，无缺项和警告。本机离线 Chrome 的 `check-ui.mjs`、`review-test.mjs`、`pages-test.mjs`、`guarded-test.mjs`、`channels-test.mjs`、`cables-test.mjs`、`bands-test.mjs`、`numeric-test.mjs`、`exterior-test.mjs` 全部通过。新表筛出 18 个文字、8 条直线、2 个块，重置后 28 行。

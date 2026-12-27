@@ -177,6 +177,7 @@ def assess(
     editable = _editable(right, b)
     model_sheets = None
     if expected_model_sheets is not None:
+        from terminal_exterior import compare_exterior
         from terminal_frame import inspect_model_sheets, sheet_references
 
         layouts = [
@@ -184,6 +185,7 @@ def assess(
         ]
         paths = [sheet_references(v, r) for v, r in zip(layouts, (a, b), strict=True)]
         model_sheets = dict(
+            exterior=compare_exterior((left, right), layouts),
             frame_counts=[len(v["frames"]) for v in layouts],
             issues=[v["issues"] for v in layouts],
             empty_text=[v["empty_text"] for v in layouts],
@@ -248,6 +250,7 @@ def assess_print_set(original, restored, proofs, expected_count, *, guarded=Fals
     boundary. They must never substitute for the unpadded print set.
     """
     import numpy as np
+    from terminal_exterior import compare_exterior
     from terminal_frame import (
         guarded_window,
         inspect_guarded_frame,
@@ -272,6 +275,12 @@ def assess_print_set(original, restored, proofs, expected_count, *, guarded=Fals
         other = layouts[1]["frames"][key]
         if any(frame[k] != other[k] for k in ("outer", "inner")):
             raise ValueError("sheet geometry changed")
+    exterior = compare_exterior(models, layouts)
+    mode = "guarded" if guarded else "exact"
+    bounded = not exterior["unverified"] and all(
+        not view["unbounded"] and not (set(layout["issues"]) - {"outside"})
+        for view, layout in zip(exterior["views"], layouts, strict=True)
+    )
     pages = {}
     used = set()
     for key, frame in frames.items():
@@ -305,10 +314,15 @@ def assess_print_set(original, restored, proofs, expected_count, *, guarded=Fals
                     check["missing_edge_strokes"] = paper_edge_review(image)
         for run in inputs:
             _proof_files(*run)
+        isolated = bounded and all(
+            not view["contacts"][mode][key] for view in exterior["views"]
+        )
         pages[key] = dict(
+            window_isolated=isolated,
             changed_pixels=pixels,
             checks=checks,
-            match=not any(pixels.values())
+            match=isolated
+            and not any(pixels.values())
             and all(
                 z["inner_clear"] and (not guarded or z["guarded_outer_clear"])
                 for pair in checks.values()
@@ -319,6 +333,7 @@ def assess_print_set(original, restored, proofs, expected_count, *, guarded=Fals
         _proof_files(*anchor)
     return dict(
         pages=pages,
+        exterior=exterior,
         proof_kind="guarded" if guarded else "exact_window",
         edge_review_pages=None
         if guarded

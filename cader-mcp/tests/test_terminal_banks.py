@@ -316,6 +316,12 @@ def test_bind_complete_print_set_to_frame_windows(api, tmp_path, monkeypatch):
     assert result["scoped_print_match"] and not result["engineering_verified"]
     assert result["proof_kind"] == "exact_window"
     assert result["edge_review_pages"] == [h]
+    assert result["pages"][h]["window_isolated"]
+    touch = m.add_line((0, 100), (-5, 100))
+    contact = gate.assess_print_set(a, b, {h: pair}, 1)
+    assert not contact["pages"][h]["window_isolated"]
+    assert not contact["scoped_print_match"] and contact["exterior"]["same_exterior"]
+    m.delete_entity(touch)
     with pytest.raises(ValueError, match="misplaced"):
         gate.assess_print_set(a, b, {h: pair}, 1, guarded=True)
     image[8, 50] = 0
