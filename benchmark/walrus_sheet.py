@@ -9,7 +9,7 @@ import re
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from decimal import Decimal
-from itertools import combinations
+from itertools import combinations, pairwise
 from pathlib import Path
 
 from cader_mcp.native_joint import validate_joint
@@ -177,6 +177,10 @@ class NetEntries(set):
         self.owners = set()
         self.distinct_pins = False
         self.verified = False
+        self.chain_clear = False
+        self.single_mark = False
+        self.four_pad_net = False
+        self.foreign_marks = set()
 
 
 def collect(schematic, devices, reference_pads, *, disagreements=None):
@@ -222,7 +226,10 @@ def collect(schematic, devices, reference_pads, *, disagreements=None):
                 )
                 indices.append(len(wires))
                 wires.append((a, b))
-            marks = set(map(xy, segment.findall("junction")))
+            junctions = segment.findall("junction")
+            marks = set(map(xy, junctions))
+            entries.chain_clear = len(marks) == len(junctions)
+            entries.single_mark = len(junctions) == 1
             segments.append((name, indices, pins, entries, marks))
     if disagreements is None:
         require(
@@ -258,6 +265,35 @@ def collect(schematic, devices, reference_pads, *, disagreements=None):
                 entries.peers.update(peers[name])
                 entries.inline_peers.update(inline[name])
                 entries.local_pair = len(pins) == 2 and inventory[name] == pins.keys()
+                if entries.single_mark and len(pins) == 4 and not entries:
+                    entries.four_pad_net = inventory[name] == pins.keys()
+                    entries.foreign_marks = {
+                        p
+                        for _, _, _, other, dots in segments
+                        if other is not entries
+                        for p in other | dots
+                    }
+                if (
+                    entries.chain_clear
+                    and len(entries.supplies) == 1
+                    and len(pins) >= 3
+                    and marks == set(pins.values())
+                ):
+                    supply = next(iter(entries.supplies))
+                    ends = marks | {supply}
+                    span = min(ends), max(ends)
+                    entries.chain_clear = (
+                        at[supply] == 1
+                        and not any(
+                            contains(span, p) for p in points.values() if p not in ends
+                        )
+                        and not any(
+                            contains(span, p)
+                            for _, _, _, other, dots in segments
+                            if other is not entries
+                            for p in other | dots
+                        )
+                    )
     else:
         require(
             observed.keys() == reference_pads.keys(), "pad inventory differs from board"
@@ -824,6 +860,76 @@ def folded_pair(wires, segment, points, limit):
     return FoldedPair(edits)
 
 
+def supply_chain_end(wires, segment, found, spot):
+    """A lone lead may end a straight row of marked pads tied to one supply."""
+    _, indices, pins, entries, marks = segment
+    owners = {pad[0] for pad in pins}
+    if (
+        not isinstance(entries, NetEntries)
+        or not entries.verified
+        or not entries.chain_clear
+        or not entries.distinct_pins
+        or entries.label_count
+        or len(entries) != 1
+        or entries != entries.supplies
+        or len(owners) != 1
+        or not entries.peers - owners
+        or len(indices) != len(pins)
+        or len(pins) < 3
+        or len(marks) != len(pins)
+        or marks != set(pins.values())
+        or marks & entries
+    ):
+        return False
+    supply = next(iter(entries))
+    span = spot, supply
+    if (
+        spot not in marks
+        or (spot[0] != supply[0] and spot[1] != supply[1])
+        or not all(contains(span, p) for p in marks)
+        or any(intersects(span, w) for i, w in enumerate(wires) if i not in indices)
+    ):
+        return False
+    # candidates() already checked the extension limits and local clearance.
+    # Each wire must independently match one adjacent interval after repair.
+    trial = {i: list(wires[i]) for i in indices}
+    for i, side, _, dest in found:
+        trial[i][side] = dest
+    row = sorted(marks | entries)
+    return sorted(sorted(w) for w in trial.values()) == [
+        [a, b] for a, b in pairwise(row)
+    ]
+
+
+def four_arm_contact(wires, segment, points, found, spot):
+    """Only four direct device leads on an otherwise isolated EAGLE net."""
+    _, indices, pins, entries, marks = segment
+    if (
+        not isinstance(entries, NetEntries)
+        or not entries.verified
+        or not entries.distinct_pins
+        or not entries.single_mark
+        or not entries.four_pad_net
+        or entries
+        or marks != {spot}
+        or len(indices) != 4
+        or len({pad[0] for pad in pins}) != 4
+        or {i for i, _, _, dest in found if dest == spot} != set(indices)
+    ):
+        return False
+    ends = {wires[i][1 - side] for i, side, _, _ in found}
+    if len(ends) != 4 or ends != set(pins.values()):
+        return False
+    # Check the full restored spans, not only the four short extensions.
+    for end in ends:
+        span = end, spot
+        if any(contains(span, p) for p in (points - {end}) | entries.foreign_marks):
+            return False
+        if any(intersects(span, w) for i, w in enumerate(wires) if i not in indices):
+            return False
+    return True
+
+
 def segment_edits(wires, segment, points, limit):
     folded = folded_pair(wires, segment, points, limit)
     if folded:
@@ -850,7 +956,13 @@ def segment_edits(wires, segment, points, limit):
             for i, side, _, dest in found
             if dest == spot
         ]
-        if spot not in points:
+        if spot not in points and len(arms) == 4:
+            validate_joint(arms, spot, limit, count=4)
+            require(
+                four_arm_contact(wires, segment, points, found, spot),
+                "unverified four-arm contact",
+            )
+        elif spot not in points:
             # An explicit bare junction alone does not justify extending any lead.
             validate_joint(arms, spot, limit, count=3)
             require(
@@ -859,6 +971,8 @@ def segment_edits(wires, segment, points, limit):
             )
         elif sum(pt == spot for pt in segment[2].values()) == 2:
             require(len(arms) == 1, "expected one lead at coincident device pins")
+        elif len(arms) == 1 and supply_chain_end(wires, segment, found, spot):
+            continue
         else:
             validate_joint(arms, spot, limit)
     edits = []

@@ -2267,3 +2267,16 @@ Node 24.9.0、pnpm 11.28.5、Python 3.11.15。相对证据根为本机 `.cader/r
 - `pnpm cader drawing --input <已读回.dxf> --permissions workspace-write --terminal-review` 得到四项候选，改动为零。`node .cader/runs/p364-20261228/session.mjs` 以同一真实 DXF、实际 Python 进程与确定性模型运行交互 `/drawing --terminal-review --explain`，验证四项候选、一次无工具 DSH 回合，无文件名或报告路径进入提示。见 session.log。
 - 本机执行 R/field 下的 joint.py、archive.py、fieldocr.ps1 内命令及 check.py。复现方法见 R/field/README.md，局部枚举与 OCR 计数见 intersection.json、summary.json。云盘和邮件两轮关键词检索未取得签认依据。`python R/report.py`（项目 Python）核验归档与成果，`node .cader/runs/p364-20261228/test.mjs` 隔离 Chrome 核对四张表、21 行与 18 个本地链接通过。
 - `node docs/development/atlas/build.mjs --verify` 检查 68 个阶段、452 项指标，无缺失或告警。R/links.py 逐项核对中英文手册各 77 个相对链接及锚点，另核对研究说明、日报、路线和档案共 133 个相对链接，均能定位。R/qa/links.log 保留计数。
+
+### P3.65 · 2026-12-28 · [#32](https://github.com/codesknight/Cader/issues/32) · Milestone 3
+
+R 为本机 `.cader/runs/p365-20261228/`。Node 24.9.0、pnpm 11.28.5、uv 锁定环境。新增 corpus 测试纳入 CI。详细范围见[当日记录](2026-12-28.md#p365-跨工程语义理解与自主诊断)和[基准步骤](../../benchmark/README.md#p365--跨工程诊断和整图复核)。
+
+- `pnpm typecheck`、`pnpm test` 2,436 项、`pnpm smoke` 通过。另以 `node --test dist/tests/unit/terminal-review.test.js dist/tests/unit/interactive.test.js` 通过 24 项。覆盖权限变化、确认、任务消费、文件变化、失效与未知结果。DSH 为组件及确定性测试，未调用真实付费模型或完整 app profile。
+- `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 478 文件、`uv run --project cader-mcp pytest -q cader-mcp/tests` 3,821 项、`uv run --project cader-mcp cader-mcp smoke` 离线协议均通过。首轮 3,804 项后增加接触及计划绑定回归。另按 cader-mcp 配置对 benchmark 下六个改动脚本运行 Ruff，六份格式通过，导入顺序修正后检查通过。见 R/qa 下 final-*、[排障记录](bugs.md)。
+- 项目 Python 执行 R/freeze.py 固化代码及输入，再执行 `python benchmark/eagle_holdout.py <R/public> <新输出> --p365`。R/first.json 和 R/joints/reproduce.json 一致。R/joints/regress.py、four.py、verify_proj.py 复核旧错误、五批双断线和四份投影几何及编辑。四臂相关六个测试文件共 125 项通过。一次只统计相同的受损摘要，1,551 组包含本次 88 组。
+- 四张新图按 R/check.py 和基准步骤，分别调用 `pnpm live-smoke --engineering <副本> --authorize-write` 配合 `--save-dwg`、两次 `--edits`、干净另存和四次 `--proof-window ... --proof-monochrome`，共 32 份真实 AutoCAD 成功回执。执行 `uv run --project cader-mcp --no-sync python benchmark/eagle_acceptance.py .cader/runs/p365-20261228 1 2 3 5` 验证 16 张 A3 及 4 组 DWG 链。见 R/new 与 R/multi/eagle-acceptance.json。
+- `pnpm live-smoke --engineering <异常副本> --authorize-write --terminal-review` 如期退出 1。R/native/check.py model01 与 replay.py 核对五份源摘要、三份观测摘要、5,686 个句柄与类型，确认无有效数据库回执。七处重线用现有真实读回独立复查，见 R/multi/classified.json。
+- `pnpm cader drawing --input <已读回.dxf> --permissions workspace-write --terminal-plan` 产生 4 项候选、0 次改动。`node .cader/runs/p365-20261228/session.mjs session3` 用真实 DXF、交互会话和本机 Python，篡改编辑文件后拒绝，再规划、单独确认修复及撤销各四处，重复请求拒绝。零模型调用。另用 live-smoke 真实 DWG 规划 3 份历史对照，1 份按已核方案修复、复开、撤销再复开，2 份阻断。编辑摘要校验上线后在独立副本重新验证该正对照。见 R/qa/*38.log、plan41.log、plan43.log。
+- R/field/verify.py 重新绑定 16 个空项和三处路径，R/field/legacy.py 按摘要解析 11 DOC 的 47,454 个 UTF-16 单元与 7 XLS 的 33 张表、1,596 个字符串单元格。43 个目标电缆码和 6 个交集码均无命中。Drive 与邮件检索未取得签认。实际新增实测为 0。
+- 项目 Python 执行 R/report.py，重查候选及模拟指纹、实机输出、校样和回执。Node 执行 R/test.mjs，用隔离无头 Chrome 核对四表 21 行和 25 个本机链接。R/links.py 核对中英文手册各 77 个及研究文档 144 个相对链接和锚点，无失效。`node docs/development/atlas/build.mjs --verify` 核对 69 阶段、462 项指标，零缺失、零警告。

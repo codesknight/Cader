@@ -175,6 +175,8 @@ test('exec passes the user task through the real DSH loop while preserving tool 
 test('CLI help and invalid exec arguments do not require repository config, credentials or CAD', () => {
   const cli = fileURLToPath(new URL('../../../apps/cli/dist/index.js', import.meta.url));
   for (const args of [['--help'], ['exec', '--help'], ['exec'], ['exec', '任务', '--write'], ['exec', '任务', '--mcp'],
+    ['drawing','--input','file.dxf','--terminal-plan','--permissions','read-only'],
+    ['live-smoke','--engineering','file.dxf','--terminal-plan','--authorize-write','--terminal-review'],
     ['drawing','--input','file.dxf','--terminal-review','--permissions','read-only'],
     ['live-smoke','--engineering','file.dxf','--terminal-review','--authorize-write','--save-dwg'],
     ['exec', '任务', '--image'], ['exec', '任务', '--skill', 'cad-inspection', '--skill', 'cad-inspection'],
@@ -190,6 +192,7 @@ test('CLI help and invalid exec arguments do not require repository config, cred
       assert.equal(result.status, 0, result.stderr);
       assert.match(result.stdout, /read-only/);
       assert.match(result.stdout, /--terminal-review/);
+      assert.match(result.stdout, /--terminal-plan/);
     } else {
       assert.equal(result.status, 2, result.stderr);
       assert.equal(JSON.parse(result.stderr).errorCode, 'USAGE_ERROR');

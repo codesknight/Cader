@@ -24,7 +24,7 @@ import { runEngineering } from './engineering.js';
 import { vectorIntent,importReferenceImage, referencedPaths, referenceOutput, wantsRedraw } from './reference-input.js';
 
 export const SLASH_COMMANDS = [
-  ['/drawing', '解析本地图纸。--terminal-review [--explain] <DXF|DWG> 本机诊断端子，仅 --explain 将状态和计数送给模型解读（可能计费）'],
+  ['/drawing', '解析本地图纸。--terminal-review [--explain] <DXF|DWG> 本机诊断端子，仅 --explain 将状态和计数送给模型解读（可能计费）。--terminal-plan <DXF|DWG> 规划，--apply-terminal-plan 或 --undo-terminal 分别确认新副本'],
   ['/help', '命令与快捷键'], ['/open', '选择图片或DWG引用；CAD打开需后端能力'], ['/cd', '切换工作目录'],
   ['/status', '工作区与CAD状态'], ['/model', '查看或切换配置模型'], ['/mcp', 'list / use <配置> / tools / doctor / recover / barrier / resolve / off'],
   ['/skills', 'list / use <技能> / off'], ['/domain', '查看或切换专业'], ['/context', '上下文统计'],
@@ -49,6 +49,10 @@ export class InteractiveSession {
   readonly secrets: string[];
   lastUsage: unknown = null;
   private active = false;
+  private terminalAction?: {
+    undo:boolean; workspace:string; input:string; edits:string; count:number;
+    approval:{source:string; edits:string};
+  };
   execution: ExecutionSession;
   startupStatus = 'MCP 未配置；使用 /mcp use <配置>。';
   private constructor(readonly configRoot: string, workspace: string, readonly config: Awaited<ReturnType<typeof loadConfig>>,
@@ -115,7 +119,7 @@ export class InteractiveSession {
   }
   async complete(line: string): Promise<string[]> {
     if (line.startsWith('/') && !line.includes(' ')) return SLASH_COMMANDS.map(([name]) => name).filter(name => name.startsWith(line));
-    const match = line.match(/(?:^|\s)@(?:"([^"]*)|([^\s"]*))$/) ?? line.match(/^\/(?:open|cd|drawing(?:\s+--terminal-review(?:\s+--explain)?)?)\s+(?:"([^"]*)|([^\s"]*))$/);
+    const match = line.match(/(?:^|\s)@(?:"([^"]*)|([^\s"]*))$/) ?? line.match(/^\/(?:open|cd|drawing(?:\s+--terminal-(?:review(?:\s+--explain)?|plan))?)\s+(?:"([^"]*)|([^\s"]*))$/);
     if (!match) return [];
     const prefix = match[1] ?? match[2]!, quoted = match[1] !== undefined;
     const index = Math.max(prefix.lastIndexOf('/'), prefix.lastIndexOf('\\'));
@@ -242,24 +246,28 @@ export class InteractiveSession {
           return { text: `执行权限 ${this.state.permission} · Shell ${this.state.shell}\nCAD写入仅绑定本连接新建的工作图。Agent Shell有效策略：${this.state.shell === 'deny' ? 'deny（优先于full-access）' : this.state.permission === 'read-only' ? 'deny' : this.state.permission === 'full-access' ? 'automatic' : 'ask'}。` };
         }
         case '/drawing': {
+          if (arg==='--apply-terminal-plan' || arg==='--undo-terminal')
+            return this.applyTerminal(arg==='--undo-terminal',callbacks);
+          const terminalPlan = /^--terminal-plan(?:\s|$)/.test(arg);
           const terminalReview = /^--terminal-review(?:\s|$)/.test(arg);
-          const path = arg.match(/^--terminal-review\s+(?:(--explain)\s+)?(?:"([^"\r\n]+)"|([^"\s]+))$/);
+          const path = arg.match(/^--terminal-(?:review|plan)\s+(?:(--explain)\s+)?(?:"([^"\r\n]+)"|([^"\s]+))$/);
           const explain = Boolean(path?.[1]);
-          const input = terminalReview ? path?.[2] ?? path?.[3] : arg;
-          if (!input || /^--explain(?:\s|$)/.test(arg) || (terminalReview && (!/\.(?:dxf|dwg)$/i.test(input) || input.startsWith('--'))))
-            return {text:'/drawing <本地 DXF、DWG、PDF、JPG 或 PNG 路径>\n/drawing --terminal-review [--explain] "图纸.dwg" · 仅限一个 DXF 或 DWG',error:true};
+          const input = terminalReview || terminalPlan ? path?.[2] ?? path?.[3] : arg;
+          if (!input || (terminalPlan && explain) || (!terminalPlan && !terminalReview && arg.startsWith('--')) || ((terminalReview || terminalPlan) && (!/\.(?:dxf|dwg)$/i.test(input) || input.startsWith('--'))))
+            return {text:'/drawing <本地 DXF、DWG、PDF、JPG 或 PNG 路径>\n/drawing --terminal-review [--explain] "图纸.dwg" · 仅限一个 DXF 或 DWG\n/drawing --terminal-plan "图纸.dwg"',error:true};
           const {permission,workspace}=this.state;
           const canWrite=()=>permission!=='read-only' && this.state.permission===permission &&
             this.state.workspace===workspace && !this.execution.facts().frozen && !callbacks.signal?.aborted;
           if (!canWrite())
             return {text:'WRITE_DENIED · 工作区当前禁止创建绘图副本。',error:true};
-          const action=terminalReview?'在本机新建副本和只读端子诊断报告，不执行修复'+
+          const action=terminalPlan?'在本机新建诊断副本并模拟端子修复，只生成待核任务和候选文件':terminalReview?'在本机新建副本和只读端子诊断报告，不执行修复'+
             (explain?'，并将诊断状态和计数发送给当前模型解读，可能计费':''):'解析本地文件并新建绘图副本';
           const allowed=['workspace-write','full-access'].includes(permission) ||
             (permission==='ask' && await callbacks.confirm?.(this.clean(action+'（DWG 使用 AutoCAD） '+input),workspace));
           if (!allowed || !canWrite()) return {text:'WRITE_DENIED · 尚未授权新建绘图副本。',error:true};
-          const result=await this.engineeringRunner(this.configRoot,{input,workspace,authorizeWrite:true,terminalReview,signal:callbacks.signal});
-          await this.store.event(this.state,{kind:terminalReview?'terminal-review':'engineering-import',ok:result.ok,run:basename(result.runDirectory)});
+          this.terminalAction=undefined;
+          const result=await this.engineeringRunner(this.configRoot,{input,workspace,authorizeWrite:true,terminalReview,terminalPlan,signal:callbacks.signal});
+          await this.store.event(this.state,{kind:terminalPlan?'terminal-plan':terminalReview?'terminal-review':'engineering-import',ok:result.ok,run:basename(result.runDirectory)});
           if(!result.ok)return {text:this.clean('解析或复核未通过，未自动重试。记录位于 '+result.runDirectory),error:true};
           const lines=result.sheets.map(s=>s.directory+' · '+s.route.strategy+' · '+s.entities+
             ' 条实体记录，含 '+s.text_entities+' 条文字或属性'+(s.route.review?'，需人工复核':''));
@@ -274,6 +282,20 @@ export class InteractiveSession {
               review.rows+' 组端子排，'+review.contacts+' 个接点，'+review.schedule_entries+' 条表内记录，'+
               review.ground_bars+' 个接地排，'+review.annotation_paths+' 条标注路径，'+review.candidates+' 项候选，'+review.unresolved+' 项待核。',
               '本机报告 '+join(result.runDirectory,'sheet-1',review.file));
+            const plan=result.sheets[0]?.route.terminal_plan;
+            if (terminalPlan && plan) {
+              const folder=join(result.runDirectory,'sheet-1');
+              lines.push('本机任务 '+join(folder,plan.file));
+              if (plan.status==='ready_for_review' && plan.edits_file && plan.edits_sha256 && canWrite()) {
+                const edits=join(folder,plan.edits_file);
+                this.terminalAction={undo:false,workspace,input,edits,count:review.candidates,
+                  approval:{source:plan.source_sha256,edits:plan.edits_sha256}};
+                lines.push('模拟和逆操作已通过。请对照独立资料核实接点、线芯和候选文件 '+edits,
+                  '核实后可用 /drawing --apply-terminal-plan 单独确认，在新副本上执行。');
+              } else {
+                lines.push('未开放修复。请按任务清单核对缺失依据，再重新诊断。');
+              }
+            }
             if (explain && review.status!=='unavailable') {
               // Only this call's validated scalar fields. Never forward paths, CAD text, IDs or previous turns.
               const {status,rows,contacts,schedule_entries,ground_bars,annotation_paths,candidates,unresolved}=review;
@@ -302,7 +324,7 @@ export class InteractiveSession {
           return { text: `已选择 ${basename(arg)} · ${ref.bytes} bytes · SHA256 ${ref.sha256}\n`
             + (ref.kind === 'image' ? '下轮作为授权原图发送给视觉模型。' : 'CAD_OPEN_UNAVAILABLE：已登记DWG元数据引用，尚未在AutoCAD中打开；当前MCP无任意DWG受控打开接口。'), error: ref.kind === 'drawing' };
         }
-        case '/undo': return { text: 'CAD_UNDO_UNAVAILABLE：当前会话未执行CAD写入，现有公共契约无受控撤销接口；未发送逆操作。', error: true };
+        case '/undo': return { text: 'CAD_UNDO_UNAVAILABLE · 通用 CAD 撤销不可用。若刚生成端子修复副本，请用 /drawing --undo-terminal。', error: true };
         case '/checkpoint': {
           const id = `checkpoint-${randomUUID()}`;
           await writeFile(join(await privateDirectory(this.configRoot, 'checkpoints'), id + '.json'), this.clean(JSON.stringify({
@@ -331,6 +353,8 @@ export class InteractiveSession {
     }
     // Only a complete import request can take this local route. Never extract paths
     // from quoted conversations, questions or requests for in-place changes.
+    const planning=line.match(/^(?:请)?(?:规划端子修复|plan terminal repair)(?:\s+|[:：]\s*)(.+)$/i);
+    if (planning) return this.dispatch('/drawing --terminal-plan '+planning[1],callbacks);
     const terminalRequest=line.match(/^(?:请)?(?:诊断端子|review terminals)(?:\s+|[:：]\s*)(.+)$/i);
     if (terminalRequest) {
       if (terminalRequest[1]!.startsWith('--')) return {text:'诊断端子 "图纸.dwg" · 仅限一个 DXF 或 DWG',error:true};
@@ -348,6 +372,49 @@ export class InteractiveSession {
       const content=message.content.split('\n').filter(line=>!line.includes(localReviewNotice)).join('\n');
       return {...message,content};
     });
+  }
+  private async applyTerminal(undo:boolean, callbacks:ChatCallbacks):Promise<ChatReply> {
+    const task=this.terminalAction;
+    const {permission,workspace}=this.state;
+    if (!task || task.undo!==undo || task.workspace!==workspace)
+      return {text:'本次会话没有对应的待确认任务。请先核对已有副本和操作记录。',error:true};
+    const canWrite=()=>this.terminalAction===task && permission!=='read-only' &&
+      this.state.permission===permission && this.state.workspace===workspace &&
+      !this.execution.facts().frozen && !callbacks.signal?.aborted;
+    const label=undo?'撤销':'修复';
+    if (!canWrite() || !await callbacks.confirm?.(this.clean(
+      '确认已复核依据，在新副本上'+label+' '+task.count+' 处端子引线（DWG 使用 AutoCAD）\n'+
+      task.input+'\n'+task.edits+'\nSHA256 '+task.approval.edits),workspace) || !canWrite())
+      return {text:'WRITE_DENIED · 未确认本次副本操作。',error:true};
+    // Consume before dispatch. A timeout or unverifiable receipt must never replay a write.
+    this.terminalAction=undefined;
+    try {
+      const result=await this.engineeringRunner(this.configRoot,{
+        input:task.input,edits:task.edits,workspace,authorizeWrite:true,
+        terminalApproval:task.approval,signal:callbacks.signal,
+      });
+      await this.store.event(this.state,{kind:undo?'terminal-undo':'terminal-apply',ok:result.ok,run:basename(result.runDirectory)});
+      if (!result.ok || result.edits!==task.count || result.sheets.length!==1)
+        return {text:this.clean('副本结果未核实，先对账，未重试。记录位于 '+result.runDirectory),error:true};
+      const sheet=result.sheets[0]!;
+      const folder=join(result.runDirectory,sheet.directory);
+      const native=!!sheet.dwg_sha256;
+      const output=native?join(folder,'dwg-save','result.dwg'):join(folder,'drawing.dxf');
+      if (!undo) {
+        const model=await readFile(join(folder,'model.json'));
+        if (createHash('sha256').update(model).digest('hex')!==sheet.model_sha256) throw Error();
+        const audit=JSON.parse(model.toString('utf8')).verification;
+        const rollback=(native?audit.dwg_revision:audit.revision).rollback;
+        this.terminalAction={undo:true,workspace,input:output,count:task.count,
+          edits:join(folder,native?'dwg-save':'','rollback.json'),
+          approval:{source:sheet.dwg_sha256??sheet.dxf_sha256,edits:rollback.sha256}};
+      }
+      return {text:this.clean('新副本已'+label+'并复读 '+task.count+' 处引线。请继续核对整图和电气逻辑。\n'+output+
+        (undo?'':'\n/drawing --undo-terminal 可单独确认生成撤销副本。'))};
+    } catch (error) {
+      return {text:(error as Error).message==='TERMINAL_PLAN_CHANGED'?
+        '源图或编辑文件已变化，未派发修复，请重新规划。':'操作记录未核实，请先对账，未重试。',error:true};
+    }
   }
   private async compact(callbacks: ChatCallbacks): Promise<ChatReply> {
     if (!this.state.messages.length) return { text: '当前会话为空，无需压缩。' };
@@ -538,5 +605,5 @@ export class InteractiveSession {
     return {text:this.clean(report.text)+(status?'\n'+status:'')+reviewNote,afterStream:status+reviewNote,error:!report.ok,
       note:`${this.state.permission} · CAD ${facts.write_state} · 本轮确认 ${counts.committed} / 未知 ${counts.unknown} / 未派发阻断 ${counts.blocked_not_dispatched} · 会话确认 ${total.committed} / 未知 ${total.unknown}${facts.file_counts?` · 文件复核确认 ${facts.file_counts.committed} / 未知 ${facts.file_counts.unknown}`:''} · 模型回复不等于独立验收`};
   }
-  async dispose() { await this.execution.dispose(); }
+  async dispose() { this.terminalAction=undefined; await this.execution.dispose(); }
 }

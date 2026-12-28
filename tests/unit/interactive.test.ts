@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, cp, readFile, writeFile, rm, readdir } from 'node:fs/promises';
 import { resolve, sep, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -413,4 +414,76 @@ test('CLI no-argument/help/version, scripted Chinese commands and package launch
     assert.equal(run.status, 0, run.stderr); assert.match(run.stdout, /会话已保存/); assert.match(run.stdout, /electrical/);
     assert.match(run.stdout, /Shell 未获批准/); assert.match(run.stdout, /checkpoint-/);
   } finally { await f.cleanup(); }
+});
+
+test('terminal copy and inverse require fresh confirmation, are session-only and never replay',async()=>{
+  const f=await setup();
+  const source='a'.repeat(64), edits='b'.repeat(64), fixed='c'.repeat(64), inverse='d'.repeat(64);
+  const digest=(s:string)=>createHash('sha256').update(s).digest('hex');
+  const model=JSON.stringify({verification:{revision:{rollback:{sha256:inverse}}}});
+  const folder=join(f.root,'sheet-1');
+  await mkdir(folder);
+  await writeFile(join(folder,'model.json'),model);
+  let plans=0,applied=0,undone=0,fail=false;
+  const engineering:typeof runEngineering=async(_root,opts)=>{
+    const base={directory:'sheet-1',dxf_sha256:source,model_sha256:digest(model),
+      dwg_sha256:null,network_passed:null,entities:21,text_entities:6};
+    const route={strategy:'native',ocr:false,review:true};
+    if (opts.terminalPlan) {
+      plans++;
+      assert.equal(opts.edits,undefined);
+      assert.equal(opts.input,'test drawing.dxf');
+      return {ok:true,edits:0,runDirectory:f.root,sheets:[{...base,route:{...route,
+        terminal_review:{file:'terminal-review.json',sha256:source,status:'review',rows:1,contacts:6,
+          schedule_entries:0,ground_bars:0,annotation_paths:0,candidates:1,unresolved:0,
+          review_only:true,engineering_verified:false,write_authorized:false},
+        terminal_plan:{file:'terminal-plan.json',sha256:source,source_sha256:source,status:'ready_for_review',
+          edits_file:'terminal-edits.json',edits_sha256:edits,write_authorized:false,engineering_verified:false}}}]};
+    }
+    if(opts.edits===join(folder,'rollback.json')) {
+      undone++;
+      assert.equal(opts.input,join(folder,'drawing.dxf'));
+      assert.deepEqual(opts.terminalApproval,{source:fixed,edits:inverse});
+    } else {
+      applied++;
+      assert.equal(opts.edits,join(folder,'terminal-edits.json'));
+      assert.deepEqual(opts.terminalApproval,{source,edits});
+    }
+    if(fail)return {ok:false,runDirectory:f.root,error:'ENGINEERING_UNVERIFIED',retry:false};
+    return {ok:true,edits:1,runDirectory:f.root,sheets:[{...base,dxf_sha256:fixed,route}]};
+  };
+  const chat=await InteractiveSession.create(f.root,f.root,async()=>{throw Error('no model');},undefined,engineering);
+  try{
+    const apply='/drawing --apply-terminal-plan', undo='/drawing --undo-terminal';
+    const yes={confirm:async()=>true},plan='规划端子修复 "test drawing.dxf"';
+    assert.match((await chat.execute('/help')).text,/--terminal-plan/);
+    assert.ok((await chat.execute('/drawing --terminal-plan --explain test.dxf',yes)).error);
+    await chat.execute('/permissions read-only');
+    assert.ok((await chat.execute(plan,yes)).error);
+    await chat.execute('/permissions workspace-write');
+    assert.match((await chat.execute(plan)).text,/--apply-terminal-plan/);
+    assert.equal(plans,1);
+    assert.ok((await chat.execute(apply)).error);
+    assert.ok((await chat.execute(undo,yes)).error);
+    assert.ok((await chat.execute(apply,{confirm:async()=>{chat.state.permission='read-only';return true;}})).error);
+    assert.equal(applied,0);
+    await chat.execute('/permissions workspace-write');
+    assert.match((await chat.execute(apply,yes)).text,/--undo-terminal/);
+    assert.ok((await chat.execute(apply,yes)).error);
+    assert.ok((await chat.execute(undo)).error);
+    assert.ok((await chat.execute(undo+' extra')).error);
+    await chat.execute('/permissions ask');
+    assert.ok((await chat.execute(plan,{confirm:async()=>false})).error);
+    assert.match((await chat.execute(undo,yes)).text,/撤销并复读/);
+    assert.ok((await chat.execute(undo,yes)).error);
+    await chat.execute('/permissions workspace-write');
+    await chat.execute(plan);
+    fail=true;
+    assert.match((await chat.execute(apply,yes)).text,/对账/);
+    assert.ok((await chat.execute(apply,yes)).error);
+    await chat.execute(plan);
+    await chat.execute('/clear');
+    assert.ok((await chat.execute(apply,yes)).error);
+    assert.deepEqual([plans,applied,undone],[3,2,1]);
+  }finally{await chat.dispose();await f.cleanup();}
 });

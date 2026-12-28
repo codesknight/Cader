@@ -98,7 +98,7 @@ def _record(file, data):
         json.dump(data, f, indent=2, allow_nan=False)
 
 
-def _stage(source, folder, extension, *, editing=False, plotting=False):
+def _stage(source, folder, extension, *, editing=False, plotting=False, model_only=False):
     root = _local(Path(".cader/runs"))
     parent = _local(folder)
     source = _local(source)
@@ -118,6 +118,10 @@ def _stage(source, folder, extension, *, editing=False, plotting=False):
     work = parent / ("dwg-read" if extension == ".dwg" and not editing else "dwg-save")
     if plotting:
         work = parent / "dwg-proof"
+    if model_only:
+        if editing or plotting or extension != ".dwg":
+            raise ValueError("model index requires a DWG snapshot")
+        work = parent / "model-only"
     work.mkdir()
     staged = work / ("source" + extension)
     sha = digest(source)
@@ -221,37 +225,134 @@ def _export(work):
     ]
 
 
-def _native_check(work, doc):
+def _survey(work):
     path = work / "native.txt"
     if not direct(path) or not path.is_file() or path.stat().st_size > 128 * 1024**2:
         raise ValueError("invalid native survey")
     with path.open(encoding="ascii") as stream:
         if stream.readline().strip().lower() != "source.dwg":
             raise ValueError("unbound native working copy")
-        handles = set()
-        counts = Counter()
+        handles = {}
         for line in stream:
             item = line.rstrip("\r\n")
             if item == "END":
                 if stream.read():
                     raise ValueError("trailing native receipt")
-                if any(
-                    e.dxftype() in CORE and e.dxf.handle not in handles for e in doc.modelspace()
-                ):
-                    raise ValueError("incomplete model-space survey")
-                return dict(sorted(counts.items()))
+                return handles
             handle, _, kind = item.partition(":")
-            if (
-                not re.fullmatch("[0-9A-F]{1,16}", handle)
-                or kind not in CORE
-                or handle in handles
-                or not (e := doc.entitydb.get(handle))
-                or e.dxftype() != kind
-            ):
+            if not re.fullmatch("[0-9A-F]{1,16}", handle) or kind not in CORE or handle in handles:
                 raise ValueError("native handle mismatch")
-            handles.add(handle)
-            counts[kind] += 1
+            handles[handle] = kind
     raise ValueError("incomplete native receipt")
+
+
+def _native_check(work, doc):
+    handles = _survey(work)
+    for handle, kind in handles.items():
+        if not (e := doc.entitydb.get(handle)) or e.dxftype() != kind:
+            raise ValueError("native handle mismatch")
+    if any(e.dxftype() in CORE and e.dxf.handle not in handles for e in doc.modelspace()):
+        raise ValueError("incomplete model-space survey")
+    return dict(sorted(Counter(handles.values()).items()))
+
+
+def _model_commands(work):
+    # Only literal types, handles and numeric hints leave the native process.
+    # Do not evaluate or log drawing text, block names or other user content.
+    kinds = " ".join(f'"{k}"' for k in sorted(CORE))
+    return [
+        f'(setq mf (open "{(work / "observations.txt").as_posix()}" "w"))',
+        '(write-line (getvar "DWGNAME") mf)',
+        "(defun cid (row / k) (setq k (cdr (assoc 0 row))) "
+        f'(strcat (cdr (assoc 5 row)) ":" (if (member k \'({kinds})) k "OTHER")))',
+        '(defun cpoint (p) (if p (strcat (rtos (car p) 2 12) "," '
+        '(rtos (cadr p) 2 12) "," (rtos (if (caddr p) (caddr p) 0.0) 2 12)) ""))',
+        '(setq sel (ssget "_X" \'((410 . "Model"))) i 0)',
+        '(if sel (repeat (sslength sel) (write-line (strcat "S:" '
+        "(cid (entget (ssname sel (float i))))) mf) (setq i (1+ i))))",
+        "(progn (setq obj (entnext)) (while obj (setq row (entget obj)) "
+        '(if (and (= (cdr (assoc 410 row)) "Model") '
+        '(not (member (cdr (assoc 0 row)) \'("ATTRIB" "VERTEX" "SEQEND")))) '
+        '(write-line (strcat "E:" (cid row) ":" (cpoint (cdr (assoc 10 row)))) mf)) '
+        "(setq obj (entnext obj))) (princ))",
+        '(write-line "END" mf) (close mf)',
+    ]
+
+
+def _model_rows(path, survey):
+    if not direct(path) or not path.is_file() or path.stat().st_size > 128 * 1024**2:
+        raise ValueError("invalid model probe")
+    selected, walked = {}, {}
+    rows = []
+    with path.open(encoding="ascii") as stream:
+        if stream.readline().strip().lower() != "source.dwg":
+            raise ValueError("unbound model probe")
+        for line in stream:
+            item = line.rstrip("\r\n")
+            if item == "END":
+                if stream.read() or not selected or selected != walked:
+                    raise ValueError("inconsistent model probe")
+                return len(selected), len(walked), rows
+            method, h, k, *point = item.split(":")
+            group = selected if method == "S" else walked
+            if (
+                method not in ("S", "E")
+                or len(point) != int(method == "E")
+                or not re.fullmatch("[0-9A-F]{1,16}", h)
+                or h in group
+                or (k not in CORE and k != "OTHER")
+                or survey.get(h, "OTHER") != k
+            ):
+                raise ValueError("invalid model observation")
+            group[h] = k
+            if method == "E":
+                p = [float(v) for v in point[0].split(",")] if point[0] else None
+                if p is not None and (len(p) != 3 or not all(map(math.isfinite, p))):
+                    raise ValueError("invalid model point")
+                rows.append(dict(handle=h, type=k, group10=p))
+    raise ValueError("incomplete model probe")
+
+
+def _model_index(source, work, sha, console, incomplete):
+    """Collect a second, strictly partial observation. Never import the broken DXF."""
+    survey = _survey(work)
+    native = work / "native.txt"
+    survey_hash, incomplete_hash = digest(native), digest(incomplete)
+    original, probe, staged, expected = _stage(source, work, ".dwg", model_only=True)
+    if expected != sha:
+        raise ValueError("different model source")
+    _record(probe / "dispatch.json", dict(source=sha, operation="MODEL_OBSERVATIONS"))
+    try:
+        _command(console, probe, staged, _model_commands(probe))
+    finally:
+        _unchanged(original, staged, sha)
+        _unchanged(original, work / "source.dwg", sha)
+    observed = probe / "observations.txt"
+    selected, walked, rows = _model_rows(observed, survey)
+    if (digest(native), digest(incomplete)) != (survey_hash, incomplete_hash):
+        raise ValueError("changed native observations")
+    _record(
+        probe / "index.json",
+        dict(
+            schema="cader.model-observations.v1",
+            source_sha256=sha,
+            incomplete_dxf_sha256=incomplete_hash,
+            survey_sha256=survey_hash,
+            observations_sha256=digest(observed),
+            scope="model_space_main_entities_group_410",
+            excluded=["block_definitions", "paper_space", "subentities", "full_geometry"],
+            coordinates="first DXF group 10 only, native OCS or WCS, rounded, no transform",
+            survey_core_entities=len(survey),
+            selection_count=selected,
+            traversal_count=walked,
+            counts=dict(sorted(Counter(v["type"] for v in rows).items())),
+            rows=rows,
+            review_only=True,
+            write_authorized=False,
+            engineering_verified=False,
+            complete_database=False,
+        ),
+    )
 
 
 def _unchanged(source, staged, sha):
@@ -259,15 +360,39 @@ def _unchanged(source, staged, sha):
         raise ValueError("source changed during native operation")
 
 
-def extract(source: Path, folder: Path) -> Path:
+def _missing_binary_end(path):
+    with path.open("rb") as f:
+        binary = f.read(22) == b"AutoCAD Binary DXF\r\n\x1a\x00"
+        f.seek(-6, os.SEEK_END)
+        return binary and f.read() != b"\x00\x00EOF\x00"
+
+
+def extract(source: Path, folder: Path, *, terminal_review=False) -> Path:
     """Export all native database tables, layouts and entities from a private DWG copy."""
+    from ezdxf.lldxf.const import DXFStructureError
+
     source, work, staged, sha = _stage(source, folder, ".dwg")
     target = work / "database.dxf"
     console = console_path()
     _record(work / "dispatch.json", dict(source=sha, target=target.name, operation="DXFOUT"))
     _command(console, work, staged, _export(work))
     _unchanged(source, staged, sha)
-    doc = _database(target)
+    try:
+        doc = _database(target)
+    except DXFStructureError as exc:
+        # A completed but truncated export is never a database. On explicit
+        # review only, retain a separate native observation without retrying
+        # the export, writing a success receipt or authorizing another action.
+        if terminal_review and "missing ENDSEC tag" in str(exc) and _missing_binary_end(target):
+            try:
+                _model_index(source, work, sha, console, target)
+            except (ValueError, OSError, subprocess.SubprocessError) as failure:
+                _record(
+                    work / "model-observation-failure.json",
+                    dict(source=sha, error=type(failure).__name__, retry=False),
+                )
+            _unchanged(source, staged, sha)
+        raise
     native = _native_check(work, doc)
     _record(
         work / "receipt.json",

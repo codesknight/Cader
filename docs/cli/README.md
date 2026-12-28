@@ -1,5 +1,23 @@
 # Cader CLI User Guide
 
+## P3.65 (2026-12-28) · Plan and review terminal repairs
+
+Enter `plan terminal repair "sheet.dxf"`, `规划端子修复 "图纸.dxf"` or `/drawing --terminal-plan "sheet.dxf"` in chat. Planning runs locally with no model call. The copy permissions below apply. Use this mode alone, without `--explain` or other drawing options. DXF works offline. DWG requires Windows AutoCAD.
+
+```powershell
+pnpm cader drawing --input "sheet.dxf" --permissions workspace-write --terminal-plan
+pnpm live-smoke --engineering "sheet.dwg" --authorize-write --terminal-plan
+```
+
+1. Open `runDirectory/sheet-1/terminal-plan.json` for `tasks` and `blockers`. Check `sheets[0].route.terminal_plan`. Even on exit 0, `needs_evidence` gives follow-up checks only. Grid axes, shared bars, multiple leads, drawing warnings, unresolved evidence or failed simulation block the entire batch. With no candidates, check independent records too.
+2. For `ready_for_review`, 1 to 8 unique candidates passed a temporary dry run including reopened contact correspondence, unchanged bystanders and inverse checks. Compare `terminal-review.json` and `terminal-edits.json` with the source, equipment terminals and independent cable core records. This is still unsigned.
+3. After review, enter `/drawing --apply-terminal-plan` in the same session. Separate confirmation is required even in `workspace-write` and `full-access`. Check the full sheet and electrical intent after readback. Use `/drawing --undo-terminal` with its own confirmation to make a rollback copy. Both actions create new copies. General `/undo` cannot perform this operation.
+4. Each dispatch consumes the pending action. A new import, workspace change, clear or resume discards it. Replan if the source or edit file checksum changes. If a result is uncertain, reconcile the files and receipts in the run directory before any further action.
+
+For batch operation, check the target and edit file checksum yourself and use the existing `--edits` option to authorize the reviewed file separately. Apply the matching `rollback.json` to the output copy. It is in `sheet-1` for DXF or `sheet-1/dwg-save` for DWG.
+
+The private review includes `grid_axes` for excluded architectural grids and `multi_stem_paths` for same-layer leads and nested device clues. Neither establishes electrical connectivity. Only `--terminal-review` can cross-check model-space entities on another isolated copy when a completed binary DWG export lacks ENDSEC and EOF. If available, see `runDirectory/dwg-read/model-only/index.json`. The command still exits 1. The index has main entity types, handles and raw group 10 location hints. It excludes complete geometry, block definitions, subentities and paper space. Never use it to edit.
+
 ## P3.64 (2026-12-28) · Read-only terminal review
 
 In chat, enter `review terminals "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. The Chinese shortcut is `诊断端子 "图纸.dxf"`. Review one local DXF or DWG at a time. Cader writes a private snapshot and a report in the workspace and leaves the source unchanged. The default ask mode prompts first. Read-only permissions and a frozen workspace block staging. DXF works offline. DWG requires AutoCAD Core Console on Windows.
@@ -117,7 +135,7 @@ For an AC1015 source and a nonempty `--edits` plan containing only endpoint chan
 
 ## P3.60 (2026-12-28) · Preserve source block flags
 
-When exporting a copy for `live-smoke --engineering`, Cader preserves the source BLOCK attribute-definition flag if the DXF writer clears that bit alone. Readback still checks the full fingerprint. A mismatch stops the export. P3.64 adds read-only terminal review. Lead repair planning remains in [benchmark](../../benchmark/README.md) and grants no write access.
+When exporting a copy for `live-smoke --engineering`, Cader preserves the source BLOCK attribute-definition flag if the DXF writer clears that bit alone. Readback still checks the full fingerprint. A mismatch stops the export. Terminal planning and review use the same [checks](../../benchmark/README.md). Neither report authorizes edits.
 
 ## P3.50 (2026-12-27) · Check equipment across projects and repair independent faults
 
@@ -754,7 +772,7 @@ Enter Slash commands inside the Cader session. Angle brackets denote a value to 
 | `/compact` | Request a model summary while preserving the archive; tools, MCP and delegation are disabled for this request; failure keeps the original context |
 | `/clear` | Save the old session and start a blank conversation, retaining preferences |
 | `/resume [session-ID]` | List or restore visible dialogue, summary and selections; never replay tools, Shell or CAD requests |
-| `/undo` | Report `CAD_UNDO_UNAVAILABLE`; there is no controlled CAD undo interface yet |
+| `/undo` | General undo reports `CAD_UNDO_UNAVAILABLE`. Use `/drawing --undo-terminal` for a terminal copy in the current session |
 | `/checkpoint` | Save the conversation and project-reference hashes; not a DWG backup or CAD database restore point |
 | `/permissions [mode]` | read-only / ask (default) / workspace-write / full-access; also supports shell ask / shell deny |
 | `/quality` / `/quality resume` | Inspect quality state or recheck on the same connection without drawing replay; at most three cumulative repairs |

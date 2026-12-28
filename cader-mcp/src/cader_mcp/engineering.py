@@ -56,12 +56,22 @@ def identify(path):
     return actual
 
 
-def patch(path, source_hash):
+def patch(path, source_hash, *, edits_sha256=None):
     if path is None:
+        if edits_sha256 is not None:
+            raise ValueError("missing bound edit plan")
         return None
-    if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= 1024**2:
+    if path.is_symlink() or not path.is_file():
         raise ValueError("invalid edit plan")
-    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    # Check the exact bytes consumed below before any CAD operation. The
+    # interactive approval covers the original encoding and whitespace too.
+    with path.open("rb") as stream:
+        raw = stream.read(1024**2 + 1)
+    if not 0 < len(raw) <= 1024**2:
+        raise ValueError("invalid edit plan")
+    if edits_sha256 is not None and hashlib.sha256(raw).hexdigest() != edits_sha256:
+        raise ValueError("edit plan changed")
+    data = json.loads(raw.decode("utf-8-sig"))
     if (
         not isinstance(data, dict)
         or set(data) not in ({"sha256", "edits"}, {"sha256", "edits", "restore"})
@@ -151,6 +161,7 @@ def page_model(
     proof=None,
     require_ctb=False,
     terminal_review=False,
+    terminal_plan=False,
 ):
     """Keep exact DXF bindings alongside the common query/edit index."""
     from .native_dxf import describe
@@ -207,6 +218,12 @@ def page_model(
         route["terminal_review"] = dict(
             file=target.name, sha256=digest(target), **observation["summary"]
         )
+        if terminal_plan:
+            from .terminal_plan import plan
+
+            route["terminal_plan"] = plan(
+                path, observation, digest(target), warnings=route["warnings"]
+            )
         route["review"] = True
     payload = dict(
         schema=SCHEMA,
@@ -255,6 +272,7 @@ def build(
     expected,
     *,
     edits=None,
+    edits_sha256=None,
     network=None,
     repair_branch=None,
     repair_terminal=None,
@@ -267,12 +285,15 @@ def build(
     small_text=False,
     small_text_trial=False,
     terminal_review=False,
+    terminal_plan=False,
 ):
     """Source is a private immutable snapshot. Never write to a supplied source path."""
     kind = identify(source)
     if digest(source) != expected:
         raise ValueError("source changed")
-    if terminal_review and (
+    if terminal_review and terminal_plan:
+        raise ValueError("choose one terminal mode")
+    if (terminal_review or terminal_plan) and (
         kind not in ("dxf", "dwg")
         or edits is not None
         or network is not None
@@ -313,7 +334,7 @@ def build(
     if repair_limit is not None and (not network or edits is not None):
         raise ValueError("repair requires a network without edits")
     proof = None
-    plan = patch(edits, expected)
+    plan = patch(edits, expected, edits_sha256=edits_sha256)
     operations = plan["edits"] if plan else None
     if small_text or small_text_trial:
         if kind not in ("png", "jpeg"):
@@ -364,7 +385,8 @@ def build(
             native_edit=(source, material, plan) if kind == "dwg" and operations else None,
             proof=proof,
             require_ctb=proof_monochrome,
-            terminal_review=terminal_review,
+            terminal_review=terminal_review or terminal_plan,
+            terminal_plan=terminal_plan,
         )
         results.append(item)
 
@@ -377,7 +399,11 @@ def build(
                 from .native_proof import window
 
                 window(proof_window)
-            material = extract(source, folder)
+            material = (
+                extract(source, folder, terminal_review=True)
+                if terminal_review
+                else extract(source, folder)
+            )
         if repair_limit is not None:
             from .native_branch_repair import plan_branch
             from .native_multiple_repair import plan_multiple
@@ -468,7 +494,8 @@ def main():
     parser.add_argument("--authorize-write", action="store_true", required=True)
     parser.add_argument("--autocad", action="store_true")
     parser.add_argument("--save-dwg", action="store_true")
-    parser.add_argument("--edits", action="store_true")
+    parser.add_argument("--edits", action="count", default=0)
+    parser.add_argument("--edits-sha256", action="append", default=[])
     parser.add_argument("--network", action="store_true")
     parser.add_argument("--repair-branch", type=float)
     parser.add_argument("--repair-terminal", type=float)
@@ -478,8 +505,15 @@ def main():
     parser.add_argument("--small-text", action="store_true")
     parser.add_argument("--small-text-trial", action="store_true")
     parser.add_argument("--terminal-review", action="store_true")
+    parser.add_argument("--terminal-plan", action="store_true")
     parser.add_argument("--page", type=int)
     args = parser.parse_args()
+    if (
+        args.edits > 1
+        or args.edits != len(args.edits_sha256)
+        or any(not re.fullmatch("[a-f0-9]{64}", value) for value in args.edits_sha256)
+    ):
+        parser.error("--edits requires one matching --edits-sha256")
     root = (Path.cwd() / ".cader/runs").resolve(strict=True)
     folder = args.directory.resolve(strict=True)
     if (
@@ -505,6 +539,7 @@ def main():
             folder,
             args.digest,
             edits=edits,
+            edits_sha256=args.edits_sha256[0] if args.edits else None,
             network=network,
             repair_branch=args.repair_branch,
             repair_terminal=args.repair_terminal,
@@ -514,6 +549,7 @@ def main():
             small_text=args.small_text,
             small_text_trial=args.small_text_trial,
             terminal_review=args.terminal_review,
+            terminal_plan=args.terminal_plan,
             page=args.page,
             autocad=args.autocad,
             save_dwg=args.save_dwg,

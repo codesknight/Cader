@@ -236,6 +236,72 @@ def test_terminal_review_is_bound_and_has_no_edit_plan(
 
 
 @pytest.mark.parametrize(
+    "case", ["gap", "ambiguous", "clean", "simulation", "bus", "cross", "tap", "tip", "poly"]
+)
+def test_terminal_plan_dry_run_and_copy_only(tmp_path, monkeypatch, case):
+    from cader_mcp import terminal_plan
+
+    doc = ezdxf.new()
+    m = doc.modelspace()
+    for i in range(6):
+        x = i * 5
+        m.add_circle((x, 0), 1)
+        m.add_text(str(i + 1), dxfattribs=dict(insert=(x, 0), height=1.5))
+        m.add_line((x, 1 if i or case == "clean" else 3), (x, 8))
+    if case == "ambiguous":
+        m.add_line((0, 5), (0, 8))
+    if case == "bus":
+        m.add_line((-1, 8), (26, 8))
+    if case == "tip":
+        m.add_line((-2, 1), (0, 1))
+    if case == "poly":
+        m.add_lwpolyline([(-2, 2), (0, 2)])
+    if case in ("cross", "tap"):
+        m.add_line((-1 if case == "cross" else 0, 2), (1, 2))
+    if case == "simulation":
+        monkeypatch.setattr(terminal_plan, "bank_state", lambda _: [])
+    source = tmp_path / "sheet.dxf"
+    doc.saveas(source)
+    original = eng.digest(source)
+    report = run(tmp_path, source, terminal_plan=True)
+    assert report["edits"] == 0 and report["engineering_verified"] is False
+    route = report["sheets"][0]["route"]
+    summary = route["terminal_plan"]
+    root = tmp_path / "run/sheet-1"
+    assert eng.digest(root / summary["file"]) == summary["sha256"]
+    detail = json.loads((root / summary["file"]).read_bytes())
+    assert detail["source_sha256"] == detail["dxf_sha256"] == eng.digest(source) == original
+    assert detail["review_sha256"] == route["terminal_review"]["sha256"]
+    assert detail["write_authorized"] is summary["write_authorized"] is False
+    assert detail["tasks"] and not (root / "rollback.json").exists()
+    if case != "gap":
+        assert summary["status"] == "needs_evidence" and detail["blockers"]
+        assert not (root / "terminal-edits.json").exists() and "edits_file" not in summary
+        if case in ("simulation", "cross", "tap", "tip", "poly"):
+            assert "simulation_failed" in detail["blockers"]
+        return
+    assert not detail["blockers"] and summary["status"] == "ready_for_review"
+    edits = root / summary["edits_file"]
+    assert eng.digest(edits) == detail["edits_sha256"] == summary["edits_sha256"]
+    assert detail["simulation"]["scoped_entities"] == 1
+    (tmp_path / "apply").mkdir()
+    fixed = run(tmp_path / "apply", source, edits=edits)
+    assert fixed["edits"] == 1 and eng.digest(source) == original
+    working = tmp_path / "apply/run/sheet-1"
+    (tmp_path / "undo").mkdir()
+    undo = run(tmp_path / "undo", working / "drawing.dxf", edits=working / "rollback.json")
+    assert undo["edits"] == 1 and eng.digest(source) == original
+
+
+def test_terminal_planning_requires_separate_request(tmp_path):
+    source = tmp_path / "in.dxf"
+    example(source)
+    for mode in ("edits", "save_dwg", "network", "terminal_review"):
+        with pytest.raises(ValueError, match="terminal"):
+            run(tmp_path, source, terminal_plan=True, **{mode: True})
+
+
+@pytest.mark.parametrize(
     "mode",
     [
         "edits",
@@ -282,7 +348,7 @@ def test_terminal_review_distinguishes_source_and_readback(tmp_path, monkeypatch
     source.write_bytes(b"AC1032stub")
     readback = tmp_path / "snapshot.dxf"
     example(readback)
-    monkeypatch.setattr(native_dwg, "extract", lambda *_: readback)
+    monkeypatch.setattr(native_dwg, "extract", lambda *_, **kwargs: readback)
     with pytest.raises(ValueError, match="authorization"):
         run(tmp_path, source, terminal_review=True)
     result = run(tmp_path, source, autocad=True, terminal_review=True)

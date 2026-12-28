@@ -3,6 +3,7 @@
 import argparse
 import json
 import xml.etree.ElementTree as ET
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from walrus_sheet import (
@@ -188,6 +189,34 @@ P364 = {
 }
 
 
+P365 = {
+    "probe/Adafruit_MAX31855": (
+        "8ff4908380ff28a4cf039bf59eaa4da2349fb42ab28e7a463e8b04e6cfaef34f",
+        "7c99f8541cfa5c87127bbad822e37e5167e5bbdd1c6f303de96f9a16eaddbd51",
+    ),
+    "probe/Adafruit_MAX31855 v2": (
+        "ee4a3b7e1662ad9be98995bd9b6d29e7b7c68b1a676033cd5eadeee1dae56511",
+        "f6d78f2fafefde30ca0158e79a9ff9418baab7ee3a03571ba61d1815d04dc6d5",
+    ),
+    "sensor/Adafruit SHT31 Breakout": (
+        "8a73ca715ba14bca76a57dca4c333dc73eae87e1213bfb1bc6c9774d626e4ad3",
+        "3c7f62e74df3b687737d6e2e86026980d81d1e067e91f49a1f3d822fa5cd40df",
+    ),
+    "sensor/Adafruit SHT31-D STEMMA QT Breakout": (
+        "caa810f64b7c554c3ee1ce536e952ef68a185bb9442d04bc0c06c626f773f4ae",
+        "bf37330d46a9f6ef9a0516d99991d94d1f1447412caadaed982c892c748d6c10",
+    ),
+    "temperature/Adafruit MCP9808 Breakout": (
+        "86f1348f6e105eb3bd5acdc84952fbb485b9b9d4882f1e2567bdb9dd51dc0d8b",
+        "2ed6ac588b0bbcd22d981995c5f9434750fd8ae554fd5183d486db98a9abfc35",
+    ),
+    "temperature/Adafruit MCP9808 STEMMA QT": (
+        "bd72035fd65c13b701682ff9983401fd11122d6ce32499222683a0d3f0de3cb7",
+        "9f8553805cb39c8c9b6dbe70a0551db0d1cac0e65b0e644b2a50c74dcee2f524",
+    ),
+}
+
+
 def reference(board):
     pcb = ET.fromstring(board).find("drawing/board")
     require(pcb is not None, "missing board")
@@ -303,6 +332,75 @@ def inputs(folder, cases):
         yield name, sch, *_inventory(sch, board)
 
 
+def review_repeated_pad(sch, board, prediction):
+    """Check a duplicate contact hypothesis in memory, never supply repair inputs."""
+    root = ET.fromstring(board)
+    pcb = root.find("drawing/board")
+    require(pcb is not None, "missing board")
+    signals = index(pcb.findall("signals/signal"))
+    refs = defaultdict(list)
+    for net, signal in signals.items():
+        for ref in signal.findall("contactref"):
+            refs[ref.attrib["element"], ref.attrib["pad"]].append((net, ref))
+    repeated = [pad for pad, rows in refs.items() if len(rows) > 1]
+    require(len(repeated) == 1, "expected one repeated pad")
+    pad = repeated[0]
+    rows = refs[pad]
+    net = prediction[1][pad]
+    require(
+        len(rows) == 2
+        and all(
+            name == net
+            and ref.attrib == {"element": pad[0], "pad": pad[1]}
+            and not len(ref)
+            and not (ref.text or "").strip()
+            for name, ref in rows
+        ),
+        "conflicting pad references",
+    )
+    element = index(pcb.findall("elements/element"))[pad[0]]
+    library = resolve_library(library_index(pcb), element)
+    package = index(library.findall("packages/package"))[element.attrib["package"]]
+    physical = [
+        e for e in package if e.tag in ("pad", "smd") and e.get("name") == pad[1]
+    ]
+    require(len(physical) == 1, "ambiguous package pad")
+
+    # Remove only the second identical record on this temporary XML tree.
+    signals[net].remove(rows[1][1])
+    devices, pads, _ = _inventory(sch, ET.tostring(root))
+    require(
+        not any(compare_prediction(prediction, devices, pads).values()),
+        "prediction mismatch",
+    )
+    proof, wires, segments, _ = inspect_sheet(sch, devices, pads)
+    require(
+        not any(proof[k] for k in ("faults", "missing", "unexpected")),
+        "invalid baseline",
+    )
+    for _, indices, pins, entries, marks in segments:
+        if pad not in pins:
+            continue
+        degree = Counter(p for i in indices for p in wires[i])
+        require(
+            len(pins) == len(entries.supplies) == 1
+            and not marks
+            and not entries.label_count
+            and sorted(degree.values()) == [1, 1] + [2] * (len(degree) - 2)
+            and {p for p, d in degree.items() if d == 1}
+            == entries.supplies | {pins[pad]},
+            "no isolated supply path",
+        )
+        return {
+            "finding": "identical contact references on a single supply pad",
+            "net": net,
+            "pad": list(pad),
+            "matched_pairs": proof["matched_pairs"],
+            "repair_allowed": False,
+        }
+    raise ValueError("unmapped repeated pad")
+
+
 def measure(folder, cases, *, predict_first=False):
     results = {}
     predictions = {}
@@ -322,7 +420,15 @@ def measure(folder, cases, *, predict_first=False):
         try:
             devices, pads, omitted = _inventory(sch, board)
         except (ValueError, KeyError, ET.ParseError) as err:
-            results[name] = {"status": "unsupported", "reason": str(err)}
+            row = results[name] = {"status": "unsupported", "reason": str(err)}
+            if predict_first and str(err) == "bad pad assignment":
+                try:
+                    row["reference_review"] = review_repeated_pad(
+                        sch, board, predictions[name]
+                    )
+                except (ValueError, KeyError, ET.ParseError):
+                    # The original reference still fails. No alternative evidence.
+                    pass
             continue
         row = results[name] = {
             "devices": len(devices),
@@ -362,6 +468,7 @@ if __name__ == "__main__":
     batch.add_argument("--external", action="store_true")
     batch.add_argument("--transfer", action="store_true")
     batch.add_argument("--p364", action="store_true")
+    batch.add_argument("--p365", action="store_true")
     args = parser.parse_args()
     cases = SPARKFUN if args.sparkfun else HOLDOUT if args.holdout else CASES
     if args.generalization:
@@ -372,7 +479,11 @@ if __name__ == "__main__":
         cases = EXTERNAL
     if args.p364:
         cases = P364
-    predict_first = args.generalization or args.transfer or args.external or args.p364
+    if args.p365:
+        cases = P365
+    predict_first = (
+        args.generalization or args.transfer or args.external or args.p364 or args.p365
+    )
     results = measure(args.source, cases, predict_first=predict_first)
     with args.report.open("x", encoding="utf-8") as out:
         json.dump(results, out, indent=2)

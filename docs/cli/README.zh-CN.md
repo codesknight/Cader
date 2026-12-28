@@ -1,5 +1,23 @@
 # Cader CLI 使用手册
 
+## P3.65 (2026-12-28) · 规划和复核端子修复
+
+交互终端输入 `规划端子修复 "图纸.dxf"`、`plan terminal repair "sheet.dxf"` 或 `/drawing --terminal-plan "图纸.dxf"`。规划完全在本机进行，不调用模型。与下方端子诊断使用相同的创建副本权限，须单独使用，不能加 `--explain` 或其他绘图模式。DXF 可离线运行，DWG 需要 Windows AutoCAD。
+
+```powershell
+pnpm cader drawing --input "sheet.dxf" --permissions workspace-write --terminal-plan
+pnpm live-smoke --engineering "sheet.dwg" --authorize-write --terminal-plan
+```
+
+1. 打开 `runDirectory/sheet-1/terminal-plan.json` 查看 `tasks` 和 `blockers`。状态在 `sheets[0].route.terminal_plan`。即使命令正常退出，`needs_evidence` 也只提示下一步核查，不产生编辑文件。建筑轴网、共享横线、多条引线、图纸警告、缺失依据或模拟失败均阻断整批。没有候选也要对照独立记录。
+2. `ready_for_review` 表示 1 至 8 项唯一候选在临时副本模拟通过，复读后接点对应、未修改对象及逆操作已核对。对照原图、设备端子与线芯记录，逐项检查同目录的 `terminal-review.json` 和 `terminal-edits.json`。报告未经签认，真实线芯仍须独立核实。
+3. 核实后在同一会话输入 `/drawing --apply-terminal-plan`。即使使用 `workspace-write` 或 `full-access`，仍需单独确认。仅在新副本执行，复读后请继续做整图与电气验收。要生成撤销副本，输入 `/drawing --undo-terminal` 并另行确认。通用 `/undo` 不执行这项操作。
+4. 每次派发消耗当前待办。新导入、切换工作区、清空或恢复会话后不能沿用。源图或编辑文件摘要不符时重新规划。结果未核实时，先查运行目录的回执和实际副本，禁止直接重试。
+
+批处理使用现有 `--edits` 单独批准已复核的编辑文件，须自行核对文件摘要和目标。撤销时对本次输出使用它自己的 `rollback.json`，DXF 在 `sheet-1`，DWG 在 `sheet-1/dwg-save`。不要指向原件。
+
+本机诊断文件新增 `grid_axes` 和 `multi_stem_paths`。前者保留整排建筑轴网的排除依据，后者记录同层引线和嵌套设备属性的几何线索，不能作为电气连接依据。仅 `--terminal-review` 在原生进程正常退出、二进制导出缺 ENDSEC 和 EOF 时，另取隔离副本交叉枚举模型空间。若成功，查看 `runDirectory/dwg-read/model-only/index.json`。原命令仍退出 1。该索引只含主对象类型、句柄和原始组码 10 位置线索，缺少完整几何、块定义、子实体和图纸空间，不能用于编辑。
+
 ## P3.64 (2026-12-28) · 只读端子诊断
 
 在交互终端输入 `诊断端子 "图纸.dxf"` 或 `/drawing --terminal-review "图纸.dxf"`。英文形式为 `review terminals "sheet.dxf"`。一次只处理一份本地 DXF 或 DWG。仅在工作区创建私有快照和报告，原图保持不变。默认 ask 会先确认，read-only 和写入冻结时不能创建副本。DXF 可离线诊断，DWG 需要 Windows 上的 AutoCAD Core Console。
@@ -117,7 +135,7 @@ pnpm live-smoke --engineering "sheet.png" --authorize-write --small-text
 
 ## P3.60 (2026-12-28) · 保留源块属性标志
 
-`live-smoke --engineering` 导出副本时，若 DXF 写出器仅清除了源 BLOCK 的属性定义标志位，Cader 会保留其原值。复读仍检查完整指纹，差异未消除就停止导出。P3.64 已接入只读端子核对，引线修复规划仍在 [benchmark](../../benchmark/README.md) 单独运行，不授予写入权限。
+`live-smoke --engineering` 导出副本时，若 DXF 写出器仅清除了源 BLOCK 的属性定义标志位，Cader 会保留其原值。复读仍检查完整指纹，差异未消除就停止导出。端子规划和只读诊断共用[核对规则](../../benchmark/README.md)，两种报告均不授予写入权限。
 
 ## P3.50 (2026-12-27) · 跨工程设备核对和多故障修复
 
@@ -752,7 +770,7 @@ Slash 命令在 Cader 会话内部输入。尖括号表示需要替换的参数�
 | `/compact` | 调用模型生成摘要，保留原对话；该请求关闭工具、MCP 与委派，失败时保留原上下文 |
 | `/clear` | 保存旧会话，开始空白会话，保留模型等偏好 |
 | `/resume [会话ID]` | 列出或恢复可见对话、摘要和选择，不重放工具、Shell 或 CAD 请求 |
-| `/undo` | 明确返回 `CAD_UNDO_UNAVAILABLE`；当前没有受控 CAD 撤销接口 |
+| `/undo` | 通用撤销返回 `CAD_UNDO_UNAVAILABLE`。本会话的端子修复副本另用 `/drawing --undo-terminal` |
 | `/checkpoint` | 保存会话及工程引用哈希清单；不备份 DWG 或创建 CAD 数据库恢复点 |
 | `/permissions [模式]` | read-only / ask（默认）/ workspace-write / full-access；另支持 shell ask / shell deny |
 | `/quality` / `/quality resume` | 查看质量阶段及未完成项；同一连接安全重验，不重放绘图，累计最多3轮修正 |

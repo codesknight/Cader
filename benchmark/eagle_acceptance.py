@@ -1,0 +1,296 @@
+"""Offline comparison of four bound EAGLE projections and their native A3 proofs.
+
+Input: <runs>/<campaign>/public/ contains the pinned .sch and .brd. Each new/<case>/
+contains before.dxf, clean.dxf, dwg-edits.json and eight successful CLI JSON logs
+({before,fixed,undo,clean}.log and proof{before,fixed,undo,clean}.log). Preserve
+the referenced sibling run directories. When present, the projection's summary.json
+and wire-order.json are cross-checked against the pinned replay.
+
+No AutoCAD calls. Only aggregate observations are printed.
+"""
+
+import argparse
+import json
+from collections import Counter
+from math import isfinite
+from pathlib import Path
+
+import eagle_projection
+import ezdxf
+import numpy as np
+import pdfplumber
+import walrus_cad
+from cader_mcp.native_dwg import _verify
+from terminal_acceptance import (
+    _covers_model,
+    _digest,
+    _geometry,
+    _load,
+    _proof_files,
+    _render,
+)
+from walrus_sheet import require, sha
+
+
+def _json(file):
+    return json.loads(file.read_bytes().decode("utf-8-sig"))
+
+
+def _record(log, runs, source, edits, *, plot=False):
+    raw = log.read_text(encoding="utf-8-sig")
+    record = json.loads(raw[raw.index("{") :])
+    folder = Path(record["runDirectory"]).resolve(strict=True)
+    require(
+        folder.parent == runs and folder.name.startswith("engineering-"), "foreign run"
+    )
+    manifest = _json(folder / "manifest.json")
+    require(
+        record == dict(manifest, ok=True, runDirectory=record["runDirectory"])
+        and record["schema"] == "cader.engineering.v1"
+        and record["ok"] is True
+        and record["original_unchanged"] is True
+        and record["engineering_verified"] is False
+        and ("plot" in record) == plot
+        and type(record["edits"]) is int
+        and record["edits"] == edits
+        and record["source"]["format"] == source.suffix[1:]
+        and record["source"]["sha256"]
+        == _digest(source)
+        == _digest(folder / ("source" + source.suffix)),
+        "source or manifest mismatch",
+    )
+    (sheet,) = record["sheets"]
+    work = folder / "sheet-1"
+    require(
+        sheet["directory"] == work.name
+        and sheet["route"]["strategy"] == "native"
+        and sheet["dxf_sha256"] == _digest(work / "drawing.dxf")
+        and sheet["model_sha256"] == _digest(work / "model.json"),
+        "unbound sheet",
+    )
+    return folder, record
+
+
+def _reference(root, folder):
+    key = f"p365-{folder.name}"
+    require(key in eagle_projection.P365_EXAMPLES, "case not in pinned projections")
+    damaged, clean, devices, pads, inverse, before, after = eagle_projection.replay(
+        root / "public", key
+    )
+    source = folder / "before.dxf"
+    doc = ezdxf.readfile(source)
+    handles = [e.dxf.handle for e in doc.modelspace().query('LINE[layer=="WIRE"]')]
+    summary, order = folder / "summary.json", folder / "wire-order.json"
+    if summary.exists() or order.exists():
+        require(summary.is_file() and order.is_file(), "incomplete projection metadata")
+        expected = {
+            "source": _digest(source),
+            "damaged": sha(damaged),
+            "fixed": sha(clean),
+            "before": before,
+            "after": after,
+        }
+        require(
+            _json(summary) == json.loads(json.dumps(expected))
+            and _json(order) == handles,
+            "projection metadata mismatch",
+        )
+    eagle_projection.verify_geometry(doc, damaged, devices, pads, handles)
+    eagle_projection.verify_geometry(
+        ezdxf.readfile(folder / "clean.dxf"), clean, devices, pads, handles
+    )
+    plans = walrus_cad.plans_for(damaged, devices, pads, inverse, handles)
+    return clean, damaged, devices, pads, handles, plans
+
+
+def _saved(folder, tag, source, plan=None):
+    request = _json(plan) if plan else None
+    n = len(request["edits"]) if request else 0
+    run, record = _record(folder / f"{tag}.log", folder.parents[2], source, n)
+    saved = run / "sheet-1/dwg-save"
+    doc, digest = eagle_projection.read_copy(saved)
+    receipt = _json(saved / "receipt.json")
+    reopening = _json(saved / "dwg-read/receipt.json")
+    require(
+        digest == receipt["dwg"] == record["sheets"][0]["dwg_sha256"]
+        and receipt["source"] == record["source"]["sha256"]
+        and receipt["reopened"] is True
+        and receipt["original_unchanged"] is True
+        and reopening["original_unchanged"] is True
+        and receipt["dxf"] == reopening["dxf"],
+        "stale native save or reopen",
+    )
+    if request:
+        revision = receipt["revision"]
+        require(
+            request == _json(run / "edits.json")
+            and request["sha256"] == receipt["source"]
+            and revision["inverse_checked"] is True
+            and revision["rollback_verified"] is (tag == "undo")
+            and revision["rollback"]["sha256"] == _digest(saved / "rollback.json"),
+            "unbound edit or rollback",
+        )
+    else:
+        require(
+            receipt["source"] == record["sheets"][0]["dxf_sha256"], "altered import"
+        )
+    _verify(ezdxf.readfile(run / "sheet-1/drawing.dxf"), doc)
+    return saved, doc
+
+
+def _print(folder, tag, saved, doc):
+    proof = _record(
+        folder / f"proof{tag}.log",
+        folder.parents[2],
+        saved / "result.dwg",
+        0,
+        plot=True,
+    )
+    plot = proof[1]["plot"]
+    require(
+        plot["review_only"] is True
+        and plot["monochrome"] is True
+        and plot["file"] == "dwg-proof/proof.pdf"
+        and len(plot["window"]) == 4
+        and all(type(v) in (int, float) and isfinite(v) for v in plot["window"]),
+        "unsupported proof settings",
+    )
+    printed, pdf, digest = _load(*proof)
+    require(
+        digest == proof[1]["sheets"][0]["dxf_sha256"]
+        and _geometry(doc, printed)[0]
+        and all(_covers_model(model, plot["window"]) for model in (doc, printed)),
+        "incompatible readback or clipped plot",
+    )
+    _verify(doc, printed)
+    return proof, pdf, printed
+
+
+def _positioned_text(page):
+    # AutoCAD often draws SHX as strokes plus positioned annotations. They
+    # are separate from the selectable PDF characters, even when one is empty.
+    chars = Counter(
+        (c["text"], c["fontname"], *c["matrix"], c["x0"], c["y0"], c["x1"], c["y1"])
+        for c in page.chars
+    )
+    shx = Counter(
+        (a["contents"], *a["data"]["Rect"])
+        for a in page.annots
+        if "SHX" in (a["title"] or "").upper() and a["contents"]
+    )
+    return chars, shx
+
+
+def _difference(a, b):
+    require(a.shape == b.shape, "incompatible raster sizes")
+    return int(np.count_nonzero(a != b))
+
+
+def _compare(proofs):
+    windows = [proof[1]["plot"]["window"] for proof, _, _ in proofs.values()]
+    require(all(window == windows[0] for window in windows), "different print windows")
+    text = {}
+    for key, (_, pdf, _) in proofs.items():
+        with pdfplumber.open(pdf) as book:
+            (page,) = book.pages
+            text[key] = _positioned_text(page)
+    pairs = {"before_undo": ("before", "undo"), "clean_fixed": ("clean", "fixed")}
+    results = {}
+    for key, (a, b) in pairs.items():
+        left, right = proofs[a][2], proofs[b][2]
+        match, drift = _geometry(left, right)
+        try:
+            checked = _verify(left, right)["checked"]
+        except ValueError:
+            checked = 0
+        positioned = text[a] == text[b] if any((*text[a], *text[b])) else None
+        results[key] = {
+            "geometry": match and bool(checked),
+            "drift": drift,
+            "checked": checked,
+            "text_positions": positioned,
+            "changed_pixels": {},
+        }
+    changed = {}
+    for scale in (1, 2):
+        rasters = {key: _render(pdf, scale) for key, (_, pdf, _) in proofs.items()}
+        dpi = str(72 * scale)
+        for key, (a, b) in pairs.items():
+            results[key]["changed_pixels"][dpi] = _difference(rasters[a], rasters[b])
+        changed[dpi] = _difference(rasters["before"], rasters["fixed"])
+    for proof, _, _ in proofs.values():
+        require(
+            _proof_files(*proof)[2] == proof[1]["sheets"][0]["dxf_sha256"],
+            "proof readback changed",
+        )
+    return {
+        "pairs": results,
+        "text": {
+            k: {"characters": a.total(), "shx_annotations": b.total()}
+            for k, (a, b) in text.items()
+        },
+        "before_fixed_changed_pixels": changed,
+        "repair_visible": any(changed.values()),
+        "scoped_match": all(
+            v["geometry"]
+            and v["text_positions"] is True
+            and not any(v["changed_pixels"].values())
+            for v in results.values()
+        ),
+    }
+
+
+def assess(root, case):
+    require(type(case) is int and case >= 0, "expected a nonnegative case index")
+    root = root.resolve(strict=True)
+    folder = root / "new" / str(case)
+    clean, damaged, devices, pads, handles, plans = _reference(root, folder)
+    counts = {}
+    proofs = {}
+    saved = {}
+    for tag in ("before", "fixed", "undo", "clean"):
+        prev = {"fixed": "before", "undo": "fixed"}.get(tag)
+        source = saved[prev] / "result.dwg" if prev else folder / f"{tag}.dxf"
+        plan = (
+            folder / "dwg-edits.json"
+            if tag == "fixed"
+            else saved["fixed"] / "rollback.json"
+            if tag == "undo"
+            else None
+        )
+        saved[tag], doc = _saved(folder, tag, source, plan)
+        if tag == "before":
+            expected = eagle_projection.bind_endpoints(doc, plans)
+            require(
+                _json(folder / "dwg-edits.json")["edits"] == expected,
+                "unexpected native edits",
+            )
+        original = tag in ("clean", "fixed")
+        schematic = clean if original else damaged
+        counts[tag] = eagle_projection.verify_geometry(
+            doc, schematic, devices, pads, handles
+        )
+        require(
+            not counts[tag]["extra"] and (counts[tag]["missed"] == 0) == original,
+            "unexpected connectivity evidence",
+        )
+        proofs[tag] = _print(folder, tag, saved[tag], doc)
+    return dict(
+        case=case,
+        counts=counts,
+        covered=True,
+        **_compare(proofs),
+        engineering_verified=False,
+        signoff_verified=False,
+        write_authorized=False,
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("campaign", type=Path)
+    parser.add_argument("cases", type=int, nargs="+")
+    args = parser.parse_args()
+    results = [assess(args.campaign, case) for case in args.cases]
+    print(json.dumps(results, indent=2, allow_nan=False))
+    raise SystemExit(0 if all(result["scoped_match"] for result in results) else 1)

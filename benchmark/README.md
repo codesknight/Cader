@@ -625,4 +625,33 @@ uv run --project cader-mcp pytest -q cader-mcp/tests/test_eagle_holdout.py cader
 
 输出必须为新文件。[评分器](eagle_holdout.py)按 P364 固定摘要，先预测所有原理图，再对照板图器件、封装与焊盘分网。每个仓库算一个设计族，共用厂商和符号库。参考清单异常单列为 unsupported。输入缺失、摘要变化和错误恢复仍会中断。双断线回放只统计基准检查通过的图，恢复要求原字节及逆操作均相符。板图来自同一设计，不能证明现场签认。
 
-[端子诊断入口](../docs/cli/README.zh-CN.md)与研究脚本共用 `cader_mcp.terminal_*`。旧入口由同一项目的 Python 环境导入，冻结新试验时应同时记录包内实现摘要。诊断报告只保留观察和未决项。生成修复计划仍需另走已有研究与审批流程。
+[端子诊断入口](../docs/cli/README.zh-CN.md)与研究脚本共用 `cader_mcp.terminal_*`。旧入口由同一项目的 Python 环境导入，冻结新试验时应同时记录包内实现摘要。诊断报告只保留观察和未决项。P3.65 的独立规划模式另行检查并等待副本授权。
+
+## P3.65 · 跨工程诊断和整图复核
+
+[阶段记录](../docs/development/2026-12-28.md#p365-跨工程语义理解与自主诊断) · [端子规划和撤销](../docs/cli/README.zh-CN.md)。研究脚本只处理本机素材。使用项目 Python 和 corpus 依赖，保留上游许可，不提交图纸、原生回执或项目代号。原始首测用 805ec76 的算法。当前入口用同样摘要重放，保留拒绝。
+
+| public 下的目录 | 固定版本，每个目录保留原名的两对 SCH 和 BRD | 表中按相对路径排序的编号 |
+|---|---|---|
+| probe | [Adafruit MAX31855](https://github.com/adafruit/Adafruit-MAX31855-breakout-board/tree/5b12736f17d53d22d9dc4287e4f2129bc876d180) | 0、1 |
+| sensor | [Adafruit SHT31](https://github.com/adafruit/Adafruit-SHT31-Sensor-Breakout-PCB/tree/00cb07abd32b2a1bcfb4534cd69d71cc91630a36) | 2、3 |
+| temperature | [Adafruit MCP9808](https://github.com/adafruit/Adafruit-MCP9808-Breakout-PCB/tree/5a46deacf915eeeb5fcafd82e214ce162bf4a464) | 4、5 |
+
+```powershell
+$r = ".cader/runs/p365-local"
+$d = "$r/public"
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_holdout.py $d "$r/score.json" --p365
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_projection.py $d p365-1 "$r/new/1"
+```
+
+批次要求先从六张原理图预测，再核对板图。按网络名排序，取第一个有两根不同导线可缩短的网络和首对端点，最大恢复距离 0.6。求解只给受损图和器件、焊盘清单。比对原字节、逆操作及投影图元。0 为非 XML 老格式，4 的两个焊盘各有重复引用，均拒绝。准入编号为 1、2、3、5。既有 P3.64 回放对唯一重复电源焊盘可给只读提示，仍拒绝参与修复。四臂仅支持明示裸接点和单网四根直达独立设备的引线，需四向、全段净空和板图分网一致。
+
+实机须单独授权。每步先核对回执，未知结果先对账。以下用 `N` 表示编号，`out` 表示 `$r/new/N`。保留各次命令标准输出为 UTF-8 的 `out/<名称>.log`，以及 `runDirectory` 指向的原始目录。保存目录取各次运行的 `sheet-1/dwg-save`。
+
+1. 对 `out/before.dxf`、`out/clean.dxf` 各用 `pnpm live-smoke --engineering <输入> --authorize-write --save-dwg`，日志分别为 before 和 clean。
+2. 同一投影命令追加 `--bind <before 保存目录>`。人工复核 `out/dwg-edits.json` 后，在 before 的 `result.dwg` 上用 `pnpm live-smoke --engineering <输入> --authorize-write --edits <编辑文件>` 生成 fixed。投影命令追加 `--check <fixed 保存目录> --version fixed` 检查复开。
+3. 对 fixed 的 `result.dwg` 另用其 `rollback.json` 生成 undo。以 `--check <undo 保存目录> --version restored` 复核。
+4. 对四份 `result.dwg` 各运行 `pnpm live-smoke --engineering <输入> --authorize-write --proof-window <窗口> --proof-monochrome`，保留 proofbefore、proofclean、prooffixed、proofundo 四份日志。编号 1 用 `-50,-24,96,68`，其余用 `-10,-9,271,189`。
+5. 执行 `uv run --project cader-mcp --locked --group corpus python benchmark/eagle_acceptance.py $r 1 2 3 5`。按回执链、器件和端点、全模型窗口、几何、PDF 文字与 SHX 批注定位及两档像素比对。干净版对修复版，受损版对撤销版，另查损伤差异是否可见。仅代表这些投影的检查范围。
+
+[通断复核](field_priority.py)调用 `prioritize(project, frozen, targets, offset=0)`，传入同版项目、冻结的通断登记表、同一分量的本地端子键、此前表的行数。输出按真实登记行号索引的条件分支、最小固定项目组合和逐项核查顺序。候选集合与仅判断两类路径是否并存的目标不同。所有分支等权，不能用次数估计现场通断概率。

@@ -3,7 +3,7 @@
 
 def validate_joint(arms, target, limit, *, count=2):
     """Require distinct approach rays. Callers verify pin ownership and clearance."""
-    if count not in (2, 3) or len(arms) != count:
+    if count not in (2, 3, 4) or len(arms) != count:
         raise ValueError("unexpected arm count at junction")
     directions = set()
     for fixed, tip in arms:

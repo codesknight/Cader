@@ -56,6 +56,39 @@ def test_bind_uses_exact_native_endpoints_but_refuses_real_drift(projection):
         projection.bind_endpoints(doc, [plan])
 
 
+def test_first_pair_is_in_xml_order_on_first_eligible_net(projection):
+    first = (8, ("x2", "1", "1.1"))
+    same = (8, ("x1", "2", "1.9"))
+    second = (3, ("y1", "7", "7.1"))
+    later = (1, ("x2", "5", "5.1"))
+    choices = {"Z": [first, later], "B": [first, same, second, later], "A": [first, same]}
+    assert projection.first_same_net(choices) == dict([first, second])
+    with pytest.raises(ValueError, match="no same-net pair"):
+        projection.first_same_net({"A": [first, same], "B": [second]})
+
+
+def test_projection_skips_rejected_sources_without_renumbering(projection):
+    cases = list(projection.boards.P365)
+    assert len(cases) == 6
+    assert {k: v[0] for k, v in projection.P365_EXAMPLES.items()} == {
+        f"p365-{i}": cases[i] for i in (1, 2, 3, 5)
+    }
+
+
+def test_pair_snapshot_cannot_be_substituted(projection, tmp_path, monkeypatch):
+    key = "p365-1"
+    data = importlib.import_module("test_schematic_joint").sheet().replace(b'="9"', b'="10"')
+    devices = {k: {"Package": "K"} for k in "ABC"}
+    pads = {(k, "1"): "N" for k in devices}
+    monkeypatch.setattr(
+        projection.boards,
+        "inputs",
+        lambda *args: iter([("substitution", data, devices, pads, [])]),
+    )
+    with pytest.raises(ValueError, match="different input snapshot"):
+        projection.replay(tmp_path, key)
+
+
 def sample():
     data = b"""<eagle><drawing><schematic>
     <libraries><library name="L"><symbols><symbol name="S">

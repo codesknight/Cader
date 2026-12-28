@@ -5,10 +5,8 @@ native execution. These functions neither modify DWG files nor approve a job.
 """
 
 import json
-from pathlib import Path
-from tempfile import TemporaryDirectory
 
-import ezdxf
+from cader_mcp.terminal_plan import bank_state as _bank_state
 from terminal_acceptance import (
     _covers_model,
     _digest,
@@ -17,15 +15,8 @@ from terminal_acceptance import (
     _proof_files,
     _render,
 )
-from terminal_banks import inspect_banks
 from terminal_blind import diagnose
 from terminal_contact_repair import editable_line
-from terminal_strip import norm, primitives
-
-
-def _bank_state(doc):
-    _, segments, circles = primitives(doc)
-    return inspect_banks(doc, segments, circles, norm)["rows"]
 
 
 def _bound(dwg, dxf):
@@ -43,65 +34,13 @@ def _bound(dwg, dxf):
 
 def prepare(dwg, dxf, *, scratch):
     """Dry run a damage-only candidate using native_copy and its inverse checks."""
-    from cader_mcp.native_dwg_edit import _implicit_layer, _seal
-    from cader_mcp.native_dxf import native_copy
+    from cader_mcp.terminal_plan import simulate
 
     source, view = _bound(dwg, dxf)
-    doc = ezdxf.readfile(dxf)
-    diagnosis = diagnose(doc)
-    if diagnosis["status"] != "review" or diagnosis["excluded"]:
-        raise ValueError("unresolved or empty diagnosis")
-    commands = diagnosis["edits"]
-    with TemporaryDirectory(dir=scratch) as folder:
-        candidate = Path(folder) / "trial.dxf"
-        result = native_copy(dxf, candidate, commands)
-        rev = result["revision"]
-        if not (
-            result["verified"]
-            and rev["inverse_checked"]
-            and rev["scoped_entities"] == len(commands)
-        ):
-            raise ValueError("native simulation failed")
-        reopened = ezdxf.readfile(candidate)
-        remaining = diagnose(reopened)
-        if remaining["status"] != "no_proposal" or remaining["excluded"]:
-            raise ValueError("residual or unresolved lead")
-        pairs = {
-            (circle, stems[0])
-            for row in _bank_state(reopened)
-            for p in row["contacts"]
-            for circle, stems in zip(p["circles"], p["stems"], strict=True)
-            if len(stems) == 1
-        }
-        if not all(
-            (t["marker"], t["edit"]["handle"]) in pairs for t in diagnosis["proposals"]
-        ):
-            raise ValueError("lost terminal correspondence")
-    handles = {item["handle"] for item in commands}
-    synthetic = _implicit_layer(dxf)
-    before, untouched = _seal(doc, handles, synthetic)
-    after, remaining_scope = _seal(reopened, handles, synthetic)
-    if remaining_scope != untouched:
-        raise ValueError("native scope changed")
+    result = simulate(dxf, source, scratch=scratch)
     if _bound(dwg, dxf) != (source, view):
         raise ValueError("source changed")
-    return dict(
-        plan=dict(sha256=source, edits=commands),
-        readback=view,
-        evidence=diagnosis["proposals"],
-        dxf_unchanged=rev["unchanged_sha256"],
-        native_scope=dict(
-            before=before[1],
-            after=after[1],
-            synthetic_defpoints=synthetic,
-            unchanged_sha256=untouched[1],
-            unchanged_entities=untouched[0],
-            scoped_entities=len(commands),
-        ),
-        signoff_verified=False,
-        write_authorized=False,
-        engineering_verified=False,
-    )
+    return dict(readback=view, **result)
 
 
 def check_proofs(before, after):

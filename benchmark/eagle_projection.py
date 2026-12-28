@@ -1,8 +1,9 @@
-"""Bind four public engineering replays to new CAD copies. Never write a source DWG."""
+"""Bind public engineering replays to new CAD copies. Never write a source DWG."""
 
 import argparse
 import json
 from collections import Counter
+from itertools import combinations
 from math import isclose
 from pathlib import Path
 
@@ -38,16 +39,52 @@ EXAMPLES = {
 }
 
 
+# Original zero-based batch positions, with gaps for both rejected sources.
+P365_EXAMPLES = {
+    "p365-1": (
+        "probe/Adafruit_MAX31855 v2",
+        "ac52ec9d50dcf1c3b2f6807260d32575b7801666686de555065fa0203671ede3",
+    ),
+    "p365-2": (
+        "sensor/Adafruit SHT31 Breakout",
+        "4c2dd09b64097e4d6289f5b278cd43fa0accc35d66198d0bdb4ef190e03c0947",
+    ),
+    "p365-3": (
+        "sensor/Adafruit SHT31-D STEMMA QT Breakout",
+        "26561011f36cf5077a1e2082778ddcd5b1a52751cd8716cffa0eafcae4d8a246",
+    ),
+    "p365-5": (
+        "temperature/Adafruit MCP9808 STEMMA QT",
+        "9af135bfff1b5bc34fc1801ab2a52790f47609da073f2d57906d1248b6f6c74d",
+    ),
+}
+
+
+def first_same_net(options):
+    """First lexical net with two distinct wires, preserving XML order within it."""
+    for _, group in sorted(options.items()):
+        for a, b in combinations(group, 2):
+            if a[0] != b[0]:
+                return dict((a, b))
+    raise ValueError("no same-net pair")
+
+
 def replay(folder, key):
-    board = key.removesuffix("-joint")
-    (name,) = [n for n in boards.SPARKFUN if n.split("/")[0] == board]
-    _, source, devices, pads, _ = next(
-        boards.inputs(folder, {name: boards.SPARKFUN[name]})
-    )
-    choices, expected = EXAMPLES[key]
+    if key in P365_EXAMPLES:
+        name, expected = P365_EXAMPLES[key]
+        cases = {name: boards.P365[name]}
+    else:
+        board = key.removesuffix("-joint")
+        (name,) = [n for n in boards.SPARKFUN if n.split("/")[0] == board]
+        cases = {name: boards.SPARKFUN[name]}
+    _, source, devices, pads, _ = next(boards.inputs(folder, cases))
     options = sheet.shortfalls(source, devices, pads)
-    lookup = {(i, edit[0]): edit for group in options.values() for i, edit in group}
-    injected = {i: lookup[i, axis] for i, axis in choices}
+    if key in P365_EXAMPLES:
+        injected = first_same_net(options)
+    else:
+        choices, expected = EXAMPLES[key]
+        lookup = {(i, edit[0]): edit for group in options.values() for i, edit in group}
+        injected = {i: lookup[i, axis] for i, axis in choices}
     damaged = sheet.patch(source, injected)
     require(sha(damaged) == expected, "different input snapshot")
     fixed, edits, before, after = sheet.repair(damaged, devices, pads, sheet.D("0.6"))
@@ -195,12 +232,18 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
     mapping = output / "wire-order.json"
     if not check and not bind:
         output.mkdir(parents=True, exist_ok=False)
-        handles = cad.project(
-            damaged, devices, pads, source, drawing_name=key.upper() + " - REVIEW"
-        )
+        title = "P3.65" if key in P365_EXAMPLES else key.upper() + " - REVIEW"
+        handles = cad.project(damaged, devices, pads, source, drawing_name=title)
         counts = verify_geometry(
             ezdxf.readfile(source), damaged, devices, pads, handles
         )
+        if key in P365_EXAMPLES:
+            clean = output / "clean.dxf"
+            require(
+                cad.project(fixed, devices, pads, clean, drawing_name=title) == handles,
+                "different clean wire order",
+            )
+            verify_geometry(ezdxf.readfile(clean), fixed, devices, pads, handles)
         mapping.write_text(json.dumps(handles), encoding="utf8")
         (output / "summary.json").write_text(
             json.dumps(
@@ -238,7 +281,7 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
-    parser.add_argument("key", choices=EXAMPLES)
+    parser.add_argument("key", choices=(*EXAMPLES, *P365_EXAMPLES))
     parser.add_argument("output", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--bind", type=Path)

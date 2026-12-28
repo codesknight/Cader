@@ -9,6 +9,8 @@ from .terminal_banks import inspect_banks
 from .terminal_blind import MAX_CANDIDATES, diagnose_banks
 from .terminal_details import inspect_details
 from .terminal_geometry import editable_line, norm, primitives
+from .terminal_grid_axes import separate_grid_axes
+from .terminal_stems import multi_stem_paths
 
 
 def _questions(doc, banks, diagnosis, routes, details):
@@ -52,6 +54,8 @@ def _observe(doc):
     _, lines, circles = primitives(doc)
     banks = inspect_banks(doc, lines, circles, norm, incomplete=True)
     diagnosis = diagnose_banks(doc, lines, circles, banks)
+    axes = separate_grid_axes(doc, banks, diagnosis, lines, circles)
+    stems = multi_stem_paths(doc, banks, lines, circles)
     routes = bank_routes(doc, circles, banks)
     details = inspect_details(doc)
     questions = list(_questions(doc, banks, diagnosis, routes, details))
@@ -72,6 +76,8 @@ def _observe(doc):
     return dict(
         status=diagnosis["status"],
         rows=banks["rows"],
+        grid_axes=axes,
+        multi_stem_paths=stems,
         shared_transverse=banks["shared_transverse"],
         tables=details["tables"],
         ground_bars=details["ground_bars"],
@@ -87,6 +93,8 @@ def review(doc, source_sha256, dxf_sha256, *, index_only=False):
         evidence = dict(
             status="unavailable",
             rows=[],
+            grid_axes=[],
+            multi_stem_paths=[],
             shared_transverse=[],
             tables=[],
             ground_bars=[],
