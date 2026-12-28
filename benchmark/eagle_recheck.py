@@ -268,6 +268,11 @@ def _reference(case):
     from eagle_p371 import P371
     from eagle_projection import P369_EXAMPLES
 
+    if case == 25:
+        from eagle_blind import P378
+        from eagle_offset_labels import NAME
+
+        return NAME, P378[NAME]
     if key := key_for(case):
         from eagle_blind import P378
 
@@ -320,7 +325,7 @@ def snapshot(root, case, run, current, replay=False):
     from eagle_net_flags import key_for
 
     flag_case = key_for(case) is not None
-    if case == 21 or flag_case:
+    if case in (21, 25) or flag_case:
         from eagle_published import SHEET_ONE as PDF
 
         require(
@@ -346,17 +351,20 @@ def snapshot(root, case, run, current, replay=False):
     inv.record(folder / "wire-order.json")
     request = inv.record(folder / "dwg-edits.json")
     sources = {k: inv.add(folder / f"{k}.dxf") for k in ("before", "clean")}
-    pin_damage = case in (15, 16, 17, 18, 19, 20, 21) or flag_case
+    pin_damage = case in (15, 16, 17, 18, 19, 20, 21, 25) or flag_case
     if pin_damage:
         # Pin each reviewed damage, even when pristine schematics coincide.
         from eagle_blind import DAMAGE as watt_damage
         from eagle_branches import DAMAGE as branch_damage
         from eagle_net_flags import DAMAGE as flag_damage
+        from eagle_offset_labels import DAMAGE as offset_damage
         from eagle_p372 import DAMAGE as direct_damage
         from eagle_p377 import DAMAGE as dual_damage
 
         expected = (
-            flag_damage
+            offset_damage
+            if case == 25
+            else flag_damage
             if flag_case
             else watt_damage
             if case in (20, 21)
@@ -368,7 +376,7 @@ def snapshot(root, case, run, current, replay=False):
         )
         label = (
             name.split("/")[0]
-            if flag_case
+            if flag_case or case == 25
             else "Wattuino"
             if case in (20, 21)
             else "XBee"
@@ -411,7 +419,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["snapshot", "inspect"])
     parser.add_argument("campaign")
-    parser.add_argument("case", type=int, choices=range(9, 25))
+    parser.add_argument("case", type=int, choices=range(9, 26))
     parser.add_argument("run")
     parser.add_argument("current")
     args = parser.parse_args()

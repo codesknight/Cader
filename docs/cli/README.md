@@ -1,5 +1,11 @@
 # Cader CLI User Guide
 
+## P3.82 (2026-12-29) · Review text near a lead and other lines
+
+Use `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. When a nearby text anchor is also close to the interior of another verified middle segment, `terminal_followup.group_text_interiors` counts that observation. It is a subset of `group_text_ends`. The private `continuation.far_end.interior_line` references the other segment.
+
+For straight continuations without a qualifying end label, `group_lead_text_ends` counts text anchors alongside the first lead. `group_repeated_lead_text_ends` counts the subset with repeated wording. Both fields are absent if there is no such observation. Private details are in `continuation.far_end.lead_text`. Follow `check_group_text_context` to compare competing lines and verify the intended label using the original drawing and wire schedule. These counts provide no wire assignment, electrical verification or edit permission.
+
 ## P3.81 (2026-12-29) · Check nearby text before assigning a wire number
 
 Use `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. For stopped leads with no further LINE contact, the reader checks the position and orientation of nearby TEXT. When evidence is available, `terminal_followup.group_text_ends` counts qualifying ends and `group_text_anchors` counts distinct TEXT entities. Among those ends, `group_repeated_text_ends` counts ones whose literal text occurs more than once in model space. `group_shared_text_ends` counts ends near a TEXT entity shared with another lead. An end may belong to both sets. The four fields are omitted when no observation qualifies.

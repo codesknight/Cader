@@ -820,3 +820,61 @@ test('a text anchor cannot reuse another role, invent content or imply a connect
     assert.throws(()=>checkTerminalFollowup(evidence,{...summary,group_repeated_text_ends:Number(near.literal_occurrences>1)}));
   }
 });
+
+function leadTextSample() {
+  const {evidence,step,far,next}=farEndSample();
+  const lead={...anchorSample().near,scope:'group_lead_text',literal_occurrences:9};
+  Object.assign(far,{lead_text:lead});
+  const tasks=[...next.tasks.slice(0,4),'check_group_text_context',...next.tasks.slice(4)];
+  const summary={...next,tasks,group_lead_text_ends:1,group_repeated_lead_text_ends:1};
+  return {evidence,step,far,lead,summary};
+}
+
+test('text at a first lead has its own review, counts and exclusive identity',()=>{
+  const {evidence,step,far,lead,summary}=leadTextSample();
+  assert.deepEqual(checkTerminalFollowup(evidence,summary),summary);
+  for(const change of [{group_lead_text_ends:0},{group_text_ends:1},{group_repeated_lead_text_ends:undefined},
+    {group_repeated_lead_text_ends:0},{group_text_interiors:0},{tasks:farEndSample().next.tasks}])
+    assert.throws(()=>checkTerminalFollowup(evidence,{...summary,...change}));
+  const other={...lead,text:'CB',literal_occurrences:1};
+  Object.assign(evidence.grouped_terminal_ends[1]!,{continuation:{...step,line:'B8',far_end:{...far,lead_text:other}}});
+  const both={...summary,group_line_steps:2,group_lead_text_ends:2,group_far_ends:{...summary.group_far_ends,no_line:2}};
+  assert.deepEqual(checkTerminalFollowup(evidence,both),both);
+  other.text='ca';
+  assert.throws(()=>checkTerminalFollowup(evidence,both));
+});
+
+test('first-lead text is withheld for elbows, role collisions and competing claims',()=>{
+  for(const change of [{scope:'group_text_anchor'},{text:'b7'},{text:'D6'},{text:'0CA'},{write_authorized:true},
+    {electrical_verified:true},{wire_number_verified:true},{rotation:90},{value:'PRIVATE'}]) {
+    const {lead,evidence,summary}=leadTextSample();
+    Object.assign(lead,change);
+    assert.throws(()=>checkTerminalFollowup(evidence,summary));
+  }
+  const {evidence,step,summary,far}=leadTextSample();
+  step.turn='elbow';
+  assert.throws(()=>checkTerminalFollowup(evidence,{...summary,group_line_elbows:1}));
+  step.turn='straight';
+  Object.assign(far,{nearby_text:{...anchorSample().near,text:'DC'}});
+  const next=anchorSample().summary;
+  const tasks=[...next.tasks.slice(0,5),'check_group_text_context',...next.tasks.slice(5)];
+  assert.throws(()=>checkTerminalFollowup(evidence,{...summary,...next,tasks}));
+});
+
+test('an interior line is a reference to an observed middle segment, never a free handle',()=>{
+  const {evidence,step,far,summary}=anchorSample();
+  Object.assign(far,{interior_line:'c8'});
+  const other=spanSample().far;
+  Object.assign(evidence.grouped_terminal_ends[1]!,{continuation:{...step,line:'B8',far_end:other}});
+  const tasks=[...summary.tasks.slice(0,4),'check_group_profile_spans','check_group_text_anchors',
+    'check_group_text_context',...summary.tasks.slice(5)];
+  const both={...summary,tasks,group_line_steps:2,group_text_interiors:1,group_profile_spans:1,
+    group_transverse_spans:0,group_far_ends:{...summary.group_far_ends,profile_change:1}};
+  assert.deepEqual(checkTerminalFollowup(evidence,both),both);
+  for(const change of [{group_text_interiors:undefined},{group_text_interiors:2},{tasks:tasks.toReversed()}])
+    assert.throws(()=>checkTerminalFollowup(evidence,{...both,...change}));
+  for(const interior_line of ['C7','C9','B8','CA','0C8']) {
+    Object.assign(far,{interior_line});
+    assert.throws(()=>checkTerminalFollowup(evidence,both));
+  }
+});

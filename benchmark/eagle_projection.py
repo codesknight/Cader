@@ -15,6 +15,7 @@ import eagle_holdout as boards
 import eagle_lands as lands
 import eagle_multi as multi
 import eagle_net_flags as flags
+import eagle_offset_labels as offsets
 import eagle_p369 as watterott
 import eagle_p370 as supply
 import eagle_p372 as mic
@@ -147,6 +148,8 @@ def first_same_net(options):
 
 
 def replay(folder, key):
+    if key in offsets.EXAMPLES:
+        return offsets.replay(folder)
     if key in flags.EXAMPLES:
         return flags.replay(folder, key)
     if key in published.EXAMPLES:
@@ -271,6 +274,8 @@ def _visible_ref(space, rendered, x, y, height, rotation, label):
 
 
 def mic_title(key):
+    if key in offsets.EXAMPLES:
+        return offsets.TITLE
     if key in flags.EXAMPLES:
         return flags.TITLES[key]
     if key in published.EXAMPLES:
@@ -294,13 +299,23 @@ def _verify_mic_title(space, title):
     size, label = (1.778, "XBee") if title == "P3.77" else (2.032, "Mic")
     if title in ("P3.78", "P3.79"):
         label = "Wattuino"
+    if title == offsets.TITLE:
+        label = "RedFly"
     if title in flags.TITLES.values():
         size, label = 1.27, "Bee"
     titles = [
         t.dxf
         for t in space.query("TEXT")
         if t.dxf.text
-        in ("P3.72", "P3.75", "P3.77", "P3.78", "P3.79", *flags.TITLES.values())
+        in (
+            "P3.72",
+            "P3.75",
+            "P3.77",
+            "P3.78",
+            "P3.79",
+            offsets.TITLE,
+            *flags.TITLES.values(),
+        )
         or near(t.dxf.insert, (x, y, 0))
     ]
     require(
@@ -316,7 +331,10 @@ def verify_geometry(
     """Recompute expected records from XML, without trusting any sidecar counts."""
     scheme = sheet.ET.fromstring(schematic).find("drawing/schematic")
     page = scheme.find("sheets/sheet")
-    if title in flags.TITLES.values():
+    if title == offsets.TITLE:
+        supply.check_layers(doc)
+        offsets.check_display(doc.modelspace(), scheme, page, devices, pads)
+    elif title in flags.TITLES.values():
         supply.check_layers(doc)
         flags.check_flags(doc.modelspace(), page)
     elif supply_review:
@@ -454,7 +472,7 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
     mapping = output / "wire-order.json"
     paired = any(
         key in m.EXAMPLES
-        for m in (fanout, mic, branches, dual, blind, published, flags)
+        for m in (fanout, mic, branches, dual, blind, published, flags, offsets)
     )
     experimental = key in supply.P370_EXAMPLES or paired
     review_title = mic_title(key)
@@ -492,6 +510,8 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
             settings["upright_captions"] = True
         if key in flags.EXAMPLES:
             settings["flag_drawer"] = flags.draw
+        if key in offsets.EXAMPLES:
+            settings["flag_drawer"] = offsets.draw
         handles = cad.project(damaged, devices, pads, source, **settings)
         counts = verify_geometry(
             ezdxf.readfile(source),
@@ -591,6 +611,7 @@ if __name__ == "__main__":
             *blind.EXAMPLES,
             *published.EXAMPLES,
             *flags.EXAMPLES,
+            *offsets.EXAMPLES,
         ),
     )
     parser.add_argument("output", type=Path)

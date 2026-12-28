@@ -43,6 +43,12 @@ const releaseLinks=z.strictObject({
   common_pairs:z.literal(626),substitution_lost:z.literal(2),substitution_extra:z.literal(2),
   review_only:z.literal(true),
 });
+const offsetLinks=z.strictObject({
+  offset_labels:z.literal(20),left_labels:z.literal(9),signals:z.literal(9),three_way_signals:z.literal(2),
+  registered_wires:z.literal(97),traced_wires:z.literal(24),nearest_ties:z.literal(4),
+  coincident_pins:z.literal(6),contact_pads:z.literal(30),label_pairs:z.literal(38),
+  remote_pairs:z.literal(27),matched_glyphs:z.literal(104),review_only:z.literal(true),
+});
 const lanFlags={missed:57,labelPairs:8,vertical:0,mirrored:1,glyphs:52,beforeStrokes:86};
 const flagCases=new Map([
   [22,{wires:54,pairs:112,missed:21,labelPairs:13,vertical:3,mirrored:0,glyphs:112,beforeStrokes:46,fixedStrokes:44}],
@@ -52,7 +58,7 @@ const flagCases=new Map([
 const receipt=z.strictObject({
   binding:stamp,
   observations:z.strictObject({
-    release_links:releaseLinks.optional(),
+    release_links:releaseLinks.optional(),offset_links:offsetLinks.optional(),
     publication:published.optional(),net_flags:netFlags.optional(),print_paths:printPaths.optional(),
     case:count.positive(),counts:states(board),covered:z.literal(true),repair_visible:z.literal(true),
     scoped_match:z.literal(true),pairs:z.strictObject({before_undo:proof,clean_fixed:proof}),
@@ -100,7 +106,16 @@ function compare(value:unknown,expected:z.infer<typeof stamp>,caseNumber:number)
   const labels=obs.net_flags,paths=obs.print_paths;
   const ref=flagCases.get(caseNumber),links=obs.release_links;
   requireReview((caseNumber===23 || caseNumber===24)===(links!==undefined));
-  if (!ref) requireReview(!labels && !paths);
+  const offset=obs.offset_links;
+  requireReview((caseNumber===25)===(offset!==undefined));
+  if (offset) requireReview(
+    !labels && paths && offset.registered_wires===fixed.wires && fixed.pairs===755 && missed===14 &&
+    fixed.instances===86 && fixed.pins===195 && fixed.contours===453 && fixed.junctions===48 &&
+    entities===1097 && text.shx_annotations===323 && text.characters===0 &&
+    paths.printed_wires===fixed.wires && paths.changed_endpoints===4 &&
+    paths.before_strokes===62 && paths.fixed_strokes===59 && paths.stroke_grouping_changed,
+  );
+  else if (!ref) requireReview(!labels && !paths);
   else requireReview(
     labels && paths && fixed.wires===ref.wires && fixed.pairs===ref.pairs && missed===ref.missed &&
     labels.registered_wires===fixed.wires && labels.label_pairs===ref.labelPairs &&
@@ -113,6 +128,8 @@ function compare(value:unknown,expected:z.infer<typeof stamp>,caseNumber:number)
   return {restored_pairs:missed,matched_pairs:fixed.pairs,checked_entities:entities,
     ...(labels && paths && {net_flags:labels,print_paths:paths}),
     ...(links && {release_links:links}),
+    ...(offset && paths && {offset_links:offset,print_paths:paths,
+      review_tasks:['compare_equidistant_leads','check_coincident_pins','verify_remote_pads','review_plot_strokes'] as const}),
     ...(paper && {publication:paper}),
     before_fixed_changed_pixels:obs.before_fixed_changed_pixels};
 }
@@ -182,7 +199,8 @@ export async function runRepairReview(root:string,host:Host,factory:typeof creat
       isDeepStrictEqual(main.tools,[toolName]) && !invalid && dispatches===1 && successes===1 && result);
     requireReview(isDeepStrictEqual(stamp.parse(await host.snapshot(signal)),expected));
     allowed();
-    const next=result.publication?'review_published_labels':result.release_links?'review_release_and_plot':
+    const next=result.offset_links?'review_offset_labels':result.publication?'review_published_labels':
+      result.release_links?'review_release_and_plot':
       result.print_paths?'review_plot_strokes':'human_review';
     return {status:'scoped_match',next,...result,...flags} as const;
   } catch {

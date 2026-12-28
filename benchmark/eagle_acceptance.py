@@ -21,6 +21,7 @@ import eagle_blind as blind
 import eagle_branches as branches
 import eagle_fanout as fanout
 import eagle_net_flags as flags
+import eagle_offset_labels as offsets
 import eagle_p370 as supply
 import eagle_p372 as mic
 import eagle_p377 as dual
@@ -92,8 +93,10 @@ def _reference(root, folder, *, p367=False):
     watt = f"p378-{folder.name}" in blind.EXAMPLES
     captions = f"p379-{folder.name}" in published.EXAMPLES
     oriented = flags.key_for(folder.name)
+    offset = f"p382-{folder.name}" in offsets.EXAMPLES
     paired = (
         oriented
+        or offset
         or captions
         or watt
         or xbee
@@ -110,6 +113,8 @@ def _reference(root, folder, *, p367=False):
         )
     elif derived:
         key = f"p369-{folder.name}"
+    elif offset:
+        key = f"p382-{folder.name}"
     elif oriented:
         key = oriented
     elif captions:
@@ -196,6 +201,7 @@ def _runs(folder, *, p367=False):
         or f"p378-{folder.name}" in blind.EXAMPLES
         or f"p379-{folder.name}" in published.EXAMPLES
         or flags.key_for(folder.name) is not None
+        or f"p382-{folder.name}" in offsets.EXAMPLES
     ) and folder.parents[1].name == "holdout":
         return folder.parents[3]
     return folder.parents[2]
@@ -351,9 +357,11 @@ def assess(root, case, *, p367=False):
         or f"p378-{case}" in blind.EXAMPLES
         or f"p379-{case}" in published.EXAMPLES
         or flags.key_for(case) is not None
+        or f"p382-{case}" in offsets.EXAMPLES
     )
     title = (
-        eagle_projection.mic_title(flags.key_for(case))
+        eagle_projection.mic_title(f"p382-{case}")
+        or eagle_projection.mic_title(flags.key_for(case))
         or eagle_projection.mic_title(f"p379-{case}")
         or eagle_projection.mic_title(f"p378-{case}")
         or eagle_projection.mic_title(f"p377-{case}")
@@ -398,13 +406,17 @@ def assess(root, case, *, p367=False):
             "unexpected connectivity evidence",
         )
         proofs[tag] = _print(folder, tag, saved[tag], doc, p367=p367)
-        if title in flags.TITLES.values():
-            printed = flags.check_plot(
-                schematic,
-                proofs[tag][0][1]["plot"],
-                proofs[tag][1],
-                release=flags.EXAMPLES[flags.key_for(case)] in releases.EDITIONS,
-            )
+        if title == offsets.TITLE or title in flags.TITLES.values():
+            plot, file = proofs[tag][0][1]["plot"], proofs[tag][1]
+            if title == offsets.TITLE:
+                printed = offsets.check_plot(schematic, plot, file)
+            else:
+                printed = flags.check_plot(
+                    schematic,
+                    plot,
+                    file,
+                    release=flags.EXAMPLES[flags.key_for(case)] in releases.EDITIONS,
+                )
             wires = {
                 h: (
                     tuple(doc.entitydb[h].dxf.start)[:2],
@@ -428,6 +440,9 @@ def assess(root, case, *, p367=False):
                 title=title,
             )
     publication = {}
+    if title == offsets.TITLE:
+        publication["offset_links"] = offsets.witness(root / "public")
+        publication["print_paths"] = paths.compare(vector_states, plans)
     if key := flags.key_for(case):
         if flags.EXAMPLES[key] in releases.EDITIONS:
             publication["release_links"] = releases.inspect(root / "public")

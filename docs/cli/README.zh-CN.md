@@ -1,5 +1,11 @@
 # Cader CLI 使用手册
 
+## P3.82 (2026-12-29) · 核查引线首段文字和附近的其他线段
+
+运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。末端附近的文字锚点若同时靠近另一条已核实中段的内部，`terminal_followup.group_text_interiors` 会统计这类观察。它是 `group_text_ends` 的子集。私有记录 `continuation.far_end.interior_line` 指向该中段。
+
+直线接续的远端缺少合格文字时，`group_lead_text_ends` 统计首段旁有文字锚点的引线，`group_repeated_lead_text_ends` 统计其中内容重复的引线。无此类观察时两项均省略。私有记录位于 `continuation.far_end.lead_text`。按 `check_group_text_context` 检查附近的其他线段，对照原图和同版线号表核实文字归属。统计结果不能确定线号、导通或改图权限。
+
 ## P3.81 (2026-12-29) · 核对引线末端附近的文字
 
 运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。引线末端未见其他 LINE 接续时，程序会检查附近 TEXT 的位置和方向。有符合条件的记录时，`terminal_followup.group_text_ends` 统计末端数，`group_text_anchors` 统计去重后的文字实体数。前者中，所见字面内容在模型空间中重复出现的末端数记为 `group_repeated_text_ends`，与其他末端共用同一文字实体的末端数记为 `group_shared_text_ends`。两类可以重叠。没有符合条件的记录时省略全部四项。

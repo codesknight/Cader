@@ -139,6 +139,10 @@ def multi_stem_followup(report):
         step["far_end"]["nearby_text"] for step in steps if "nearby_text" in step.get("far_end", {})
     ]
     anchors = Counter(hit["text"].upper() for hit in nearby)
+    text_interiors = sum("interior_line" in step.get("far_end", {}) for step in steps)
+    lead_texts = [
+        step["far_end"]["lead_text"] for step in steps if "lead_text" in step.get("far_end", {})
+    ]
     adjacent_steps = sum(step.get("adjacent_coordinate") is True for step in steps)
     interior = sum(contact["other_side"] == "interior" for contact in contacts)
     unverified = any(
@@ -179,6 +183,8 @@ def multi_stem_followup(report):
         tasks.append("check_group_profile_spans")
     if nearby:
         tasks.append("check_group_text_anchors")
+    if text_interiors or lead_texts:
+        tasks.append("check_group_text_context")
     if contacts:
         tasks.append("check_wire_contacts")
     if shared:
@@ -202,6 +208,17 @@ def multi_stem_followup(report):
         **({"adjacent_group_steps": adjacent_steps} if adjacent_steps else {}),
         **({"group_far_ends": {k: far[k] for k in FAR_KINDS}} if far else {}),
         **({"group_round_fills": fills} if fills else {}),
+        **({"group_text_interiors": text_interiors} if text_interiors else {}),
+        **(
+            dict(
+                group_lead_text_ends=len(lead_texts),
+                group_repeated_lead_text_ends=sum(
+                    hit["literal_occurrences"] > 1 for hit in lead_texts
+                ),
+            )
+            if lead_texts
+            else {}
+        ),
         **(
             dict(
                 group_text_ends=len(nearby),

@@ -16,12 +16,12 @@ const name='cader_recheck_repair';
 test('the branch command accepts only registered case numbers and fails closed without evidence',()=>{
   const cwd=mkdtempSync(join(tmpdir(),'cader-review-'));
   try {
-    for (const id of ['17','18','19','20','21','22','23','24','25','017']) {
+    for (const id of ['17','18','19','20','21','22','23','24','25','26','017']) {
       const run=spawnSync(process.execPath,[join(root,'benchmark/eagle_agent.mjs'),
-        id==='23'||id==='24'?'p381-20261229':id==='22'?'p380-20261229':id==='21'?'p379-20261229':id==='20'?'p378-20261229':id==='19'?'p377-20261229':'p375-20261229',id,'engineering-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+        id==='25'?'p382-20261229':id==='23'||id==='24'?'p381-20261229':id==='22'?'p380-20261229':id==='21'?'p379-20261229':id==='20'?'p378-20261229':id==='19'?'p377-20261229':'p375-20261229',id,'engineering-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
         expected.drawing_sha256],{cwd,encoding:'utf8',timeout:30000});
       assert.ifError(run.error);
-      if (id==='25' || id==='017') {
+      if (id==='26' || id==='017') {
         assert.equal(run.status,2);
         assert.match(run.stderr,/Usage:/);
         continue;
@@ -304,5 +304,47 @@ test('coincident net flags require the correct release, board counterexample and
   }
   const {options,state}=host();
   Object.assign(state.input.observations,{release_links:links});
+  assert.equal((await runRepairReview(root,options,runner())).status,'unverified');
+});
+
+test('offset labels require a fresh geometric trace and route only to the four review tasks',async()=>{
+  const {state,options}=host();
+  const obs=state.input.observations;
+  options.caseNumber=obs.case=25;
+  for (const c of Object.values(obs.counts)) {
+    Object.assign(c,{wires:97,pairs:c.missed?741:755,missed:c.missed?14:0,
+      instances:86,pins:195,contours:453,junctions:48});
+  }
+  for(const pair of Object.values(obs.pairs)) pair.checked=1097;
+  for(const text of Object.values(obs.text)) Object.assign(text,{characters:0,shx_annotations:323});
+  const offset_links={nearest_ties:4,coincident_pins:6,traced_wires:24,label_pairs:38,remote_pairs:27,
+    offset_labels:20,left_labels:9,signals:9,three_way_signals:2,contact_pads:30,registered_wires:97,
+    matched_glyphs:104,review_only:true};
+  const print_paths={printed_wires:97,changed_endpoints:4,before_strokes:62,fixed_strokes:59,
+    stroke_grouping_changed:true,review_only:true};
+  const receipt={offset_links,print_paths};
+  Object.assign(obs,receipt);
+  const result=await runRepairReview(root,options,runner());
+  assert.equal(result.status,'scoped_match');
+  assert.equal(result.next,'review_offset_labels');
+  assert.equal(result.restored_pairs,14);
+  assert.deepEqual(result.offset_links,offset_links);
+  assert.deepEqual(result.review_tasks,['compare_equidistant_leads','check_coincident_pins',
+    'verify_remote_pads','review_plot_strokes']);
+  assert.equal(result.write_authorized,false);
+  assert.equal(result.engineering_verified,false);
+  const bad=[{nearest_ties:0},{coincident_pins:0},{remote_pairs:38},{traced_wires:23},
+    {registered_wires:96},{signals:10},{three_way_signals:0},{matched_glyphs:103},{contact_pads:29},
+    {offset_labels:19},{review_only:false},{write_authorized:true},{word:'PRIVATE'}];
+  for(const change of [{offset_links:undefined},{print_paths:undefined},{review_tasks:['accept']},
+    {print_paths:{...print_paths,before_strokes:59}},...bad.map(v=>({offset_links:{...offset_links,...v}}))]) {
+    const {state:local,options:check}=host();
+    check.caseNumber=25;
+    local.input={...state.input,observations:{...obs,...change}};
+    const rejected=await runRepairReview(root,check,runner());
+    assert.equal(rejected.status,'unverified');
+    assert.ok(!('review_tasks' in rejected));
+  }
+  options.caseNumber=obs.case=11;
   assert.equal((await runRepairReview(root,options,runner())).status,'unverified');
 });

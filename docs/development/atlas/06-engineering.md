@@ -912,3 +912,18 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 交叉与分叉 | 三版斜线 | 两种布局，另有两种次级分叉 | 重合标记未决，铜面未证 |
 
 私有证据在 `.cader/runs/p381-20261229/`，包括 `holdout/links.json`、`holdout/strokes.json`、`holdout/diagnostic.json`、`agent/ink-23.json`、`agent/ink-24.json`、`semantics/python-text-results.json`、`native/verification.json` 和 `branches/verified/branches.json`。
+
+## P3.82 偏移网标与属性归属
+
+[实施](../2026-12-29.md#p382-偏移网标与属性归属) · [测试](../testing.md#p382-偏移网标和六层分支) · [问题](../bugs.md#p382-同距线端与属性链归属)
+
+| 指标 | 基线 | 结果 | 口径与限制 |
+|---|---|---|---|
+| 偏移网标 | 20 个标签，4 处等距 | 24 根线追至 30 个焊盘，27 对跨段 | 已揭盲，用原图位置与方向 |
+| 换字反例 | 177 个异名组合 | 各漏 3 至 10 对，误加 3 至 11 对 | 单独交换两处 |
+| 实机 25 号 | 741 对 | 修复 755 对，撤销 741 对 | 四处计划变化，两渲染器复核 |
+| 工程端子 | 25 处远端 | 原 8 处外新增 14 处首段文字 | 3 处仍无证据，线号未核 |
+| 原生属性链 | 118 对候选 | 107 对共核 4,116 条属性链 | 55 个文件族标识，未证整库 |
+| 六层板四臂 | 三版各 16 种组合 | 轨迹证据保留 2、4、4 种 | 没有实际铜面或实测 |
+
+本机证据在 `.cader/runs/p382-20261229/`，包括 `holdout/decoded.json`、`holdout/challenge.json`、`holdout/confirm-25.json`、`holdout/diagnostic.json`、`agent/confirm-25.json`、`semantics/python-context-results.json`、`native/summary-final.json`、`native/failed_scope.json` 和 `branches/verified/branches.json`。

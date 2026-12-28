@@ -65,15 +65,17 @@ const profileSpan=z.strictObject({
   transverse_arms:z.union([z.literal(0),z.literal(2)]),wire_number_verified:z.literal(false),
   electrical_verified:z.literal(false),write_authorized:z.literal(false),
 });
-const nearbyText=z.strictObject({
-  scope:z.literal('group_text_anchor'),text:pointerId,anchor:z.enum(['insert','align']),
+const textAnchor=(scope:'group_text_anchor'|'group_lead_text')=>z.strictObject({
+  scope:z.literal(scope),text:pointerId,anchor:z.enum(['insert','align']),
   line_direction:z.enum(['up','down','left','right']),
   rotation:z.union([z.literal(0),z.literal(90),z.literal(180),z.literal(270)]),
   literal_occurrences:z.int().positive().max(100000),wire_number_verified:z.literal(false),
   electrical_verified:z.literal(false),write_authorized:z.literal(false),
 }).refine(t=>(t.line_direction==='up' || t.line_direction==='down')===(t.rotation%180===0));
 const farEnd=z.strictObject({
-  nearby_text:nearbyText.optional(),
+  nearby_text:textAnchor('group_text_anchor').optional(),
+  lead_text:textAnchor('group_lead_text').optional(),
+  interior_line:pointerId.optional(),
   profile_span:profileSpan.optional(),
   round_fill:roundFill.optional(),
   scope:z.literal('model_line_context'),side,
@@ -82,6 +84,8 @@ const farEnd=z.strictObject({
   electrical_verified:z.literal(false),write_authorized:z.literal(false),
 }).refine(f=>f.kind==='multiple' ? f.line_count>=2 : f.line_count===(f.kind==='no_line'?0:1))
   .refine(f=>!f.nearby_text || f.kind==='no_line')
+  .refine(f=>!f.interior_line || !!f.nearby_text)
+  .refine(f=>!f.lead_text || (f.kind==='no_line' && !f.nearby_text))
   .refine(f=>!f.profile_span || f.kind==='profile_change')
   .refine(f=>!f.round_fill || (f.kind==='multiple' && f.round_fill.arms===f.line_count+1));
 const groupStep=z.strictObject({
@@ -89,7 +93,8 @@ const groupStep=z.strictObject({
   scope:z.literal('group_line_step'),line:pointerId,side,turn:z.enum(['straight','elbow']),
   adjacent_coordinate:z.literal(true).optional(),wire_number_verified:z.literal(false),
   electrical_verified:z.literal(false),write_authorized:z.literal(false),
-}).refine(step=>(!step.adjacent_coordinate || step.turn==='straight') && step.far_end?.side!==step.side);
+}).refine(step=>(!(step.adjacent_coordinate || step.far_end?.lead_text) || step.turn==='straight') &&
+  step.far_end?.side!==step.side);
 const groupEnd=z.strictObject({
   continuation:groupStep.optional(),
   ...flags,scope:z.literal('group_xdata_terminal'),group:pointerId,point:pointerId,
@@ -203,6 +208,7 @@ export const followupTasks={
   compare_group_fill_legend:'核对多条线段交会处的异层实心圆填充与同版图例，另查端子和接线记录',
   check_group_profile_spans:'核实中段两端的线型和扩展数据，查明横向线臂的接点标记，再对照原始线号表',
   check_group_text_anchors:'核对引线末端的文字位置，区分同文异处和多端共用，再查同版线号表',
+  check_group_text_context:'核对文字旁的其他线段及首段引线上的重复标注，用同版资料查证文字归属',
   check_wire_contacts:'对照原图核查同一线号标注下的线段接触位置和接点符号',
   trace_shared_wire_references:'逐条核对指向同一线号标注的端子和线段',
   compare_wire_labels:'按标注实例区分同名线号，核对各自的端子记录',
@@ -272,6 +278,9 @@ type WireCounts={
   group_text_anchors?:number;
   group_repeated_text_ends?:number;
   group_shared_text_ends?:number;
+  group_text_interiors?:number;
+  group_lead_text_ends?:number;
+  group_repeated_lead_text_ends?:number;
   group_far_ends?:Record<z.infer<typeof farEnd>['kind'],number>;
   group_terminal_unverified?:true;
 };
@@ -298,6 +307,17 @@ function checkGroupEnds(d:z.infer<typeof evidence>):WireCounts {
   const usage=new Map<string,number>();
   for (const hit of texts) usage.set(hit.text,(usage.get(hit.text)??0)+1);
   const spans=steps.flatMap(s=>s.far_end?.profile_span?[s.far_end.profile_span]:[]);
+  const leads=steps.flatMap(s=>s.far_end?.lead_text?[s.far_end.lead_text]:[]);
+  // The referenced line must be a separately observed middle segment.
+  const middle=new Set(spans.map(span=>span.middle));
+  const interiors=new Set<string>();
+  for (const step of steps) {
+    const far=step.far_end;
+    if (!far?.interior_line) continue;
+    check(far.nearby_text && usage.get(far.nearby_text.text)===1);
+    check(middle.has(far.interior_line) && !interiors.has(far.interior_line));
+    interiors.add(far.interior_line);
+  }
   const fills=steps.filter(s=>s.far_end?.round_fill).length;
   const counts={no_line:0,multiple:0,near:0,group:0,profile_change:0,other:0};
   if (hasFarEnds) for (const s of steps) {
@@ -309,6 +329,9 @@ function checkGroupEnds(d:z.infer<typeof evidence>):WireCounts {
     ...(adjacentSteps && {adjacent_group_steps:adjacentSteps}),
     ...(hasFarEnds && {group_far_ends:counts}),
     ...(fills && {group_round_fills:fills}),
+    ...(interiors.size && {group_text_interiors:interiors.size}),
+    ...(leads.length && {group_lead_text_ends:leads.length,
+      group_repeated_lead_text_ends:leads.filter(hit=>hit.literal_occurrences>1).length}),
     ...(texts.length && {group_text_ends:texts.length,group_text_anchors:usage.size,
       group_repeated_text_ends:texts.filter(hit=>hit.literal_occurrences>1).length,
       group_shared_text_ends:texts.filter(hit=>usage.get(hit.text)!>1).length}),
@@ -430,6 +453,8 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>):Wire
     if (fill) own(fill.hatch,'group_fill');
     const near=item.continuation?.far_end?.nearby_text;
     if (near) own(near.text,'group_text_anchor:'+near.anchor+':'+near.rotation+':'+near.literal_occurrences,true);
+    const lead=item.continuation?.far_end?.lead_text;
+    if (lead) own(lead.text,'group_lead_text');
     const span=item.continuation?.far_end?.profile_span;
     if (span) {
       own(span.middle,'group_middle');
@@ -532,6 +557,7 @@ function derive(value:unknown) {
   if (wires.group_round_fills) tasks.push('compare_group_fill_legend');
   if (wires.group_profile_spans) tasks.push('check_group_profile_spans');
   if (wires.group_text_ends) tasks.push('check_group_text_anchors');
+  if (wires.group_text_interiors || wires.group_lead_text_ends) tasks.push('check_group_text_context');
   if (wires.device_wire_contacts) tasks.push('check_wire_contacts');
   if (wires.shared_wire_targets) tasks.push('trace_shared_wire_references');
   if (wires.repeated_wire_labels) tasks.push('compare_wire_labels');

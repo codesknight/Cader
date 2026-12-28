@@ -832,3 +832,10 @@ node benchmark/eagle_agent.mjs <campaign> <case> <fixed-run-id> <fixed-dwg-sha25
 3. `node benchmark/eagle_agent.mjs <活动目录短名> 23 <修复运行短名> <修复件摘要>` 及对应的 24 号命令各绑定两版共六份资料和各自的四态回执。只读结果保留 review_release_and_plot，任何一版资料变更均需重新核验。
 4. `python -B benchmark/eagle_p381.py <P3.78 的 holdout> <P3.69 的 holdout> <P3.67 的 holdout> <新目录>` 对照斜向交叉、重复标记及次级分叉。输出 branches.json。孔壁假设和删除轨迹边仅用于比较端点图，不能代表制造后的导通状态。
 5. `python -B benchmark/native_polyline_instances.py <工程运行短名> <对照短名>` 沿用 [嵌套块对照](#p380-网标方向与打印路径)。在局部坐标分别计算开放双顶点轻量多段线的中心、左右半宽，再按每条插入路径变换。末点无出边，保留原字段并单独核对。采样无法证明整条描边或源库无损。
+
+## P3.82 偏移网标与六层板证据
+
+1. 沿用 [P3.78 Watterott 配对](#p378-陌生工程与远端复核) 和同版 PDF。将 RedFly-Shield_v14 的 .sch、.brd、.pdf 置于 H/public/RedFly-Shield，保留 Watterott 署名及 CC BY-SA 4.0。运行 `python -B benchmark/eagle_offset_labels.py H/public`。先按整页导线配准，将出版页端点还原到该版 0.635 mm 网格，以原图文字位置与朝向找完整字形。根据有向偏移选线，沿端点图追到器件库给出的端子坐标。定位时不提供信号名、分段归属和配板网络，再与原理图引脚集合及板图对照。只支持已核对的标注方式。
+2. `python -B benchmark/eagle_projection.py H/public p382-25 H/new/25` 生成受损件和洁净件。按 [20 号副本流程](#p378-陌生工程与远端复核) 执行四态读回与同窗单色打印，运行 `python -B benchmark/eagle_acceptance.py H 25`。按读回的 TEXT 对齐点和模型空间导线复算，不采信旧汇总。再运行 `node benchmark/eagle_agent.mjs <活动目录短名> 25 <修复运行短名> <修复件摘要>`。返回 review_offset_labels 时按顺序核查等距引线、同位引脚、跨段焊盘和打印路径。该任务不授权编辑。
+3. `python -B benchmark/eagle_p382.py <P3.69 的 holdout> <新目录> --pdf <同版 PDF 目录>`。使用 [Watterott SilentStepStick 固定版本](https://github.com/watterott/SilentStepStick/tree/098b7518b0de31e6a12fda78c68ae2666b81fbb6/hardware) 的 SilentStepStick-TMC5160_v13、v14、v15 三份 PDF。不传 --pdf 时只验证配对数据。保留重复标记，分别计算显式走线、贯孔、远端同名和假定铺铜下的候选。原理图与外层板视图不能证明内层铜面连通。
+4. `python -B benchmark/native_attribute_chains.py <工程运行短名> <另一工程运行短名>` 仅复核本机既有完整回执，保留副本、脚本、原生记录和调查的绑定。分开报告原生属性链、加载器中 SEQEND 的归属、ACDSDATA 中缩略图与模型布局的关联、反向引用次序及计时字段差异。拒绝未覆盖的附加段、旧失败和无法对账的记录。

@@ -272,6 +272,8 @@ export async function checkTerminalPlan(folder:string, value:unknown, source:str
     followup?.group_profile_spans!==undefined || followup?.group_transverse_spans!==undefined ||
     followup?.group_text_ends!==undefined || followup?.group_text_anchors!==undefined ||
     followup?.group_repeated_text_ends!==undefined || followup?.group_shared_text_ends!==undefined ||
+    followup?.group_text_interiors!==undefined || followup?.group_lead_text_ends!==undefined ||
+    followup?.group_repeated_lead_text_ends!==undefined ||
     (evidence.unresolved??[]).some((q:{reason:string})=>
       q.reason==='group_terminal_review' || q.reason==='group_terminal_unverified');
   if (checkGroups || evidence.device_wire_contacts!==undefined || followup?.device_wire_contacts!==undefined) {

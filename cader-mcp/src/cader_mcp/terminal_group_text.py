@@ -137,11 +137,16 @@ def _candidate(doc, step, anchors, members):
     if len(nearby) != 1:
         return
     text, point = nearby[0]
+    if point.distance(end) > 2 * text.dxf.height:
+        return
+    direction = _direction(line, side, point, text.dxf.rotation)
+    return _plain(doc, line, text, members, direction)
+
+
+def _plain(doc, line, text, members, direction):
     d = text.dxf
-    direction = _direction(line, side, point, d.rotation)
     if (
         not direction
-        or point.distance(end) > 2 * d.height
         or d.handle in members
         or text.get_reactors()
         or text.has_extension_dict
