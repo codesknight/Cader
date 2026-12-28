@@ -1,5 +1,20 @@
 # Cader CLI User Guide
 
+## P3.67 (2026-12-28) · Partial diagnostics after a DWG import failure
+
+Run `/drawing --terminal-review "sheet.dwg"` in a session or use the PowerShell command below. This requires Windows AutoCAD and permission to create the current working copy.
+
+```powershell
+pnpm live-smoke --engineering "sheet.dwg" --authorize-write --terminal-review
+```
+
+A truncated export still exits with code 1, `ENGINEERING_UNVERIFIED`, `ok: false` and `retry: false`. Do not replay the request. The optional `native_failure` field requires corroborating evidence from this run, including the source, both model enumerations and the incomplete export. The interactive command shows verified counts. Even with `--explain`, it does not send this failure to a model.
+
+- `partial_model` confirms only the main model entities in `model.main_entities` and the core subset in `model.survey_core`. Block references remain unverified.
+- `partial_model_and_block_audit` adds `blocks`. Inspect `invalid_reference_ids`, `unreadable_slots`, and `reachable_model_roots` and `reachable_paper_roots` traced via readable references. Invalid identifiers and unreadable slots are separate observations. Do not add them or infer a count of visible missing graphics.
+- Check `dwg-read/model-only/summary.json` in the failed run. Insufficient evidence leaves the original failure. Partial observations do not produce a plan, grant write access, verify printing or establish sign-off. Obtain an intact source for the same drawing and revision.
+- On a successful review, `multi_stem_paths[].lateral_pair` in `terminal-review.json` may describe repeated pairs of lateral paths, peer counts and an optional internal `diameter_line`. This evidence covers geometry only. It cannot establish device identity, core ownership or electrical continuity.
+
 ## P3.66 (2026-12-28) · Verify terminal repairs and rollbacks
 
 After confirmation, `/drawing --apply-terminal-plan` and `/drawing --undo-terminal` automatically check the published copy. Each operation uses the existing readback of its new working copy and makes no online model call. The source, edits, marker, lead, endpoint side and fault class must match the approved plan.

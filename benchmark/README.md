@@ -683,3 +683,33 @@ uv run --project cader-mcp --locked --group corpus python benchmark/eagle_projec
 2. 补充试验只取每张合格图按名称排序后首个有四个独立所属设备的四焊盘网络，重排为独立十字布局。它保留真实网表，几何按夹具构造。不得将此列并入原图接点首测。端子排多引线的旋转、镜像、嵌套块和过路冲突由另一个夹具脚本单独测量。
 3. 原图接点的三组转换图用 `p366-6`、`p366-7`、`p366-8`。6 与 7/8 来自 BNO055 的两个版本。沿用 P3.65 的实机授权流程，每次以 `$H` 为批次目录，各自保留 8 份命令日志。先用 `--bind` 核对全图，复开后分别用 `--check` 与 `--version fixed` 或 `--version restored` 核对。三例窗口均为 `-10,-9,271,189`。离线执行 `uv run --project cader-mcp --locked --group corpus python benchmark/eagle_acceptance.py $H 6 7 8`。旧版图中的 point 引脚使用 POINT 实体核对引脚位置，不补画不存在的针脚线。
 4. 端子规划与四向原理图试验分开执行。用 `--terminal-check` 的受控副本复检重新评估修复前后和撤销后的故障集合、候选端点与非目标指纹。缺少外部签认、独立位号或芯线资料时不能据此推导实际接线。
+
+## P3.67 · 同段多接点与四态核对
+
+[实验与限制](../docs/development/2026-12-28.md#p367-异源多分叉盲测)。SparkFun Electronics 的下列 11 对硬件原件按 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 使用。保留各版本标注和许可。试验在内存中缩短端点并制作转换副本，硬件派生物沿用相同许可，原件不入库。每对原理图和板图以原文件基名保存为 `public/<仓库名>/<基名>.sch` 和 `.brd`。
+
+| Hardware at the pinned revision | License at that revision | Schematic and board base name |
+| --- | --- | --- |
+| [SparkFun_Qwiic_9DoF_IMU_Breakout](https://github.com/sparkfun/SparkFun_Qwiic_9DoF_IMU_Breakout/tree/215f5227694c089130660f485c3af065fbbc1ef9/Hardware) | [215f5227694c](https://github.com/sparkfun/SparkFun_Qwiic_9DoF_IMU_Breakout/blob/215f5227694c089130660f485c3af065fbbc1ef9/LICENSE.md) | SparkFun_IMU_Breakout_ICM-20948 |
+| [Qwiic_Magnetometer_MLX90393](https://github.com/sparkfun/Qwiic_Magnetometer_MLX90393/tree/9167ef00efc6b20c69a5dd715c359d926beadd56/Hardware) | [9167ef00efc6](https://github.com/sparkfun/Qwiic_Magnetometer_MLX90393/blob/9167ef00efc6b20c69a5dd715c359d926beadd56/LICENSE.md) | Qwiic_MLX90393_Magnetometer |
+| [Qwiic_Proximity_Sensor](https://github.com/sparkfun/Qwiic_Proximity_Sensor/tree/af01991774b84238a18030e7f02f67c530ec456c/Hardware) | [af01991774b8](https://github.com/sparkfun/Qwiic_Proximity_Sensor/blob/af01991774b84238a18030e7f02f67c530ec456c/LICENSE.md) | Qwiic Proximity Sensor - VCNL4040 |
+| [SparkFun_Ultrasonic_Distance_Sensor-Qwiic](https://github.com/sparkfun/SparkFun_Ultrasonic_Distance_Sensor-Qwiic/tree/05adcfd6fd2df8c31e4cee1ac57febd16a0ee829/Hardware) | [05adcfd6fd2d](https://github.com/sparkfun/SparkFun_Ultrasonic_Distance_Sensor-Qwiic/blob/05adcfd6fd2df8c31e4cee1ac57febd16a0ee829/LICENSE.md) | SparkFun_Ultrasonic_Sensor |
+| [Qwiic_Spectral_Sensor_AS726X](https://github.com/sparkfun/Qwiic_Spectral_Sensor_AS726X/tree/4a5ba39e5a32962e019a8dc454d0946af5c83de7/Hardware) | [4a5ba39e5a32](https://github.com/sparkfun/Qwiic_Spectral_Sensor_AS726X/blob/4a5ba39e5a32962e019a8dc454d0946af5c83de7/LICENSE.md) | Qwiic_Spectral_Sensor-AS726x |
+| [SparkFun_Qwiic_LED_Stick](https://github.com/sparkfun/SparkFun_Qwiic_LED_Stick/tree/50bdbbc7337922b885718b4de083cadc6d7c15e6/Hardware) | [50bdbbc73379](https://github.com/sparkfun/SparkFun_Qwiic_LED_Stick/blob/50bdbbc7337922b885718b4de083cadc6d7c15e6/LICENSE.md) | Qwiic LED Stick |
+| [SparkFun_u-blox_SAM-M8Q](https://github.com/sparkfun/SparkFun_u-blox_SAM-M8Q/tree/5ee7b9c309cabd6f88e2d8c3587cb4244a5ce656/Hardware) | [5ee7b9c309ca](https://github.com/sparkfun/SparkFun_u-blox_SAM-M8Q/blob/5ee7b9c309cabd6f88e2d8c3587cb4244a5ce656/LICENSE.md) | SparkFun_Ublox SAM-M8Q |
+| [SparkFun_u-blox_ZOE-M8Q](https://github.com/sparkfun/SparkFun_u-blox_ZOE-M8Q/tree/bf58e3f337237006bffb924f88ee2facc8c8e1a1/Hardware) | [bf58e3f33723](https://github.com/sparkfun/SparkFun_u-blox_ZOE-M8Q/blob/bf58e3f337237006bffb924f88ee2facc8c8e1a1/LICENSE.md) | SparkFun_ZOE-M8Q GPS |
+| [SparkFun_GPS_Breakout_XA1110_Qwiic](https://github.com/sparkfun/SparkFun_GPS_Breakout_XA1110_Qwiic/tree/7087523171f5af561265c4c265e2ac88ed164452/Hardware) | [7087523171f5](https://github.com/sparkfun/SparkFun_GPS_Breakout_XA1110_Qwiic/blob/7087523171f5af561265c4c265e2ac88ed164452/LICENSE.md) | Qwiic GPS - Titan X1 |
+| [Qwiic_GPS-RTK2](https://github.com/sparkfun/Qwiic_GPS-RTK2/tree/898a676f3136b68118331e3683299951df3e7133/Hardware) | [898a676f3136](https://github.com/sparkfun/Qwiic_GPS-RTK2/blob/898a676f3136b68118331e3683299951df3e7133/LICENSE.md) | Qwiic GPS-RTK2 - ublox ZED-F9P |
+| [OpenLog_Artemis](https://github.com/sparkfun/OpenLog_Artemis/tree/f9c8e66b7da6f27a4bf9be55016c5b9231b9fb22/Hardware) | [f9c8e66b7da6](https://github.com/sparkfun/OpenLog_Artemis/blob/f9c8e66b7da6f27a4bf9be55016c5b9231b9fb22/LICENSE.md) | SparkFun_Artemis_OpenLog |
+
+```powershell
+$D = ".cader/runs/p367-local/holdout"
+$py = "cader-mcp/.venv/Scripts/python.exe"
+& $py -B benchmark/eagle_multi.py "$D/public" "$D/first"
+& $py -B benchmark/eagle_projection.py "$D/public" p367-1 "$D/new/1"
+& $py -B benchmark/eagle_projection.py "$D/public" p367-2 "$D/new/2"
+```
+
+1. 输出目录使用新路径。先锁定原理图预测再核对板图。四个 GNSS 项目按同组统计。每组损伤以接点数和导线端点数分类，单点三端、双点六端和单点四端互斥。多处使用相同器件的图不能按独立项目解释。旧图和重排夹具单列。
+2. 选冻结顺序的首个双接点试验和第一份后续可投影的成功样本。首次投影发现实例属性重复，保留失败记录。仅对投影中满足严格条件的同一可见 NAME 的两个相同覆盖值保留一次绘制。不同覆盖值、板端名冲突及接线歧义不能折叠。
+3. 沿用 P3.65 的实机分步授权和 P3.66 的四态复读。第一例为 `p367-1` 和 `new/1`，第二例为 `p367-2` 和 `new/2`。受损副本用 `--bind <dwg-save目录>`，其余使用 `--check <dwg-save目录> --version fixed` 或 `--version restored`。两例均使用 `--proof-window "-10,-20,450,290" --proof-monochrome`。最后执行 `& $py -B benchmark/eagle_acceptance.py "$D" 1 2 --p367`。该开关区分旧批次中相同的序号。

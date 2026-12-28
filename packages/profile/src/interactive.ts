@@ -24,7 +24,7 @@ import { runEngineering } from './engineering.js';
 import { vectorIntent,importReferenceImage, referencedPaths, referenceOutput, wantsRedraw } from './reference-input.js';
 
 export const SLASH_COMMANDS = [
-  ['/drawing', '解析本地图纸。--terminal-review [--explain] <DXF|DWG> 本机诊断端子，仅 --explain 将状态和计数送给模型解读（可能计费）。--terminal-plan <DXF|DWG> 规划，--apply-terminal-plan 或 --undo-terminal 分别确认新副本'],
+  ['/drawing', '解析本地图纸。--terminal-review [--explain] <DXF|DWG> 本机诊断端子，导出截断时仅显示可核实的局部计数。仅成功时 --explain 才将状态和计数送给模型解读（可能计费）。--terminal-plan <DXF|DWG> 规划，--apply-terminal-plan 或 --undo-terminal 分别确认新副本'],
   ['/help', '命令与快捷键'], ['/open', '选择图片或DWG引用；CAD打开需后端能力'], ['/cd', '切换工作目录'],
   ['/status', '工作区与CAD状态'], ['/model', '查看或切换配置模型'], ['/mcp', 'list / use <配置> / tools / doctor / recover / barrier / resolve / off'],
   ['/skills', 'list / use <技能> / off'], ['/domain', '查看或切换专业'], ['/context', '上下文统计'],
@@ -268,7 +268,19 @@ export class InteractiveSession {
           this.terminalAction=undefined;
           const result=await this.engineeringRunner(this.configRoot,{input,workspace,authorizeWrite:true,terminalReview,terminalPlan,signal:callbacks.signal});
           await this.store.event(this.state,{kind:terminalPlan?'terminal-plan':terminalReview?'terminal-review':'engineering-import',ok:result.ok,run:basename(result.runDirectory)});
-          if(!result.ok)return {text:this.clean('解析或复核未通过，未自动重试。记录位于 '+result.runDirectory),error:true};
+          if(!result.ok) {
+            const partial=terminalReview && canWrite() ? result.native_failure : undefined;
+            const lines=['解析或复核未通过，未自动重试。'];
+            if (partial) {
+              lines.push('DWG 整库导出不完整。只读核对了 '+partial.model.main_entities+' 个模型对象，不能据此修复或签认。');
+              const b=partial.blocks;
+              if (b) lines.push('审计发现 '+b.invalid_reference_ids+' 个无效块引用。按可读关系追踪到 '+
+                b.reachable_model_roots+' 个模型实例和 '+b.reachable_paper_roots+' 个图纸空间实例。请核对同版完好源图。');
+              else lines.push('块引用尚未核实，请核对同版完好源图。');
+            }
+            lines.push('记录位于 '+result.runDirectory);
+            return {text:this.clean(lines.join('\n')),error:true};
+          }
           const lines=result.sheets.map(s=>s.directory+' · '+s.route.strategy+' · '+s.entities+
             ' 条实体记录，含 '+s.text_entities+' 条文字或属性'+(s.route.review?'，需人工复核':''));
           const review=result.sheets[0]?.route.terminal_review;

@@ -2300,3 +2300,15 @@ R 为本机 `.cader/runs/p365-20261228/`。Node 24.9.0、pnpm 11.28.5、uv 锁�
 ### P3.66 CI 环境复验 · 2026-12-28 · [#32](https://github.com/codesknight/Cader/issues/32)
 
 为避免此前开发机的可选依赖遮蔽默认环境问题，指定独立 `UV_PROJECT_ENVIRONMENT` 并依次执行 `uv sync --project cader-mcp --locked`、`uv run --project cader-mcp --locked pytest -q cader-mcp/tests --tb=short`。首次收集失败，更正导入顺序后 904 项通过，408 项因条件不足跳过。另执行 `uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_terminal_contacts.py`，8 项通过，Ruff 和格式检查通过。详见 P3.66 的 qa/before-base.log、after-base.log 和 after-corpus.log。
+
+### P3.67 · 2026-12-28 · [#32](https://github.com/codesknight/Cader/issues/32)
+
+[当日记录](2026-12-28.md#p367--受控副本和只读诊断) · [复现参数](../../benchmark/README.md#p367--同段多接点与四态核对)。R 为本机 `.cader/runs/p367-20261228/`，H 为 R/holdout。Node 24.9.0、pnpm 11.28.5 和项目 Python。未经授权的图纸、内容、密钥及原始日志均不入库。
+
+- 用项目 Python 执行 `benchmark/eagle_multi.py <H/public> <新目录>`。predictions、results 和 multi 三份汇总与 first 逐字节相同。旧输入、局部复用和敏感性分析见 H/freeze.json、segments.json。投影 `p367-1` 和 `p367-2`，逐例 `pnpm live-smoke --engineering <隔离副本> --authorize-write` 完成另存、6 端点修改、6 端点撤销、干净另存和四次单色校样。16 次全部成功。`benchmark/eagle_acceptance.py <H> 1 2 --p367` 复核几何、连接、可见性和 8 张 A3。重复 NAME 可见性收紧后再次离线核对相同证据，见 H/checked-acceptance.log。相关三文件专项 81 项通过。
+- `pnpm live-smoke --engineering <新副本> --authorize-write --terminal-review` 原生主图按预期退出 1，实际失败报告含只读汇总、零修复零删除，输入及副本摘要不变。见 R/native/summary.log。主备归档读回用 R/native/product_validation_final.py 和 R/native/offline.mjs 在独立目录模拟失败链，宿主检查通过。测试脚本中的本地输入和已保存回执不代表再一次真实 CAD 运行。会话测试验证 `--explain` 失败不送模型。
+- R/semantics 中 `public.py public3` 复核 4 个新结构和 6 个历史重点样本，`fixture_public.py confirmed-fixture.json` 对照 168 项。旧 74 份回放与 compare74.py 复核均为 0 对，原有字段不变。额外收紧同层要求后再复核 6 份有排或轴网图，其余无排不进入该规则。侧线专项 20 项通过。
+- 首轮 `pnpm typecheck` 和 `pnpm test` 2,439 项、`pnpm smoke` 通过。补充跨空间核对和二进制截断检查后，用 `node --test dist/tests/unit/native-failure.test.js dist/tests/unit/interactive.test.js dist/tests/unit/terminal-review.test.js` 通过 27 项。仅组件和确定性测试，未运行付费模型或完整 app profile。首轮 `uv run --project cader-mcp pytest -q cader-mcp/tests` 3,960 项通过。基础环境仅收集新增三文件，4 通过、32 跳过，启用 corpus 后全量执行。
+
+- 最终复验 `pnpm typecheck`、`pnpm test` 2,439 项、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 492 个文件、`uv run --project cader-mcp pytest -q cader-mcp/tests` 3,976 项、`uv run --project cader-mcp cader-mcp smoke` 通过。按 cader-mcp 配置检查另 4 个 benchmark 脚本，Ruff 和格式通过。见 R/qa/confirmed-*.log。
+- `node .cader/runs/p367-20261228/session.mjs observed` 用新宿主检查实际失败证据并回放交互，0 次模型请求、0 次重新派发，修复和撤销均无待执行任务。R/report.py 与 R/test.mjs 离线重新核对首测、实机内容、校样哈希和本机三张表 7 行、18 个链接。R/links.py 核对中英文手册各 77 个和研究文档 166 个相对链接与锚点。运行 `node docs/development/atlas/build.mjs --verify`，71 阶段、478 项指标，无缺失、无警告。

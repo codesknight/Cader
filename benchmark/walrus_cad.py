@@ -190,6 +190,34 @@ def net_label(space, label, name):
     )
 
 
+def display_overrides(inst, symbol):
+    """Only a repeated, identical, visible instance NAME may be drawn once."""
+    attrs = inst.findall("attribute")
+    names = [e for e in attrs if e.get("name") == "NAME"]
+    if len(names) == 2:
+        a, b = names
+        require(
+            inst.get("smashed") == "yes"
+            and a.attrib == b.attrib
+            and set(a.attrib) == {"name", "x", "y", "size", "layer", "font", "rot"}
+            and a.get("layer") == "95"
+            and a.get("font") == "vector"
+            and a.get("rot") in {"R0", "R90", "R180", "R270"}
+            and not len(a)
+            and not len(b)
+            and not a.text
+            and not b.text
+            and not (a.tail or "").strip()
+            and not (b.tail or "").strip()
+            and sum(t.text == ">NAME" for t in symbol.findall("text")) == 1
+            and all(math.isfinite(float(a.get(k))) for k in ("x", "y", "size"))
+            and float(a.get("size")) > 0,
+            "conflicting NAME overrides",
+        )
+        attrs.remove(b)
+    return index(attrs)
+
+
 def project(data, devices, pads, path, *, drawing_name=PREFIX):
     sch = ET.fromstring(data).find("drawing/schematic")
     wires, _, _ = collect(sch, devices, pads)
@@ -244,7 +272,7 @@ def project(data, devices, pads, path, *, drawing_name=PREFIX):
             DRAWING_NAME=drawing_name,
             LAST_DATE_TIME="CAD REVIEW",
         )
-        overrides = index(inst.findall("attribute"))
+        overrides = display_overrides(inst, symbol)
         for label in symbol.findall("text"):
             if not label.text.startswith(">"):
                 continue

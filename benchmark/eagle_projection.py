@@ -9,6 +9,7 @@ from pathlib import Path
 
 import eagle_four_arm as crosses
 import eagle_holdout as boards
+import eagle_multi as multi
 import ezdxf
 import walrus_cad as cad
 import walrus_sheet as sheet
@@ -90,6 +91,8 @@ def first_same_net(options):
 
 
 def replay(folder, key):
+    if key in multi.P367_EXAMPLES:
+        return multi.replay(folder, key)
     if key in P366_EXAMPLES:
         name, arms, expected = P366_EXAMPLES[key]
         _, source, devices, pads, _ = next(
@@ -132,6 +135,60 @@ def near(a, b):
 
 def xyz(node):
     return (*cad.point(node), 0.0)
+
+
+def _verify_repeated_name(space, inst, symbol):
+    if len(inst.findall("attribute[@name='NAME']")) < 2:
+        return
+    name = inst.attrib["part"]
+    override = cad.display_overrides(inst, symbol)["NAME"]
+    labels = [e for e in space.query('TEXT[layer=="REF"]') if e.dxf.text == name]
+    require(len(labels) == 1, "expected one visible instance name")
+    rendered = labels[0].dxf
+    # A matching insertion point does not guarantee either a visible label
+    # or its placement. Only accept the baseline-left TEXT emitted for NAME.
+    require("REF" in space.doc.layers, "missing instance name layer")
+    layer = space.doc.layers.get("REF")
+    require(
+        not layer.is_off() and not layer.is_frozen() and layer.dxf.plot == 1,
+        "hidden or nonprinting instance name layer",
+    )
+    require(
+        rendered.style.casefold() == "standard" and rendered.style in space.doc.styles,
+        "unexpected instance name style",
+    )
+    style = space.doc.styles.get(rendered.style).dxf
+    require(
+        style.font.casefold() == "txt"
+        and not style.bigfont
+        and not style.flags
+        and not style.generation_flags
+        and style.oblique == style.height == 0
+        and style.width == 1,
+        "modified instance name style",
+    )
+    x, y = cad.point(override)
+    height = float(override.get("size")) * 0.82
+    rotation = cad.angle(override)
+    width = len(name) * height * 0.73
+    if rotation == 180:
+        x -= width
+    if rotation == 270:
+        y -= width
+    require(
+        near(rendered.insert, (x, y, 0))
+        and near((rendered.height, rendered.width), (height, 0.81))
+        and isclose((rendered.rotation - rotation % 180 + 180) % 360, 180, abs_tol=1e-8)
+        and rendered.halign == rendered.valign == 0
+        and tuple(rendered.extrusion) == (0, 0, 1)
+        and rendered.oblique == rendered.thickness == 0
+        and rendered.color == 256
+        and not rendered.hasattr("true_color")
+        and not rendered.hasattr("transparency")
+        and not rendered.invisible
+        and not rendered.text_generation_flag,
+        "repeated instance name mismatch",
+    )
 
 
 def verify_geometry(doc, schematic, devices, pads, handles):
@@ -196,6 +253,7 @@ def verify_geometry(doc, schematic, devices, pads, handles):
         gate = sheet.index(model.findall("gates/gate"))[inst.attrib["gate"]]
         symbol = sheet.index(lib.findall("symbols/symbol"))[gate.attrib["symbol"]]
         contours += verify_contours(doc.blocks[block], symbol)
+        _verify_repeated_name(ms, inst, symbol)
         matrix = ref.matrix44()
         starts = [
             matrix.transform(line.dxf.start) for line in doc.blocks[block].query("LINE")
@@ -267,11 +325,13 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
         title = "P3.65" if key in P365_EXAMPLES else key.upper() + " - REVIEW"
         if key in P366_EXAMPLES:
             title = "P3.66"
+        if key in multi.P367_EXAMPLES:
+            title = "P3.67"
         handles = cad.project(damaged, devices, pads, source, drawing_name=title)
         counts = verify_geometry(
             ezdxf.readfile(source), damaged, devices, pads, handles
         )
-        if key in P365_EXAMPLES or key in P366_EXAMPLES:
+        if key in P365_EXAMPLES or key in P366_EXAMPLES or key in multi.P367_EXAMPLES:
             clean = output / "clean.dxf"
             require(
                 cad.project(fixed, devices, pads, clean, drawing_name=title) == handles,
@@ -315,7 +375,9 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
-    parser.add_argument("key", choices=(*EXAMPLES, *P365_EXAMPLES, *P366_EXAMPLES))
+    parser.add_argument(
+        "key", choices=(*EXAMPLES, *P365_EXAMPLES, *P366_EXAMPLES, *multi.P367_EXAMPLES)
+    )
     parser.add_argument("output", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--bind", type=Path)

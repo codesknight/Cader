@@ -10,6 +10,36 @@ import type { TaskRunner } from '@cader/profile';
 import { createLiveRuntime } from '@cader/dsh-adapter';
 import type { StreamChunk } from '@cader/dsh-adapter';
 
+test('a failed DWG review shows only verified counts and never triggers an explanation or a plan',async()=>{
+  const f=await setup();
+  let reviews=0, models=0;
+  const runner:typeof runEngineering=async(_root,opts)=>{
+    assert.ok(opts.terminalReview);
+    reviews++;
+    const blocks=reviews===1 ? {definitions:10,unreadable_definitions:1,unreadable_slots:2,readable_edges:5,
+      invalid_reference_ids:2,audit_errors:2,repaired:0 as const,erased:0 as const,reachable_model_roots:3,
+      reachable_paper_roots:1,readable_parent_definitions:0} : null;
+    return {ok:false,runDirectory:f.root,error:'ENGINEERING_UNVERIFIED',retry:false,native_failure:{
+      status:blocks?'partial_model_and_block_audit':'partial_model',review_only:true,complete_database:false,
+      engineering_verified:false,write_authorized:false,plot_verified:false,signoff_verified:false,
+      model:{main_entities:15,survey_core:10},blocks}};
+  };
+  const chat=await InteractiveSession.create(f.root,f.root,async()=>{models++;throw Error('unexpected');},undefined,runner);
+  try {
+    const yes={confirm:async()=>true};
+    const report=await chat.execute('/drawing --terminal-review --explain test.dwg',yes);
+    assert.ok(report.error);
+    assert.match(report.text,/15 个模型对象[\s\S]+2 个无效块引用[\s\S]+3 个模型实例和 1 个图纸空间实例/);
+    const limited=await chat.execute('/drawing --terminal-review test.dwg',yes);
+    assert.ok(limited.error);
+    assert.match(limited.text,/块引用尚未核实/);
+    assert.doesNotMatch(limited.text,/无效块引用/);
+    assert.ok((await chat.execute('/drawing --apply-terminal-plan',yes)).error);
+    assert.equal(reviews,2);
+    assert.equal(models,0);
+  } finally {await chat.dispose();await f.cleanup();}
+});
+
 async function setup() {
   const parent = resolve('.cader/tests'); await mkdir(parent, { recursive: true });
   const root = await mkdtemp(join(parent, 'tui-'));

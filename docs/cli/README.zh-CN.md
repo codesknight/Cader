@@ -1,5 +1,20 @@
 # Cader CLI 使用手册
 
+## P3.67 (2026-12-28) · DWG 读取失败时的局部诊断
+
+在交互终端运行 `/drawing --terminal-review "sheet.dwg"`，或在 PowerShell 中执行以下命令。需要 Windows AutoCAD 和本次创建工作副本的权限。
+
+```powershell
+pnpm live-smoke --engineering "sheet.dwg" --authorize-write --terminal-review
+```
+
+DWG 整库导出截断时，命令仍以 1 退出，返回 `ENGINEERING_UNVERIFIED`、`ok: false`、`retry: false`。不要重复派发。仅在本次运行的来源、两路模型枚举和导出证据可核实时，才会附加 `native_failure`。交互终端会显示可核实的计数，即使指定 `--explain` 也不会把这次失败送给模型。
+
+- `partial_model` 只确认模型主对象数 `model.main_entities` 和其中的核心对象数 `model.survey_core`。块引用仍待核。
+- `partial_model_and_block_audit` 另有 `blocks`。查看 `invalid_reference_ids`、`unreadable_slots` 和按可读引用追踪的 `reachable_model_roots`、`reachable_paper_roots`。无效标识和不可读位置分别统计，不能相加或推算可见的缺失图形数。
+- 本地详单在失败运行的 `dwg-read/model-only/summary.json`。证据不足时仅显示原失败。局部诊断不会生成修复计划、授予写权限或证明打印和签认。请核对同图号、同版的完好原件。
+- 成功诊断时，`terminal-review.json` 的 `multi_stem_paths[].lateral_pair` 可记录重复出现的成对横向线段、同排支持数和可选的内部直径线 `diameter_line`。该字段只说明几何关系，不能据此认定设备、线芯或电气连通。
+
 ## P3.66 (2026-12-28) · 修复与撤销后的端子复检
 
 在本次会话执行 `/drawing --apply-terminal-plan` 和 `/drawing --undo-terminal` 时，确认后自动复检。每次只创建一个工作副本，使用原生流程产生的复开读回，不调用在线模型。源图、编辑文件、端子标记、引线、端点侧和故障类型必须与已确认的规划一致。

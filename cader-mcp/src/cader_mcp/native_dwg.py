@@ -11,8 +11,10 @@ import os
 import re
 import subprocess
 from collections import Counter
+from contextlib import suppress
 from pathlib import Path
 
+from . import native_failure_summary
 from .dwg_fonts import console_path
 from .sheet_font_inventory import direct
 
@@ -317,9 +319,10 @@ def _model_index(source, work, sha, console, incomplete):
     """Collect a second, strictly partial observation. Never import the broken DXF."""
     from . import native_block_graph
 
-    survey = _survey(work)
     native = work / "native.txt"
-    survey_hash, incomplete_hash = digest(native), digest(incomplete)
+    survey_hash = native_failure_summary.checked_digest(native)
+    incomplete_hash = digest(incomplete)
+    survey = _survey(work)
     original, probe, staged, expected = _stage(source, work, ".dwg", model_only=True)
     if expected != sha:
         raise ValueError("different model source")
@@ -334,17 +337,22 @@ def _model_index(source, work, sha, console, incomplete):
         _unchanged(original, staged, sha)
         _unchanged(original, work / "source.dwg", sha)
     observed = probe / "observations.txt"
+    observed_hash = native_failure_summary.checked_digest(observed)
     selected, walked, rows = _model_rows(observed, survey)
-    if (digest(native), digest(incomplete)) != (survey_hash, incomplete_hash):
+    if (digest(native), digest(incomplete), digest(observed)) != (
+        survey_hash,
+        incomplete_hash,
+        observed_hash,
+    ):
         raise ValueError("changed native observations")
-    _record(
+    model = native_failure_summary.record(
         probe / "index.json",
         dict(
             schema="cader.model-observations.v1",
             source_sha256=sha,
             incomplete_dxf_sha256=incomplete_hash,
             survey_sha256=survey_hash,
-            observations_sha256=digest(observed),
+            observations_sha256=observed_hash,
             scope="model_space_main_entities_group_410",
             excluded=["block_definitions", "paper_space", "subentities", "full_geometry"],
             coordinates="first DXF group 10 only, native OCS or WCS, rounded, no transform",
@@ -359,8 +367,10 @@ def _model_index(source, work, sha, console, incomplete):
             complete_database=False,
         ),
     )
+    blocks = None
     if focus:
         try:
+            evidence = native_failure_summary.evidence(probe)
             script = probe / "job.scr"
             if not direct(script) or script.read_text("ascii").splitlines() != [
                 *commands,
@@ -369,35 +379,15 @@ def _model_index(source, work, sha, console, incomplete):
             ]:
                 raise ValueError("unbound observation script")
             graph = native_block_graph.observe(probe, focus, rows)
-        except (ValueError, IndexError, OSError) as exc:
-            _record(
-                probe / "block-observation-failure.json",
-                dict(
-                    source_sha256=sha,
-                    model_index_sha256=digest(probe / "index.json"),
-                    error=type(exc).__name__,
-                    block_evidence_verified=False,
-                    retry=False,
-                ),
-            )
-        else:
-            _record(
+            if evidence != native_failure_summary.evidence(probe):
+                raise ValueError("changed block observations")
+            blocks = native_failure_summary.record(
                 probe / "block-observations.json",
                 dict(
                     schema="cader.block-observations.v1",
                     source_sha256=sha,
                     incomplete_dxf_sha256=incomplete_hash,
-                    evidence={
-                        name: digest(probe / name)
-                        for name in (
-                            "index.json",
-                            "focus.txt",
-                            "blocks.txt",
-                            "audit.txt",
-                            "console.log",
-                            "job.scr",
-                        )
-                    },
+                    evidence=evidence,
                     scope="readable INSERT and DIMENSION references only",
                     focus=focus,
                     **graph,
@@ -407,6 +397,18 @@ def _model_index(source, work, sha, console, incomplete):
                     review_only=True,
                 ),
             )
+        except (ValueError, IndexError, OSError) as exc:
+            _record(
+                probe / "block-observation-failure.json",
+                dict(
+                    source_sha256=sha,
+                    model_index_sha256=model[1],
+                    error=type(exc).__name__,
+                    block_evidence_verified=False,
+                    retry=False,
+                ),
+            )
+    return model, blocks
 
 
 def _unchanged(source, staged, sha):
@@ -439,12 +441,17 @@ def extract(source: Path, folder: Path, *, terminal_review=False) -> Path:
         # the export, writing a success receipt or authorizing another action.
         if terminal_review and "missing ENDSEC tag" in str(exc) and _missing_binary_end(target):
             try:
-                _model_index(source, work, sha, console, target)
+                model, blocks = _model_index(source, work, sha, console, target)
+                summary = native_failure_summary.build(work, sha, model, blocks)
+                _unchanged(source, staged, sha)
+                _record(work / "model-only" / "summary.json", summary)
             except (ValueError, OSError, subprocess.SubprocessError) as failure:
-                _record(
-                    work / "model-observation-failure.json",
-                    dict(source=sha, error=type(failure).__name__, retry=False),
-                )
+                # A diagnostic I/O failure must not mask the import error.
+                with suppress(OSError):
+                    _record(
+                        work / "model-observation-failure.json",
+                        dict(source=sha, error=type(failure).__name__, retry=False),
+                    )
             _unchanged(source, staged, sha)
         raise
     native = _native_check(work, doc)

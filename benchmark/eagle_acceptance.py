@@ -1,10 +1,11 @@
-"""Offline comparison of four bound EAGLE projections and their native A3 proofs.
+"""Offline comparison of bound EAGLE projections and their native A3 proofs.
 
 Input: <runs>/<campaign>/public/ contains the pinned .sch and .brd. Each new/<case>/
 contains before.dxf, clean.dxf, dwg-edits.json and eight successful CLI JSON logs
 ({before,fixed,undo,clean}.log and proof{before,fixed,undo,clean}.log). Preserve
 the referenced sibling run directories. When present, the projection's summary.json
-and wire-order.json are cross-checked against the pinned replay.
+and wire-order.json are cross-checked against the pinned replay. P3.67 requires
+both files and an explicit --p367 because case numbers overlap P3.65.
 
 No AutoCAD calls. Only aggregate observations are printed.
 """
@@ -71,9 +72,15 @@ def _record(log, runs, source, edits, *, plot=False):
     return folder, record
 
 
-def _reference(root, folder):
+def _reference(root, folder, *, p367=False):
     key = f"p366-{folder.name}"
-    if key not in eagle_projection.P366_EXAMPLES:
+    if p367:
+        key = f"p367-{folder.name}"
+        require(
+            key in eagle_projection.multi.P367_EXAMPLES,
+            "case not in pinned projections",
+        )
+    elif key not in eagle_projection.P366_EXAMPLES:
         key = f"p365-{folder.name}"
         require(key in eagle_projection.P365_EXAMPLES, "case not in pinned projections")
     damaged, clean, devices, pads, inverse, before, after = eagle_projection.replay(
@@ -83,7 +90,7 @@ def _reference(root, folder):
     doc = ezdxf.readfile(source)
     handles = [e.dxf.handle for e in doc.modelspace().query('LINE[layer=="WIRE"]')]
     summary, order = folder / "summary.json", folder / "wire-order.json"
-    if summary.exists() or order.exists():
+    if p367 or summary.exists() or order.exists():
         require(summary.is_file() and order.is_file(), "incomplete projection metadata")
         expected = {
             "source": _digest(source),
@@ -102,22 +109,26 @@ def _reference(root, folder):
         ezdxf.readfile(folder / "clean.dxf"), clean, devices, pads, handles
     )
     plans = walrus_cad.plans_for(damaged, devices, pads, inverse, handles)
+    if p367:
+        require(
+            len(plans) == len({p["handle"] for p in plans}) == 6,
+            "expected six independent leads",
+        )
     return clean, damaged, devices, pads, handles, plans
 
 
-def _runs(folder):
+def _runs(folder, *, p367=False):
     if (
-        f"p366-{folder.name}" in eagle_projection.P366_EXAMPLES
-        and folder.parents[1].name == "holdout"
-    ):
+        p367 or f"p366-{folder.name}" in eagle_projection.P366_EXAMPLES
+    ) and folder.parents[1].name == "holdout":
         return folder.parents[3]
     return folder.parents[2]
 
 
-def _saved(folder, tag, source, plan=None):
+def _saved(folder, tag, source, plan=None, *, p367=False):
     request = _json(plan) if plan else None
     n = len(request["edits"]) if request else 0
-    run, record = _record(folder / f"{tag}.log", _runs(folder), source, n)
+    run, record = _record(folder / f"{tag}.log", _runs(folder, p367=p367), source, n)
     saved = run / "sheet-1/dwg-save"
     doc, digest = eagle_projection.read_copy(saved)
     receipt = _json(saved / "receipt.json")
@@ -149,10 +160,10 @@ def _saved(folder, tag, source, plan=None):
     return saved, doc
 
 
-def _print(folder, tag, saved, doc):
+def _print(folder, tag, saved, doc, *, p367=False):
     proof = _record(
         folder / f"proof{tag}.log",
-        _runs(folder),
+        _runs(folder, p367=p367),
         saved / "result.dwg",
         0,
         plot=True,
@@ -251,11 +262,11 @@ def _compare(proofs):
     }
 
 
-def assess(root, case):
+def assess(root, case, *, p367=False):
     require(type(case) is int and case >= 0, "expected a nonnegative case index")
     root = root.resolve(strict=True)
     folder = root / "new" / str(case)
-    clean, damaged, devices, pads, handles, plans = _reference(root, folder)
+    clean, damaged, devices, pads, handles, plans = _reference(root, folder, p367=p367)
     counts = {}
     proofs = {}
     saved = {}
@@ -269,7 +280,7 @@ def assess(root, case):
             if tag == "undo"
             else None
         )
-        saved[tag], doc = _saved(folder, tag, source, plan)
+        saved[tag], doc = _saved(folder, tag, source, plan, p367=p367)
         if tag == "before":
             expected = eagle_projection.bind_endpoints(doc, plans)
             require(
@@ -285,7 +296,7 @@ def assess(root, case):
             not counts[tag]["extra"] and (counts[tag]["missed"] == 0) == original,
             "unexpected connectivity evidence",
         )
-        proofs[tag] = _print(folder, tag, saved[tag], doc)
+        proofs[tag] = _print(folder, tag, saved[tag], doc, p367=p367)
     return dict(
         case=case,
         counts=counts,
@@ -301,7 +312,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("campaign", type=Path)
     parser.add_argument("cases", type=int, nargs="+")
+    parser.add_argument(
+        "--p367", action="store_true", help="use the pinned double-tee projections"
+    )
     args = parser.parse_args()
-    results = [assess(args.campaign, case) for case in args.cases]
+    results = [assess(args.campaign, case, p367=args.p367) for case in args.cases]
     print(json.dumps(results, indent=2, allow_nan=False))
     raise SystemExit(0 if all(result["scoped_match"] for result in results) else 1)

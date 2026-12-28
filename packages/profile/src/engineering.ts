@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { workspacePath } from '@cader/config';
 import { z } from 'zod';
 import { checkReviewBudget } from './agent-text-trial.js';
+import { inspectNativeFailure } from './native-failure.js';
 import { privateDirectory } from './session-store.js';
 
 interface ImportOptions {
@@ -616,6 +617,10 @@ export async function checkNativePlot(dir:string, plot:unknown, source:string, r
   } finally { await file.close(); }
 }
 
+export async function checkNativeFailure(dir:string, source:string) {
+  return inspectNativeFailure(dir,source,localFile,hash);
+}
+
 // Never trust a process exit alone. Bind the receipt to this request and the exact artifacts.
 export async function runEngineering(root: string, opts: ImportOptions) {
   if (opts.authorizeWrite !== true || opts.signal?.aborted) throw Error('WRITE_DENIED');
@@ -679,7 +684,14 @@ export async function runEngineering(root: string, opts: ImportOptions) {
     ...(opts.smallTextTrial ? ['--small-text-trial'] : []),
     ...(opts.page ? ['--page',String(opts.page)] : [])];
   try {
-    if (!(await invoke(root,workspace,dir,args,opts.signal))) throw Error();
+    if (!(await invoke(root,workspace,dir,args,opts.signal))) {
+      if (opts.terminalReview && ext==='.dwg' && !opts.signal?.aborted) {
+        const native_failure=await checkNativeFailure(dir,digest);
+        if (await hash(input)===digest && !opts.signal?.aborted)
+          return {ok:false as const,runDirectory:dir,error:'ENGINEERING_UNVERIFIED',retry:false,native_failure};
+      }
+      throw Error();
+    }
     const report = JSON.parse(await readFile(join(dir,'manifest.json'),'utf8'));
     if (report.schema !== 'cader.engineering.v1' || report.source?.sha256 !== digest ||
         report.original_unchanged !== true || !Array.isArray(report.sheets) || report.sheets.length < 1 ||
