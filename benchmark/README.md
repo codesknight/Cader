@@ -579,3 +579,12 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 - `terminal_bank_routes.review_routes(doc)` 针对水平双排圆标、竖排排号、下方端子引用和上方设备引脚。只有独占的正反引用、唯一引线、远处反号及邻列引脚相符且设备引脚未重复，才输出 `annotation_paths`，其中 `core=None`。保留未互证记录，不能用以宣布电气连通。
 - `terminal_leads.incidence(doc, (x, y), tolerance=1e-6)` 区分端点、线段内部、圆周和圆弧，支持普通二维多段线凸度。只核模型空间零标高附近的中心线。图块内部、样条和外参不在查询范围。隐藏图元跳过，厚度、超出标高带等限制另列。
 - `terminal_leads.plan_lead_repair(reference, damaged)` 只处理 1 至 8 条固定远端的端子引线缩短或移到另一圆标的情况。求解要求唯一匹配，并模拟比较模型空间实体标签。对照图需同版且可信。该比较不核全部块定义、布局或签认状态，原生写入前仍需独立核对目标摘要、编辑范围和逆操作。
+
+## P3.61 · 无参考诊断和外部证据
+
+在仓库根目录执行 `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_blind.py cader-mcp/tests/test_terminal_cores.py`。研究入口沿用 benchmark 的 Python 模块路径。CLI、MCP 和 CAD 执行权限均未改动。
+
+- `terminal_blind.diagnose(doc)` 仅接收受损模型，依据成排圆标、独占引线、固定远端、图层和重复的端点位置提议修复。单排只剩一根完整引线时须有同图相同几何排列、方向和接触偏移的其他排支持。横线共接、整排无完整引线和缺少一致模板的范围列入排除项或不成排。多解、受保护线、超过八项拒绝给出可执行列表。没有提议不等于没有故障，`review` 也可能是部分解，任何输出都不授权写图。
+- `terminal_semantics.locate(doc,tags=...,register=...)` 把嵌套块插入点逐层转换至世界坐标。外部登记形如 `{"id": ("FUSE","F1",(10,18))}`，每次调用限一张同版图。仅当块名、标注值和坐标均符合且双向独占时，才给出对应候选。仅有位置不能认定设备。
+- `terminal_semantics.junction(doc,xy,conductors=...,excluded=...,local=...)` 复核同图局部接触。conductors 为句柄到网络名的映射，excluded 只允许传入已知非导线句柄。local 为 `("join" 或 "isolate", 测量点XY, 完整导线句柄列表)`。要求点位和范围一致，异网实测连接标为冲突。未声明的图元角色保持待核。仅支持同点全连接或全部隔离，不能处理局部子组，也不据此删除接线。
+- `terminal_witness.manifest(scope,sheets,cores,profiles=...)` 在 P3.60 跨页格式的每个 sheet 中增加冻结的 dwg 项，生成确定的 UTF-8 清单。用 `review(...,trusted_keys=...,signatures=...)` 验证 issuer、reviewer 两个角色给出的 Ed25519 分离签名。字典键均为角色名，公钥为从资料包之外取得的两把不同的原始公钥，签名内容为 ASCII 角色名、一个零字节及原清单字节。调用前由外部核实组织、授权、信任来源和有效期。只验签和比对芯线两端，签名有效不代表数据独立、DWG 的读回关系正确或具备现场签认资格。

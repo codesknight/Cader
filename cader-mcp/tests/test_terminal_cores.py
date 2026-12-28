@@ -185,3 +185,49 @@ def test_explicit_nested_profile_and_same_net_swaps(api, tmp_path, mode):
     parent.add_blockref("BOX", (0, 0))
     with pytest.raises(ValueError, match="unsafe"):
         module.observe(d, profiles=profile)
+
+
+@pytest.mark.parametrize("mode", ["match", "swap"])
+def test_distinct_pinned_signatures_cover_inputs_without_approving_topology(api, tmp_path, mode):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    module = importlib.import_module("terminal_witness")
+    scope, sheets, cores = dataset(api[1], tmp_path, mode)
+    for name, group in sheets.items():
+        f = tmp_path / (name + ".dwg")
+        f.write_bytes(b"AC1032FIXTURE" + name.encode())
+        group["dwg"] = frozen(f)
+    args = scope, sheets, cores
+    payload = module.manifest(*args)
+    signing = {k: Ed25519PrivateKey.generate() for k in ("issuer", "reviewer")}
+    public = {k: v.public_key().public_bytes_raw() for k, v in signing.items()}
+    receipts = {k: v.sign(k.encode() + b"\0" + payload) for k, v in signing.items()}
+    opts = dict(trusted_keys=public, signatures=receipts)
+    r = module.review(*args, **opts)
+    assert r["signatures_verified"] and r["scoped_match"] == (mode == "match")
+    assert not any(
+        r[k]
+        for k in (
+            "signoff_verified",
+            "independent_origin_verified",
+            "engineering_verified",
+            "write_authorized",
+        )
+    )
+    with pytest.raises(ValueError, match="signature"):
+        module.review(*args, profiles={}, **opts)
+    with pytest.raises(ValueError, match="distinct"):
+        module.review(
+            *args, trusted_keys=dict.fromkeys(public, public["issuer"]), signatures=receipts
+        )
+    with pytest.raises(ValueError, match="signature"):
+        module.review(
+            *args, trusted_keys=public, signatures=dict.fromkeys(public, receipts["issuer"])
+        )
+    a, b = sheets.values()
+    a["dwg"], b["dwg"] = b["dwg"], a["dwg"]
+    with pytest.raises(ValueError, match="signature"):
+        module.review(*args, **opts)
+    b["dwg"][0].write_bytes(b"AC1032CHANGED")
+    with pytest.raises(ValueError, match="digest"):
+        module.review(*args, **opts)

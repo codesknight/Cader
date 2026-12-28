@@ -1,0 +1,196 @@
+"""Propose local stem repairs from the damaged model alone.
+
+A repeated row is a geometric prior, never evidence of a net or permission to
+write. No assumption that every contact should be occupied.
+"""
+
+from collections import Counter, defaultdict
+from math import dist
+from statistics import median
+
+from terminal_banks import inspect_banks
+from terminal_contact_repair import editable_line
+from terminal_strip import norm, primitives
+
+
+def _tips(line):
+    yield "start", line[:2], line[2:4]
+    yield "end", line[2:4], line[:2]
+
+
+def _profile(row, side, markers, lines):
+    """Require consensus on the same side, layer and contact convention."""
+    peers = []
+    for port in row:
+        x, y, r, _ = markers[port["circles"][side]]
+        stems = port["stems"][side]
+        if not stems:
+            continue
+        if len(stems) != 1:
+            return
+        line = lines[stems[0]]
+        near, far = sorted((line[:2], line[2:4]), key=lambda p: dist(p, (x, y)))
+        if max(abs(near[0] - x), abs(far[0] - x)) > 1e-7 * r:
+            return
+        peers.append((near[1], far[1] - y, line[5], line[4]))
+    if not peers or len({v[3] for v in peers}) != len(peers):
+        return
+    position = median(v[0] for v in peers)
+    reach = median(v[1] for v in peers)
+    layer = peers[0][2]
+    if not 1.5 * r < abs(reach) < 30 * r or any(
+        abs(a - position) > 1e-7 * r
+        or abs(b - reach) > 0.15 * abs(reach)
+        or other_layer != layer
+        for a, b, other_layer, _ in peers
+    ):
+        return
+    return position, reach, layer, [v[3] for v in peers]
+
+
+def _support(rows, idx, side, markers, lines, shared):
+    """A single survivor needs an independent matching row in this model."""
+    bank = rows[idx]
+    row = bank["contacts"]
+    local = _profile(row, side, markers, lines)
+    if not local or len(local[3]) >= 2:
+        return local
+    y, reach, layer, support = local
+
+    def layout(items):
+        points = [markers[p["circles"][side]] for p in items]
+        x0, y0, r0, _ = points[0]
+        return y0, r0, [(x - x0, b - y0, r) for x, b, r, _ in points]
+
+    base, radius, pattern = layout(row)
+    for j, other in enumerate(rows):
+        entries = other["contacts"]
+        if (
+            j == idx
+            or j in shared
+            or bank["kind"] != other["kind"]
+            or len(row) != len(entries)
+        ):
+            continue
+        donor = _profile(entries, side, markers, lines)
+        if not donor or donor[2] != layer:
+            continue
+        origin, _, shape = layout(entries)
+        if (
+            abs((y - base) - (donor[0] - origin)) <= 1e-7 * radius
+            and abs(donor[1] - reach) <= 0.1 * abs(reach)
+            and not set(support).intersection(donor[3])
+            and all(
+                dist(a, b) <= 1e-7 * radius for a, b in zip(pattern, shape, strict=True)
+            )
+        ):
+            support.extend(donor[3])
+    return local if len(support) >= 2 else None
+
+
+def _classify(near, far, center, goal, r, others):
+    # Only accept an axial gap, or a tip moved to a different marker.
+    if abs(near[0] - center[0]) <= 1e-7 * r:
+        if (near[1] - goal[1]) * (far[1] - near[1]) > 0 and (
+            abs(near[1] - center[1]) > 1.05 * r and abs(far[1] - near[1]) >= r
+        ):
+            return "gap"
+        return None
+    targets = [
+        k
+        for x, y, rad, k in others
+        if min(dist(near, (x, y)), abs(dist(near, (x, y)) - rad)) <= 1e-7 * rad
+    ]
+    if len(targets) == 1:
+        return "other_marker"
+    return None
+
+
+def diagnose(doc):
+    """Find unique proposals, withhold the bundle on competing assignments."""
+    _, segments, circles = primitives(doc)
+    report = inspect_banks(doc, segments, circles, norm, incomplete=True)
+    markers = {v[3]: v for v in circles}
+    lines = {v[4]: v for v in segments}
+    shared = {g["row"] for g in report["shared_transverse"]}
+    occupied = {
+        h
+        for row in report["rows"]
+        for v in row["contacts"]
+        for stems in v["stems"]
+        for h in stems
+    }
+    options = defaultdict(list)
+    excluded = []
+    for idx, bank in enumerate(report["rows"]):
+        row = bank["contacts"]
+        for side in range(len(row[0]["circles"])):
+            keys = [p["circles"][side] for p in row]
+            profile = _support(report["rows"], idx, side, markers, lines, shared)
+            if not profile or idx in shared:
+                excluded.append(
+                    dict(
+                        row=idx,
+                        side=side,
+                        reason="shared_bus" if idx in shared else "no_consensus",
+                    )
+                )
+                continue
+            ordinate, reach, layer, peers = profile
+            for contact, k in zip(row, keys, strict=True):
+                if contact["stems"][side]:
+                    continue
+                x, y, r, _ = markers[k]
+                goal = (x, ordinate)
+                for line in segments:
+                    h = line[4]
+                    if h in occupied or line[5] != layer:
+                        continue
+                    for attr, near, far in _tips(line):
+                        if abs(far[0] - x) > 1e-7 * r or abs(
+                            far[1] - y - reach
+                        ) > 0.15 * abs(reach):
+                            continue
+                        kind = _classify(
+                            near,
+                            far,
+                            (x, y),
+                            goal,
+                            r,
+                            [markers[t] for t in keys if t != k],
+                        )
+                        if not kind:
+                            continue
+                        options[k].append(
+                            dict(
+                                fault=kind,
+                                marker=k,
+                                support=peers,
+                                edit=dict(
+                                    handle=h,
+                                    expected=[[*line[:2], 0], [*line[2:4], 0]],
+                                    endpoint={attr: [*goal, 0]},
+                                ),
+                            )
+                        )
+    proposals = [a for matches in options.values() for a in matches]
+    counts = Counter(v["edit"]["handle"] for v in proposals)
+    if not proposals:
+        status = "no_proposal"
+    elif any(len(v) > 1 for v in options.values()) or any(
+        n > 1 for n in counts.values()
+    ):
+        status = "ambiguous"
+    elif len(proposals) > 8 or not all(editable_line(doc, h) for h in counts):
+        status = "blocked"
+    else:
+        status = "review"
+    return dict(
+        status=status,
+        proposals=proposals,
+        excluded=excluded,
+        edits=[v["edit"] for v in proposals] if status == "review" else [],
+        signoff_verified=False,
+        engineering_verified=False,
+        write_authorized=False,
+    )

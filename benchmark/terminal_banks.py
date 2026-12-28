@@ -230,7 +230,7 @@ def _shared_transverse(rows, lines, circles):
     return found
 
 
-def inspect_banks(doc, lines, circles, normalize):
+def inspect_banks(doc, lines, circles, normalize, *, incomplete=False):
     labels, attrs = collect(doc, normalize)
     groups = defaultdict(list)
     for row in _rows(circles):
@@ -270,7 +270,9 @@ def inspect_banks(doc, lines, circles, normalize):
             hypot(t["x"] - m[0], t["y"] - m[1]) < 0.6 * m[2]
             for t, m in zip(seq, first, strict=True)
         ):
-            if not all(c["stems"][0] for c in contacts):
+            if not all(c["stems"][0] for c in contacts) and not (
+                incomplete and sum(len(c["stems"][0]) == 1 for c in contacts) >= 3
+            ):
                 continue
         results.append(
             dict(kind="paired" if len(rows) == 2 else "single", contacts=contacts)

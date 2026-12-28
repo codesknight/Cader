@@ -2218,3 +2218,16 @@ Node 24.9.0、pnpm 11.28.5、Python 3.11.15。本机下列相对证据均在 `.c
 - `node .cader/runs/p360-20261228/test.mjs` 在本机隔离 Chrome 中核对复核页，五档筛选分别为 6、46、40、3、3，空搜索结果为 0，20 个文件链接全部存在。
 
 - 同步双语 CLI 手册后再次执行 `pnpm typecheck`、`pnpm test`，2,430 项全部通过。`node docs/development/atlas/build.mjs --verify` 复核 64 阶段、426 项指标，缺失 0，无告警。远端 CI 未运行。
+
+### P3.61 · 2026-12-28 · [#32](https://github.com/codesknight/Cader/issues/32) · Milestone 3
+
+Node 24.9.0、pnpm 11.28.5、Python 3.11.15。以下原始文件均在本机 `.cader/runs/p361-20261228/`。敏感值和工程图不入库。
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_blind.py cader-mcp/tests/test_terminal_cores.py` 18 项通过。含两种线段存储方向、重复候选、横线、图层锁、同几何排互证、嵌套变换、接点位置不符、换芯、错签、改版和摘要不符。签名用例临时生成两把测试密钥和模拟 DWG 文件头，不证明现场签认。
+- `pnpm typecheck`、`pnpm test` 2,430 项、`pnpm smoke`、`uv run --project cader-mcp cader-mcp smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests` 3,678 项通过。benchmark 端子和电缆清册模块 lint 与格式检查通过。见 `qa/results.log`。未调用真实付费模型或完整 DSH app profile。
+- 本机 `python .cader/runs/p361-20261228/field61.py` 使用既有只读解析依赖。项目 Python 运行 `inventory61.py`、`semantics61.py`、`source61.py` 复核已知图纸及旧项目来源。结果保存在 `field.json`、`inventory.json`、`placements16.json` 和 `junctions8.json`。
+- 原生试验执行 `solve61.py first` 后才运行 `check61.py first` 和 `live61.py prep`。通过 `pnpm live-smoke --engineering <受损隔离副本.dwg> --authorize-write --edits <冻结计划.json>` 逐份写入。三份均复开通过，最大偏差 1.4211×10⁻¹³，低于既有 10⁻⁸ 容差。见 `native/audit38.json`、`native/audit41.json`、`native/audit43.json`。最终算法重算的三份方案与首次方案摘要完全相同。
+- 私有离线脚本 `challenge61.py`、`holdout61.py`、`last61.py` 分别使用种子 361、149113、780231，每组 1 至 8 个注入，末批未参与规则调整。96 组初测 91 组完整，最终回放 95 组。192 组首次 184 组完整，最终回放 188 组。末批 240 组有 234 组完整，去重见 `verify61.py`、`quality.json`、`unresolved.log`。不得把这些故障组合算作独立图纸。16 份无注入对照均无提议。
+- `node .cader/runs/p361-20261228/test.mjs` 本机隔离 Chrome 验证 346 个位置、图组筛选、引脚筛选、冲突筛选、无结果搜索和 19 个文件链接，均通过。
+
+- `node docs/development/atlas/build.mjs --verify` 核验 65 个阶段、432 项指标，缺失 0，无告警。尚未执行远端 CI。
