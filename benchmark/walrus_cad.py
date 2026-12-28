@@ -250,6 +250,7 @@ def project(
     supply_review=False,
     upright_captions=False,
     flag_drawer=None,
+    center_names=False,
 ):
     sch = ET.fromstring(data).find("drawing/schematic")
     wires, _, _ = collect(sch, devices, pads)
@@ -328,7 +329,28 @@ def project(
                 align = "right"
             else:
                 align = attr.get("align", "")
-            text(ms, value, pos, float(attr.get("size", "1.27")), turn, align, "REF")
+            if center_names and align == "bottom-center" and key == "NAME":
+                # Preserve the baseline anchor. The CAD text engine resolves
+                # the actual SHX advance when it reads the centered entity.
+                from ezdxf.enums import TextEntityAlignment
+
+                require(turn in (0, 90) and value == name, "unexpected centered name")
+                item = ms.add_text(
+                    value,
+                    dxfattribs={
+                        "layer": "REF",
+                        "height": float(attr.attrib["size"]) * 0.82,
+                        "rotation": turn,
+                        "width": 0.81,
+                    },
+                )
+                item.set_placement(
+                    tuple(map(float, pos)), align=TextEntityAlignment.CENTER
+                )
+            else:
+                text(
+                    ms, value, pos, float(attr.get("size", "1.27")), turn, align, "REF"
+                )
     for obj in page.findall("plain/wire"):
         start, end = point(obj, "1"), point(obj, "2")
         if obj.get("curve"):

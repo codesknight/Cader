@@ -29,9 +29,14 @@ CASES = {
     "24": ("p381-24", "P3.81 v12", LAN12),
     "26": ("p383-26", "P3.83 v11", cohort.CAM11),
     "27": ("p383-27", "P3.83 v12", cohort.CAM12),
+    "28": ("p384-28", "P3.84 v11", cohort.CAM11),
+    "29": ("p384-29", "P3.84 v12", cohort.CAM12),
 }
 EXAMPLES = {key: name for key, _, name in CASES.values()}
 TITLES = {key: title for key, title, _ in CASES.values()}
+
+
+CENTERED = {TITLES[k]: EXAMPLES[k] for k in ("p384-28", "p384-29")}
 
 
 def key_for(case):
@@ -239,7 +244,7 @@ def _glyphs(flag, chars, anchor, scale, length, used, *, landscape=False):
     return "".join(g[2] for g in spans)
 
 
-def compare(page, view, *, landscape=False):
+def registration(page, view, *, landscape=False):
     reference, physical = paper._lines(page, view)
     if landscape:
         require(
@@ -252,6 +257,11 @@ def compare(page, view, *, landscape=False):
             if obj["stroking_color"] == (0.05098, 0.670588, 0.462745)
         ]
     convert, scale, _ = paper._fit(reference, physical, quantized=landscape)
+    return reference, convert, scale
+
+
+def compare(page, view, *, landscape=False):
+    reference, convert, scale = registration(page, view, landscape=landscape)
     lines = [
         [
             (x, view.height - y) if landscape else (view.height - y, -x)

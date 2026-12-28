@@ -1,5 +1,11 @@
 # Cader CLI User Guide
 
+## P3.84 (2026-12-29) · Review two positions with the same device and terminal number
+
+Run `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. An unresolved label may lie beside a lead in a group where two points share a device code and terminal number but differ in position fields. `terminal_followup.group_point_conflicts` counts such labels once each. They remain in `group_unmatched_texts`. The count is omitted without sufficient evidence. Existing terminal counts stay unchanged.
+
+Follow `check_group_point_conflicts` to compare both positions with the device register and core records for the same revision. The private `group_point_conflicts[].positions` list retains both candidates. `near_point` indicates the side near the label and `step_line` identifies its continuation. Proximity cannot determine ownership, verify continuity or authorize an edit.
+
 ## P3.83 (2026-12-29) · Compare repeated labels across groups
 
 Run `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. When the same text occurs near first leads in at least two groups and all occurrences can be checked, `terminal_followup.group_text_repeats` counts distinct repeated labels. `group_additional_lead_texts` counts additional first-lead observations at points with a different end label. `group_unmatched_texts` counts occurrences without a unique match. Earlier lead and end counts retain their meaning.

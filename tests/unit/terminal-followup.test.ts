@@ -931,3 +931,47 @@ test('repeat review rejects a missing source, role collision, duplicate ownershi
   const bare={rows:[],unresolved:[],multi_stem_paths:[],group_text_repeats:[repeat]};
   assert.throws(()=>checkTerminalFollowup(bare,undefined));
 });
+
+function pointSample() {
+  const {input,counts}=repeatSample();
+  const first={point:'70',terminal_text:'71',stroke:'F5',line:'72',side:'start'};
+  const second={...first,point:'80',terminal_text:'81',line:'82',side:'end'};
+  const conflict={scope:'group_point_conflict',group:'f1',text:'fa',near_point:'70',step_line:'73',
+    positions:[first,second],device_identity_verified:false,wire_number_verified:false,
+    electrical_verified:false,write_authorized:false};
+  const value={...input,group_point_conflicts:[conflict]};
+  const tasks=counts.tasks.flatMap(t=>t==='compare_group_text_repeats'?[t,'check_group_point_conflicts']:[t]);
+  const next={...counts,tasks,group_point_conflicts:1};
+  return {value,conflict,first,second,next};
+}
+
+test('a point conflict reuses one unmatched label and two known outlines without resolving it',()=>{
+  const {value,conflict,first,next}=pointSample();
+  assert.deepEqual(checkTerminalFollowup(value,next),next);
+  conflict.positions.reverse();
+  assert.deepEqual(checkTerminalFollowup(value,next),next);
+  for (const change of [{group_unmatched_texts:0},{group_point_conflicts:undefined},{group_point_conflicts:2},
+    {grouped_terminal_ends:5},{tasks:next.tasks.filter(t=>t!=='check_group_point_conflicts')}])
+    assert.throws(()=>checkTerminalFollowup(value,{...next,...change}));
+  assert.throws(()=>checkTerminalFollowup({...value,group_text_repeats:undefined},next));
+  value.group_point_conflicts.push({...conflict,near_point:'90',step_line:'93',
+    positions:[{...first,point:'90',terminal_text:'91',line:'92'},{...first,point:'A0',terminal_text:'A1',line:'A2'}]});
+  assert.throws(()=>checkTerminalFollowup(value,{...next,group_point_conflicts:2}));
+});
+
+test('point conflict rejects identity collisions, foreign groups and disclosure',()=>{
+  for(const change of [{text:'CA'},{text:'CB'},{text:'DA'},{text:'B0'},{group:'CC1'},{group:'00F1'},
+    {near_point:'F3'},{step_line:'B7'},{step_line:'72'},{positions:[]},{positions:[pointSample().first]},
+    {wire_number_verified:true},{electrical_verified:true},{device_identity_verified:true},
+    {write_authorized:true},{slot:'PRIVATE'},{scope:'group_text_repeat'}]) {
+    const {value,next,conflict}=pointSample();
+    Object.assign(conflict,change);
+    assert.throws(()=>checkTerminalFollowup(value,next));
+  }
+  for (const change of [{point:'70'},{point:'f3'},{point:'AABB',value:'PRIVATE'},{line:'72'},{line:'F6'},
+    {line:'73'},{line:'CA'},{terminal_text:'F4'},{terminal_text:'DA'},{side:'middle'},{stroke:'ab'},{stroke:'D5'}]){
+    const {value,next,second}=pointSample();
+    Object.assign(second,change);
+    assert.throws(()=>checkTerminalFollowup(value,next));
+  }
+});

@@ -97,7 +97,7 @@ def test_even_one_bad_partial_state_blocks_attribution(api, mask):
 
 def test_edition_pins(api):
     flags = importlib.import_module("eagle_net_flags")
-    assert flags.key_for("026") is None and flags.key_for(28) is None
+    assert flags.key_for("026") is None and flags.key_for(30) is None
     assert [flags.EXAMPLES[flags.key_for(i)] for i in (26, 27)] == [api.CAM11, api.CAM12]
     assert len(set(flags.CAM_PDF.values())) == 2
     assert flags.DAMAGE[api.CAM11] != flags.DAMAGE[api.CAM12]

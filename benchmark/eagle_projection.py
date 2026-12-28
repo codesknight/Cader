@@ -9,6 +9,7 @@ from pathlib import Path
 
 import eagle_blind as blind
 import eagle_branches as branches
+import eagle_centered as centered
 import eagle_fanout as fanout
 import eagle_four_arm as crosses
 import eagle_holdout as boards
@@ -303,9 +304,9 @@ def _verify_mic_title(space, title):
         label = "RedFly"
     if title in flags.TITLES.values():
         size, label = 1.27, "Bee"
-    if title == flags.TITLES["p383-26"]:
+    if title in (flags.TITLES["p383-26"], flags.TITLES["p384-28"]):
         size, label = 1.27, "CAM"
-    if title == flags.TITLES["p383-27"]:
+    if title in (flags.TITLES["p383-27"], flags.TITLES["p384-29"]):
         size, label = 1.778, "CAM"
     titles = [
         t.dxf
@@ -330,7 +331,15 @@ def _verify_mic_title(space, title):
 
 
 def verify_geometry(
-    doc, schematic, devices, pads, handles, *, supply_review=False, title=None
+    doc,
+    schematic,
+    devices,
+    pads,
+    handles,
+    *,
+    supply_review=False,
+    title=None,
+    native=False,
 ):
     """Recompute expected records from XML, without trusting any sidecar counts."""
     scheme = sheet.ET.fromstring(schematic).find("drawing/schematic")
@@ -341,6 +350,17 @@ def verify_geometry(
     elif title in flags.TITLES.values():
         supply.check_layers(doc)
         flags.check_flags(doc.modelspace(), page)
+        if title in flags.CENTERED:
+            name = flags.CENTERED[title]
+            require(
+                sha(schematic) in (flags.cohort.P383[name][0], flags.DAMAGE[name]),
+                "wrong centered edition",
+            )
+            centered.validate(
+                doc.modelspace(),
+                centered.captions(scheme, name == flags.cohort.CAM12),
+                native=native,
+            )
     elif supply_review:
         supply.check_display(doc, page)
     proof, expected, _, _ = sheet.inspect_sheet(schematic, devices, pads)
@@ -514,6 +534,9 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
             settings["upright_captions"] = True
         if key in flags.EXAMPLES:
             settings["flag_drawer"] = flags.draw
+            if review_title in flags.CENTERED:
+                centered.witness(folder, flags.EXAMPLES[key])
+                settings["center_names"] = True
         if key in offsets.EXAMPLES:
             settings["flag_drawer"] = offsets.draw
         handles = cad.project(damaged, devices, pads, source, **settings)
@@ -576,6 +599,7 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
             handles,
             supply_review=experimental,
             title=review_title,
+            native=True,
         )
         if bind:
             require(

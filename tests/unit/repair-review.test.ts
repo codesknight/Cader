@@ -16,12 +16,12 @@ const name='cader_recheck_repair';
 test('the branch command accepts only registered case numbers and fails closed without evidence',()=>{
   const cwd=mkdtempSync(join(tmpdir(),'cader-review-'));
   try {
-    for (const id of ['17','18','19','20','21','22','23','24','25','26','27','28','017']) {
+    for (const id of ['17','18','19','20','21','22','23','24','25','26','27','28','29','30','017']) {
       const run=spawnSync(process.execPath,[join(root,'benchmark/eagle_agent.mjs'),
-        id==='26'||id==='27'?'p383-20261229':id==='25'?'p382-20261229':id==='23'||id==='24'?'p381-20261229':id==='22'?'p380-20261229':id==='21'?'p379-20261229':id==='20'?'p378-20261229':id==='19'?'p377-20261229':'p375-20261229',id,'engineering-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+        id==='28'||id==='29'?'p384-20261229':id==='26'||id==='27'?'p383-20261229':id==='25'?'p382-20261229':id==='23'||id==='24'?'p381-20261229':id==='22'?'p380-20261229':id==='21'?'p379-20261229':id==='20'?'p378-20261229':id==='19'?'p377-20261229':'p375-20261229',id,'engineering-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
         expected.drawing_sha256],{cwd,encoding:'utf8',timeout:30000});
       assert.ifError(run.error);
-      if (id==='28' || id==='017') {
+      if (id==='30' || id==='017') {
         assert.equal(run.status,2);
         assert.match(run.stderr,/Usage:/);
         continue;
@@ -393,6 +393,30 @@ test('one four-arm supply trial needs every arm, the paired PCB and the correct 
       assert.ok(!('review_tasks' in refused));
     }
     options.caseNumber=obs.case=early?27:26;
+    assert.equal((await runRepairReview(root,options,runner())).status,'unverified');
+    const centered_captions={centered_names:12,vertical_names:6,explicit_names:early?0:12,matched_glyphs:32,
+      review_only:true,annotation_gap_pt:9,stroke_axis_gap_pt:14.4,checked_strokes:55,other_labels_with_contacts:1,
+      crossing_segment_pairs:3,touching_segment_pairs:1,verified_prints:4};
+    options.caseNumber=obs.case=early?28:29;
+    Object.assign(obs,{centered_captions});
+    // Mixing the former overlap and the new separated annotations is invalid.
+    assert.equal((await runRepairReview(root,options,runner())).status,'unverified');
+    Reflect.deleteProperty(obs,'supply_spacing');
+    const checked=await runRepairReview(root,options,runner());
+    assert.equal(checked.status,'scoped_match');
+    assert.equal(checked.next,'review_resistor_contacts');
+    assert.equal(checked.engineering_verified,false);
+    assert.equal(checked.write_authorized,false);
+    assert.deepEqual(checked.centered_captions,centered_captions);
+    assert.deepEqual(checked.review_tasks,['inspect_unmarked_crossing','trace_remote_supply',
+      'check_arm_membership','verify_name_alignment','review_resistor_contacts','review_plot_strokes']);
+    for(const change of [{explicit_names:early?12:0},{vertical_names:12},{matched_glyphs:31},{centered_names:11},
+      {annotation_gap_pt:8},{stroke_axis_gap_pt:14.5},{checked_strokes:54},{verified_prints:3},
+      {other_labels_with_contacts:0},{crossing_segment_pairs:0},{touching_segment_pairs:0},{write_authorized:true}]){
+      Object.assign(obs,{centered_captions:{...centered_captions,...change}});
+      assert.equal((await runRepairReview(root,options,runner())).status,'unverified');
+    }
+    Reflect.deleteProperty(obs,'centered_captions');
     assert.equal((await runRepairReview(root,options,runner())).status,'unverified');
   }
 });

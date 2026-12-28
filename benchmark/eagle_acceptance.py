@@ -19,6 +19,7 @@ from pathlib import Path
 
 import eagle_blind as blind
 import eagle_branches as branches
+import eagle_centered as centered
 import eagle_fanout as fanout
 import eagle_net_flags as flags
 import eagle_offset_labels as offsets
@@ -407,6 +408,7 @@ def assess(root, case, *, p367=False):
             handles,
             supply_review=experimental,
             title=title,
+            native=True,
         )
         require(
             not counts[tag]["extra"] and (counts[tag]["missed"] == 0) == original,
@@ -445,11 +447,16 @@ def assess(root, case, *, p367=False):
                 handles,
                 supply_review=True,
                 title=title,
+                native=True,
             )
     if title == offsets.TITLE:
         publication["offset_links"] = offsets.witness(root / "public")
         publication["print_paths"] = paths.compare(vector_states, plans)
     if key := flags.key_for(case):
+        if title in flags.CENTERED:
+            publication["centered_captions"] = centered.grade(
+                root / "public", flags.CENTERED[title], proofs
+            )
         if flags.EXAMPLES[key] in releases.EDITIONS:
             publication["release_links"] = releases.inspect(root / "public")
         publication["print_paths"] = paths.compare(vector_states, plans)
@@ -461,7 +468,9 @@ def assess(root, case, *, p367=False):
         **publication,
         counts=counts,
         covered=True,
-        **_compare(proofs, cam="supply_arms" in publication),
+        **_compare(
+            proofs, cam="supply_arms" in publication and title not in flags.CENTERED
+        ),
         engineering_verified=False,
         signoff_verified=False,
         write_authorized=False,

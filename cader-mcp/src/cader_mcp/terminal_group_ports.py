@@ -9,6 +9,7 @@ from .terminal_device_contacts import _near
 from .terminal_device_source import POINTER_APP
 from .terminal_device_wires import _TOL
 from .terminal_geometry import norm, visible
+from .terminal_group_conflicts import group_point_conflicts
 from .terminal_group_fills import observe_group_fills
 from .terminal_group_repeats import group_text_repeats
 from .terminal_group_source import DEVICE, PORT, SLOT, TITLE, group_records
@@ -109,7 +110,7 @@ def _intersection(doc, lines, point, members, fields, group, device):
                     return s, h, side, True
 
 
-def _collect(doc, fields, members):
+def _collect(doc, fields, members, *, duplicates=None):
     model = doc.modelspace()
     lines = list(model.query("LINE"))
     points = list(model.query("POINT"))
@@ -153,7 +154,7 @@ def _collect(doc, fields, members):
             or not _DESIGNATOR.fullmatch(name)
             or not _NUMBER.fullmatch(pin)
             or not _NUMBER.fullmatch(slot)
-            or pairs[name, pin] != 1
+            or (pairs[name, pin] != 1 and (duplicates is None or pairs[name, pin] != 2))
             or len(tags) != 1
             or len(titles[name]) != 1
             or not _plain(doc, p)
@@ -174,6 +175,21 @@ def _collect(doc, fields, members):
         match = _intersection(doc, lines, p.dxf.location, members, fields, group, name)
         if match:
             stroke, line, side, adjacent = match
+            # A repeated address can never enter the ordinary mapping. Keep
+            # only exact intersections for the separate conflict review.
+            if pairs[name, pin] != 1:
+                if not adjacent:
+                    duplicates[name, pin].append(
+                        dict(
+                            group=group,
+                            point=h,
+                            terminal_text=t,
+                            stroke=stroke,
+                            line=line,
+                            side=side,
+                        )
+                    )
+                continue
             observations.append(
                 dict(
                     scope="group_xdata_terminal",
@@ -200,7 +216,7 @@ def _collect(doc, fields, members):
     ]
 
 
-def grouped_terminal_ends(doc, source_path, expected, *, repeats=None):
+def grouped_terminal_ends(doc, source_path, expected, *, repeats=None, conflicts=None):
     """Ignore mere APPID registration; an actual port claim needs a bound original."""
     model = doc.modelspace()
     if not any(e.dxftype() in ("POINT", "TEXT") and e.has_xdata(PORT) for e in model):
@@ -210,7 +226,8 @@ def grouped_terminal_ends(doc, source_path, expected, *, repeats=None):
     try:
         profiles = {}
         fields, members = group_records(doc, source_path, expected, profiles=profiles)
-        entries = _collect(doc, fields, members)
+        duplicates = defaultdict(list) if conflicts is not None else None
+        entries = _collect(doc, fields, members, duplicates=duplicates)
         observe_group_steps(doc, entries, profiles, members)
         observe_group_fills(doc, entries, profiles, members, source_path, expected)
         observe_profile_spans(doc, entries, profiles, members)
@@ -218,6 +235,20 @@ def grouped_terminal_ends(doc, source_path, expected, *, repeats=None):
         observe_text_context(doc, entries, members, source_path, expected)
         if repeats is not None:
             repeats.extend(group_text_repeats(doc, entries, members, source_path, expected))
+            if duplicates and conflicts is not None:
+                conflicts.extend(
+                    group_point_conflicts(
+                        doc,
+                        entries,
+                        repeats,
+                        duplicates,
+                        fields,
+                        members,
+                        profiles,
+                        source_path,
+                        expected,
+                    )
+                )
     except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, OverflowError):
         return [], True
     return entries, not entries

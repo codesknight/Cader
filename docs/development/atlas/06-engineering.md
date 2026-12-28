@@ -942,3 +942,18 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | Robo-Badge | 两处拒绝 | 各 16 种组合，只有全修复匹配 | 仍保留标记归属和板底短尾问题 |
 
 本机 `.cader/runs/p383-20261229/` 保留 holdout/first、holdout/replay、holdout/challenge.json、holdout/diagnostic.json、holdout/last-26.json、holdout/last-27.json、agent/checked-26.json、agent/checked-27.json、semantics/group-inspection.json、native/verification.json 与 branches/recheck-public/robo.json。
+
+## P3.84 底边居中与空名块
+
+[实施](../2026-12-29.md#p384-底边居中与空名块) · [测试](../testing.md#p384-中心锚点与原生清单复核) · [问题](../bugs.md#p384-文字接触和同端号歧义)
+
+| 指标 | 基线 | 结果 | 口径与限制 |
+|---|---|---|---|
+| 供电文字 | 旧两版批注交叠 8 pt | 新两版间隔 9 pt | 12 个居中名称，仍有电阻接触 |
+| 四态实机 | 各 317 对 | 各 326 对，撤销回到 317 对 | 同一线路布局，受控注入 |
+| 端号冲突 | 1 处未匹配 | 2 个位置，7 个新实体身份 | 未扩大原 52 个映射 |
+| 空名块 | 12 对 24 份清单 | 23 份未投影，1 份已投影 | 每源计一次共差 136 个成员 |
+| 异常反链 | 583 个共有健康引用 | 目标相符，未读项命中 0 | 仍缺各 5 项目标 |
+| 混合文字 | 101 根注册线 | 668 个出版字形，2 份 DXF 复读 | 同版资料，离线试验 |
+
+本机 `.cader/runs/p384-20261229/` 保留 holdout/confirm-28.json、holdout/confirm-29.json、holdout/context.log、holdout/diagnostic.json、holdout/challenge.json、agent/confirm-28.json、agent/confirm-29.json、semantics/python-conflict-results.json、native/verification.json、native/reverse_controls.json 及 branches/verified/labels.json。

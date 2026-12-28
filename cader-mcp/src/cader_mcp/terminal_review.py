@@ -71,7 +71,10 @@ def _observe(doc, source_path=None, dxf_sha256=None):
     links, verified_source = check_device_evidence(doc, lines, stems, source_path, dxf_sha256)
     linked_contacts = wire_contacts(doc, links, source_path, dxf_sha256)
     repeats = []
-    grouped, missing_group = grouped_terminal_ends(doc, source_path, dxf_sha256, repeats=repeats)
+    point_conflicts = []
+    grouped, missing_group = grouped_terminal_ends(
+        doc, source_path, dxf_sha256, repeats=repeats, conflicts=point_conflicts
+    )
     if links or not verified_source or grouped or missing_group:
         questions = [q for q in questions if q["reason"] != "no_supported_terminal_evidence"]
     if not verified_source:
@@ -112,6 +115,7 @@ def _observe(doc, source_path=None, dxf_sha256=None):
         **({"device_wire_contacts": linked_contacts} if linked_contacts else {}),
         **({"grouped_terminal_ends": grouped} if grouped else {}),
         **({"group_text_repeats": repeats} if repeats else {}),
+        **({"group_point_conflicts": point_conflicts} if point_conflicts else {}),
         shared_transverse=banks["shared_transverse"],
         tables=details["tables"],
         ground_bars=details["ground_bars"],
@@ -129,6 +133,7 @@ def multi_stem_followup(report):
     contacts = report.get("device_wire_contacts", [])
     grouped = report.get("grouped_terminal_ends", [])
     repeats = report.get("group_text_repeats", [])
+    point_conflicts = report.get("group_point_conflicts", [])
     adjacent = sum(item.get("adjacent_coordinate") is True for item in grouped)
     steps = [item["continuation"] for item in grouped if "continuation" in item]
     far = Counter(step["far_end"]["kind"] for step in steps if "far_end" in step)
@@ -190,6 +195,8 @@ def multi_stem_followup(report):
         tasks.append("check_group_text_context")
     if repeats:
         tasks.append("compare_group_text_repeats")
+    if point_conflicts:
+        tasks.append("check_group_point_conflicts")
     if contacts:
         tasks.append("check_wire_contacts")
     if shared:
@@ -214,6 +221,7 @@ def multi_stem_followup(report):
         **({"group_far_ends": {k: far[k] for k in FAR_KINDS}} if far else {}),
         **({"group_round_fills": fills} if fills else {}),
         **({"group_text_interiors": text_interiors} if text_interiors else {}),
+        **({"group_point_conflicts": len(point_conflicts)} if point_conflicts else {}),
         **(
             dict(
                 group_text_repeats=len(repeats),

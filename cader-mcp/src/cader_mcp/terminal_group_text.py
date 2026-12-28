@@ -38,15 +38,18 @@ def _text_parts(row):
     _require(all(c == 73 or c >= 1000 for c, _ in row[end + 1 :]))
 
 
-def _text_record(row, text):
+def _text_record(row, text, *, grouped=False):
     """Check rendering flags omitted from the earlier terminal tag proof."""
     d = text.dxf
     codes = {c for c, _ in row}
-    _require(codes <= _TEXT_CODES)
+    # A grouped terminal label carries a verified reactor and XDATA. Its
+    # explicit width may be condensed. Never relax unmarked free TEXT.
+    _require(codes <= (_TEXT_CODES | {102, 1001, 1000} if grouped else _TEXT_CODES))
     _require((_one(row, 7) if 7 in codes else "Standard") == d.style)
     _require((int(_one(row, 62)) if 62 in codes else 256) == d.color)
     _require((int(_one(row, 71)) if 71 in codes else 0) == d.text_generation_flag == 0)
-    _require((float(_one(row, 41)) if 41 in codes else 1) == d.width == 1)
+    _require((float(_one(row, 41)) if 41 in codes else 1) == d.width)
+    _require(0 < d.width <= 1 if grouped else d.width == 1)
     _require((float(_one(row, 51)) if 51 in codes else 0) == d.oblique == 0)
 
 
@@ -65,7 +68,7 @@ def _style(doc, row):
     _require(float(_one(row, 40)) == d.height >= 0 and ulp(d.height) <= _TOL)
 
 
-def _verify_display(doc, path, selected):
+def _verify_display(doc, path, selected, *, grouped=False):
     layers = {text.dxf.layer.casefold() for text in selected.values()}
     styles = {text.dxf.style.casefold() for text in selected.values()}
     seen_styles, seen_layers, seen_text = set(), set(), set()
@@ -105,7 +108,7 @@ def _verify_display(doc, path, selected):
                 _text_parts(row)
             if h in selected:
                 _require(h not in seen_text)
-                _text_record(row, selected[h])
+                _text_record(row, selected[h], grouped=grouped)
                 seen_text.add(h)
     _require(quick == [0] and doc.header["$QTEXTMODE"] == 0)
     _require(seen_styles == styles and seen_layers == layers and seen_text == selected.keys())

@@ -1,5 +1,11 @@
 # Cader CLI 使用手册
 
+## P3.84 (2026-12-29) · 核对同设备同端号的不同点位
+
+运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。若未匹配的重复标注靠近一处引线，且同组两个点位的设备码和端号相同、位置字段不同，`terminal_followup.group_point_conflicts` 统计这类待核标注。每个冲突只计一次，保留在 `group_unmatched_texts` 内。没有完整证据时省略该项。原有已匹配端子数不变。
+
+按 `check_group_point_conflicts` 查验同版设备表、位置字段和两端线芯记录。私有报告的 `group_point_conflicts[].positions` 保留两个候选，`near_point` 标示靠近文字的一侧，`step_line` 记录该侧的接续线。邻近关系不能决定标注属于哪一端，也不能确认导通或授权改图。
+
 ## P3.83 (2026-12-29) · 区分不同图组中的同文标注
 
 运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。若首段文字内容在至少两个图组中出现，且可复核全部同文标注，`terminal_followup.group_text_repeats` 统计这类文字有多少种。`group_additional_lead_texts` 统计已有不同末端文字、又在首段旁发现同文标注的点位。`group_unmatched_texts` 统计其余无法唯一对应的同文标注。前一阶段的首段和末端计数保持原义。

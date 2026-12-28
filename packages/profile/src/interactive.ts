@@ -348,6 +348,8 @@ export class InteractiveSession {
               if (next.group_text_repeats)
                 lines.push('有 '+next.group_text_repeats+' 种标注在不同图组中重复，另有 '+next.group_additional_lead_texts+
                   ' 处靠近引线首段，'+next.group_unmatched_texts+' 处未匹配。请分别核查，同文不能证明同线。');
+              if (next.group_point_conflicts)
+                lines.push('其中 '+next.group_point_conflicts+' 处涉及同设备同端号的两个点位。请查验位置字段，暂不指定线芯。');
               if (next.device_wire_links) {
                 lines.push('图内有 '+next.device_wire_links+' 条设备端子记录经线段指向线号标注。');
                 if (next.device_wire_contacts) lines.push('其中 '+next.device_wire_contacts+

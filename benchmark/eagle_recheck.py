@@ -424,7 +424,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["snapshot", "inspect"])
     parser.add_argument("campaign")
-    parser.add_argument("case", type=int, choices=range(9, 28))
+    parser.add_argument("case", type=int, choices=range(9, 30))
     parser.add_argument("run")
     parser.add_argument("current")
     args = parser.parse_args()

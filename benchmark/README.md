@@ -847,3 +847,11 @@ node benchmark/eagle_agent.mjs <campaign> <case> <fixed-run-id> <fixed-dwg-sha25
 3. 从 [CAM-M8Q-Breakout](https://github.com/watterott/CAM-M8Q-Breakout/tree/8a38b3b679b355d963e4c16aeb7896612da2d831/hardware) 同版目录取 v11、v12 两份同名 PDF 放在配对原理图旁。26 号用 `python -B benchmark/eagle_projection.py H/public p383-26 H/new/26`，27 号相应替换。按 [20 号副本流程](#p378-陌生工程与远端复核) 在新建副本上复开、撤销、保存洁净参照和同窗打印。运行 `python -B benchmark/eagle_acceptance.py H 26` 及 27，复算各臂焊盘集合、全部 16 种组合、出版页旗标和打印批注框。两个版本计同一布局。印刷版式检查只针对各自固定的 PDF。
 4. `node benchmark/eagle_agent.mjs <活动目录短名> 26 <修复运行短名> <修复件摘要>`，27 号同理。review_supply_arms 依次核对无标记交叉、远端供电、四臂归属、供电文字间距和打印笔画。两版供电批注框都有重叠，scoped_match 仅说明与该版洁净投影一致。
 5. `python -B benchmark/native_sort_tables.py <运行短名一> <运行短名二>` 核对同一 DWG 的两份既有导出。明示排序键与默认排序分列，组码 331 的成员和组码 5 的排序值分开解析。块目标另由引用名、块记录反向表和加载器核对。缺成员、词典归属、加载器数据或完整导出时保持拒绝。
+
+## P3.84 中心文字、混合网标与空名块
+
+1. 沿用 [P3.83 的固定 CAM 资料](#p383-新工程首测和供电四臂)，新建活动目录 H。分别放入同版 .sch、.brd、.pdf。从 `python -B benchmark/eagle_projection.py H/public p384-28 H/new/28` 开始，按 [20 号副本流程](#p378-陌生工程与远端复核) 绑定并重新打开 4 态及同窗打印，再运行 `python -B benchmark/eagle_acceptance.py H 28`。v12 相应使用 p384-29 与 29。旧 p383-26 和 p383-27 仍按原锚点复验，不能互换运行。
+2. [eagle_centered.py](eagle_centered.py)由以上流程导入。以原理图器件库及实例字段分别还原 12 个底边中心，按固定页面的线端变换核验出版字形。新 DXF 使用基线中心对齐。复开时分别核对对齐点和按 TXT.SHX 字宽回算的插入点。打印检查按各自字符的笔画数量和外接范围筛选，另用首次实机核验的顶点摘要检查同版重算。印刷文字接触仅统计局部 0.48 pt 折线中心线，未覆盖所有线宽、字库与布局。两点之间的边界接触与严格内部相交分开计数。
+3. `node benchmark/eagle_agent.mjs <活动目录短名> 28 <修复运行短名> <修复件摘要>`，29 号同理。review_resistor_contacts 提醒核查相邻电阻的文字与外框。批注框分开、全部四臂复原仍不足以签发工程结论。
+4. `python -B benchmark/eagle_robo_labels.py H/public <新目录> --copies` 使用 [Robo-Badge 的 P3.83 固定材料](#p383-新工程首测和供电四臂)。默认核验原理图、配板和出版页的多端旗标、线内标签、说明及电阻文字。--copies 另行生成 DC 受损与原始状态的本地 DXF，复查两份副本。未接入真实 CAD。4.98 mm 旗框和 34.70 mm 的半转文字宽度只适用该固定版。
+5. `python -B benchmark/native_unnamed_projection.py <运行短名一> <运行短名二>` 限两份同源的本机回执。复读空名块边界、原生归属与全部直接成员。历史回执按实际留存的清单分别匹配未投影或投影后的内存结果。导出已存在的空名块成员保留原句柄，未补块名、未覆盖旧清单。
