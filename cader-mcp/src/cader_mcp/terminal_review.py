@@ -15,6 +15,7 @@ from .terminal_device_contacts import wire_contacts
 from .terminal_device_wires import check_device_evidence
 from .terminal_geometry import editable_line, norm, primitives
 from .terminal_grid_axes import separate_grid_axes
+from .terminal_group_ports import grouped_terminal_ends
 from .terminal_stems import multi_stem_paths
 
 
@@ -68,13 +69,18 @@ def _observe(doc, source_path=None, dxf_sha256=None):
     questions = list(_questions(doc, banks, diagnosis, routes, details))
     links, verified_source = check_device_evidence(doc, lines, stems, source_path, dxf_sha256)
     linked_contacts = wire_contacts(doc, links, source_path, dxf_sha256)
-    if links or not verified_source:
+    grouped, missing_group = grouped_terminal_ends(doc, source_path, dxf_sha256)
+    if links or not verified_source or grouped or missing_group:
         questions = [q for q in questions if q["reason"] != "no_supported_terminal_evidence"]
     if not verified_source:
         # Keep a blocker even when independent geometric candidates exist.
         questions.append(dict(reason="device_evidence_unverified"))
     elif links:
         questions.append(dict(reason="device_wire_review", count=len(links)))
+    if missing_group:
+        questions.append(dict(reason="group_terminal_unverified"))
+    elif grouped:
+        questions.append(dict(reason="group_terminal_review", count=len(grouped)))
     questions.extend(
         dict(reason="coincident_marker", marker=pair["marker"], other=pair["other"])
         for pair in duplicates
@@ -102,6 +108,7 @@ def _observe(doc, source_path=None, dxf_sha256=None):
         stem_contacts=contacts,
         **({"device_wire_links": links} if links else {}),
         **({"device_wire_contacts": linked_contacts} if linked_contacts else {}),
+        **({"grouped_terminal_ends": grouped} if grouped else {}),
         shared_transverse=banks["shared_transverse"],
         tables=details["tables"],
         ground_bars=details["ground_bars"],
@@ -117,15 +124,20 @@ def multi_stem_followup(report):
     observations = report["multi_stem_paths"]
     links = report.get("device_wire_links", [])
     contacts = report.get("device_wire_contacts", [])
+    grouped = report.get("grouped_terminal_ends", [])
+    adjacent = sum(item.get("adjacent_coordinate") is True for item in grouped)
     interior = sum(contact["other_side"] == "interior" for contact in contacts)
     unverified = any(
         q["reason"] == "device_evidence_unverified" for q in report.get("unresolved", ())
+    )
+    missing_group = any(
+        q["reason"] == "group_terminal_unverified" for q in report.get("unresolved", ())
     )
     # Shared INSERT references and repeated text have different denominators.
     targets = Counter(item["wire_insert"].upper() for item in links)
     shared = [count for count in targets.values() if count > 1]
     repeated = sum(item["wire_occurrences"] > 1 for item in links)
-    if not observations and not links and not unverified:
+    if not (observations or links or unverified or grouped or missing_group):
         return None
     paths = [path for item in observations for path in item["paths"]]
     pairs = [item["lateral_pair"] for item in observations if "lateral_pair" in item]
@@ -134,13 +146,15 @@ def multi_stem_followup(report):
     incomplete = sum(bool(path.get("device_scan_incomplete")) for path in paths)
     conflicts = sum(pair["line_context"]["status"] == "review" for pair in pairs)
     overlays = sum("tapered_overlay" in hit for hit in report.get("stem_contacts", ()))
-    tasks = ["check_device_source"] if unverified else []
+    tasks = ["check_device_source"] if unverified or missing_group else []
     if stopped or conflicts:
         tasks.append("inspect_lead_contacts")
     if pairs:
         tasks.append("compare_symbol_legend")
-    if hints or incomplete or links:
+    if hints or incomplete or links or grouped:
         tasks.append("check_device_register")
+    if grouped:
+        tasks.append("check_group_terminals")
     if contacts:
         tasks.append("check_wire_contacts")
     if shared:
@@ -159,6 +173,16 @@ def multi_stem_followup(report):
         lateral_lines=sum(len(path["lines"]) for pair in pairs for path in pair["paths"]),
         pairs_for_review=conflicts,
         **({"device_evidence_unverified": True} if unverified else {}),
+        **({"group_terminal_unverified": True} if missing_group else {}),
+        **({"adjacent_group_ends": adjacent} if adjacent else {}),
+        **(
+            dict(
+                grouped_terminal_ends=len(grouped),
+                terminal_device_groups=len({item["group"] for item in grouped}),
+            )
+            if grouped
+            else {}
+        ),
         **({"tapered_overlays": overlays} if overlays else {}),
         **(
             dict(

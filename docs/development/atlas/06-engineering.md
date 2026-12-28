@@ -823,3 +823,16 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 只读主 Agent | 两份独立修复件 | 各 1 次派发、2/2 范围内匹配 | 确定性模型，保留人工签认 |
 
 本机证据见 `.cader/runs/p375-20261229/native/compare.json`、`.cader/runs/p375-20261229/healthy1/summary.json`、`.cader/runs/p375-20261229/holdout/acceptance.json` 和 `.cader/runs/p375-20261229/holdout/location.json`。
+
+## P3.76 异源设备端子和原生分区
+
+[实施](../2026-12-29.md#p376-异源设备端子和原生分区) · [核验](../testing.md#p376-图组双编码与原生筛选) · [排障](../bugs.md#p376-端子点精度和重复标记)
+
+| 指标 | 基线 | 结果 | 口径与限制 |
+|---|---|---|---|
+| 异源图组 | 66 个端号点，52 项冻结对照 | 5 组，171 个实体句柄经原生核对 | 排除缺号 8、歧义 4、重复 2，未核实线号 |
+| 交互计划 | 实机首次 42/52 | 同一回执离线 52/52，另列 10 个相邻浮点值 | 拒绝写入，未重跑 CAD |
+| 原生分区 | 默认层正常样本 226、217 | 每版 6 对筛选，5 个窗口跨版相交 | 区间不能证明坐标，整库读取仍失败 |
+| 天然四臂 | 双标记三版均拒绝 | 各 1 个坐标解，2 种标记分配 | 仅揭盲后内存分析，默认拒绝不变 |
+
+本机证据见 `.cader/runs/p376-20261229/semantics/binary-results.json`、`.cader/runs/p376-20261229/final-dual/summary.json`、`.cader/runs/p376-20261229/native/compare.json` 和 `.cader/runs/p376-20261229/holdout/independent/duplicates.json`。

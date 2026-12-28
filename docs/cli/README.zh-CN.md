@@ -1,5 +1,13 @@
 # Cader CLI 使用手册
 
+## P3.76 (2026-12-29) · 核对图组中的设备端子
+
+运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。部分图纸用扩展数据记录设备和端号。程序会交叉核对原始 GROUP 成员、反向引用、可见文字、设备轮廓和外部线段。`terminal_followup.grouped_terminal_ends` 统计可相互核对的端子点与线端，`terminal_device_groups` 统计涉及的不同图组。缺少依据或有歧义的关联不计入。
+
+若部分线端与端子点只有一个坐标相差一个浮点数间隔，`adjacent_group_ends` 会单列这部分数量，本地诊断明细用 `adjacent_coordinate: true` 标记，请对照原图复核。按 `check_group_terminals` 的提示核对图组、端号文字、设备清册和独立线号表。若出现 `group_terminal_unverified`，请先核查原始 DXF。这些结果均不授权改图，也不能确定线号、导通或实物线芯归属。
+
+DWG 读取失败时，本机可能留下 `dwg-read/identity-check/bands.json`。它只统计在经校准的 X、Y 分区筛选中有一致响应的引用数，无法确认插入点或块定义。读取失败仍返回退出码 1。
+
 ## P3.75 (2026-12-29) · 核查设备引线的远端
 
 运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。若设备引线远端接触唯一一条同层正交线段，且两条线都明确指向同一线号标注，`terminal_followup.device_wire_contacts` 会统计这些远端。`wire_interior_contacts` 与 `wire_endpoint_contacts` 分别统计接触在另一条线段内部和端点的次数。多条引线可能接触同一条线。未显示计数时，接触情况仍未知。

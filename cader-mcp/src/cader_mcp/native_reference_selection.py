@@ -208,7 +208,7 @@ def observe(probe, verified, evidence, pairs, count):
             == proof["independent_identity_sha256"]
             and all(checked_digest(probe / k) == v for k, v in evidence.items())
         )
-        record(
+        report = record(
             probe / "selection.json",
             dict(
                 schema="cader.native-reference-selection.v1",
@@ -231,5 +231,11 @@ def observe(probe, verified, evidence, pairs, count):
                 plot_verified=False,
             ),
         )
+        return report, {
+            **evidence,
+            "selection.txt": raw,
+            "verification.json": verification_sha,
+            "entity-identity.json": proof["independent_identity_sha256"],
+        }
     except (OSError, ValueError):
         return

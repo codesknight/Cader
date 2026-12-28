@@ -147,6 +147,8 @@ def review_blockers(report, warnings):
     blockers = Counter(q["reason"] for q in report["unresolved"])
     if report.get("device_wire_links"):
         blockers["device_wire_review"] = 1
+    if report.get("grouped_terminal_ends"):
+        blockers["group_terminal_review"] = 1
     for key in ("grid_axes", "multi_stem_paths", "shared_transverse"):
         if report[key]:
             blockers[key] = len(report[key])

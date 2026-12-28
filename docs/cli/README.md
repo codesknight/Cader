@@ -1,5 +1,13 @@
 # Cader CLI User Guide
 
+## P3.76 (2026-12-29) · Review grouped terminals
+
+Use `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. For eligible drawings with device and port data in XDATA, `terminal_followup.grouped_terminal_ends` counts verified associations between a labelled terminal point and a line end. `terminal_device_groups` counts distinct drawing groups. The reader cross-checks the original GROUP members, reverse links, visible labels, device stroke and external line. Ambiguous or incomplete associations are omitted.
+
+When present, `adjacent_group_ends` counts the subset where one coordinate differs by a single floating-point step. These rows carry `adjacent_coordinate: true` in the local review. Check them against the original. Use `check_group_terminals` to compare the group and terminal labels with the device register and independent wire schedule. If `group_terminal_unverified` appears, check the source DXF first. Neither outcome authorizes a repair or verifies a wire number, electrical continuity or cable core.
+
+After a failed DWG read, an optional local `dwg-read/identity-check/bands.json` records how many references gave consistent results in calibrated X and Y selection tests. The counts do not establish insertion points or block definitions. The failed command still exits with code 1.
+
 ## P3.75 (2026-12-29) · Follow a device lead to its far end
 
 Run `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. When an eligible device lead meets a single perpendicular model-space line on the same layer and both explicitly reference the same wire label, `terminal_followup.device_wire_contacts` counts the observed far ends. The two counts `wire_interior_contacts` and `wire_endpoint_contacts` split the total by position on the other line. Several leads can touch one line. A missing count leaves the contact unknown.

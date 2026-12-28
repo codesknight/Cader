@@ -789,3 +789,8 @@ node benchmark/eagle_agent.mjs <campaign> <case> <fixed-run-id> <fixed-dwg-sha25
 1. 在本机运行 `python -B benchmark/native_reverse_refs.py --model-names <第一份工程运行目录名> <第二份工程运行目录名>`。沿用前两版的目录限制，复核同进程默认层、全模型两组筛选和独立的 331 反向引用。对照按引用和名称匹配，类别序号限各自的采集过程。旧记录仍可用 --names 或默认入口。未出现的名称不计入阴性结论。
 2. 新建活动目录，令 H 为其中的 holdout 子目录。使用 [P3.72 样本](#p372-跨工程四臂首测及反向引用)中锁定的 Mic-Breakout v10、v13 两组原理图与板图。依次执行 `python -B benchmark/eagle_projection.py H/public p375-17 H/new/17` 和对应的 p375-18。两者测第一处天然四臂接点，15、16 号测同图的另一处。二者不得交换故障摘要、标题、计划或任何实机凭证。
 3. 按[另存和回退流程](#p370-供电接点揭盲后复验)只对全新工作副本使用 `pnpm live-smoke --engineering`，四态校样窗口都是 `--proof-window -10,-10,275,190 --proof-monochrome`。如结果未知，先核查原始回执。复检用 `python -B benchmark/eagle_acceptance.py H 17 18`。按[只读 Agent 复检](#p371-大板图与-agent-复检)分别传入 17、18 号及各自修复件的运行短名和摘要。结果只说明限定投影的修复件与历史回执一致。原始首测不重计。
+
+## P3.76 分区与重复标记
+
+1. 用 `python -B benchmark/native_reverse_refs.py --bands <运行一> <运行二>` 在本机读取两份同族、不同版本、原生读取失败的运行目录。只接受运行短名。复核源摘要、脚本、两轮身份、选择记录、12 列分区结果与可读参照。以每版实际阈值比较区间，不输出名称、坐标、句柄或阈值。某轴正反同时命中、同时未中或不单调时保留未知。任一筛选对未通过正常样本校准，比较直接失败。区间相交不保证同一坐标。只测名称仍用 `--model-names`。
+2. 用 `python -B benchmark/eagle_duplicates.py <已锁定的公共样本目录> <全新结果目录>`，输入同 [P3.72](#p372-跨工程四臂首测及反向引用)。先复验两轨首测及 P3.74 的拒绝，再单独分析 FTDI 三版。比较 16 种端点补齐组合和 16 种标记分配，保留两个标记，另核对目标网焊盘、线宽、过孔和逐边去除的影响。仅在内存中比较条件解并逆向还原，报告写入 `duplicates.json`。没有投影或改图入口，结果不得计入首测。

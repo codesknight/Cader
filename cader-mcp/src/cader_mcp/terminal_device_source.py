@@ -143,15 +143,23 @@ def _geometry(row, obj, pointer, *, include_hidden=False):
         _require(int(get(70, 1)) == d.column_count and int(get(71, 1)) == d.row_count)
         for code, scale in ((41, d.xscale), (42, d.yscale), (43, d.zscale)):
             _require(float(get(code, 1)) == scale)
-    elif kind in ("ATTRIB", "ATTDEF"):
-        _require(_one(row, 2) == d.tag and _one(row, 1) == d.text)
-        _require(int(_one(row, 70)) == d.flags)
-        _require(int(get(72, 0)) == d.halign and int(get(74, 0)) == d.valign)
+    elif kind in ("ATTRIB", "ATTDEF", "TEXT"):
+        _require(_one(row, 1) == d.text)
+        if kind == "TEXT":
+            _require(float(_one(row, 40)) == d.height and float(get(50, 0)) == d.rotation)
+            _require(float(get(39, 0)) == d.thickness)
+        else:
+            _require(_one(row, 2) == d.tag and int(_one(row, 70)) == d.flags)
+        _require(int(get(72, 0)) == d.halign)
+        _require(int(get(73 if kind == "TEXT" else 74, 0)) == d.valign)
         point(10, d.insert)
         if d.align_point is not None:
             point(11, d.align_point)
         else:
             _require(not codes.intersection((11, 21, 31)))
+    elif kind == "POINT":
+        point(10, d.location)
+        _require(float(get(39, 0)) == d.thickness)
     elif kind == "CIRCLE":
         point(10, d.center)
         _require(float(_one(row, 40)) == d.radius)

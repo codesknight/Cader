@@ -16,6 +16,7 @@ from cader_mcp import native_entity_identity as identity
 from cader_mcp import native_entity_slots as slots
 from cader_mcp import native_identity_check as checks
 from cader_mcp import native_model_names as model_names
+from cader_mcp import native_reference_bands as bands
 from cader_mcp import native_reference_names as names
 from cader_mcp import native_reference_selection as selection
 from cader_mcp import native_truncation as truncation
@@ -387,6 +388,152 @@ def _coverage(rows, default, model, expected):
     }
 
 
+def _bands(selected, observations, raw, tokens):
+    """Recover the cuts from the E walk and audit all 12 columns separately."""
+    from math import inf, isfinite
+
+    s = [row for row in observations if row.startswith(("S:", "U:S:"))]
+    default_handles = {
+        slot.split(":")[1]
+        for before, slot in zip(selected[7:-3], s, strict=True)
+        if before.endswith(":C:11:10101")
+    }
+    coords = {}
+    for entry in observations:
+        if not entry.startswith("E:"):
+            continue
+        _, handle, kind, value = entry.split(":", 3)
+        if kind != "INSERT":
+            continue
+        if handle not in default_handles:
+            continue
+        x, y, _ = map(float, value.split(","))
+        require(isfinite(x) and isfinite(y) and handle not in coords)
+        coords[handle] = (x, y)
+    controls, unknown, masks = {}, {}, {}
+    entries = iter(raw[7:-3])
+    for n, (before, slot) in enumerate(zip(selected[7:-3], s, strict=True)):
+        if not before.endswith(":10101"):
+            continue
+        pos, role, code, bits = next(entries, ":::").split(":")
+        require(before == f"{pos}:{role}:{code}:10101" and pos == str(n))
+        require(re.fullmatch("[01]{12}", bits))
+        masks[pos] = bits
+        if role == "C":
+            _, handle, kind = slot.split(":")
+            require(kind == "INSERT" and code == "11" and handle in coords)
+            controls[pos] = coords.pop(handle)
+        else:
+            require(role == "T" and slot == f"U:S:{n}:ENTGET_NIL")
+            require(code in tokens and tokens[code] not in unknown)
+            unknown[tokens[code]] = bits
+    require(not coords and not list(entries) and len(unknown) == len(tokens) >= 2)
+    cuts = []
+    for axis in range(2):
+        data = sorted(p[axis] for p in controls.values())
+        gaps = [j for j in range(1, len(data)) if data[j] - data[j - 1] > 0.0001]
+        require(len(gaps) >= 3)
+        positions = [
+            min(gaps, key=lambda j: (abs(j - q * len(data) / 4), j)) for q in (1, 2, 3)
+        ]
+        require(
+            all(
+                b - a >= 2
+                for a, b in zip([0, *positions], [*positions, len(data)], strict=True)
+            )
+        )
+        cuts.append([(data[j] + data[j - 1]) / 2 for j in positions])
+    for i, key in enumerate(("X1", "X2", "X3", "Y1", "Y2", "Y3")):
+        axis, k = divmod(i, 3)
+        t = cuts[axis][k]
+        for pos, p in controls.items():
+            require(abs(p[axis] - t) > 0.00001)
+            require(masks[pos][2 * i : 2 * i + 2] == ("10" if p[axis] < t else "01"))
+        low, high = (
+            sum(b[j] == "1" for b in masks.values()) for j in (2 * i, 2 * i + 1)
+        )
+        require(raw[i + 1] == f"F:{key}:{low}:{high}")
+
+    def interval(axis, bits):
+        # Never assign a band when both selections or neither selected the
+        # reference, or if the sequence is inconsistent with ordered cuts.
+        patterns = ("101010", "011010", "010110", "010101")
+        if bits not in patterns:
+            return None
+        i = patterns.index(bits)
+        lo = cuts[axis][i - 1] + 0.00001 if i else -inf
+        hi = cuts[axis][i] - 0.00001 if i < 3 else inf
+        return lo, hi
+
+    return {h: (interval(0, b[:6]), interval(1, b[6:])) for h, b in unknown.items()}
+
+
+def _read_bands(ev, selected, ids, selection_info):
+    folder = ev.second
+    raw = ev.read(folder / "bands.txt", bands.MAX_BYTES).decode("ascii").splitlines()
+    points = ev.read(folder / "observations.txt").decode("ascii").splitlines()
+    parsed = bands._parse(raw, selected, points)
+    _same(
+        ev.report(folder / "bands.json"),
+        {
+            "schema": "cader.native-reference-bands.v1",
+            "scope": "same_process_default_layer_insert_group10_predicates",
+            "source_sha256": selection_info["source_sha256"],
+            "selection_sha256": ev.bind(folder / "selection.json"),
+            "verification_sha256": ev.bind(folder / "verification.json"),
+            "observations_sha256": ev.bind(folder / "observations.txt"),
+            "raw_sha256": ev.bind(folder / "bands.txt", bands.MAX_BYTES),
+            "script_sha256": ev.bind(folder / "job.scr"),
+            "target_count": len(ids),
+            "result": parsed,
+            "btr_validity_verified": False,
+            "geometry_verified": False,
+            "complete_database": False,
+            "review_only": True,
+            "ok": False,
+            "retry": False,
+            "write_authorized": False,
+            "engineering_verified": False,
+            "signoff_verified": False,
+            "plot_verified": False,
+        },
+    )
+    # The optional offline comparison needs all six calibrated predicate pairs.
+    require(parsed.get("calibrated_pairs") == 6)
+    audit = ev.read(folder / "matches.txt").decode("ascii").splitlines()[1:-1]
+    tokens = {line.split(":")[1]: h for line, h in zip(audit, ids, strict=True)}
+    require(len(tokens) == len(ids))
+    info = _bands(selected, points, raw, tokens)
+    require(parsed["x_known"] == sum(bool(x) for x, _ in info.values()))
+    require(parsed["y_known"] == sum(bool(y) for _, y in info.values()))
+    require(parsed["xy_known"] == sum(all(z) for z in info.values()))
+    return info, parsed
+
+
+def _compare_bands(a, b):
+    """Compare only intervals. Equal ranks on different controls need not overlap."""
+    require(a.keys() == b.keys())
+    compared = disjoint = 0
+    for key, first in a.items():
+        second = b[key]
+        if not all(first) or not all(second):
+            continue
+        compared += 1
+        if any(
+            max(u[0], v[0]) >= min(u[1], v[1])
+            for u, v in zip(first, second, strict=True)
+        ):
+            disjoint += 1
+    return {
+        "paired_xy": compared,
+        "disjoint": disjoint,
+        "overlap": compared - disjoint,
+        "unknown": len(a) - compared,
+        "same_position_verified": False,
+        "geometry_verified": False,
+    }
+
+
 def _common_names(a, b):
     # Ordinals can change across runs. Compare the literal names in memory
     # only, after resolving the target identity separately in both processes.
@@ -404,7 +551,17 @@ def _common_names(a, b):
     }
 
 
-def _scan(ev, folder, source, cut, capture, survey, with_names=False, expanded=False):
+def _scan(
+    ev,
+    folder,
+    source,
+    cut,
+    capture,
+    survey,
+    with_names=False,
+    expanded=False,
+    with_bands=False,
+):
     for name in (
         "job.scr",
         "slots.txt",
@@ -436,13 +593,10 @@ def _scan(ev, folder, source, cut, capture, survey, with_names=False, expanded=F
     ]
     require(script[: len(prefix)] == prefix and script.count("_.AUDIT") == 1)
     # Accept the exact previous script for historical comparisons only.
-    variants = [(False, False)]
-    if extra:
-        variants = [(True, True)]
-        if not expanded:
-            variants.append((True, False))
-            if not with_names:
-                variants.append((False, False))
+    # All probes live in the independent scan. The bands check requires its
+    # own script segment, but does not rely on names to establish geometry.
+    minimum = 3 if with_bands else 2 if expanded else 1 if with_names else 0
+    variants = range(minimum, 4) if extra else (0,)
     require(
         any(
             script[len(prefix) :]
@@ -452,20 +606,21 @@ def _scan(ev, folder, source, cut, capture, survey, with_names=False, expanded=F
                     crosscheck=extra,
                     controls=controls,
                     selection=extra,
-                    names=include_names,
-                    model_names=include_model,
+                    names=version >= 1,
+                    model_names=version >= 2,
+                    bands=version >= 3,
                 ),
                 "_.QUIT",
                 "_Y",
             ]
-            for include_names, include_model in variants
+            for version in variants
         )
     )
     pairs, tail = checks._pairs(folder)
     return result, report_sha, ids, pairs, tail, ticks["counts"]["selection"]["visited"]
 
 
-def _study(run, *, with_names=False, expanded=False):
+def _study(run, *, with_names=False, expanded=False, with_bands=False):
     with_names = with_names or expanded
     ev = Evidence(run)
     work, a, b = ev.work, ev.first, ev.second
@@ -501,7 +656,7 @@ def _study(run, *, with_names=False, expanded=False):
     )
     first, sha1, old_ids, old_pairs, _, _ = _scan(ev, a, source, cut, capture, survey)
     second, sha2, ids, pairs, tail, n = _scan(
-        ev, b, source, cut, capture, survey, with_names, expanded
+        ev, b, source, cut, capture, survey, with_names, expanded, with_bands
     )
     require(
         checks._eligible(location, first)
@@ -595,6 +750,9 @@ def _study(run, *, with_names=False, expanded=False):
             ev, rows, refs, lines, ids, detail, default=catalog
         )
         summary["model_name_coverage"] = _coverage(rows, catalog, all_names, len(refs))
+    membership = None
+    if with_bands:
+        membership, summary["band_predicates"] = _read_bands(ev, lines, ids, detail)
     ev.unchanged()
     return {
         "family": _header(rows[0], "$FINGERPRINTGUID"),
@@ -605,6 +763,7 @@ def _study(run, *, with_names=False, expanded=False):
         "references": refs,
         "catalog": catalog,
         "all_names": all_names,
+        "membership": membership,
         "summary": summary,
     }
 
@@ -638,12 +797,18 @@ def _compare(a, b):
 
 def main(argv):
     try:
+        with_bands = argv[:1] == ["--bands"]
         expanded = argv[:1] == ["--model-names"]
         with_names = expanded or argv[:1] == ["--names"]
-        runs = argv[1:] if with_names else argv
+        runs = argv[1:] if with_names or with_bands else argv
         require(len(runs) == 2 and runs[0] != runs[1])
-        a, b = (_study(run, with_names=with_names, expanded=expanded) for run in runs)
+        a, b = (
+            _study(run, with_names=with_names, expanded=expanded, with_bands=with_bands)
+            for run in runs
+        )
         result = _compare(a, b)
+        if with_bands:
+            result["band_comparison"] = _compare_bands(a["membership"], b["membership"])
         if with_names:
             result["name_controls"] = _common_names(a["catalog"], b["catalog"])
         if expanded:

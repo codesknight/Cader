@@ -313,6 +313,13 @@ export class InteractiveSession {
             if (next) {
               if (next.device_evidence_unverified)
                 lines.push('设备线索未通过原始 DXF 核验，已从本次诊断中排除。');
+              if (next.group_terminal_unverified)
+                lines.push('图组端子证据未通过核验，请检查原始 DXF 的图组成员和扩展数据。');
+              if (next.grouped_terminal_ends)
+                lines.push(next.terminal_device_groups+' 个图组中有 '+next.grouped_terminal_ends+
+                  ' 处设备编号、端号与线段端点可相互核对。图组不能证明线号、导通或线芯归属。');
+              if (next.adjacent_group_ends)
+                lines.push('其中 '+next.adjacent_group_ends+' 处端点与端子点的一个坐标相差一个浮点数间隔，请对照原图复核。');
               if (next.device_wire_links) {
                 lines.push('图内有 '+next.device_wire_links+' 条设备端子记录经线段指向线号标注。');
                 if (next.device_wire_contacts) lines.push('其中 '+next.device_wire_contacts+

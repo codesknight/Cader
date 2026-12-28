@@ -105,6 +105,86 @@ test('a repeated label need not identify a shared pointer, and unique labels req
   assert.deepEqual(checkTerminalFollowup(evidence,unique),unique);
 });
 
+function groupSample() {
+  const flags={write_authorized:false,device_identity_verified:false,electrical_verified:false};
+  const first={...flags,scope:'group_xdata_terminal',wire_number_verified:false,
+    group:'F1',device_text:'F2',point:'F3',terminal_text:'F4',stroke:'F5',line:'F6',side:'start'};
+  const second={...first,group:'f1',device_text:'f2',stroke:'f5',point:'E3',terminal_text:'E4',
+    line:'E6',side:'end'};
+  const third={...first,group:'CC1',device_text:'D2',stroke:'D5',point:'D3',terminal_text:'D4',line:'D6'};
+  const evidence={multi_stem_paths:[],rows:[],unresolved:[{reason:'group_terminal_review',count:3}],
+    grouped_terminal_ends:[first,second,third]};
+  const next={...flags,status:'needs_evidence',review_only:true,markers:0,paths:0,stopped_paths:0,
+    paths_with_device_clues:0,incomplete_device_scans:0,lateral_pairs:0,lateral_lines:0,pairs_for_review:0,
+    grouped_terminal_ends:3,terminal_device_groups:2,tasks:['check_device_register','check_group_terminals',
+      'verify_endpoints_and_cores','repeat_diagnosis']};
+  return {evidence,next};
+}
+
+test('group observations count distinct owners and line ends without exposing their labels',()=>{
+  const {evidence,next}=groupSample();
+  assert.deepEqual(checkTerminalFollowup(evidence,next),next);
+  evidence.grouped_terminal_ends[1]!.stroke='E5';
+  assert.deepEqual(checkTerminalFollowup(evidence,next),next);
+  for(const change of [{terminal_device_groups:3},{grouped_terminal_ends:4},{tasks:next.tasks.slice(1)},
+    {tasks:next.tasks.toReversed()},{wire_number_verified:true},{group_terminal_unverified:true}])
+    assert.throws(()=>checkTerminalFollowup(evidence,{...next,...change}));
+  for(const change of [{unresolved:[]},{unresolved:evidence.unresolved.concat(evidence.unresolved)},
+    {unresolved:[{reason:'group_terminal_review',count:2}]},
+    {unresolved:[{reason:'group_terminal_review',count:3,identifier:'hidden'}]},
+    {grouped_terminal_ends:[]},{grouped_terminal_ends:undefined}])
+    assert.throws(()=>checkTerminalFollowup({...evidence,...change},next));
+});
+
+test('group subjects, endpoints and labels cannot be reused in other roles or across owners',()=>{
+  const {evidence,next}=groupSample();
+  for(const change of [{point:'e3'},{terminal_text:'E4'},{line:'E6'},{line:'F5'},{stroke:'D5'},
+    {group:'CC1'},{device_text:'d2'},{terminal_text:'F2'},{stroke:'e3'},{device_text:'F4'},
+    {point:'f1'},{side:'interior'},{scope:'attribute_wire_pointer'},{line:'0F6'},{group:'0'},
+    {wire_number_verified:true},{device_identity_verified:true},{electrical_verified:true},
+    {write_authorized:true},{label:'private'},{edit:{}}]){
+    const altered=structuredClone(evidence);
+    Object.assign(altered.grouped_terminal_ends[0]!,change);
+    assert.throws(()=>checkTerminalFollowup(altered,next));
+  }
+  const rows=[{contacts:[{circles:['0f3'],stems:[[]]}]}];
+  assert.throws(()=>checkTerminalFollowup({...evidence,rows},next));
+  rows[0]!.contacts[0]!.circles=['09'];
+  Object.assign(rows[0]!.contacts[0]!,{stems:[['0e4']]});
+  assert.throws(()=>checkTerminalFollowup({...evidence,rows},next));
+});
+
+test('group and wire-pointer observations keep their own denominators and checks',()=>{
+  const {evidence,next}=groupSample();
+  const wired=contactSample();
+  const joint={...wired.evidence,...evidence,unresolved:[...wired.evidence.unresolved,...evidence.unresolved]};
+  const summary={...wired.next,...next,tasks:[...next.tasks.slice(0,2),...wired.next.tasks.slice(1)]};
+  assert.deepEqual(checkTerminalFollowup(joint,summary),summary);
+  for(const change of [{point:'A1'},{terminal_text:'A2'},{group:'c1'},{line:'A3'},
+    {stroke:'b2'},{point:'b1'},{stroke:'d1'}]){
+    const invalid=structuredClone(joint);
+    Object.assign(invalid.grouped_terminal_ends[0]!,change);
+    assert.throws(()=>checkTerminalFollowup(invalid,summary));
+  }
+});
+
+test('damaged group evidence requires a single source check and can never be a positive observation',()=>{
+  const {evidence,next}=groupSample();
+  const failure={reason:'group_terminal_unverified'};
+  const empty={multi_stem_paths:[],rows:[],unresolved:[failure]};
+  const {grouped_terminal_ends,terminal_device_groups,...common}=next;
+  const expected={...common,group_terminal_unverified:true,
+    tasks:['check_device_source','verify_endpoints_and_cores','repeat_diagnosis']};
+  assert.deepEqual(checkTerminalFollowup(empty,expected),expected);
+  assert.throws(()=>checkTerminalFollowup(empty,undefined));
+  for (const unresolved of [[failure,failure],[{...failure,count:1}],[failure,...evidence.unresolved]])
+    assert.throws(()=>checkTerminalFollowup({...empty,unresolved},expected));
+  assert.throws(()=>checkTerminalFollowup({...evidence,unresolved:[failure]},expected));
+  const both={...expected,device_evidence_unverified:true};
+  const trouble={...empty,unresolved:[failure,{reason:'device_evidence_unverified'}]};
+  assert.deepEqual(checkTerminalFollowup(trouble,both),both);
+});
+
 function contactSample() {
   const {evidence,summary}=wireSample();
   const base={scope:'same_pointer_line_geometry',other:'D1',wire_insert:'C1',
@@ -434,4 +514,55 @@ test('pair support requires compatible pairs on the same row',()=>{
   assert.deepEqual(checkTerminalFollowup(evidence,unpaired),unpaired);
   evidence.multi_stem_paths[0]!.paths[1]!.stop='contact_review';
   assert.throws(()=>checkTerminalFollowup(evidence,unpaired));
+});
+
+test('group planning verifies the evidence even if an altered plan is correctly hashed',async()=>{
+  const {checkTerminalPlan}=await import(pathToFileURL(resolve('packages/profile/dist/engineering.js')).href);
+  const parent=resolve('.cader/tests');
+  await mkdir(parent,{recursive:true});
+  const dir=await mkdtemp(join(parent,'group-terminal-'));
+  const source='a'.repeat(64),dxf='b'.repeat(64),file='terminal-plan.json';
+  const review={sha256:'c'.repeat(64),status:'no_proposal',unresolved:1,candidates:0};
+  const summary={source_sha256:source,write_authorized:false,engineering_verified:false,status:'needs_evidence'};
+  const {evidence,next}=groupSample();
+  const blocked={group_terminal_review:1};
+  async function inspect(actual:object,blockers:object,followup?:{tasks:string[]}) {
+    const raw=JSON.stringify({...summary,schema:'cader.terminal-plan.v1',dxf_sha256:dxf,
+      review_sha256:review.sha256,signoff_verified:false,blockers:{no_proposal:1,...blockers},
+      tasks:followup?.tasks??next.tasks});
+    await writeFile(join(dir,file),raw);
+    return checkTerminalPlan(dir,{...summary,file,sha256:createHash('sha256').update(raw).digest('hex')},
+      source,dxf,{...review,unresolved:Object.keys(blockers).length},actual,followup);
+  }
+  try {
+    await inspect(evidence,blocked,next);
+    await assert.rejects(inspect(evidence,blocked));
+    for (const issue of [{},{group_terminal_review:3},{group_terminal_unverified:1},
+      {...blocked,group_terminal_unverified:1}])
+      await assert.rejects(inspect(evidence,issue,next));
+    const failure={group_terminal_unverified:1};
+    const bad={rows:[],multi_stem_paths:[],unresolved:[{reason:'group_terminal_unverified'}]};
+    const {grouped_terminal_ends,terminal_device_groups,...rest}=next;
+    const pending={...rest,group_terminal_unverified:true,
+      tasks:['check_device_source','verify_endpoints_and_cores','repeat_diagnosis']};
+    await inspect(bad,failure,pending);
+    await assert.rejects(inspect(bad,blocked,pending));
+    await assert.rejects(inspect(bad,{}));
+    const old=wireSample();
+    const joint={...evidence,...old.evidence,unresolved:[...old.evidence.unresolved,...evidence.unresolved]};
+    const tasks=[...next.tasks.slice(0,2),...old.summary.tasks.slice(1)];
+    const combined={...old.summary,...next,tasks};
+    await inspect(joint,{...blocked,device_wire_review:1},combined);
+    await assert.rejects(inspect(joint,blocked,combined));
+    Object.assign(evidence.grouped_terminal_ends[1]!,{adjacent_coordinate:true});
+    const marked={...next,adjacent_group_ends:1};
+    await inspect(evidence,blocked,marked);
+    await assert.rejects(inspect(evidence,blocked,next));
+    for (const count of [0,2,3,true,'1']) {
+      const wrong={...marked,adjacent_group_ends:count};
+      await assert.rejects(inspect(evidence,blocked,wrong));
+    }
+    Object.assign(evidence.grouped_terminal_ends[1]!,{adjacent_coordinate:false});
+    await assert.rejects(inspect(evidence,blocked,next));
+  } finally { await rm(dir,{recursive:true,force:true}); }
 });

@@ -554,3 +554,127 @@ def test_full_layer_study_rejects_drift_before_counting(tmp_path, field):
     path.write_text(json.dumps(data, indent=2))
     with pytest.raises(ValueError):
         study._read_names(*inputs, default=base)
+
+
+def _bound_bands(folder):
+    import test_native_reference_bands as sample
+
+    ev = object.__new__(study.Evidence)
+    ev.second, ev.files = folder, {}
+    for file in ("verification.json", "selection.json", "job.scr"):
+        (folder / file).write_text("test")
+    (folder / "matches.txt").write_text("source.dwg\n0:1\n1:0\nEND\n")
+    raw = sample.transcript()
+    for path, lines in [
+        ("selection.txt", sample.FLAGS),
+        ("observations.txt", sample.POINTS),
+        ("bands.txt", raw),
+    ]:
+        (folder / path).write_text("\n".join(lines) + "\n")
+    info = dict(
+        source_sha256="c" * 64,
+        script_sha256=checked_digest(folder / "job.scr"),
+        raw_sha256=checked_digest(folder / "selection.txt"),
+        target_count=2,
+        result=dict(
+            status="confirmed", target_matches=dict(insert=2, intersection=2, default_layer=2)
+        ),
+        verification_sha256=checked_digest(folder / "verification.json"),
+    )
+    study.bands.observe(
+        folder,
+        (
+            (info, checked_digest(folder / "selection.json")),
+            {"observations.txt": checked_digest(folder / "observations.txt")},
+        ),
+    )
+    return ev, sample.FLAGS, ["BB", "AA"], info
+
+
+def test_bands_recover_ordered_intervals_without_publishing_points_or_tokens(tmp_path):
+    pairs, report = study._read_bands(*_bound_bands(tmp_path))
+    assert report["xy_known"] == 2 and report["controls"] == 8
+    assert pairs == {
+        "AA": ((float("-inf"), 0.5 - 1e-5), (2.5 + 1e-5, float("inf"))),
+        "BB": ((1.5 + 1e-5, 2.5 - 1e-5), (0.5 + 1e-5, 1.5 - 1e-5)),
+    }
+    other = {"AA": ((-2, 1), (3, 6)), "BB": ((2.5, 3), (0, 1))}
+    assert study._compare_bands(pairs, other) == dict(
+        paired_xy=2,
+        disjoint=1,
+        overlap=1,
+        unknown=0,
+        same_position_verified=False,
+        geometry_verified=False,
+    )
+    del other["AA"]
+    with pytest.raises(ValueError):
+        study._compare_bands(pairs, other)
+
+
+@pytest.mark.parametrize("bits", ["001010", "111010", "100110", "011001", "010100"])
+def test_both_neither_or_unordered_predicates_are_unknown_not_disjoint(bits):
+    import test_native_reference_bands as sample
+
+    def read(x):
+        return study._bands(
+            sample.FLAGS, sample.POINTS, sample.transcript(x=x), {"0": "AA", "1": "BB"}
+        )
+
+    observed = read(bits)
+    assert observed["AA"][0] is None and observed["AA"][1] is not None
+    result = study._compare_bands(read("101010"), observed)
+    assert (result["overlap"], result["disjoint"], result["unknown"]) == (1, 0, 1)
+
+
+@pytest.mark.parametrize(
+    "change", ["header", "skip", "reverse", "duplicate", "target", "point", "role", "extra"]
+)
+def test_second_band_reader_checks_raw_counts_and_control_order(change):
+    import test_native_reference_bands as sample
+
+    raw = sample.transcript(
+        reverse_controls=change == "reverse", skipped="NIL" if change == "skip" else None
+    )
+    points = list(sample.POINTS)
+    tokens = {"0": "AA", "1": "BB"}
+    if change == "header":
+        raw[1] = "F:X1:1:9"
+    if change == "duplicate":
+        raw[8] = raw[7]
+    if change == "target":
+        tokens["1"] = "AA"
+    if change == "point":
+        points[-2] = points[-3]
+    if change == "role":
+        raw[9] = raw[9].replace(":T:", ":C:")
+    if change == "extra":
+        raw.insert(-3, raw[-4])
+    with pytest.raises(ValueError):
+        study._bands(sample.FLAGS, points, raw, tokens)
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "observations_sha256",
+        "scope",
+        "script_sha256",
+        "selection_sha256",
+        "target_count",
+        "write_authorized",
+        "geometry_verified",
+        "result",
+        "unexpected",
+    ],
+)
+def test_band_study_requires_exact_local_receipt(tmp_path, field):
+    inputs = _bound_bands(tmp_path)
+    path = tmp_path / "bands.json"
+    data = json.loads(path.read_bytes())
+    data[field] = {"write_authorized": 0, "geometry_verified": True, "target_count": 2.0}.get(
+        field, "wrong"
+    )
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError):
+        study._read_bands(*inputs)

@@ -12,6 +12,7 @@ from . import (
     native_entity_identity,
     native_entity_slots,
     native_model_names,
+    native_reference_bands,
     native_reference_names,
     native_reference_properties,
     native_reference_selection,
@@ -157,7 +158,13 @@ def verify(source, work, console, entity_break, first, survey):
         *native_entity_identity.prepare(check, capture),
         *native_entity_slots.commands(check, identity=True),
         *native_entity_identity.commands(
-            check, crosscheck=True, controls=controls, selection=True, names=True, model_names=True
+            check,
+            crosscheck=True,
+            controls=controls,
+            selection=True,
+            names=True,
+            model_names=True,
+            bands=True,
         ),
     ]
     _require(all(len(line) < 255 and line.isascii() for line in script))
@@ -239,7 +246,7 @@ def verify(source, work, console, entity_break, first, survey):
     # a prerequisite for the already completed two-pass identity verification.
     native_reference_properties.observe(check, verified, report["evidence"]["job.scr"], controls)
     if controls and len(handles) <= native_reference_selection.TARGET_LIMIT:
-        native_reference_selection.observe(
+        selected = native_reference_selection.observe(
             check, verified, report["evidence"], pairs, slots["counts"]["selection"]["visited"]
         )
         default_names = native_reference_names.observe(
@@ -247,3 +254,5 @@ def verify(source, work, console, entity_break, first, survey):
         )
         if default_names:
             native_model_names.observe(check, default_names)
+        if selected:
+            native_reference_bands.observe(check, selected)

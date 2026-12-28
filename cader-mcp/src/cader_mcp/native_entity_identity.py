@@ -9,6 +9,7 @@ import re
 from . import (
     native_block_graph,
     native_model_names,
+    native_reference_bands,
     native_reference_names,
     native_reference_properties,
     native_reference_selection,
@@ -38,7 +39,14 @@ def setup_commands():
 
 
 def commands(
-    probe, *, crosscheck=False, controls=None, selection=False, names=False, model_names=False
+    probe,
+    *,
+    crosscheck=False,
+    controls=None,
+    selection=False,
+    names=False,
+    model_names=False,
+    bands=False,
 ):
     properties = (
         native_reference_properties.commands(probe, controls) if crosscheck and controls else []
@@ -63,6 +71,11 @@ def commands(
         *(
             native_model_names.commands(probe)
             if model_names and names and selection and properties
+            else []
+        ),
+        *(
+            native_reference_bands.commands(probe)
+            if bands and model_names and names and selection and properties
             else []
         ),
         # Close the identity evidence before running AUDIT. Never depend on
