@@ -231,3 +231,31 @@ def test_portrait_is_explicit_and_requires_matching_receipt(api, tmp_path):
     r["plot"]["paper_mm"] = [420, 297]
     with pytest.raises(ValueError):
         mod._proof_files(tmp_path, r, portrait=True)
+
+
+def test_double_loss_needs_independent_facing_rims_and_matching_far_tips(api):
+    blind, _ = api
+    doc = ezdxf.new()
+    for y in (0, 50):
+        lower = bank(doc, y, pitch=3)
+        for i, line in enumerate(lower):
+            line.dxf.start = (3 * i, y - 1)
+            line.dxf.end = (3 * i, y - 8)
+        upper = bank(doc, y + 6, pitch=3)
+        for i, line in enumerate(upper):
+            if i >= 3:
+                doc.modelspace().delete_entity(line)
+            else:
+                line.dxf.start = (3 * i, y + 9)
+        if y == 0:
+            assert not blind.diagnose(doc)["edits"]
+    outcome = blind.diagnose(doc)
+    assert len(outcome["edits"]) == 6
+    assert all(t["reflected"] for t in outcome["proposals"])
+    assert {e["endpoint"]["start"][1] for e in outcome["edits"]} == {7, 57}
+    upper[0].dxf.end = (0, 64.1)
+    assert not blind.diagnose(doc)["edits"]
+    upper[0].dxf.end = (0, 64)
+    for i, line in enumerate(lower):
+        line.dxf.start = (3 * i, 50)
+    assert not blind.diagnose(doc)["edits"]

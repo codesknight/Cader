@@ -84,10 +84,11 @@ def _commands(doc, ops):
     return len(result), "\n".join(lines) + "\n"
 
 
-def _script(work, count):
+def _script(work, count, *, legacy_endpoints=False):
     # All handles, numeric payloads and strings are data. No input value
     # becomes executable AutoLISP. Only an already staged source can be saved.
     path = (work / "source.dwg").as_posix().replace("/", "\\\\")
+    version = "_2000" if legacy_endpoints else "_2018"
     return [
         '(setq ok (= (strcase (strcat (getvar "DWGPREFIX") (getvar "DWGNAME"))) '
         f'(strcase "{path}")))',
@@ -118,7 +119,7 @@ def _script(work, count):
         "(entmod v) (entupd e)))",
         f"(repeat {count} (if ok (setq ok (edit326))))",
         "(setq ok (and ok (not (read-line f)))) (close f)",
-        f'(if ok (command "_.SAVEAS" "_2018" "{(work / "result.dwg").as_posix()}"))',
+        f'(if ok (command "_.SAVEAS" "{version}" "{(work / "result.dwg").as_posix()}"))',
         f'(setq log326 (open "{(work / "created.txt").as_posix()}" "w"))',
         '(if ok (write-line (getvar "DWGNAME") log326)) (close log326)',
     ]
@@ -221,6 +222,12 @@ def save_revision(original, material, expected, audit, plan):
     doc = dwg._database(expected)
     ops = plan["edits"]
     count, data = _commands(doc, ops)
+    with staged.open("rb") as stream:
+        # Upgrading old text styles during endpoint-only SAVEAS can move
+        # unrelated glyphs on paper even when DXF coordinates are unchanged.
+        legacy_endpoints = (
+            bool(ops) and stream.read(6) == b"AC1015" and all("endpoint" in op for op in ops)
+        )
     _, handles = native_revision.targets_for(old, ops)
     synthetic = _implicit_layer(material)
     before, untouched = _seal(old, handles, synthetic)
@@ -250,8 +257,12 @@ def save_revision(original, material, expected, audit, plan):
     if target.exists() or target.is_symlink():
         raise FileExistsError("native destination exists")
     dwg._unchanged(source, staged, sha)
-    dwg._command(console, work, staged, _script(work, count))
+    dwg._command(console, work, staged, _script(work, count, legacy_endpoints=legacy_endpoints))
     dwg._check(target, ".dwg")
+    if legacy_endpoints:
+        with target.open("rb") as stream:
+            if stream.read(6) != b"AC1015":
+                raise ValueError("legacy endpoint edit changed DWG version")
     if (work / "created.txt").read_text().strip().lower() != target.name:
         raise ValueError("native edit unconfirmed")
     saved = dwg.digest(target)

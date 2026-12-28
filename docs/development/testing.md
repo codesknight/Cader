@@ -2244,3 +2244,14 @@ Node 24.9.0、pnpm 11.28.5、Python 3.11.15。相对证据根为本机 `.cader/r
 - `node .cader/runs/p362-20261228/test.mjs` 在隔离 Chrome 验证 18 行数据、预览切换和 13 个本地文件链接，全部通过。
 
 - `node docs/development/atlas/build.mjs --verify` 核对 66 阶段、438 项指标，缺失 0，无告警。远端 CI 未执行。
+
+### P3.63 · 2026-12-28 · [#32](https://github.com/codesknight/Cader/issues/32) · Milestone 3
+
+私有根目录为 `.cader/runs/p363-20261228/`，下称 R。所有现场文件与日志只保存在本机。控制试验使用前批固定源文件和私有计划，不能用公开夹具替代。
+
+- `uv run --project cader-mcp ruff check cader-mcp` 初次 I001，按项目配置修正导入后通过，见 R/qa/lint2.log。`uv run --project cader-mcp ruff format --check cader-mcp` 462 份通过。对 benchmark/terminal*.py 和 benchmark/cable_schedule.py 执行 `uv run --project cader-mcp ruff check --config cader-mcp/pyproject.toml` 和 `uv run --project cader-mcp ruff format --check`，37 份通过。
+- 双排夹具首次定向测试 45 过、1 失败，修改相邻编号窗口重叠的夹具后，`uv run --project cader-mcp pytest -q cader-mcp/tests` 全量 3,696 过。`pnpm typecheck`、`pnpm test` 2,430 过。`uv run --project cader-mcp cader-mcp smoke` 离线协议通过，仍有 lifespan 字段定义告警。`pnpm smoke` 通过 DSH 组件夹具。未运行完整 app profile、远端 CI 或真实模型。
+- 私有脚本使用 cader-mcp 虚拟环境。R/details.py 仅读两份固定原生读回和 16 份历史图，新图分别提取 5 行与 1 排 6 孔，旧图新增命中 0。R/replay.py 对三张已知图运行初始 96、保留 192、后续 240、追加 144 组，分别恢复 432、864、1,080、648 个端点，误提案 0。追加批复用种子 942862。无注入对照 16/16 无提案。R/legacy.py 核对两组四文件摘要、16 个未答问题、98 个待核端子及 4 组双分支。
+- 真实 AutoCAD 使用 `pnpm live-smoke --engineering <隔离副本.dwg> --authorize-write --edits <绑定计划.json>`。R/run63.ps1 与 R/mirror.ps1 各注入、冻结诊断、比对逆操作、修复、重开。两排试验首次严格摘要对账失败，另跑只读 R/diff6.py 及 R/mirror.py audit。最大漂移 3.64×10⁻¹²，两个试验各 2,509 个非目标实体核对一致。用 `pnpm live-smoke --engineering <副本.dwg> --authorize-write --proof-window <窗口> --proof-monochrome` 获取两张新图局部和两轮修复前后共 6 份 PDF。R/verifyprint.py 比较原案例的新旧基准、恢复图的字符位置，独立 `pdftoppm -gray -r 144 -singlefile` 对照零差异。
+- R/runjoint.py 在两份真实模型的副本注入一对跨页互换与一条新增短接线，2/2 联合复原并重开 DXF，额外新增负例 2/2 拒绝。R/page63.ps1 注入跨页文字后，修正回执路径并核对逆操作，R/pagerestore.ps1 仅执行剩余恢复。原生副本分别复核 176、336 条引用，差异 0。未在原生图中新增或删除短接线。
+- `node .cader/runs/p363-20261228/test.mjs` 核对 98 行、筛选交集、图样切换与 24 个链接通过。`node docs/development/atlas/build.mjs --verify` 核对 67 阶段、444 项指标，无缺失和告警。

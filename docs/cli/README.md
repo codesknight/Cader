@@ -89,6 +89,10 @@ Open `small-text.json` in the returned `runDirectory`. It includes hashes of the
 
 In the optional `--network` JSON below, set `"reference_attribute":"REFDES"` to identify ports by designator, for example `"R1:p"`. Each checked INSERT needs exactly one attribute with that tag (case insensitive) and a unique nonempty value matching the reference exactly. Ambiguous values and fields block verification. Omit this option to use insertion handles.
 
+## P3.63 (2026-12-28) · Recheck legacy DWG plots
+
+For an AC1015 source and a nonempty `--edits` plan containing only endpoint changes, the native writer saves the working copy in DWG 2000 format. A changed output version fails verification. Other plans keep the existing DWG 2018 save path. For example, run `pnpm live-smoke --engineering <copy.dwg> --authorize-write --edits <plan.json>`, then run `pnpm live-smoke --engineering <reopened.dwg> --authorize-write --proof-window X1,Y1,X2,Y2 --proof-monochrome` separately on the source and the saved copy with identical bounds. Check the plotted changes against the intended edits. Version preservation alone cannot verify the plot or electrical connectivity.
+
 ## P3.60 (2026-12-28) · Preserve source block flags
 
 When exporting a copy for `live-smoke --engineering`, Cader preserves the source BLOCK attribute-definition flag if the DXF writer clears that bit alone. Readback still checks the full fingerprint. A mismatch stops the export. The experimental bank and lead analysis runs separately in [benchmark](../../benchmark/README.md) and grants no write access.

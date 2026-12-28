@@ -124,3 +124,153 @@ def simulate(doc, *, declared, expected, sheet_map, before_append):
         engineering_verified=False,
         write_authorized=False,
     )
+
+
+def _project_bridge(report, doc, owners, handle):
+    """Require one direct rim-to-rim chord between separate observed groups."""
+    from math import dist
+
+    from terminal_observation import links
+
+    entity = doc.entitydb[handle]
+    if not editable_line(doc, handle) or not visible(doc, entity):
+        raise ValueError("protected bridge")
+    _, lines, circles = primitives(doc)
+    extra = [line for line in lines if line[4] == handle]
+    if len(extra) != 1:
+        raise ValueError("missing planar bridge")
+    x, y, u, v, _, _ = extra[0]
+    dx, dy = u - x, v - y
+    length = dist((x, y), (u, v))
+    marks = {
+        p["marker"]["handle"]: (p["strip"], p["terminal"])
+        for p in report["ports"]
+        if "marker" in p and not set(p["issues"]) - {"unlabelled"}
+    }
+    endpoints = [[], []]
+    for a, b, r, h in circles:
+        f = ((a - x) * dx + (b - y) * dy) / length**2
+        gap = dist((a, b), (x + min(1, max(0, f)) * dx, y + min(1, max(0, f)) * dy)) - r
+        if gap > 1e-8:
+            continue
+        if h not in marks or abs(gap) > 1e-8 or 0 <= f <= 1 or length <= 4 * r:
+            raise ValueError("obstructed or ambiguous bridge")
+        endpoints[int(f > 1)].append(h)
+    if any(len(h) != 1 for h in endpoints):
+        raise ValueError("missing unique bridge tips")
+    a, b = (h[0] for h in endpoints)
+    if (
+        not owners.get(a)
+        or owners[a] != owners.get(b)
+        or owners[a] != owners.get(handle)
+    ):
+        raise ValueError("outside common frame")
+    prior = links(report["ports"], [e for e in lines if e[4] != handle])
+    # Include uncertain existing links conservatively when excluding redundant paths.
+    groups = components(
+        [t["pair"] for t in prior]
+        + [(tuple(e["local"]), ("pin", *e["remote"])) for e in report["edges"]]
+    )
+    if marks[a] == marks[b] or any({marks[a], marks[b]} <= set(g) for g in groups):
+        raise ValueError("pre-existing path")
+    return [marks[a], marks[b]]
+
+
+def _project_swap(before, after, layout, doc):
+    from terminal_frame import sheet_references
+
+    old, new = [sheet_references(layout, t) for t in (before, after)]
+    if old["unresolved"] or new["unresolved"]:
+        raise ValueError("unresolved page references")
+
+    def index(report):
+        return {tuple(t["local"]): t for t in report["paths"]}
+
+    a, b = index(old), index(new)
+    if (
+        a.keys() != b.keys()
+        or len(a) != len(old["paths"])
+        or len(b) != len(new["paths"])
+    ):
+        raise ValueError("changed terminal inventory")
+    changed = [k for k in a if a[k]["remote"] != b[k]["remote"]]
+    if (
+        len(changed) != 2
+        or len({a[k]["target_sheet"] for k in changed}) != 2
+        or any(
+            a[k]["remote"] != b[j]["remote"]
+            for k, j in zip(changed, reversed(changed), strict=True)
+        )
+    ):
+        raise ValueError("expected one cross-page swap")
+    edits = []
+    for p in before["ports"]:
+        key = (p["strip"], p["terminal"])
+        if key not in changed:
+            continue
+        for h in p["reference_handles"]:
+            t = doc.entitydb[h]
+            if (
+                t.dxftype() != "TEXT"
+                or not visible(doc, t)
+                or doc.layers.get(t.dxf.layer).is_locked()
+                or t.xdata
+                or t.has_extension_dict
+                or t.has_reactors()
+                or t.dxf.thickness
+                or t.dxf.text != "-".join(b[key]["remote"])
+            ):
+                raise ValueError("protected or stale reference")
+            edits.append(dict(handle=h, expected=t.dxf.text, text=p["reference"]))
+    if not 2 <= len(edits) <= 7:
+        raise ValueError("outside joint scope")
+    return edits
+
+
+def simulate_project(reference, damaged, *, sheets):
+    """Compare two trusted, stable-handle working models. Memory only.
+
+    A project snapshot is required. Absolute sheet identity comes from the
+    original frame inserts. This cannot authorize erasure in a DWG.
+    """
+    from terminal_copy import entity_tags
+    from terminal_frame import inspect_model_sheets
+    from terminal_strip import reconstruct
+
+    def scope(doc):
+        tags = {e.dxf.handle: entity_tags(doc, e) for e in doc.modelspace()}
+        if len(tags) != len(doc.modelspace()):
+            raise ValueError("non-unique handles")
+        return tags
+
+    baseline = scope(reference)
+    current = scope(damaged)
+    extras = current.keys() - baseline.keys()
+    if len(extras) != 1 or baseline.keys() - current.keys():
+        raise ValueError("expected one addition")
+    handle = extras.pop()
+    before, after = reconstruct(reference), reconstruct(damaged)
+    layout = inspect_model_sheets(damaged, sheets)
+    if len(layout["frames"]) != sheets:
+        raise ValueError("incomplete frames")
+    edits = _project_swap(before, after, layout, damaged)
+    if {h for h in baseline if baseline[h] != current[h]} != {
+        e["handle"] for e in edits
+    }:
+        raise ValueError("unexpected model change")
+    bridge = _project_bridge(before, damaged, layout["owners"], handle)
+    out = deepcopy(damaged)
+    out.modelspace().delete_entity(out.entitydb[handle])
+    for e in edits:
+        out.entitydb[e["handle"]].dxf.text = e["text"]
+    if scope(out) != baseline or reconstruct(out) != before:
+        raise ValueError("model recheck failed")
+    return out, dict(
+        removed=handle,
+        bridge=bridge,
+        links=edits,
+        verified_references=len(before["edges"]),
+        signoff_verified=False,
+        engineering_verified=False,
+        write_authorized=False,
+    )

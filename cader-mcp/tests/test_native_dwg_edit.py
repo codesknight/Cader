@@ -56,12 +56,18 @@ def fake(monkeypatch, snapshot, corrupt=None):
             assert "_.SAVEAS" in str(script)
             assert "entmod" in str(script) and "DWGPREFIX" in str(script)
             assert "Q7" not in str(script)
-            assert "Q7" in (work / "edits.dat").read_text(encoding="utf8")
+            if corrupt in {"upgrade", "preserve"}:
+                assert '"_2000"' in str(script)
+            else:
+                assert '"_2018"' in str(script)
+                assert "Q7" in (work / "edits.dat").read_text(encoding="utf8")
             if corrupt == "source":
                 staged.write_bytes(b"other")
             if corrupt == "unknown":
                 raise TimeoutError("unconfirmed")
             (work / "result.dwg").write_bytes(staged.read_bytes() + b"revision")
+            if corrupt == "upgrade":
+                (work / "result.dwg").write_bytes(b"AC1032" + staged.read_bytes()[6:])
             (work / "created.txt").write_text("wrong.dwg" if corrupt == "target" else "result.dwg")
             return
         assert "_.DXFOUT" in script
@@ -272,3 +278,21 @@ def test_no_chunked_mtext_or_control_characters_in_data(project):
     for old in ["\nOTHER", "测" * 84]:
         with pytest.raises(ValueError, match="native text"):
             direct._commands(doc, [dict(handle=e.dxf.handle, expected=old, text=e.dxf.text)])
+
+
+@pytest.mark.parametrize("mode", ["preserve", "upgrade", "mixed"])
+def test_legacy_version_only_for_endpoint_plans(project, monkeypatch, mode):
+    root, original, dxf, patch = project
+    original.write_bytes(b"AC1015" + original.read_bytes()[6:])
+    data = json.loads(patch.read_text())
+    data["sha256"] = bridge.digest(original)
+    if mode != "mixed":
+        data["edits"] = data["edits"][1:3]
+    patch.write_text(json.dumps(data))
+    fake(monkeypatch, dxf, mode)
+    if mode == "upgrade":
+        with pytest.raises(ValueError, match="changed DWG version"):
+            build(root / mode, original, patch)
+    else:
+        build(root / mode, original, patch)
+    assert bridge.digest(original) == data["sha256"]

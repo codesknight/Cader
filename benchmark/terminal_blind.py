@@ -189,6 +189,89 @@ def _parallel(rows, idx, side, markers, lines, shared):
     return None
 
 
+def _reflections(rows, markers, lines, shared, occupied):
+    """Two independent copies of the same facing banks, both missing one side.
+
+    Use only observed outward rim contacts. Require the same empty-side
+    far tips in both copies and two equal reaches across each facing pair.
+    Never use a projected tip to establish a second projection.
+    """
+    observations = {}
+    for i, bank in enumerate(rows):
+        row = bank["contacts"]
+        if i in shared or bank["kind"] != "single" or any(p["stems"][0] for p in row):
+            continue
+        points = [markers[p["circles"][0]] for p in row]
+        _, y, r, _ = points[0]
+        eps = r * 1e-7
+        if any(abs(b - y) > eps or abs(rad - r) > eps for _, b, rad, _ in points):
+            continue
+        facing = []
+        for j, other in enumerate(rows):
+            donor = other["contacts"]
+            if j == i or other["kind"] != "single" or len(donor) != len(row):
+                continue
+            base = markers[donor[0]["circles"][0]][1]
+            delta = y - base
+            if 2 * r < abs(delta) < 10 * r and all(
+                dist((x, base, r), markers[p["circles"][0]][:3]) <= eps
+                for (x, _, _, _), p in zip(points, donor, strict=True)
+            ):
+                facing.append((j, base, delta))
+        if len(facing) != 1:
+            continue
+        j, base, delta = facing[0]
+        donor = rows[j]["contacts"]
+        profile = _profile(donor, 0, markers, lines)
+        if j in shared or not profile or len(profile[3]) < 2:
+            continue
+        tip, reach, layer, peers = profile
+        rim = r if delta > 0 else -r
+        if abs(tip - base + rim) > eps or reach * delta >= 0:
+            continue
+        projected = (y + rim, -reach, layer, peers)
+        a = _anchors(row, 0, markers, lines, projected)
+        b = _anchors(donor, 0, markers, lines, profile)
+        matched = {
+            k
+            for k in a.keys() & b.keys()
+            if b[k][1] in peers and abs(a[k][0] + b[k][0]) <= eps
+        }
+        handles = {h for _, h in a.values()}
+        if (
+            len(matched) < 2
+            or len(a) < 3
+            or len(handles) != len(a)
+            or handles & occupied
+        ):
+            continue
+        observations[i] = (j, delta, projected, a, _aligned(row, 0, markers))
+    matches = defaultdict(list)
+    for i, (j, delta, profile, a, shape) in observations.items():
+        eps = shape[0][2] * 1e-7
+        for k, (other, gap, peer, b, form) in observations.items():
+            if (
+                i == k
+                or j == other
+                or abs(delta - gap) > eps
+                or profile[2] != peer[2]
+                or len(shape) != len(form)
+                or a.keys() != b.keys()
+                or any(dist(u, v) > eps for u, v in zip(shape, form, strict=True))
+                or any(abs(a[t][0] - b[t][0]) > eps for t in a)
+            ):
+                continue
+            handles = {h for _, h in (*a.values(), *b.values())}
+            if len(handles) == 2 * len(a) and not set(profile[3]).intersection(peer[3]):
+                matches[i].append((k, sorted(handles)))
+    for i, choices in matches.items():
+        if len(choices) == 1:
+            k, handles = choices[0]
+            if len(matches[k]) == 1:
+                p = observations[i][2]
+                yield (i, 0), ((*p[:3], p[3] + observations[k][2][3]), handles)
+
+
 def diagnose(doc):
     """Find unique proposals, withhold the bundle on competing assignments."""
     _, segments, circles = primitives(doc)
@@ -215,6 +298,7 @@ def diagnose(doc):
                 donor, observed, projected, anchors = match
                 paired[idx, side] = (projected, anchors)
                 paired.setdefault((donor, side), (observed, anchors))
+    reflected = dict(_reflections(report["rows"], markers, lines, shared, occupied))
     for idx, bank in enumerate(report["rows"]):
         row = bank["contacts"]
         for side in range(len(row[0]["circles"])):
@@ -223,6 +307,8 @@ def diagnose(doc):
             alignment = None
             if not profile and (idx, side) in paired:
                 profile, alignment = paired[idx, side]
+            elif not profile and (idx, side) in reflected:
+                profile, alignment = reflected[idx, side]
             if not profile or idx in shared:
                 excluded.append(
                     dict(
@@ -266,6 +352,12 @@ def diagnose(doc):
                                 fault=kind,
                                 marker=k,
                                 support=peers,
+                                **(
+                                    {"reflected": True}
+                                    if (idx, side) in reflected
+                                    and (idx, side) not in paired
+                                    else {}
+                                ),
                                 **({"aligned": alignment} if alignment else {}),
                                 edit=dict(
                                     handle=h,

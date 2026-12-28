@@ -89,6 +89,10 @@ pnpm live-smoke --engineering "sheet.png" --authorize-write --small-text
 
 下节 `--network` 的 JSON 可增加 `"reference_attribute":"REFDES"`，用位号组成端口名，如 `"R1:p"`。属性标签匹配忽略大小写，每个受检 INSERT 需有唯一的同名属性，位号非空、唯一并与预期精确匹配。字段或歧义会阻止通过。省略时按句柄匹配。
 
+## P3.63 (2026-12-28) · 旧版 DWG 打印复验
+
+源图为 AC1015 且非空 `--edits` 计划全部为端点修改时，原生写入保留 DWG 2000 格式。输出版本变化会导致验证失败。其他计划沿用 DWG 2018 另存路径。例如先运行 `pnpm live-smoke --engineering <copy.dwg> --authorize-write --edits <plan.json>`，再对原图和重开的副本分别运行 `pnpm live-smoke --engineering <reopened.dwg> --authorize-write --proof-window X1,Y1,X2,Y2 --proof-monochrome`，两次使用相同窗口。请逐项核对打印差异与计划修改。保留版本不能单独证明打印一致或电气正确。
+
 ## P3.60 (2026-12-28) · 保留源块属性标志
 
 `live-smoke --engineering` 导出副本时，若 DXF 写出器仅清除了源 BLOCK 的属性定义标志位，Cader 会保留其原值。复读仍检查完整指纹，差异未消除就停止导出。端子互引分析和引线修复规划仍在 [benchmark](../../benchmark/README.md) 单独运行，不授予写入权限。
