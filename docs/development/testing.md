@@ -2206,3 +2206,15 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - `report59.py` 和 `node .cader/runs/p359-20261228/test.mjs` 已在离线 Chrome 核对筛选 98、30、63、5、0 行，切换组合 65,536、32,768 和 1，核对 118 处本机链接。未将构造输入、历史复测或空白表作现场签认。
 
 - 最终版 `verify_native.py` 重新载入 8 组四文件记录，基准报告与空白表来源一致，两个工程的分区结果与之前的重建相符。`node docs/development/atlas/build.mjs --verify` 核验 63 阶段、420 项指标，缺失与警告均为零。本轮仅本地验证，未执行远端 CI。
+
+### P3.60 · 2026-12-28 · [#32](https://github.com/codesknight/Cader/issues/32) · Milestone 3
+
+Node 24.9.0、pnpm 11.28.5、Python 3.11.15。本机下列相对证据均在 `.cader/runs/p360-20261228/`。
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_leads.py cader-mcp/tests/test_terminal_cores.py cader-mcp/tests/test_native_dxf.py` 53 项。组合路径增加重复引脚反例后引线文件 4 项重过。全量 `uv run --project cader-mcp pytest -q cader-mcp/tests` 两次均 3,669 项通过，见 `qa/final.log`。`uv run --project cader-mcp ruff check cader-mcp` 与 `uv run --project cader-mcp ruff format --check cader-mcp` 通过，benchmark/terminal*.py 与 cable_schedule.py 共 31 文件按 cader-mcp/pyproject.toml lint 和格式复查通过。
+- `pnpm typecheck`、`pnpm test` 2,430 项、`pnpm smoke`、`uv run --project cader-mcp cader-mcp smoke` 均通过，见 `qa/results.log`。组件 smoke 未运行真实模型、付费 API 或完整 DSH app profile。
+- 仓库根下用项目 Python 执行私有脚本 `base60.py`、`survey60.py`、`expand60.py`、`confirm60.py`。16 份既有原生读回核对摘要。每图每类取首个 ARC、LWPOLYLINE 或 POLYLINE 的首段起点，30 项中 25 个自身端点命中、4 隐藏、1 不支持。独立构造圆弧跨零、反法向、凸度和内部接触用例。已知基准 11、18、166 条引线全部逐项恢复，每批至多 8 处，合计 26 批，详见 `final60.log`、`confirmed.json`。这些是受控回放，不能外推工程族成功率。
+- 原生 CAD 试验以 `pnpm live-smoke --engineering <隔离副本.dwg> --authorize-write --edits <含摘要计划.json>` 执行。首两图注入及恢复均通过。第三图首次中止，无目标写出。修复后新建独立副本再做注入、求解、核对逆操作、恢复及原生复读。三图共 12 处，6 次成功写后复开，最大几何偏差 0。见 `native/audit38.json`、`native/audit41.json`、`verified/audit43.json` 和 `confirm.log`。未证明真实芯号、全图电气、打印或现场签认。
+- `node .cader/runs/p360-20261228/test.mjs` 在本机隔离 Chrome 中核对复核页，五档筛选分别为 6、46、40、3、3，空搜索结果为 0，20 个文件链接全部存在。
+
+- 同步双语 CLI 手册后再次执行 `pnpm typecheck`、`pnpm test`，2,430 项全部通过。`node docs/development/atlas/build.mjs --verify` 复核 64 阶段、426 项指标，缺失 0，无告警。远端 CI 未运行。

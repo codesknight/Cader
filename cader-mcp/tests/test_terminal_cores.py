@@ -148,3 +148,40 @@ def test_circle_penetration_is_review_only_even_with_exact_other_end(api, revers
         bad = obs.trace_unlabelled(ref, lines, [])
         assert not bad["terminals"][0]["review_paths"]
         assert not any(h["intersections"] for h in bad["links"])
+
+
+@pytest.mark.parametrize("mode", ["match", "swap"])
+def test_explicit_nested_profile_and_same_net_swaps(api, tmp_path, mode):
+    _, module = api
+    scope, sheets, cores = dataset(module, tmp_path, mode)
+    profile = {"PLUG": dict(zip(module.TAGS, ("电缆", "芯号", "TAG1", "TERM01"), strict=True))}
+    path = sheets["B"]["dxf"][0]
+    d = ezdxf.readfile(path)
+    d.blocks.new("PLUG")
+    parent = d.blocks.new("BOX")
+    for b in list(d.modelspace().query("INSERT")):
+        b.dxf.name = "PLUG"
+        for a in b.attribs:
+            a.dxf.tag = profile["PLUG"][a.dxf.tag]
+        d.modelspace().move_to_layout(b, parent)
+    box = d.modelspace().add_blockref("BOX", (0, 0))
+    d.saveas(path)
+    sheets["B"]["dxf"] = frozen(path)
+    assert not module.compare(scope, sheets, cores)["scoped_match"]
+    r = module.compare(scope, sheets, cores, profiles=profile)
+    assert r["scoped_match"] == (mode == "match")
+    assert r["counts"] == {("match" if mode == "match" else "same_net_wrong_terminal"): 2}
+    assert not r["signoff_verified"] and not r["write_authorized"]
+    box.dxf.invisible = 1
+    assert module.observe(d, profiles=profile) == ([], 2)
+    box.dxf.invisible = 0
+    d.modelspace().add_blockref("BOX", (50, 0))
+    ends, bad = module.observe(d, profiles=profile)
+    assert not bad and len({x["path"] for x in ends}) == 4
+    parent.query("INSERT")[0].add_attrib("CORE", "other")
+    assert module.observe(d, profiles=profile)[1] == 2
+    with pytest.raises(ValueError, match="ambiguous"):
+        module.observe(d, profiles={"PLUG": dict.fromkeys(module.TAGS, "N")})
+    parent.add_blockref("BOX", (0, 0))
+    with pytest.raises(ValueError, match="unsafe"):
+        module.observe(d, profiles=profile)

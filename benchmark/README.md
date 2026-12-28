@@ -569,3 +569,13 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 先将严格接点形成的各组收缩为节点。对于每个不同的可选邻接节点对，列出一对代表端子。考虑没有可选接点与仅接通该邻接的两种情形，只有跨这两个节点的核对能区分它们，因此每个邻接至少需要一对。知道所有这些对的连通关系后，可按传递性复原局部分区。最少性只在固定图形范围、可选接点能独立成立且外部通路已隔离的模型内成立。每组最多 8 个待核接点。环路、平行接点可使不同 LINE 组合落入同一连通分区。
 
 `pair_template(report)` 输出带报告摘要的空白 JSON。每行仅填写 `connected`，允许布尔值和表示未知的 `null`，保持顺序、页和端子对。仅采用有独立隔离范围依据的记录。`review_pairs(report, (path, sha256))` 核对表单绑定、返回相容类别索引、接点组合数和矛盾组。检查结论既不证明来源或芯号，也不允许写入。另见 `terminal_banks.inspect_banks` 的 `shared_transverse`，记录同排多个唯一引线远端落在同一可见横线内部的情况，容差为各自圆半径的 0.001。仅作几何提示。
+
+## P3.60 · 端子互引、异构属性和引线复原
+
+在仓库根目录运行 `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_leads.py cader-mcp/tests/test_terminal_cores.py cader-mcp/tests/test_native_dxf.py`。研究函数使用 ezdxf 文档，导入时将本目录加入模块路径。它们不写文件，也不签发修复权限。
+
+- `terminal_cores.device_candidates(doc, tags=("TAG1", "位号"))` 沿已放置的 INSERT 搜索属性，返回每一级句柄和重复次数。业务方要先核定标签语义。通用属性名、单次出现或相同编号都不能证明设备身份。
+- `terminal_cores.observe(doc, profiles=...)` 与 `compare(scope, sheets, cores, profiles=...)` 接受按块名配置的一对一映射，例如 `{"PLUG":{"CABLE":"电缆","CORE":"芯号","DEVICE":"TAG1","TERMINAL":"TERM01"}}`。省略 profiles 沿用顶层标准标签。空字典展开嵌套实例并沿用标准标签。每个端点的四项须来自同一个实例，显式登记块缺项或与标准标签冲突则拒绝。循环、外参或超出 16 层及 100,000 个实例的展开会报错。签认与资料来源须另核。
+- `terminal_bank_routes.review_routes(doc)` 针对水平双排圆标、竖排排号、下方端子引用和上方设备引脚。只有独占的正反引用、唯一引线、远处反号及邻列引脚相符且设备引脚未重复，才输出 `annotation_paths`，其中 `core=None`。保留未互证记录，不能用以宣布电气连通。
+- `terminal_leads.incidence(doc, (x, y), tolerance=1e-6)` 区分端点、线段内部、圆周和圆弧，支持普通二维多段线凸度。只核模型空间零标高附近的中心线。图块内部、样条和外参不在查询范围。隐藏图元跳过，厚度、超出标高带等限制另列。
+- `terminal_leads.plan_lead_repair(reference, damaged)` 只处理 1 至 8 条固定远端的端子引线缩短或移到另一圆标的情况。求解要求唯一匹配，并模拟比较模型空间实体标签。对照图需同版且可信。该比较不核全部块定义、布局或签认状态，原生写入前仍需独立核对目标摘要、编辑范围和逆操作。

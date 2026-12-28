@@ -338,3 +338,53 @@ def test_legacy_mtext_refuses_fields_long_lines_and_formatting(tmp_path, text):
     with pytest.raises(ValueError):
         native_copy(src, dst, [dict(handle=handle, expected="plain", text=text)])
     assert not dst.exists()
+
+
+@pytest.mark.parametrize("wrong_flag", [False, True])
+def test_keep_source_attdef_hint_without_masking_other_flag_changes(
+    tmp_path, monkeypatch, wrong_flag
+):
+    from cader_mcp import native_dxf
+    from cader_mcp.native_legacy import _records
+
+    doc = ezdxf.new("R2018")
+    symbol = doc.blocks.new("EMPTY")
+    handle = symbol.block.dxf.handle.encode()
+    line = doc.modelspace().add_line((0, 0), (1, 0))
+    src = tmp_path / "source.dxf"
+    dest = tmp_path / "copy.dxf"
+    doc.saveas(src)
+
+    def patch(path, value):
+        data = bytearray()
+        with path.open("rb") as stream:
+            for record in _records(stream):
+                target = record[0][2].strip() == b"BLOCK" and any(
+                    c == 5 and v.strip() == handle for c, _, v in record
+                )
+                for c, p, v in record:
+                    data.extend(p)
+                    data.extend(value if target and c == 70 else v)
+        path.write_bytes(data)
+
+    patch(src, b"2\n")
+    source = src.read_bytes()
+    edits = [
+        dict(handle=line.dxf.handle, expected=[[0, 0, 0], [1, 0, 0]], endpoint={"end": [2, 0, 0]})
+    ]
+    if wrong_flag:
+        retain = native_dxf._retain_block_flags
+
+        def tamper(file, previous, doc):
+            retain(file, previous, doc)
+            patch(file, b"3\n")
+
+        monkeypatch.setattr(native_dxf, "_retain_block_flags", tamper)
+        with pytest.raises(ValueError, match="readback mismatch"):
+            native_copy(src, dest, edits)
+        assert not dest.exists()
+    else:
+        result = native_copy(src, dest, edits)
+        assert result["verified"] and result["revision"]["inverse_checked"]
+        assert ezdxf.readfile(dest).blocks.get("EMPTY").block.dxf.flags == 2
+    assert src.read_bytes() == source

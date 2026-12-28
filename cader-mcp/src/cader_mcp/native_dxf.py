@@ -101,6 +101,43 @@ def write_verified(doc, dest: Path):
     return _save(doc, dest)
 
 
+def _retain_block_flags(file, previous, doc):
+    """Preserve a source BLOCK's stale ATTDEF hint on the scratch export only.
+
+    ezdxf recomputes bit 2 at export, including for unreferenced blocks.
+    Only undo that specific clearing. Keep all fingerprint checks intact.
+    """
+    from .native_legacy import _records
+
+    pending = {}
+    for block in doc.blocks:
+        handle = block.block.dxf.handle
+        old = previous.get(handle)
+        if old is not None and old & 2 and block.block.dxf.flags == old - 2:
+            pending[handle.encode("ascii")] = old
+    if not pending:
+        return
+    corrected = file.with_suffix(".preserved")
+    with file.open("rb") as stream, corrected.open("xb") as out:
+        for record in _records(stream):
+            if record[0][0] == 0 and record[0][2].strip() == b"BLOCK":
+                handles = [raw.strip() for code, _, raw in record if code == 5]
+                if len(handles) == 1 and handles[0] in pending:
+                    original = pending.pop(handles[0])
+                    indices = [i for i, tag in enumerate(record) if tag[0] == 70]
+                    if len(indices) != 1 or int(record[indices[0]][2]) != original - 2:
+                        raise ValueError("unexpected exported BLOCK flags")
+                    code, prefix, raw = record[indices[0]]
+                    end = b"\r\n" if raw.endswith(b"\r\n") else b"\n"
+                    record[indices[0]] = code, prefix, str(original).encode("ascii") + end
+            for _, prefix, raw in record:
+                out.write(prefix)
+                out.write(raw)
+    if pending:
+        raise ValueError("missing exported BLOCK")
+    corrected.replace(file)
+
+
 def _save(doc, dest, source=None, edits=None, revision=None):
     import ezdxf
     from ezdxf.lldxf.const import DXFValueError
@@ -118,6 +155,11 @@ def _save(doc, dest, source=None, edits=None, revision=None):
     fallback = False
     with tempfile.TemporaryDirectory(dir=dest.parent) as scratch:
         file = Path(scratch) / "candidate.dxf"
+        previous = {
+            b.block.dxf.handle: b.block.dxf.flags
+            for b in doc.blocks
+            if source and b.block.dxf.handle and not b.is_any_layout
+        }
         try:
             with file.open("x", encoding=doc.output_encoding, errors="dxfreplace") as stream:
                 doc.write(stream)
@@ -126,6 +168,8 @@ def _save(doc, dest, source=None, edits=None, revision=None):
                 raise
             native_legacy.patch_text(doc, source, file, edits)
             fallback = True
+        if previous and not fallback:
+            _retain_block_flags(file, previous, doc)
         other = ezdxf.readfile(file)
         if fallback:
             native_legacy.check_targets(other, edits)

@@ -4,6 +4,7 @@ One revision of one drawing set per call. Network names are project-wide.
 The covered scope is the declared point-to-point cables, not local jumpers.
 """
 
+import re
 from collections import Counter, defaultdict
 from hashlib import sha256
 from unicodedata import normalize
@@ -29,34 +30,118 @@ CROSS_CORE = [
 TAGS = ("CABLE", "CORE", "DEVICE", "TERMINAL")
 
 
-def observe(doc):
+def _schemas(profiles):
+    schemas = {}
+    for name, aliases in profiles.items():
+        if set(aliases) != set(TAGS) or not all(
+            isinstance(v, str) and v and v.isprintable() and v.strip() == v
+            for v in (name, *aliases.values())
+        ):
+            raise ValueError("invalid block profile")
+        tags = tuple(aliases[k].upper() for k in TAGS)
+        if (
+            len(set(tags)) != len(TAGS)
+            or any(t in TAGS and t != k for k, t in zip(TAGS, tags, strict=True))
+            or name.upper() in schemas
+        ):
+            raise ValueError("ambiguous block profile")
+        schemas[name.upper()] = tags
+    return schemas
+
+
+def _instances(doc, expand):
+    """Walk placed instances, never combine tags from different levels."""
+    remaining = 100_000
+
+    def walk(layout, path, names, valid):
+        nonlocal remaining
+        for block in layout.query("INSERT"):
+            remaining -= 1
+            name = block.dxf.name.upper()
+            if remaining < 0 or len(path) >= 16 or name in names:
+                raise ValueError("unsafe insert expansion")
+            current = (*path, block.dxf.handle)
+            usable = (
+                valid
+                and block.mcount == 1
+                and visible(doc, block)
+                and block.dxf.insert.z == 0
+            )
+            yield block, current, usable
+            if expand:
+                nested = block.block()
+                if (
+                    nested is None
+                    or nested.block.is_xref
+                    or nested.block.is_xref_overlay
+                ):
+                    raise ValueError("unresolved insert definition")
+                yield from walk(nested, current, names | {name}, usable)
+
+    yield from walk(doc.modelspace(), (), set(), True)
+
+
+def _readable(doc, attr):
+    return (
+        visible(doc, attr)
+        and not attr.dxf.flags & 1
+        and not attr.has_embedded_mtext_entity
+        and attr.dxf.insert.z == 0
+        and attr.dxf.text
+        and attr.dxf.text.isprintable()
+        and attr.dxf.text.strip() == attr.dxf.text
+    )
+
+
+def device_candidates(doc, *, tags=("TAG1", "TAG2", "DEVICE", "位号")):
+    """Inventory placement evidence. A repeated label is not a device count."""
+    allowed = {key.upper() for key in tags}
+    claims = []
+    rejected = 0
+    for block, path, usable in _instances(doc, True):
+        attrs = [a for a in block.attribs if a.dxf.tag.upper() in allowed]
+        if not attrs:
+            continue
+        if not usable or len(attrs) != 1 or not _readable(doc, attrs[0]):
+            rejected += 1
+            continue
+        attr = attrs[0]
+        value = attr.dxf.text
+        if re.fullmatch(r"[A-Za-z]{1,6}[0-9]{1,6}(?:[.-][0-9]+)?", value):
+            claims.append(dict(path=path, label=attr.dxf.handle, value=value))
+    counts = Counter(c["value"].upper() for c in claims)
+    for c in claims:
+        c["occurrences"] = counts[c["value"].upper()]
+    return dict(
+        claims=claims,
+        rejected=rejected,
+        device_identity_verified=False,
+        write_authorized=False,
+    )
+
+
+def observe(doc, *, profiles=None):
+    """Opt into nested instances and explicit per-block tag names via profiles."""
+    schemas = _schemas(profiles or {})
     found = []
     rejected = 0
-    for block in doc.modelspace().query("INSERT"):
+    for block, path, usable in _instances(doc, profiles is not None):
         attrs = defaultdict(list)
         for a in block.attribs:
             attrs[a.dxf.tag.upper()].append(a)
-        if not ("CABLE" in attrs or "CORE" in attrs):
+        name = block.dxf.name.upper()
+        tags = schemas.get(name, TAGS)
+        if name not in schemas and not ("CABLE" in attrs or "CORE" in attrs):
             continue
         if (
-            block.mcount != 1
-            or not visible(doc, block)
-            or block.dxf.insert.z != 0
-            or any(len(attrs[k]) != 1 for k in TAGS)
+            not usable
+            or any(k in attrs and k not in tags for k in TAGS)
+            or any(len(attrs[k]) != 1 for k in tags)
         ):
             rejected += 1
             continue
-        values = [attrs[k][0] for k in TAGS]
-        if any(
-            not visible(doc, a)
-            or a.dxf.flags & 1
-            or a.has_embedded_mtext_entity
-            or a.dxf.insert.z != 0
-            or not a.dxf.text
-            or not a.dxf.text.isprintable()
-            or a.dxf.text.strip() != a.dxf.text
-            for a in values
-        ):
+        values = [attrs[k][0] for k in tags]
+        if not all(_readable(doc, a) for a in values):
             rejected += 1
             continue
         cable, core, device, terminal = [a.dxf.text for a in values]
@@ -66,12 +151,13 @@ def observe(doc):
                 port=(device, terminal),
                 insert=block.dxf.handle,
                 labels=[a.dxf.handle for a in values],
+                **({"path": path, "tags": tags} if profiles is not None else {}),
             )
         )
     return found, rejected
 
 
-def compare(scope, sheets, cores):
+def compare(scope, sheets, cores, *, profiles=None):
     """Each sheet supplies frozen (path, sha256) entries dxf, devices and network.
 
     cores maps each source sheet to its frozen CROSS_CORE table. Compare exact
@@ -116,7 +202,7 @@ def compare(scope, sheets, cores):
         doc = ezdxf.readfile(path)
         if sha256(path.read_bytes()).hexdigest() != digest:
             raise ValueError("sheet changed during read")
-        ends, bad = observe(doc)
+        ends, bad = observe(doc, profiles=profiles)
         rejected += bad
         for record in ends:
             observed[record["wire"]].append(dict(sheet=sheet, **record))

@@ -89,6 +89,10 @@ pnpm live-smoke --engineering "sheet.png" --authorize-write --small-text
 
 下节 `--network` 的 JSON 可增加 `"reference_attribute":"REFDES"`，用位号组成端口名，如 `"R1:p"`。属性标签匹配忽略大小写，每个受检 INSERT 需有唯一的同名属性，位号非空、唯一并与预期精确匹配。字段或歧义会阻止通过。省略时按句柄匹配。
 
+## P3.60 (2026-12-28) · 保留源块属性标志
+
+`live-smoke --engineering` 导出副本时，若 DXF 写出器仅清除了源 BLOCK 的属性定义标志位，Cader 会保留其原值。复读仍检查完整指纹，差异未消除就停止导出。端子互引分析和引线修复规划仍在 [benchmark](../../benchmark/README.md) 单独运行，不授予写入权限。
+
 ## P3.50 (2026-12-27) · 跨工程设备核对和多故障修复
 
 先用独立的设计网表检查原生 DXF 或 DWG。网表必须绑定本次输入摘要。电气参考中的 `expected_nets` 给出应当相通的各组端口。不可用待检图纸推断出的接线自证正确。可用 [自建样图和符号库](../../benchmark/README.md) 复现。

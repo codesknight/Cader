@@ -89,6 +89,10 @@ Open `small-text.json` in the returned `runDirectory`. It includes hashes of the
 
 In the optional `--network` JSON below, set `"reference_attribute":"REFDES"` to identify ports by designator, for example `"R1:p"`. Each checked INSERT needs exactly one attribute with that tag (case insensitive) and a unique nonempty value matching the reference exactly. Ambiguous values and fields block verification. Omit this option to use insertion handles.
 
+## P3.60 (2026-12-28) · Preserve source block flags
+
+When exporting a copy for `live-smoke --engineering`, Cader preserves the source BLOCK attribute-definition flag if the DXF writer clears that bit alone. Readback still checks the full fingerprint. A mismatch stops the export. The experimental bank and lead analysis runs separately in [benchmark](../../benchmark/README.md) and grants no write access.
+
 ## P3.50 (2026-12-27) · Check equipment across projects and repair independent faults
 
 Check a native DXF or DWG against an independent design netlist bound to the input digest. Supply the intended port groups in `expected_nets`. Keep the design independent of the extracted connections. Try the [synthetic sheet and symbol library](../../benchmark/README.md).
