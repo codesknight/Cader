@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from cader_mcp.terminal_contacts import StemContacts, _relation
-from cader_mcp.terminal_plan import plan, review_blockers
-from cader_mcp.terminal_review import review
-
 ezdxf = pytest.importorskip("ezdxf")
+
+from cader_mcp.terminal_contacts import StemContacts, _relation  # noqa: E402
+from cader_mcp.terminal_plan import plan, review_blockers  # noqa: E402
+from cader_mcp.terminal_review import review  # noqa: E402
 
 
 def _row(*, damaged=False):

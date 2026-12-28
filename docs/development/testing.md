@@ -2296,3 +2296,7 @@ R 为本机 `.cader/runs/p365-20261228/`。Node 24.9.0、pnpm 11.28.5、uv 锁�
 ### P3.67 首测 · 2026-12-28 · [#32](https://github.com/codesknight/Cader/issues/32)
 
 使用本机项目 Python 执行私有目录 `.cader/runs/p367-20261228/holdout/` 下 freeze.py、evaluate.py 和 review.py，保留 11 对输入首次预测、板端核对、49 组单处三臂、11 组双处三臂及 1 处四臂结果。参见[首测记录](2026-12-28.md#p367-异源多分叉盲测)。未将揭盲后的子集枚举或离线对照当作自动修复。
+
+### P3.66 CI 环境复验 · 2026-12-28 · [#32](https://github.com/codesknight/Cader/issues/32)
+
+为避免此前开发机的可选依赖遮蔽默认环境问题，指定独立 `UV_PROJECT_ENVIRONMENT` 并依次执行 `uv sync --project cader-mcp --locked`、`uv run --project cader-mcp --locked pytest -q cader-mcp/tests --tb=short`。首次收集失败，更正导入顺序后 904 项通过，408 项因条件不足跳过。另执行 `uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_terminal_contacts.py`，8 项通过，Ruff 和格式检查通过。详见 P3.66 的 qa/before-base.log、after-base.log 和 after-corpus.log。

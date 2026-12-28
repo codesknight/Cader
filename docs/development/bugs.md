@@ -1869,3 +1869,7 @@ TMP117 首轮在库索引时报 duplicate key。板图及原理图各有同名�
 ### P3.67 首测分组 · 2026-12-28 · [#32](https://github.com/codesknight/Cader/issues/32)
 
 首次归档把所有非三端点案例当作双接点，唯一四臂案例被多算一次。用 first/multi.json 逐行重算 `(接点数, 各臂总数, 状态)`，单处三臂 43 成功和 6 拒绝，双处三臂 9 成功和 2 拒绝，单处四臂 1 拒绝。更正双处三臂为 9/11，共 52/61。原始预测和评判均未改动。
+
+### P3.66 CI 基础环境 · 2026-12-28 · [#32](https://github.com/codesknight/Cader/issues/32)
+
+[首次远端验证](https://github.com/codesknight/Cader/actions/runs/52277816758) 的 Ubuntu Python 默认环境在 pytest 收集阶段退出 2，Windows 矩阵被取消。另建仅含默认依赖的锁定环境复现 `test_terminal_contacts.py` 在可选依赖检查之前导入 terminal_plan，缺少 ezdxf 时中止收集。调整为先检查依赖，保留 corpus 作业的显式执行。基础环境本机 904 通过、408 跳过，带 corpus 的该文件 8 项全部通过。
