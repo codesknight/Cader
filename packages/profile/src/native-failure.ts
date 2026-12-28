@@ -61,13 +61,18 @@ async function checkTruncatedExport(path:string) {
 const core=new Set(['TEXT','ATTRIB','ATTDEF','MTEXT','INSERT','LINE','CIRCLE','ARC','LWPOLYLINE','POINT','ELLIPSE','SPLINE']);
 
 // The survey covers all layouts. Only the selection and traversal are restricted to model space.
-function modelHandles(i:z.infer<typeof index>, survey:string[], observations:string[]) {
+function allHandles(survey:string[]) {
   const all=new Map<string,string>();
   for (const line of survey) {
     const [id,kind]=line.split(':');
     check(id && kind && handle.safeParse(id).success && core.has(kind) && !all.has(id) && line===id+':'+kind);
     all.set(id,kind);
   }
+  return all;
+}
+
+function modelHandles(i:z.infer<typeof index>, survey:string[], observations:string[]) {
+  const all=allHandles(survey);
   check(all.size===i.survey_core_entities);
   const model=new Map<string,string>();
   for (const row of i.rows) {
@@ -132,7 +137,7 @@ function blockCounts(g:z.infer<typeof graph>, entities:Map<string,string>) {
 }
 
 // Only called for the freshly claimed, failed --terminal-review process. No caller-supplied paths in receipts.
-export async function inspectNativeFailure(dir:string, source:string,
+function receipts(dir:string, source:string,
   localFile:(file:string,max:number)=>Promise<string>,hash:(file:string)=>Promise<string>) {
   const work=join(dir,'dwg-read');
   const probe=join(work,'model-only');
@@ -155,17 +160,80 @@ export async function inspectNativeFailure(dir:string, source:string,
     check(lines.shift()?.toLowerCase()==='source.dwg' && lines.pop()==='END');
     return lines;
   }
-  await absent(join(dir,'manifest.json'));
-  await absent(join(work,'receipt.json'));
+  async function verify() {
+    await absent(join(dir,'manifest.json'));
+    await absent(join(work,'receipt.json'));
+    check(isDeepStrictEqual(await json(join(dir,'failure.json')),
+      {stage:'native-import',error:'DXFStructureError',retry:false}));
+    check(isDeepStrictEqual(await json(join(dir,'claim.json')),{source,autocad:true}));
+    check(isDeepStrictEqual(await json(join(work,'dispatch.json')),{source,target:'database.dxf',operation:'DXFOUT'}));
+    for (const folder of [dir,work]) await bind(join(folder,'source.dwg'),source,256<<20);
+  }
+  return {work,probe,absent,bind,json,records,verify};
+}
+
+const truncation=z.strictObject({
+  ...partial,schema:z.literal('cader.native-truncation.v1'),survey_sha256:sha,
+  ok:z.literal(false),retry:z.literal(false),signoff_verified:z.literal(false),plot_verified:z.literal(false),
+  status:z.literal('located'),reason:z.literal('insert_break_after_subclass'),
+  location:z.strictObject({
+    section:z.enum(['BLOCKS','ENTITIES']),owner_kind:z.enum(['block_definition','model_space','paper_space']),
+    entity:z.literal('INSERT'),last_subclass:z.literal('AcDbBlockReference'),
+    missing_export_fields:z.tuple([z.literal('block_name'),z.literal('insertion_point')]),
+    source_field_loss_verified:z.literal(false),visibility_verified:z.literal(false),
+    survey_scope:z.literal('all_layouts_core_types'),survey_core:count,matched_before_break:count,
+    interrupted_in_survey:z.boolean(),survey_absent_from_prefix:count,
+  }),
+});
+
+// Independent of the optional model traversal. A matching suffix is not a usable drawing.
+export async function inspectNativeTruncation(...args:Parameters<typeof receipts>) {
+  const [,source,localFile]=args;
+  const {work,json,records,verify}=receipts(...args);
+  const record=truncation.parse(await json(join(work,'truncation.json')));
+  check(record.source_sha256===source);
+  await verify();
+  const all=allHandles(await records(join(work,'native.txt'),record.survey_sha256));
+  const loc=record.location;
+  check(loc.survey_core===all.size &&
+    loc.matched_before_break+Number(loc.interrupted_in_survey)+loc.survey_absent_from_prefix===all.size);
+  const bytes=await readFile(await localFile(join(work,'database.dxf'),64<<20));
+  check(createHash('sha256').update(bytes).digest('hex')===record.incomplete_dxf_sha256);
+  check(bytes.subarray(0,22).equals(Buffer.from('AutoCAD Binary DXF\r\n\x1a\x00')));
+  const suffix=Buffer.from('\x64\0AcDbBlockReference\0');
+  check(bytes.subarray(-suffix.length).equals(suffix));
+  const section=(name:string)=>bytes.lastIndexOf(Buffer.from('\0\0SECTION\0\x02\0'+name+'\0'));
+  const entities=section('ENTITIES'), blocks=section('BLOCKS');
+  const openSection=Math.max(blocks,entities);
+  const lastEnd=bytes.lastIndexOf(Buffer.from('\0\0ENDSEC\0'));
+  // Reject appended fragments and ambiguous marker bytes, including a tail
+  // after the closing boundary of the section named in the private report.
+  check(!bytes.includes(Buffer.from('\0\0EOF\0')) && lastEnd<openSection &&
+    bytes.lastIndexOf(Buffer.from('\0\0SECTION\0'))===openSection);
+  check(blocks>=22 && (loc.section==='BLOCKS' ?
+    entities===-1 && loc.owner_kind==='block_definition' && !loc.interrupted_in_survey :
+    lastEnd>blocks && entities>lastEnd && loc.owner_kind!=='block_definition'));
+  const start=bytes.lastIndexOf(Buffer.from('\0\0INSERT\0\x05\0'));
+  check(start>openSection && bytes.length-start<4096);
+  const tail=bytes.subarray(start).toString('latin1');
+  const ref=/^\0\0INSERT\0\x05\0([1-9A-F][0-9A-F]{0,15})\0\x4a\x01([1-9A-F][0-9A-F]{0,15})\0\x64\0AcDbEntity\0\x08\0[^\0]+\0(?:\x06\0[^\0]+\0|\x3e\0[\s\S]{2})?\x64\0AcDbBlockReference\0$/.exec(tail);
+  check(ref && ref[1]!==ref[2] && all.has(ref[1]!)===loc.interrupted_in_survey &&
+    (!loc.interrupted_in_survey || all.get(ref[1]!)==='INSERT'));
+  // Keep placement and detailed coverage in the private receipt.
+  return {section:loc.section,entity:loc.entity,missing_export_fields:loc.missing_export_fields,
+    survey_scope:loc.survey_scope,survey_core:loc.survey_core,source_field_loss_verified:false as const,
+    review_only:true as const,write_authorized:false as const,complete_database:false as const};
+}
+
+export async function inspectNativeFailure(...args:Parameters<typeof receipts>) {
+  const [,source]=args;
+  const {work,probe,absent,bind,json,records,verify}=receipts(...args);
   await absent(join(work,'model-observation-failure.json'));
-  check(isDeepStrictEqual(await json(join(dir,'failure.json')),
-    {stage:'native-import',error:'DXFStructureError',retry:false}));
-  check(isDeepStrictEqual(await json(join(dir,'claim.json')),{source,autocad:true}));
-  check(isDeepStrictEqual(await json(join(work,'dispatch.json')),{source,target:'database.dxf',operation:'DXFOUT'}));
+  await verify();
   check(isDeepStrictEqual(await json(join(probe,'dispatch.json')),{source,operation:'MODEL_OBSERVATIONS'}));
   const s=summary.parse(await json(join(probe,'summary.json')));
   check(s.source_sha256===source);
-  for (const folder of [dir,work,probe]) await bind(join(folder,'source.dwg'),source,256<<20);
+  await bind(join(probe,'source.dwg'),source,256<<20);
   await bind(join(work,'database.dxf'),s.incomplete_dxf_sha256,512<<20);
   await checkTruncatedExport(join(work,'database.dxf'));
   const i=index.parse(await json(join(probe,'index.json'),s.model_index_sha256));

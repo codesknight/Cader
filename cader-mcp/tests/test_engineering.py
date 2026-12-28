@@ -170,6 +170,61 @@ def test_index_and_native_edit(tmp_path):
         run(tmp_path, f)
 
 
+@pytest.mark.parametrize("planning", [False, True])
+@pytest.mark.parametrize("crossing", [False, True])
+def test_multiple_leads_are_local_evidence_tasks_only(tmp_path, planning, crossing):
+    doc = ezdxf.new()
+    model = doc.modelspace()
+    for n in range(4):
+        x = 50 * n
+        model.add_circle((x, 0), 5)
+        model.add_text(str(n + 1), dxfattribs={"height": 2, "insert": (x, 0)})
+        for sign in (-1, 1):
+            model.add_line((x, sign * 5), (x, sign * 20))
+            model.add_line((x + 4, sign * 3), (x + 10, sign * 3))
+            model.add_line((x + 10, sign * 3), (x + 10, sign * 10))
+        if crossing:
+            model.add_line((x - 8, 0), (x + 8, 0))
+    device = doc.blocks.new("EQUIPMENT")
+    device.add_line((0, 0), (1, 1))
+    model.add_blockref("EQUIPMENT", (0, 20)).add_attrib("REF", "QF10", (0, 21))
+    source = tmp_path / "diagram.dxf"
+    doc.saveas(source)
+    receipt = run(tmp_path, source, terminal_plan=planning, terminal_review=not planning)
+    route = receipt["sheets"][0]["route"]
+    tasks = ["inspect_lead_contacts"] if crossing else []
+    tasks += [
+        "compare_symbol_legend",
+        "check_device_register",
+        "verify_endpoints_and_cores",
+        "repeat_diagnosis",
+    ]
+    assert route["terminal_followup"] == {
+        "status": "needs_evidence",
+        "markers": 4,
+        "paths": 8,
+        "stopped_paths": 0,
+        "paths_with_device_clues": 1,
+        "incomplete_device_scans": 0,
+        "lateral_pairs": 4,
+        "lateral_lines": 16,
+        "pairs_for_review": 4 if crossing else 0,
+        "tasks": tasks,
+        "review_only": True,
+        "electrical_verified": False,
+        "device_identity_verified": False,
+        "write_authorized": False,
+    }
+    folder = tmp_path / "run" / "sheet-1"
+    assert receipt["edits"] == 0 and not (folder / "terminal-edits.json").exists()
+    if planning:
+        plan = json.loads((folder / "terminal-plan.json").read_bytes())
+        assert plan["tasks"] == tasks and plan["status"] == "needs_evidence"
+        assert plan["blockers"]["multi_stem_paths"] == 4
+    else:
+        assert "terminal_plan" not in route
+
+
 @pytest.mark.parametrize(
     ("variant", "status", "reason", "candidates"),
     [

@@ -258,7 +258,7 @@ def _native_check(work, doc):
     return dict(sorted(Counter(handles.values()).items()))
 
 
-def _model_commands(work):
+def _model_prelude(work):
     # Only literal types, handles and numeric hints leave the native process.
     # Do not evaluate or log drawing text, block names or other user content.
     kinds = " ".join(f'"{k}"' for k in sorted(CORE))
@@ -269,6 +269,12 @@ def _model_commands(work):
         f'(strcat (cdr (assoc 5 row)) ":" (if (member k \'({kinds})) k "OTHER")))',
         '(defun cpoint (p) (if p (strcat (rtos (car p) 2 12) "," '
         '(rtos (cadr p) 2 12) "," (rtos (if (caddr p) (caddr p) 0.0) 2 12)) ""))',
+    ]
+
+
+def _model_commands(work):
+    return [
+        *_model_prelude(work),
         '(setq sel (ssget "_X" \'((410 . "Model"))) i 0)',
         '(if sel (repeat (sslength sel) (write-line (strcat "S:" '
         "(cid (entget (ssname sel (float i))))) mf) (setq i (1+ i))))",
@@ -315,9 +321,9 @@ def _model_rows(path, survey):
     raise ValueError("incomplete model probe")
 
 
-def _model_index(source, work, sha, console, incomplete):
+def _model_index(source, work, sha, console, incomplete, entity_break=None):
     """Collect a second, strictly partial observation. Never import the broken DXF."""
-    from . import native_block_graph
+    from . import native_block_graph, native_entity_slots
 
     native = work / "native.txt"
     survey_hash = native_failure_summary.checked_digest(native)
@@ -327,8 +333,20 @@ def _model_index(source, work, sha, console, incomplete):
     if expected != sha:
         raise ValueError("different model source")
     _record(probe / "dispatch.json", dict(source=sha, operation="MODEL_OBSERVATIONS"))
-    commands = _model_commands(probe)
-    focus = native_block_graph.prefix(incomplete)
+    if entity_break:
+        report, truncation_sha = entity_break
+        if (
+            report["source_sha256"] != sha
+            or report["incomplete_dxf_sha256"] != incomplete_hash
+            or report["survey_sha256"] != survey_hash
+            or native_failure_summary.checked_digest(work / "truncation.json") != truncation_sha
+        ):
+            raise ValueError("changed layout interruption")
+        commands = [*_model_prelude(probe), *native_entity_slots.commands(probe)]
+        focus = None
+    else:
+        commands = _model_commands(probe)
+        focus = native_block_graph.prefix(incomplete)
     if focus:
         commands.extend(native_block_graph.commands(probe, focus))
     try:
@@ -338,7 +356,16 @@ def _model_index(source, work, sha, console, incomplete):
         _unchanged(original, work / "source.dwg", sha)
     observed = probe / "observations.txt"
     observed_hash = native_failure_summary.checked_digest(observed)
-    selected, walked, rows = _model_rows(observed, survey)
+    if entity_break:
+        slots, parsed = native_entity_slots.inspect(
+            probe, commands, _model_rows, survey, sha, truncation_sha
+        )
+        _record(probe / "entity-slots.json", slots)
+        if not parsed:
+            raise ValueError("unreconciled native entity slots")
+        selected, walked, rows = parsed
+    else:
+        selected, walked, rows = _model_rows(observed, survey)
     if (digest(native), digest(incomplete), digest(observed)) != (
         survey_hash,
         incomplete_hash,
@@ -423,6 +450,47 @@ def _missing_binary_end(path):
         return binary and f.read() != b"\x00\x00EOF\x00"
 
 
+def _truncation(source, work, sha, target):
+    """Independent of the later model probe, which may itself fail."""
+    from .native_truncation import diagnose
+
+    native = work / "native.txt"
+    survey_hash = native_failure_summary.checked_digest(native)
+    incomplete_hash = native_failure_summary.checked_digest(target, 512 << 20)
+    try:
+        location = diagnose(target, _survey(work), CORE)
+    except ValueError:
+        location = None
+    if (
+        native_failure_summary.checked_digest(native) != survey_hash
+        or native_failure_summary.checked_digest(target, 512 << 20) != incomplete_hash
+    ):
+        return
+    _unchanged(source, work / "source.dwg", sha)
+    bound = native_failure_summary.record(
+        work / "truncation.json",
+        dict(
+            schema="cader.native-truncation.v1",
+            source_sha256=sha,
+            incomplete_dxf_sha256=incomplete_hash,
+            survey_sha256=survey_hash,
+            status="located" if location else "insufficient",
+            reason="insert_break_after_subclass" if location else "unverified_breakpoint",
+            location=location,
+            ok=False,
+            retry=False,
+            review_only=True,
+            write_authorized=False,
+            complete_database=False,
+            signoff_verified=False,
+            engineering_verified=False,
+            plot_verified=False,
+        ),
+    )
+    if location and location["section"] == "ENTITIES":
+        return bound
+
+
 def extract(source: Path, folder: Path, *, terminal_review=False) -> Path:
     """Export all native database tables, layouts and entities from a private DWG copy."""
     from ezdxf.lldxf.const import DXFStructureError
@@ -440,8 +508,11 @@ def extract(source: Path, folder: Path, *, terminal_review=False) -> Path:
         # review only, retain a separate native observation without retrying
         # the export, writing a success receipt or authorizing another action.
         if terminal_review and "missing ENDSEC tag" in str(exc) and _missing_binary_end(target):
+            entity_break = None
+            with suppress(ValueError, OSError):
+                entity_break = _truncation(source, work, sha, target)
             try:
-                model, blocks = _model_index(source, work, sha, console, target)
+                model, blocks = _model_index(source, work, sha, console, target, entity_break)
                 summary = native_failure_summary.build(work, sha, model, blocks)
                 _unchanged(source, staged, sha)
                 _record(work / "model-only" / "summary.json", summary)

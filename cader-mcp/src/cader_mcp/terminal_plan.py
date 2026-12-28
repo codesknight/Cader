@@ -202,8 +202,12 @@ def plan(path, report, report_sha, *, warnings):
                 unchanged_sha256=trial["dxf_unchanged"],
             )
     if blockers:
+        from .terminal_review import multi_stem_followup
+
         tasks = ["resolve_evidence", "repeat_diagnosis"]
-        if summary["status"] == "no_proposal" and len(blockers) == 1:
+        if followup := multi_stem_followup(report):
+            tasks = followup["tasks"]
+        elif summary["status"] == "no_proposal" and len(blockers) == 1:
             tasks = ["verify_against_external_records"]
     else:
         tasks = [

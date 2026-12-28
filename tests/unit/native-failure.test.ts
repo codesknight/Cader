@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 
-const { checkNativeFailure } = await import(pathToFileURL(resolve('packages/profile/dist/engineering.js')).href);
+const { checkNativeFailure, checkNativeTruncation } = await import(pathToFileURL(resolve('packages/profile/dist/engineering.js')).href);
 
 test('only source-bound failures can supply a redacted model or block summary',async()=>{
   const parent=resolve('.cader/tests');
@@ -116,5 +116,46 @@ test('only source-bound failures can supply a redacted model or block summary',a
       await writeFile(p,saved);
     }
     assert.deepEqual(await read(),parsed);
+    await save(work,'model-observation-failure.json',{source,error:'ValueError',retry:false});
+    await assert.rejects(read);
+    const header='AutoCAD Binary DXF\r\n\x1a\x00\0\0SECTION\0\x02\0BLOCKS\0';
+    const entitySection='\0\0ENDSEC\0\0\0SECTION\0\x02\0ENTITIES\0';
+    const insert='\0\0INSERT\0\x05\0D\0\x4a\x01A\0\x64\0AcDbEntity\0\x08\0HIDDEN-LAYER\0\x64\0AcDbBlockReference\0';
+    const diagnose=()=>checkNativeTruncation(dir,source);
+    const rec={...common,schema:'cader.native-truncation.v1',survey_sha256:idx.survey_sha256,
+      ok:false,retry:false,plot_verified:false,signoff_verified:false,reason:'insert_break_after_subclass',status:'located',
+      location:{section:'ENTITIES',owner_kind:'model_space',entity:'INSERT',last_subclass:'AcDbBlockReference',
+        missing_export_fields:['block_name','insertion_point'],visibility_verified:false,source_field_loss_verified:false,
+        survey_scope:'all_layouts_core_types',survey_core:3,matched_before_break:0,
+        interrupted_in_survey:false,survey_absent_from_prefix:3}};
+    async function bindCut(data:string,change:object={}) {
+      await save(work,'truncation.json',{...rec,location:{...rec.location,...change},
+        incomplete_dxf_sha256:await save(work,'database.dxf',data)});
+    }
+    const prefix=header+entitySection+insert;
+    await bindCut(prefix);
+    const cut=await diagnose();
+    assert.equal(cut.section,'ENTITIES');
+    assert.equal(cut.write_authorized,false);
+    assert.equal(cut.survey_core,3);
+    assert.doesNotMatch(JSON.stringify(cut),/HIDDEN|model_space|survey_absent_from_prefix|[a-f0-9]{64}/);
+    for (const change of [{section:'BLOCKS'},{owner_kind:'block_definition'},{source_field_loss_verified:true},
+      {interrupted_in_survey:true,survey_absent_from_prefix:2},{survey_core:4,survey_absent_from_prefix:4},
+      {missing_export_fields:[]},{matched_before_break:1},{edits:[]}]) {
+      await bindCut(prefix,change);
+      await assert.rejects(diagnose);
+    }
+    for (const bytes of [header+insert,prefix+'\0\0EOF\0',prefix.replace('INSERT','SUBENT'),
+      header+entitySection+'\0\0ENDSEC\0\0\0EOF\0'+insert,header+entitySection+'\0\0ENDSEC\0'+insert,
+      header+entitySection+'\0\0SECTION\0\x02\0OBJECTS\0'+insert,header+entitySection.slice(9)+insert,
+      prefix.replace('\x4a\x01A','\x4a\x010'),prefix.replace('\x4a\x01A','\x4a\x01D'),
+      prefix.replace('AcDbBlockReference','AcDbUnknown'),prefix.replace('D\0\x4a','F\0\x4a')]) {
+      await bindCut(bytes);
+      await assert.rejects(diagnose);
+    }
+    await bindCut(header+insert,{section:'BLOCKS',owner_kind:'block_definition'});
+    assert.equal((await diagnose()).section,'BLOCKS');
+    await appendFile(join(work,'database.dxf'),' ');
+    await assert.rejects(diagnose);
   } finally {await rm(dir,{recursive:true,force:true});}
 });

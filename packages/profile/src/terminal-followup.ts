@@ -1,0 +1,186 @@
+import { isDeepStrictEqual } from 'node:util';
+import { z } from 'zod';
+
+// DXF handles may use either hex case. Normalize only within this private comparison.
+const id=z.string().regex(/^[0-9A-F]{1,16}$/i).toUpperCase();
+const flags={electrical_verified:z.literal(false),device_identity_verified:z.literal(false),write_authorized:z.literal(false)};
+const chain=z.array(id).min(1).max(16);
+const clue=z.strictObject({
+  path:z.array(id).min(1).max(8),attribute:id,entity:id,
+  kind:z.enum(['base','block_line_end']),occurrences:z.int().positive(),
+  tag:z.string().min(1),value:z.string().min(1),
+  distance:z.number().nonnegative(),tolerance:z.number().positive().max(1e-6),
+}).refine(c=>c.distance<=c.tolerance && (c.kind!=='base' || c.entity===c.path.at(-1)));
+const path=z.strictObject({
+  lines:chain,stop:z.enum(['end','loop','overlap','limit','layer_change','branch','contact_review']),
+  tip:z.tuple([z.number(),z.number()]).nullable().optional(),
+  device_scan_incomplete:z.literal(true).optional(),
+  device_clues:z.array(clue),
+});
+const lateral=z.strictObject({
+  line:id,lines:chain,side:z.enum(['start','end']),radial_error_ratio:z.number().min(0).max(1e-7),
+});
+const event=z.union([
+  z.strictObject({part:z.literal('circle'),line:id,same_layer:z.boolean(),
+    relation:z.enum(['crosses_disk','enters_disk','inside_disk','rim_touch'])}),
+  z.strictObject({part:z.enum(['diameter','vertical']),line:id,other:id,same_layer:z.boolean(),
+    relation:z.enum(['stem_endpoint_inside','other_endpoint_inside','collinear_overlap','interior_crossing'])}),
+  z.strictObject({part:z.literal('vertical'),line:id,
+    relation:z.enum(['branch','layer_change','loop','overlap','limit'])}),
+]);
+const pair=z.strictObject({
+  ...flags,scope:z.literal('repeated_lateral_geometry'),peer_count:z.int().min(2),side:z.enum(['left','right']),
+  paths:z.tuple([lateral,lateral]),diameter_line:id.optional(),
+  line_context:z.strictObject({scope:z.literal('visible_planar_model_lines'),vertical_lines:z.tuple([id,id]),
+    status:z.enum(['observed','review']),events:z.array(event).max(64),write_authorized:z.literal(false)}),
+});
+const observation=z.strictObject({
+  ...flags,marker:id,paths:z.array(path).min(2),scope:z.literal('line_endpoint_observations'),
+  lateral_pair:pair.optional(),
+});
+const evidence=z.object({
+  rows:z.array(z.object({contacts:z.array(z.object({circles:z.array(id),stems:z.array(z.array(id))}))})),
+  unresolved:z.array(z.object({reason:z.string(),marker:id.optional()})),
+  multi_stem_paths:z.array(observation),
+  stem_contacts:z.array(z.object({marker:id,line:id,other:id.optional(),relation:z.string(),
+    same_layer:z.boolean().optional(),write_authorized:z.literal(false)})).default([]),
+});
+
+function check(condition:unknown):asserts condition {
+  if (!condition) throw Error('INVALID_TERMINAL_FOLLOWUP');
+}
+
+function match(a:string[],b:string[]) {
+  const seen=new Set(a);
+  check(a.length===b.length && seen.size===a.length && new Set(b).size===a.length && b.every(k=>seen.has(k)));
+}
+
+export const followupTasks={
+  inspect_lead_contacts:'核对引线路径的交叉、分支或中断位置',
+  compare_symbol_legend:'对照同版符号图例核实成对侧线',
+  check_device_register:'对照设备清册和端子详图核实位号',
+  verify_endpoints_and_cores:'以两端端子记录和实测通断表核对线芯',
+  repeat_diagnosis:'补齐依据后重新诊断',
+};
+type Task=keyof typeof followupTasks;
+
+function checkPair(item:z.infer<typeof observation>, used:Set<string>, circles:Set<string>, contacts:string[]) {
+  const p=item.lateral_pair!;
+  const ctx=p.line_context;
+  const first=item.paths.map(x=>x.lines[0]!);
+  match(first,ctx.vertical_lines);
+  if (p.diameter_line) check(!circles.has(p.diameter_line) && !first.includes(p.diameter_line));
+  for (const side of p.paths) {
+    check(side.lines.length>=2 && side.line===side.lines[0]);
+    for (const h of side.lines) {
+      check(!used.has(h) && !first.includes(h) && h!==p.diameter_line && !circles.has(h));
+      used.add(h);
+    }
+  }
+  check((ctx.status==='review')===(ctx.events.length>0));
+  const last=new Set(item.paths.map(x=>x.lines.at(-1)!));
+  const expected=[...contacts];
+  for (const path of item.paths) {
+    const h=path.lines.at(-1)!;
+    if (path.stop!=='contact_review' && path.stop!=='end') expected.push(h+':'+path.stop);
+  }
+  const actual:string[]=[];
+  for (const e of ctx.events) {
+    check(!circles.has(e.line));
+    if (e.part==='circle') {
+      check(!first.includes(e.line) && e.line!==p.diameter_line && p.paths.every(s=>s.line!==e.line));
+      continue;
+    }
+    if ('other' in e) check(e.other!==e.line && !circles.has(e.other));
+    if (e.part==='diameter') check(e.line===p.diameter_line);
+    else {
+      check(last.has(e.line));
+      actual.push('other' in e ? [e.line,e.relation,e.other,e.same_layer].join(':') : e.line+':'+e.relation);
+    }
+  }
+  check(isDeepStrictEqual(actual.sort(),expected.sort()));
+}
+
+// Rebuild the fixed, read-only checklist from the already source-bound private review.
+// No label, path, handle, task text or command from a drawing enters the public result.
+function derive(value:unknown) {
+  const d=evidence.parse(value);
+  const observed=new Map<string,{starts:string[],row:number}>();
+  const circles=new Set<string>();
+  for (const [index,row] of d.rows.entries()) {
+    for (const contact of row.contacts) {
+      check(contact.circles.length===contact.stems.length);
+      for (const [n,starts] of contact.stems.entries()) {
+        const key=contact.circles[n]!;
+        circles.add(key);
+        if (starts.length>1) {
+          check(!observed.has(key));
+          observed.set(key,{starts,row:index});
+        }
+      }
+    }
+  }
+  const markers=d.multi_stem_paths.map(item=>item.marker);
+  match(markers,[...observed.keys()]);
+  match(markers,d.unresolved.filter(q=>q.reason==='multiple_stems').map(q=>id.parse(q.marker)));
+  if (!markers.length) return undefined;
+  const contacts=new Map<string,string[]>();
+  for (const hit of d.stem_contacts) {
+    check(circles.has(hit.marker) && !circles.has(hit.line));
+    if (hit.other) check(!circles.has(hit.other) && hit.line!==hit.other);
+    const group=contacts.get(hit.marker)??[];
+    group.push([hit.line,hit.relation,hit.other,hit.same_layer].join(':'));
+    contacts.set(hit.marker,group);
+  }
+  const lateralLines=new Set<string>();
+  const groups=new Map<string,{size:number,count:number}>();
+  let paths=0,stopped=0,hints=0,incomplete=0,pairs=0,conflicts=0;
+  for (const item of d.multi_stem_paths) {
+    const row=observed.get(item.marker)!;
+    match(row.starts,item.paths.map(p=>p.lines[0]!));
+    const hits=contacts.get(item.marker)??[];
+    for (const p of item.paths) {
+      paths++;
+      check(new Set(p.lines).size===p.lines.length && p.lines.every(h=>!circles.has(h)));
+      if (p.stop==='contact_review') check(hits.some(k=>k.startsWith(p.lines.at(-1)!+':')));
+      if (p.stop!=='end') stopped++;
+      if (p.device_scan_incomplete) {
+        check(p.stop==='end');
+        incomplete++;
+      }
+      if (p.device_clues.length) {
+        check(p.stop==='end' && !p.device_scan_incomplete);
+        hints++;
+      }
+    }
+    if (item.lateral_pair) {
+      checkPair(item,lateralLines,circles,hits);
+      // Each reported peer must itself have a pair on this row. Multiple disjoint
+      // groups may share the same counts, even when their DXF shapes differ.
+      const pair=item.lateral_pair;
+      const key=[row.row,pair.peer_count,!!pair.diameter_line,...pair.paths.map(p=>p.lines.length)].join(':');
+      const group=groups.get(key)??{size:pair.peer_count+1,count:0};
+      group.count++;
+      groups.set(key,group);
+      pairs++;
+      if (item.lateral_pair.line_context.status==='review') conflicts++;
+    }
+  }
+  for (const {size,count} of groups.values()) check(count%size===0);
+  const tasks:Task[]=[];
+  if (stopped || conflicts) tasks.push('inspect_lead_contacts');
+  if (pairs) tasks.push('compare_symbol_legend');
+  if (hints || incomplete) tasks.push('check_device_register');
+  tasks.push('verify_endpoints_and_cores','repeat_diagnosis');
+  return {status:'needs_evidence' as const,markers:markers.length,paths,stopped_paths:stopped,
+    paths_with_device_clues:hints,incomplete_device_scans:incomplete,lateral_pairs:pairs,
+    lateral_lines:lateralLines.size,pairs_for_review:conflicts,tasks,review_only:true as const,
+    electrical_verified:false as const,device_identity_verified:false as const,write_authorized:false as const};
+}
+export type TerminalFollowup=NonNullable<ReturnType<typeof derive>>;
+
+export function checkTerminalFollowup(evidence:unknown, summary:unknown) {
+  const result=derive(evidence);
+  check(isDeepStrictEqual(result,summary));
+  return result;
+}

@@ -216,7 +216,7 @@ def page_model(
             raise ValueError("reopened drawing differs from simulation")
     drawing_hash = digest(path)
     if terminal_review:
-        from .terminal_review import review
+        from .terminal_review import multi_stem_followup, review
 
         if drawing_hash != audit["sha256"]:
             raise ValueError("changed terminal review snapshot")
@@ -226,6 +226,8 @@ def page_model(
         route["terminal_review"] = dict(
             file=target.name, sha256=digest(target), **observation["summary"]
         )
+        if followup := multi_stem_followup(observation):
+            route["terminal_followup"] = followup
         if terminal_plan:
             from .terminal_plan import plan
 

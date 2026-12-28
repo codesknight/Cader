@@ -87,6 +87,13 @@ def test_only_the_new_evidence_changes(monkeypatch, side, reverse, diameter):
         assert not pair["device_identity_verified"] and not pair["electrical_verified"]
         assert not pair["write_authorized"] and pair["scope"] == "repeated_lateral_geometry"
         assert pair.get("diameter_line") == pole
+        assert pair["line_context"] == {
+            "scope": "visible_planar_model_lines",
+            "vertical_lines": [s["lines"][0] for s in item["paths"]],
+            "status": "observed",
+            "events": [],
+            "write_authorized": False,
+        }
         assert [path["lines"] for path in pair["paths"]] == paths
         for path in pair["paths"]:
             assert path["line"] == path["lines"][0] and path["radial_error_ratio"] == 0
@@ -124,3 +131,131 @@ def test_uncertain_or_ambiguous_strokes_do_not_create_pairs(fault):
     assert not report["write_authorized"] and review_blockers(report, [])
     if fault != "coincident":
         assert len(report["multi_stem_paths"]) == 4
+
+
+@pytest.mark.parametrize(
+    "a,b,relation,diameter_relation",
+    [
+        ((-7, 0), (7, 0), "crosses_disk", "interior_crossing"),
+        ((-1, 7), (-1, 2), "enters_disk", None),
+        ((0, 1), (2, 1), "inside_disk", "other_endpoint_inside"),
+        ((0, 1), (0, -1), "inside_disk", "collinear_overlap"),
+        ((-5, -2), (-5, 2), "rim_touch", None),
+        ((-2, 5), (2, 5), "rim_touch", "stem_endpoint_inside"),
+    ],
+)
+def test_disk_and_diameter_checked_even_with_both_endpoints_outside(
+    a, b, relation, diameter_relation
+):
+    doc, _ = _symbol_row()
+    extra = doc.modelspace().add_line(a, b, dxfattribs={"layer": "OTHER"})
+    result = review(doc, "a" * 64, "b" * 64)
+    assert not result["candidates"] and review_blockers(result, [])["multiple_stems"] == 4
+    first, *rest = [item["lateral_pair"] for item in result["multi_stem_paths"]]
+    assert all(item["line_context"]["status"] == "observed" for item in rest)
+    context = first["line_context"]
+    assert context["status"] == "review" and not context["write_authorized"]
+    assert context["events"][0] == dict(
+        part="circle", line=extra.dxf.handle, same_layer=False, relation=relation
+    )
+    diameter = [event for event in context["events"] if event["part"] == "diameter"]
+    if diameter_relation:
+        assert diameter == [
+            dict(
+                part="diameter",
+                line=first["diameter_line"],
+                other=extra.dxf.handle,
+                same_layer=False,
+                relation=diameter_relation,
+            )
+        ]
+    else:
+        assert not diameter
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "branch",
+        "layer_change",
+        "limit",
+        "loop",
+        "overlap",
+        "other_endpoint_inside",
+        "interior_crossing",
+        "collinear_overlap",
+        "stem_endpoint_inside",
+    ],
+)
+def test_vertical_context_identifies_the_actual_stop_segment(kind):
+    doc, _ = _symbol_row(diameter=False)
+    m = doc.modelspace()
+    if kind == "branch":
+        m.add_line((0, 20), (4, 24))
+        m.add_line((0, 20), (-4, 24))
+    elif kind == "layer_change":
+        m.add_line((0, 20), (4, 20), dxfattribs={"layer": "OTHER"})
+    elif kind == "limit":
+        for i in range(16):
+            m.add_line((0, 20 + i), (0, 21 + i))
+    elif kind == "loop":
+        m.add_line((0, 20), (-9, 4))
+        m.add_line((-9, 4), (0, 5))
+    elif kind == "overlap":
+        m.add_line((0, 20), (0, 5))
+    else:
+        m.add_line((0, 20), (0, 30))
+        a, b = {
+            "other_endpoint_inside": ((0, 25), (2, 25)),
+            "interior_crossing": ((-3, 25), (2, 25)),
+            "collinear_overlap": ((0, 23), (0, 26)),
+            "stem_endpoint_inside": ((-2, 30), (2, 30)),
+        }[kind]
+        extra = m.add_line(a, b)
+    report = review(doc, "a" * 64, "b" * 64)
+    item = report["multi_stem_paths"][0]
+    if kind in {"loop", "overlap"}:
+        # These return to the circle at an additional line endpoint. The
+        # original side-pair filter withholds the whole pair before context.
+        assert "lateral_pair" not in item
+        return
+    context = item["lateral_pair"]["line_context"]
+    assert context["status"] == "review" and not context["write_authorized"]
+    vertical = item["paths"][1]
+    (event,) = context["events"]
+    assert event["line"] == vertical["lines"][-1]
+    assert event["part"] == "vertical" and event["relation"] == kind
+    if vertical["stop"] == "contact_review":
+        assert event["other"] == extra.dxf.handle and event["same_layer"]
+        assert len(vertical["lines"]) == 2
+    else:
+        assert vertical["stop"] == kind and "other" not in event
+
+
+@pytest.mark.parametrize("fault", ["inspection_limit", "event_limit", "hidden", "off_plane"])
+def test_context_limits_never_report_an_incomplete_scan_as_observed(monkeypatch, fault):
+    from cader_mcp import terminal_line_context
+
+    doc, _ = _symbol_row()
+    if fault == "inspection_limit":
+        base = terminal_lateral.StemContacts
+
+        def small_budget(segments, marks):
+            inspector = base(segments, marks)
+            inspector.remaining = 9 * len(segments)
+            return inspector
+
+        monkeypatch.setattr(terminal_lateral, "StemContacts", small_budget)
+    else:
+        if fault == "event_limit":
+            monkeypatch.setattr(terminal_line_context, "_MAX_EVENTS", 1)
+        z = int(fault == "off_plane")
+        stroke = doc.modelspace().add_line((-7, 0, z), (7, 0, z))
+        stroke.dxf.invisible = int(fault == "hidden")
+    result = review(doc, "a" * 64, "b" * 64)
+    first = result["multi_stem_paths"][0]
+    if fault in {"inspection_limit", "event_limit"}:
+        assert "lateral_pair" not in first
+    else:
+        assert first["lateral_pair"]["line_context"]["status"] == "observed"
+    assert not result["write_authorized"] and review_blockers(result, [])

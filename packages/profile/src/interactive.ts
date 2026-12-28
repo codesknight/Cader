@@ -21,10 +21,11 @@ import { acceptQualityByUser,userReviewStatus,userReviewCandidate } from './qual
 import { taskIntent } from './task-intent.js';
 import { runVectorRedraw } from './vector-redraw.js';
 import { runEngineering } from './engineering.js';
+import { followupTasks } from './terminal-followup.js';
 import { vectorIntent,importReferenceImage, referencedPaths, referenceOutput, wantsRedraw } from './reference-input.js';
 
 export const SLASH_COMMANDS = [
-  ['/drawing', '解析本地图纸。--terminal-review [--explain] <DXF|DWG> 本机诊断端子，导出截断时仅显示可核实的局部计数。仅成功时 --explain 才将状态和计数送给模型解读（可能计费）。--terminal-plan <DXF|DWG> 规划，--apply-terminal-plan 或 --undo-terminal 分别确认新副本'],
+  ['/drawing', '解析本地图纸。--terminal-review [--explain] <DXF|DWG> 本机诊断端子。多引线可列出核查任务，导出截断时仅报告可核实的中断位置和局部计数。仅成功时 --explain 才将状态和计数送给模型解读（可能计费）。--terminal-plan <DXF|DWG> 规划，--apply-terminal-plan 或 --undo-terminal 分别确认新副本'],
   ['/help', '命令与快捷键'], ['/open', '选择图片或DWG引用；CAD打开需后端能力'], ['/cd', '切换工作目录'],
   ['/status', '工作区与CAD状态'], ['/model', '查看或切换配置模型'], ['/mcp', 'list / use <配置> / tools / doctor / recover / barrier / resolve / off'],
   ['/skills', 'list / use <技能> / off'], ['/domain', '查看或切换专业'], ['/context', '上下文统计'],
@@ -270,7 +271,13 @@ export class InteractiveSession {
           await this.store.event(this.state,{kind:terminalPlan?'terminal-plan':terminalReview?'terminal-review':'engineering-import',ok:result.ok,run:basename(result.runDirectory)});
           if(!result.ok) {
             const partial=terminalReview && canWrite() ? result.native_failure : undefined;
+            const cut=terminalReview && canWrite() ? result.native_truncation : undefined;
             const lines=['解析或复核未通过，未自动重试。'];
+            if (cut) {
+              const section=cut.section==='ENTITIES'?'实体段':'块定义段';
+              lines.push('导出在'+section+'的块引用处截断，未导出块名和插入点。无法据此判断原图是否丢失这些字段。');
+              if (!partial) lines.push('全图抽查 '+cut.survey_core+' 个核心对象。模型空间枚举未通过核对，请核对同版完好源图。');
+            }
             if (partial) {
               lines.push('DWG 整库导出不完整。只读核对了 '+partial.model.main_entities+' 个模型对象，不能据此修复或签认。');
               const b=partial.blocks;
@@ -294,11 +301,22 @@ export class InteractiveSession {
               review.rows+' 组端子排，'+review.contacts+' 个接点，'+review.schedule_entries+' 条表内记录，'+
               review.ground_bars+' 个接地排，'+review.annotation_paths+' 条标注路径，'+review.candidates+' 项候选，'+review.unresolved+' 项待核。',
               '本机报告 '+join(result.runDirectory,'sheet-1',review.file));
+            const next=result.sheets[0]?.route.terminal_followup;
+            if (next) {
+              lines.push('发现 '+next.markers+' 个多引线标记，共 '+next.paths+' 条路径，其中 '+next.stopped_paths+
+                ' 条在分支、接触或其他限制处停止。');
+              if (next.lateral_pairs) lines.push('重复侧线 '+next.lateral_pairs+' 对，共 '+next.lateral_lines+
+                ' 段，其中 '+next.pairs_for_review+' 对的周边线段需复核。');
+              if (next.paths_with_device_clues || next.incomplete_device_scans)
+                lines.push(next.paths_with_device_clues+' 条路径有设备线索，'+next.incomplete_device_scans+' 条未完成设备扫描。');
+              lines.push('几何线索不能确认设备或真实接线。请依次核对以下事项。');
+              for (const [i,key] of next.tasks.entries()) lines.push((i+1)+'. '+followupTasks[key]);
+            }
             const plan=result.sheets[0]?.route.terminal_plan;
             if (terminalPlan && plan) {
               const folder=join(result.runDirectory,'sheet-1');
               lines.push('本机任务 '+join(folder,plan.file));
-              if (plan.status==='ready_for_review' && plan.edits_file && plan.edits_sha256 && plan.identity_sha256 && canWrite()) {
+              if (!next && plan.status==='ready_for_review' && plan.edits_file && plan.edits_sha256 && plan.identity_sha256 && canWrite()) {
                 const edits=join(folder,plan.edits_file);
                 this.terminalAction={undo:false,workspace,input,edits,count:review.candidates,
                   approval:{source:plan.source_sha256,edits:plan.edits_sha256,identity:plan.identity_sha256}};

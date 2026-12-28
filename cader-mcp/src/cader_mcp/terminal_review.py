@@ -97,6 +97,43 @@ def _observe(doc):
     )
 
 
+def multi_stem_followup(report):
+    """Local review tasks for withheld paths. Count paths, never infer a device count."""
+    observations = report["multi_stem_paths"]
+    if not observations:
+        return None
+    paths = [path for item in observations for path in item["paths"]]
+    pairs = [item["lateral_pair"] for item in observations if "lateral_pair" in item]
+    stopped = sum(path["stop"] != "end" for path in paths)
+    hints = sum(bool(path["device_clues"]) for path in paths)
+    incomplete = sum(bool(path.get("device_scan_incomplete")) for path in paths)
+    conflicts = sum(pair["line_context"]["status"] == "review" for pair in pairs)
+    tasks = []
+    if stopped or conflicts:
+        tasks.append("inspect_lead_contacts")
+    if pairs:
+        tasks.append("compare_symbol_legend")
+    if hints or incomplete:
+        tasks.append("check_device_register")
+    tasks.extend(["verify_endpoints_and_cores", "repeat_diagnosis"])
+    return dict(
+        status="needs_evidence",
+        markers=len(observations),
+        paths=len(paths),
+        stopped_paths=stopped,
+        paths_with_device_clues=hints,
+        incomplete_device_scans=incomplete,
+        lateral_pairs=len(pairs),
+        lateral_lines=sum(len(path["lines"]) for pair in pairs for path in pair["paths"]),
+        pairs_for_review=conflicts,
+        tasks=tasks,
+        review_only=True,
+        electrical_verified=False,
+        device_identity_verified=False,
+        write_authorized=False,
+    )
+
+
 def review(doc, source_sha256, dxf_sha256, *, index_only=False):
     if index_only:
         evidence = dict(

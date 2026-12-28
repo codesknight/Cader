@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 from math import dist
 
 from .terminal_contacts import StemContacts
+from .terminal_line_context import line_context, vertical_scan_fits
 
 _MAX_NEIGHBORS = 2_000_000
 
@@ -92,9 +93,13 @@ def _pair(marker, stems, layer, nearby, segments, endpoints, inspector, trace):
             )
         )
         paths.append(dict(line=h, side=side, lines=path["lines"], radial_error_ratio=error))
+    context = line_context(marker, stems, layer, paths, diameter, endpoints, inspector, trace)
+    if context is None:
+        return
     return (diameter is not None, *shape), dict(
         side="right" if sign > 0 else "left",
         paths=paths,
+        line_context=context,
         scope="repeated_lateral_geometry",
         electrical_verified=False,
         device_identity_verified=False,
@@ -123,6 +128,8 @@ def lateral_pairs(doc, banks, marks, segments, endpoints, trace):
     xs = [p[0] for p in points]
     # A separate budget keeps these optional observations from affecting vertical paths.
     inspector = StemContacts(segments, marks)
+    if not vertical_scan_fits(banks, marks, segments, endpoints, trace, inspector.remaining):
+        return {}
     remaining = _MAX_NEIGHBORS
     groups = defaultdict(list)
     usage = Counter()

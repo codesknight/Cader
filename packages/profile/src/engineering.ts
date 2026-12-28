@@ -7,8 +7,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { workspacePath } from '@cader/config';
 import { z } from 'zod';
 import { checkReviewBudget } from './agent-text-trial.js';
-import { inspectNativeFailure } from './native-failure.js';
+import { inspectNativeFailure, inspectNativeTruncation } from './native-failure.js';
 import { privateDirectory } from './session-store.js';
+import { checkTerminalFollowup, type TerminalFollowup } from './terminal-followup.js';
 
 interface ImportOptions {
   input: string;
@@ -199,7 +200,7 @@ function terminalIdentity(items:unknown) {
       new Set(entries.map(t=>t.marker.toUpperCase())).size!==entries.length) throw Error();
   const rows=entries.map(t=>[t.line,t.side,t.marker,t.fault]);
   // Handles are unique. Use code-unit ordering to agree with Python on all platforms.
-  rows.sort(([a],[b])=>a!<b!?-1:a!>b!?1:0);
+  rows.sort(([a],[b])=>a! < b! ? -1 : a! > b! ? 1 : 0);
   return createHash('sha256').update(JSON.stringify(rows)).digest('hex');
 }
 
@@ -209,6 +210,7 @@ interface Sheet {
   entities: number; text_entities: number; route: {strategy: string; ocr: boolean; review: boolean;
     small_text_trial?: TextTrial;
     terminal_review?: z.infer<typeof terminalReview>;
+    terminal_followup?: TerminalFollowup;
     terminal_plan?: z.infer<typeof terminalPlan>;
     terminal_check?: z.infer<typeof terminalCheck>;
     small_text?: z.infer<typeof smallTextReview>};
@@ -245,7 +247,8 @@ const endpointEdit = z.strictObject({
 
 /** A planning run is never an edit. Validate all local handoff files before offering approval. */
 export async function checkTerminalPlan(folder:string, value:unknown, source:string, dxf:string,
-    review:z.infer<typeof terminalReview>, evidence:Awaited<ReturnType<typeof checkTerminalReview>>) {
+    review:z.infer<typeof terminalReview>, evidence:Awaited<ReturnType<typeof checkTerminalReview>>,
+    followup?:TerminalFollowup) {
   const info = terminalPlan.parse(value);
   const raw = await readFile(await localFile(join(folder,info.file),1 << 20));
   if (info.source_sha256 !== source || createHash('sha256').update(raw).digest('hex') !== info.sha256) throw Error();
@@ -258,6 +261,10 @@ export async function checkTerminalPlan(folder:string, value:unknown, source:str
       detail.edits_file !== info.edits_file || detail.edits_sha256 !== info.edits_sha256 ||
       !Array.isArray(detail.tasks) || !detail.tasks.length || Object.hasOwn(detail,'edits')) throw Error();
   const blocked = Object.keys(z.record(z.string(),z.int().positive()).parse(detail.blockers)).length;
+  if (evidence.multi_stem_paths?.length || followup) {
+    if (!followup || info.status!=='needs_evidence' || detail.blockers.multi_stem_paths!==followup.markers ||
+        detail.blockers.multiple_stems!==followup.markers || !isDeepStrictEqual(detail.tasks,followup.tasks)) throw Error();
+  }
   if (info.status === 'needs_evidence') {
     if (!blocked || info.edits_file || info.edits_sha256 || info.identity_sha256 || detail.simulation) throw Error();
     try { await lstat(join(folder,'terminal-edits.json')); }
@@ -621,6 +628,10 @@ export async function checkNativeFailure(dir:string, source:string) {
   return inspectNativeFailure(dir,source,localFile,hash);
 }
 
+export async function checkNativeTruncation(dir:string, source:string) {
+  return inspectNativeTruncation(dir,source,localFile,hash);
+}
+
 // Never trust a process exit alone. Bind the receipt to this request and the exact artifacts.
 export async function runEngineering(root: string, opts: ImportOptions) {
   if (opts.authorizeWrite !== true || opts.signal?.aborted) throw Error('WRITE_DENIED');
@@ -686,9 +697,11 @@ export async function runEngineering(root: string, opts: ImportOptions) {
   try {
     if (!(await invoke(root,workspace,dir,args,opts.signal))) {
       if (opts.terminalReview && ext==='.dwg' && !opts.signal?.aborted) {
-        const native_failure=await checkNativeFailure(dir,digest);
-        if (await hash(input)===digest && !opts.signal?.aborted)
-          return {ok:false as const,runDirectory:dir,error:'ENGINEERING_UNVERIFIED',retry:false,native_failure};
+        const native_failure=await checkNativeFailure(dir,digest).catch(()=>undefined);
+        const native_truncation=await checkNativeTruncation(dir,digest).catch(()=>undefined);
+        if ((native_failure || native_truncation) && await hash(input)===digest && !opts.signal?.aborted)
+          return {ok:false as const,runDirectory:dir,error:'ENGINEERING_UNVERIFIED',retry:false,
+            ...(native_failure && {native_failure}),...(native_truncation && {native_truncation})};
       }
       throw Error();
     }
@@ -726,7 +739,8 @@ export async function runEngineering(root: string, opts: ImportOptions) {
       if (!!trial !== !!opts.smallTextTrial) throw Error();
       if (trial && review) await checkTextTrial(dir,trial,review.candidates);
       const folder = join(dir,sheet.directory);
-      if (!!opts.terminalCheck !== Object.hasOwn(sheet.route,'terminal_check') ||
+      if ((!reviewing && Object.hasOwn(sheet.route,'terminal_followup')) ||
+          !!opts.terminalCheck !== Object.hasOwn(sheet.route,'terminal_check') ||
           reviewing !== Object.hasOwn(sheet.route,'terminal_review') ||
           !!opts.terminalPlan !== Object.hasOwn(sheet.route,'terminal_plan')) throw Error();
       if (reviewing) {
@@ -742,8 +756,10 @@ export async function runEngineering(root: string, opts: ImportOptions) {
               readback.dxf !== sheet.dxf_sha256) throw Error();
         }
         const evidence=await checkTerminalReview(folder,sheet.route.terminal_review,digest,sheet.dxf_sha256);
+        const followup=checkTerminalFollowup(evidence,sheet.route.terminal_followup);
+        if (followup) sheet.route.terminal_followup=followup;
         if (opts.terminalPlan) await checkTerminalPlan(folder,sheet.route.terminal_plan,digest,sheet.dxf_sha256,
-          sheet.route.terminal_review!,evidence);
+          sheet.route.terminal_review!,evidence,followup);
       }
       for (const [name,sha] of [['model.json',sheet.model_sha256],['drawing.dxf',sheet.dxf_sha256],
           ['dwg-save/result.dwg',sheet.dwg_sha256]] as const) {

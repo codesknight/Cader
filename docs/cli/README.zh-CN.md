@@ -1,5 +1,17 @@
 # Cader CLI 使用手册
 
+## P3.68 (2026-12-28) · 多引线核查任务与导出中断位置
+
+在会话中执行 `/drawing --terminal-plan "sheet.dxf"` 查看修复前需核查的事项。若使用 DWG 副本，请在安装了 AutoCAD 的 Windows 上执行以下命令。
+
+```powershell
+pnpm live-smoke --engineering "sheet.dwg" --authorize-write --terminal-plan
+```
+
+- 成功运行 `--terminal-review` 或 `--terminal-plan` 后，多引线标记可在 `sheets[0].route.terminal_followup` 中触发核查清单。按提示检查路径中断处，用同版图例核对成对侧线，有设备线索时对照清册，再核对两端端子及实测通断表。补齐依据后重新诊断。状态为 `needs_evidence` 的规划没有可执行编辑。
+- 本机 `terminal-review.json` 的 `lateral_pair.line_context` 仅检查圆周及圆内、直径与竖向路径附近的可见平面 LINE。出现 `review` 时需复核相关事件。即使显示 `observed` 或该项缺省，也不能认定周围无干涉。使用 `--explain` 时核查清单仍保留在本机。
+- 单独执行 DWG `--terminal-review` 失败后，即使模型枚举未核实，也可能通过 `native_truncation` 定位到 BLOCKS 或 ENTITIES 内的 INSERT。导出中缺少块名和插入点，无法断定原图丢失字段。抽查计数涵盖各布局中的指定对象类型。详见当次 `dwg-read/truncation.json` 和可选的 `dwg-read/model-only/entity-slots.json`。两路枚举的不可读数不能相加或视为损坏对象数。命令仍退出 1，不自动重试或修复。
+
 ## P3.67 (2026-12-28) · DWG 读取失败时的局部诊断
 
 在交互终端运行 `/drawing --terminal-review "sheet.dwg"`，或在 PowerShell 中执行以下命令。需要 Windows AutoCAD 和本次创建工作副本的权限。
