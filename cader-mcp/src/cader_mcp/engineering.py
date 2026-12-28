@@ -150,6 +150,7 @@ def page_model(
     native_edit=None,
     proof=None,
     require_ctb=False,
+    terminal_review=False,
 ):
     """Keep exact DXF bindings alongside the common query/edit index."""
     from .native_dxf import describe
@@ -163,6 +164,7 @@ def page_model(
         if save_dwg or audit["edits"]:
             raise ValueError("index-only fallback")
         route["warnings"].append("empty_orphan_project_index_only")
+    if read_only or terminal_review:
         for entity in data["entities"]:
             entity["editable"] = []
     if not isinstance(data["entities"], list) or not data["entities"]:
@@ -194,6 +196,18 @@ def page_model(
         ):
             raise ValueError("reopened drawing differs from simulation")
     drawing_hash = digest(path)
+    if terminal_review:
+        from .terminal_review import review
+
+        if drawing_hash != audit["sha256"]:
+            raise ValueError("changed terminal review snapshot")
+        observation = review(doc, source["sha256"], drawing_hash, index_only=read_only)
+        target = folder / "terminal-review.json"
+        write(target, observation)
+        route["terminal_review"] = dict(
+            file=target.name, sha256=digest(target), **observation["summary"]
+        )
+        route["review"] = True
     payload = dict(
         schema=SCHEMA,
         source=source,
@@ -252,11 +266,27 @@ def build(
     save_dwg=False,
     small_text=False,
     small_text_trial=False,
+    terminal_review=False,
 ):
     """Source is a private immutable snapshot. Never write to a supplied source path."""
     kind = identify(source)
     if digest(source) != expected:
         raise ValueError("source changed")
+    if terminal_review and (
+        kind not in ("dxf", "dwg")
+        or edits is not None
+        or network is not None
+        or repair_branch is not None
+        or repair_terminal is not None
+        or repair_multiple is not None
+        or proof_window is not None
+        or proof_monochrome
+        or page is not None
+        or save_dwg
+        or small_text
+        or small_text_trial
+    ):
+        raise ValueError("terminal review requires an unedited DXF or DWG without other modes")
     if not autocad and (kind == "dwg" or save_dwg):
         raise ValueError("AutoCAD authorization required")
     if proof_monochrome and proof_window is None:
@@ -334,6 +364,7 @@ def build(
             native_edit=(source, material, plan) if kind == "dwg" and operations else None,
             proof=proof,
             require_ctb=proof_monochrome,
+            terminal_review=terminal_review,
         )
         results.append(item)
 
@@ -446,6 +477,7 @@ def main():
     parser.add_argument("--proof-monochrome", action="store_true")
     parser.add_argument("--small-text", action="store_true")
     parser.add_argument("--small-text-trial", action="store_true")
+    parser.add_argument("--terminal-review", action="store_true")
     parser.add_argument("--page", type=int)
     args = parser.parse_args()
     root = (Path.cwd() / ".cader/runs").resolve(strict=True)
@@ -481,6 +513,7 @@ def main():
             proof_monochrome=args.proof_monochrome,
             small_text=args.small_text,
             small_text_trial=args.small_text_trial,
+            terminal_review=args.terminal_review,
             page=args.page,
             autocad=args.autocad,
             save_dwg=args.save_dwg,

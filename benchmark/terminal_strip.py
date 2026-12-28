@@ -8,46 +8,17 @@ import argparse
 import hashlib
 import json
 import re
-import unicodedata
 from collections import Counter, defaultdict
 from itertools import pairwise
 from pathlib import Path
 
 import ezdxf
+from cader_mcp.terminal_geometry import norm, primitives
 
 DEVICE = re.compile(r"[A-Z]+-\d+")
 PIN = re.compile(r"([A-Z]+)(\d+)")
 REFERENCE = re.compile(r"([A-Z]+-\d+)-([A-Z]+\d+)")
 STRIP = re.compile(r"[A-Z]+\d+")
-
-
-def norm(text):
-    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", text)).upper()
-
-
-def primitives(doc):
-    labels, lines, circles = [], [], []
-    for e in doc.modelspace().query("TEXT LINE CIRCLE"):
-        if e.dxf.invisible or e.dxf.layer not in doc.layers:
-            continue
-        layer = doc.layers.get(e.dxf.layer)
-        if layer.is_off() or layer.is_frozen() or tuple(e.dxf.extrusion) != (0, 0, 1):
-            continue
-        h = e.dxf.handle
-        if e.dxftype() == "LINE":
-            a, b = e.dxf.start, e.dxf.end
-            if a.z == b.z == 0 and a != b:
-                lines.append((a.x, a.y, b.x, b.y, h, e.dxf.layer))
-        elif e.dxftype() == "CIRCLE":
-            c = e.dxf.center
-            if c.z == 0 and e.dxf.radius > 0:
-                circles.append((c.x, c.y, e.dxf.radius, h))
-        else:
-            p = e.get_placement()[1]
-            text = norm(e.plain_text())
-            if p.z == 0 and e.dxf.height > 0 and text:
-                labels.append((p.x, p.y, text, h, e.dxf.rotation % 360, e.dxf.height))
-    return labels, lines, circles
 
 
 def pin_catalog(labels, circles):

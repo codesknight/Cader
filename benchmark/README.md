@@ -603,3 +603,26 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 - `terminal_details.inspect_details(doc)` follows a ground-terminal leader to a unique circle in a closed bar or reads four-column ruled schedules with explicit wire and terminal labels. Only this local view admits Z noise up to 1e-8 drawing units. Hole counts confer no terminal identity. Preserve leading zeros and keep wire labels separate from physical core IDs.
 - `terminal_blind.diagnose(doc)` can mark a proposal `reflected` when two damaged rows have identical far-tip patterns, each with an independent facing row and matching measured rim contacts. Recheck the whole bundle with `terminal_workflow.prepare`. No permission is granted.
 - `terminal_joint.simulate_project(reference, damaged, sheets=N)` requires trusted, stable-handle readbacks. A single new rim-to-rim LINE and a reciprocal swap between two distinct target sheets can be undone on a deep copy. Check model-space tags by handle and reconstructed edges. The check excludes owner tags, block definitions and paper space. This simulation has no DWG erasure capability.
+
+## P3.64 · 陌生工程首测与端子诊断
+
+在本机的 `$data` 目录下按下表的英文子目录保存同一提交内的配对 .sch 和 .brd，保留文件名及大小写。三组 Adafruit 项目取仓库根的两对文件，三组 SparkFun 取 Hardware 下的一对文件。仅列来源，原件和许可在本机保存。Adafruit 硬件为 CC BY-SA 3.0，SparkFun 硬件为 CC BY-SA 4.0。
+
+| 子目录 | 原始工程及固定版本 | 图对 |
+|---|---|---:|
+| dac | [Adafruit MCP4725](https://github.com/adafruit/Adafruit-MCP4725-PCB/tree/0c89d205fcd7d0a1269a4f57c5cdfa0ce09e54dd) | 2 |
+| distance | [SparkFun Qwiic Distance VL53L1X](https://github.com/sparkfun/Qwiic_Distance_VL53L1X/tree/543b1e2d80325a39c2585882808757361f86cc66/Hardware) | 1 |
+| light | [Adafruit TSL2591](https://github.com/adafruit/Adafruit-TSL2591-Breakout-PCB/tree/22be4c7b8d53155dacedc18f3373ba8dbf95dc23) | 2 |
+| oled | [SparkFun Qwiic Micro OLED](https://github.com/sparkfun/Qwiic_Micro_OLED/tree/c3ee0d437bd69ed8c1e5bce32e425c81365d2e21/Hardware) | 1 |
+| rtc | [Adafruit DS3231](https://github.com/adafruit/Adafruit-DS3231-Precision-RTC-Breakout-PCB/tree/1d60495b54bd6ff8fa4d5acca7a6e1c1a317cfe1) | 2 |
+| scale | [SparkFun Qwiic Scale](https://github.com/sparkfun/Qwiic_Scale/tree/ab136d756a781f9ff104c225318d1604af385aac/Hardware) | 1 |
+
+```powershell
+$data = ".cader/runs/p364-20261228/public"
+uv run --project cader-mcp python benchmark/eagle_holdout.py "$data" "$data/score-p364.json" --p364
+uv run --project cader-mcp pytest -q cader-mcp/tests/test_eagle_holdout.py cader-mcp/tests/test_engineering.py
+```
+
+输出必须为新文件。[评分器](eagle_holdout.py)按 P364 固定摘要，先预测所有原理图，再对照板图器件、封装与焊盘分网。每个仓库算一个设计族，共用厂商和符号库。参考清单异常单列为 unsupported。输入缺失、摘要变化和错误恢复仍会中断。双断线回放只统计基准检查通过的图，恢复要求原字节及逆操作均相符。板图来自同一设计，不能证明现场签认。
+
+[端子诊断入口](../docs/cli/README.zh-CN.md)与研究脚本共用 `cader_mcp.terminal_*`。旧入口由同一项目的 Python 环境导入，冻结新试验时应同时记录包内实现摘要。诊断报告只保留观察和未决项。生成修复计划仍需另走已有研究与审批流程。

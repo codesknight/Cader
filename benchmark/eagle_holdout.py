@@ -148,14 +148,55 @@ TRANSFER = {
 }
 
 
+P364 = {
+    "dac/Adafruit MCP4725 Original": (
+        "fce5265e86de3e35fde8e4f4139a7503fa317b82a8248e9350d72e3375ddc570",
+        "9bcb8df67a0654acab11b0ab08343ba37c7aeb0100aa8119139f83d66b65374b",
+    ),
+    "dac/Adafruit MCP4725 QT": (
+        "7ce200684aee94edec0c215b6b99b6472f3bc915fde84049f8faa8bc896574fd",
+        "01a40afc7aa2036c314f13f97608803270cc6a1aa06d7f1975aa6fd632bf4205",
+    ),
+    "distance/Qwiic Distance Sensor - VL53L1X": (
+        "b1fbc00f11de5e5e7dfd44feace261043fc47c179a8182157090dc9147d43acc",
+        "0705d900704d4ba9d78a18d0126cd4067e52c2402f01f066310bbb0960f1f456",
+    ),
+    "light/Adafruit TSL2591 Original": (
+        "5ffd7914ed127717ecd1b59f73f8cb5dc86ec8609e7d3f8955e79d7aaf8599db",
+        "49de90870a0debf7759aaedafe0dbdc518e3b70868be71c623e9fd0f623b8e54",
+    ),
+    "light/Adafruit TSL2591": (
+        "30350ca991df3c415fc84e9f3bef4bfab7f7add85e27b672f6081ad49f91f3bb",
+        "901af5730a37a347b04a6eeafeb2bc920e42c9416b4d6039e4feb474906d81ff",
+    ),
+    "oled/Qwiic_OLED_Breakout": (
+        "c88909cd17a131c820f016075bf8ef047f0723c099f6d52c1805d9abb9f99edb",
+        "8328f8dc53a1cc0501968341a3cf96b779ce1e11d0e3cb69655dda4888c33451",
+    ),
+    "rtc/Adafruit DS3231 RTC Breakout": (
+        "06d67f4d3a582151c09e80944cc77f930e6dffdf93f356b95f9db0378fcb795b",
+        "94eccdcaa3acb66e469c0b006a539d414744f3d20d641aa573c948a81c32cc66",
+    ),
+    "rtc/Adafruit DS3231 STEMMA QT": (
+        "3f50e15a671cd79f667e0c9636669f27069dd6fbec4dd9cbcb92ddbc2a2c8a7e",
+        "01c08bf96b77df0f2d026300c720540c41a7fdcb7ada94f49740bf9476c94a7d",
+    ),
+    "scale/Qwiic_Scale": (
+        "cf0af9cd355648e56298580aaa822646dfd0b38716a44f55ebf5ee45292bf7a4",
+        "5d42c75b75fe770cdee436ae9db418a850a37b304bc65e12195ecabf3f494533",
+    ),
+}
+
+
 def reference(board):
     pcb = ET.fromstring(board).find("drawing/board")
+    require(pcb is not None, "missing board")
     libraries = library_index(pcb)
     packages = {
         lib: index(lib.findall("packages/package")) for lib in libraries.values()
     }
     devices = {
-        name: dict(Package=e.attrib["package"], Value=e.attrib["value"])
+        name: {"Package": e.attrib["package"], "Value": e.attrib["value"]}
         for name, e in index(pcb.findall("elements/element")).items()
     }
     pads = {}
@@ -191,6 +232,7 @@ def reference(board):
 def predict(sch):
     """Read placed packages and named terminals from the schematic alone."""
     scheme = ET.fromstring(sch).find("drawing/schematic")
+    require(scheme is not None, "missing schematic")
     libraries = library_index(scheme)
     parts = index(scheme.findall("parts/part"))
     devices = {}
@@ -199,9 +241,10 @@ def predict(sch):
         model = index(lib.findall("devicesets/deviceset"))[part.attrib["deviceset"]]
         device = index(model.findall("devices/device"))[part.attrib["device"]]
         if device.get("package"):
-            devices[name] = dict(
-                Package=device.attrib["package"], Value=part.get("value")
-            )
+            devices[name] = {
+                "Package": device.attrib["package"],
+                "Value": part.get("value"),
+            }
     pages = scheme.findall("sheets/sheet")
     require(len(pages) == 1, "single sheet only")
     _, physical, supply = ports(scheme, pages[0], devices)
@@ -238,16 +281,26 @@ def compare_prediction(prediction, devices, pads):
     }
 
 
-def inputs(folder, cases):
+def _frozen_inputs(folder, cases):
     for name, expected in cases.items():
         sch, board = (read(folder / (name + ext)) for ext in (".sch", ".brd"))
         require((sha(sch), sha(board)) == expected, "unfrozen input")
-        devices, pads, graphics = reference(board)
-        parts = index(ET.fromstring(sch).findall("drawing/schematic/parts/part"))
-        omitted = sorted(set(graphics) - parts.keys())
-        for key in omitted:
-            devices.pop(key)
-        yield name, sch, devices, pads, omitted
+        yield name, sch, board
+
+
+def _inventory(sch, board):
+    devices, pads, graphics = reference(board)
+    parts = index(ET.fromstring(sch).findall("drawing/schematic/parts/part"))
+    omitted = sorted(set(graphics) - parts.keys())
+    for key in omitted:
+        devices.pop(key)
+    return devices, pads, omitted
+
+
+def inputs(folder, cases):
+    """Strict iterator for callers that require every reference to be usable."""
+    for name, sch, board in _frozen_inputs(folder, cases):
+        yield name, sch, *_inventory(sch, board)
 
 
 def measure(folder, cases, *, predict_first=False):
@@ -261,13 +314,21 @@ def measure(folder, cases, *, predict_first=False):
             try:
                 predictions[name] = predict(sch)
             except (ValueError, KeyError, ET.ParseError) as err:
-                results[name] = dict(status="unsupported", reason=str(err))
-    for name, sch, devices, pads, omitted in inputs(folder, cases):
+                results[name] = {"status": "unsupported", "reason": str(err)}
+    # Keep file integrity failures and incorrect recoveries fatal to the batch.
+    for name, sch, board in _frozen_inputs(folder, cases):
         if name in results:
             continue
-        row = results[name] = dict(
-            devices=len(devices), pads=len(pads), board_graphics=omitted
-        )
+        try:
+            devices, pads, omitted = _inventory(sch, board)
+        except (ValueError, KeyError, ET.ParseError) as err:
+            results[name] = {"status": "unsupported", "reason": str(err)}
+            continue
+        row = results[name] = {
+            "devices": len(devices),
+            "pads": len(pads),
+            "board_graphics": omitted,
+        }
         try:
             if predict_first:
                 row["comparison"] = compare_prediction(predictions[name], devices, pads)
@@ -300,6 +361,7 @@ if __name__ == "__main__":
     batch.add_argument("--generalization", action="store_true")
     batch.add_argument("--external", action="store_true")
     batch.add_argument("--transfer", action="store_true")
+    batch.add_argument("--p364", action="store_true")
     args = parser.parse_args()
     cases = SPARKFUN if args.sparkfun else HOLDOUT if args.holdout else CASES
     if args.generalization:
@@ -308,11 +370,10 @@ if __name__ == "__main__":
         cases = TRANSFER
     if args.external:
         cases = EXTERNAL
-    results = measure(
-        args.source,
-        cases,
-        predict_first=args.generalization or args.transfer or args.external,
-    )
+    if args.p364:
+        cases = P364
+    predict_first = args.generalization or args.transfer or args.external or args.p364
+    results = measure(args.source, cases, predict_first=predict_first)
     with args.report.open("x", encoding="utf-8") as out:
         json.dump(results, out, indent=2)
     for name, row in results.items():

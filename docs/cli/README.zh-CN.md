@@ -1,5 +1,27 @@
 # Cader CLI 使用手册
 
+## P3.64 (2026-12-28) · 只读端子诊断
+
+在交互终端输入 `诊断端子 "图纸.dxf"` 或 `/drawing --terminal-review "图纸.dxf"`。英文形式为 `review terminals "sheet.dxf"`。一次只处理一份本地 DXF 或 DWG。仅在工作区创建私有快照和报告，原图保持不变。默认 ask 会先确认，read-only 和写入冻结时不能创建副本。DXF 可离线诊断，DWG 需要 Windows 上的 AutoCAD Core Console。
+
+```powershell
+pnpm cader drawing --input "sheet.dxf" --permissions workspace-write --terminal-review
+pnpm live-smoke --engineering "sheet.dwg" --authorize-write --terminal-review
+```
+
+批处理 `drawing` 也接受 `full-access`。单独使用 `--terminal-review`，不要组合编辑、网表、修复、另存、页码、校样或小字选项。它不需要在线模型。若希望当前模型说明计数，可在**交互终端**使用 `/drawing --terminal-review --explain "图纸.dxf"`。这一步可能计费，只传本次诊断状态和七项计数，不附加文件名、路径、摘要哈希、标注、坐标或对话历史。解读回合禁用工具。解读失败仍保留本机报告。
+
+查看 `runDirectory/sheet-1/terminal-review.json`，对应摘要在 `sheets[0].route.terminal_review`。依次核对端子排、接点、表内行、接地排、互引标注路径、引线候选和待核项。候选给出图元句柄、端点方向及依据，不包含编辑计划。完整报告可能含工程标注，请留在本机。
+
+| 引线诊断状态 | 如何处理 |
+|---|---|
+| `review` | 有候选，逐项核对实体和端点 |
+| `ambiguous` / `blocked` | 存在多解或触发保护条件，查看 `unresolved` |
+| `no_proposal` | 没有引线提案。仍可能存在表格、孔位或未识别结构 |
+| `unavailable` | 仅生成降级索引，诊断未执行 |
+
+命令行退出 0 仅表示收到可核对的产物，仍须看状态。若导入或回执校验失败，查看运行目录的 `failure.json` 和 `stderr.log`。本功能只覆盖支持的模型空间几何，孔位、图内互引和无提案都不能证明真实芯号或整图正确。禁止把报告用作写入授权。普通 `/drawing` 保持原行为。
+
 ## P3.29 (2026-12-26) · 斜向小字检测与对话试写
 
 在 Windows AutoCAD 2026 上，用 `pnpm live-smoke --chat-redraw <sheet.png> --authorize-write --local-only` 验证本机对话重绘。日常对话中授权重绘单张整页 PNG，DWG 复开回读通过且写权限仍有效时，Agent 会在本次任务的私有目录里尝试一次局部小字替换。试写本身不调用在线模型。省略 `--local-only` 时原有整页视觉验收仍可能发送原图和复开打印图并产生费用。
@@ -95,7 +117,7 @@ pnpm live-smoke --engineering "sheet.png" --authorize-write --small-text
 
 ## P3.60 (2026-12-28) · 保留源块属性标志
 
-`live-smoke --engineering` 导出副本时，若 DXF 写出器仅清除了源 BLOCK 的属性定义标志位，Cader 会保留其原值。复读仍检查完整指纹，差异未消除就停止导出。端子互引分析和引线修复规划仍在 [benchmark](../../benchmark/README.md) 单独运行，不授予写入权限。
+`live-smoke --engineering` 导出副本时，若 DXF 写出器仅清除了源 BLOCK 的属性定义标志位，Cader 会保留其原值。复读仍检查完整指纹，差异未消除就停止导出。P3.64 已接入只读端子核对，引线修复规划仍在 [benchmark](../../benchmark/README.md) 单独运行，不授予写入权限。
 
 ## P3.50 (2026-12-27) · 跨工程设备核对和多故障修复
 

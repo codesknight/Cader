@@ -4,6 +4,7 @@ import copy
 from collections import Counter
 from math import dist
 
+from cader_mcp.terminal_geometry import editable_line
 from terminal_copy import signature
 from terminal_jumper import EPS, pair
 from terminal_mixed import _assign
@@ -138,18 +139,6 @@ def _evidence(report, lines):
     return Counter(
         (hit["pair"], tuple(hit["markers"]), hit["review"], tuple(hit["gaps"]))
         for hit in links(report["ports"], lines)
-    )
-
-
-def editable_line(doc, handle):
-    ent = doc.entitydb[handle]
-    return not (
-        ent.dxftype() != "LINE"
-        or doc.layers.get(ent.dxf.layer).is_locked()
-        or ent.xdata
-        or ent.has_extension_dict
-        or ent.has_reactors()
-        or ent.dxf.thickness
     )
 
 

@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from cader_mcp.terminal_review import review
+
 ezdxf = pytest.importorskip("ezdxf")
 
 
@@ -37,8 +39,13 @@ def test_schedule_with_same_baseline_in_neighbor_table(api):
         return details.inspect_details(doc)["tables"]
 
     assert [r["wire_label"] for r in tables()[0]["rows"]] == ["01", "02"]
+    report = review(doc, "a" * 64, "b" * 64)
+    assert report["summary"]["schedule_entries"] == 2
+    assert report["tables"] == tables() and not report["candidates"]
     t.dxf.text = "1"
     assert not tables()
+    (question,) = review(doc, "a" * 64, "b" * 64)["unresolved"]
+    assert question["reason"] == "missing_or_ambiguous_detail"
     t.dxf.text = "2"
     duplicate = cell(1, 1, "01")
     assert not tables()
@@ -65,6 +72,10 @@ def test_ground_bar_requires_unique_leader_and_frame(api):
         return details.inspect_details(doc)["ground_bars"]
 
     assert len(bars()[0]["holes"]) == 3
+    report = review(doc, "a" * 64, "b" * 64)
+    assert report["summary"]["ground_bars"] == 1
+    assert report["summary"]["contacts"] == 0 and not report["annotation_paths"]
+    assert report["ground_bars"] == bars() and not report["candidates"]
     leader.dxf.end = (6, 4.5, 0.01)
     assert not bars()
     leader.dxf.end = (6, 4.5, z)

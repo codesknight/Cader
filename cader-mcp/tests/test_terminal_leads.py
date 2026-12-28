@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from cader_mcp.terminal_review import review
+
 ezdxf = pytest.importorskip("ezdxf")
 
 
@@ -61,6 +63,9 @@ def test_reciprocal_requires_unique_incoming_and_independent_label(api):
     assert result["pin_claims"][0]["status"] == "pin_agrees"
     (path,) = result["annotation_paths"]
     assert path["peer"] == ("XT2", "1") and path["core"] is None
+    report = review(d, "a" * 64, "b" * 64)
+    assert report["annotation_paths"] == [path] and report["summary"]["annotation_paths"] == 1
+    assert not report["routes"]["core_connectivity_verified"]
     duplicate = label("U1-I0.1", 65, 15)
     assert not routes.review_routes(d)["annotation_paths"]
     m.delete_entity(duplicate)
@@ -71,6 +76,8 @@ def test_reciprocal_requires_unique_incoming_and_independent_label(api):
     assert r["pin_claims"][0]["status"] == "pin_conflict"
     assert not r["annotation_paths"]
     assert {v["status"] for v in r["references"]} == {"ambiguous"}
+    report = review(d, "a" * 64, "b" * 64)
+    assert {"pin_conflict", "reference_ambiguous"} <= {q["reason"] for q in report["unresolved"]}
     label("XT2", 56, 1)
     assert len(routes.review_routes(d)["ports"]) == 5
 

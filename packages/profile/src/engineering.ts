@@ -23,6 +23,7 @@ interface ImportOptions {
   saveDwg?: boolean;
   smallText?: boolean;
   smallTextTrial?: boolean;
+  terminalReview?: boolean;
   page?: number;
   signal?: AbortSignal;
 }
@@ -129,11 +130,48 @@ export function checkSmallTextReview(value: unknown, trial: boolean) {
   return review;
 }
 
+// Expose only bounded metadata. Drawings, labels and diagnostic evidence stay in the private file.
+const count = z.int().nonnegative();
+const terminalReview = z.strictObject({
+  file:z.literal('terminal-review.json'), sha256:z.string().regex(/^[a-f0-9]{64}$/),
+  status:z.enum(['no_proposal','ambiguous','blocked','review','unavailable']),
+  rows:count, contacts:count, schedule_entries:count, ground_bars:count,
+  annotation_paths:count, candidates:count, unresolved:count,
+  review_only:z.literal(true), engineering_verified:z.literal(false), write_authorized:z.literal(false),
+});
+
+export async function checkTerminalReview(folder:string, value:unknown, source:string, dxf:string) {
+  const {file,sha256,...summary} = terminalReview.parse(value);
+  const raw = await readFile(await localFile(join(folder,file),64 << 20));
+  if (createHash('sha256').update(raw).digest('hex') !== sha256) throw Error();
+  const detail = JSON.parse(raw.toString('utf8'));
+  if (detail.schema !== 'cader.terminal-review.v1' || detail.source_sha256 !== source ||
+      detail.dxf_sha256 !== dxf || detail.status !== summary.status || !isDeepStrictEqual(summary,detail.summary) ||
+      (summary.candidates === 0) !== ['no_proposal','unavailable'].includes(summary.status) ||
+      detail.signoff_verified !== false || detail.write_authorized !== false ||
+      detail.engineering_verified !== false || Object.hasOwn(detail,'edit') || Object.hasOwn(detail,'edits')) throw Error();
+  for (const key of ['rows','ground_bars','annotation_paths','candidates','unresolved'] as const) {
+    if (!Array.isArray(detail[key]) || detail[key].length !== summary[key]) throw Error();
+  }
+  function total(items:unknown, field:string) {
+    if (!Array.isArray(items)) throw Error();
+    return items.reduce((n,row)=>{
+      if (!Array.isArray(row[field])) throw Error();
+      return n + row[field].length;
+    },0);
+  }
+  if (total(detail.rows,'contacts') !== summary.contacts ||
+      total(detail.tables,'rows') !== summary.schedule_entries ||
+      detail.candidates.some((item:unknown)=> !item || typeof item !== 'object' ||
+        Object.hasOwn(item,'edit') || Object.hasOwn(item,'edits'))) throw Error();
+}
+
 interface Sheet {
   directory: string; dxf_sha256: string; model_sha256: string; dwg_sha256: string | null;
   network_passed: boolean | null;
   entities: number; text_entities: number; route: {strategy: string; ocr: boolean; review: boolean;
     small_text_trial?: TextTrial;
+    terminal_review?: z.infer<typeof terminalReview>;
     small_text?: z.infer<typeof smallTextReview>};
 }
 
@@ -470,6 +508,10 @@ export async function runEngineering(root: string, opts: ImportOptions) {
   const kind = opts.repairMultiple !== undefined ? 'multiple' :
     opts.repairTerminal !== undefined ? 'terminal' : 'branch';
   const repair = modes[0];
+  if (opts.terminalReview && (!['.dxf','.dwg'].includes(ext) || opts.edits !== undefined ||
+      opts.network !== undefined || repair !== undefined || opts.page !== undefined ||
+      opts.proofWindow !== undefined || opts.proofMonochrome || opts.saveDwg ||
+      opts.smallText || opts.smallTextTrial)) throw Error('USAGE_ERROR');
   if (opts.proofMonochrome && opts.proofWindow === undefined) throw Error('USAGE_ERROR');
   if (opts.proofWindow !== undefined) {
     plotBounds(opts.proofWindow);
@@ -498,6 +540,7 @@ export async function runEngineering(root: string, opts: ImportOptions) {
   const netHash = net && await snapshot(net,netPath);
   const editing = !!plan || repair !== undefined;
   const args = [digest,'--authorize-write', ...(autocad ? ['--autocad'] : []),
+    ...(opts.terminalReview ? ['--terminal-review'] : []),
     ...(opts.proofWindow !== undefined ? ['--proof-window='+opts.proofWindow] : []),
     ...(opts.proofMonochrome ? ['--proof-monochrome'] : []),
     ...(repair !== undefined ? ['--repair-'+kind,String(repair)] : []),
@@ -541,6 +584,21 @@ export async function runEngineering(root: string, opts: ImportOptions) {
       if (!!trial !== !!opts.smallTextTrial) throw Error();
       if (trial && review) await checkTextTrial(dir,trial,review.candidates);
       const folder = join(dir,sheet.directory);
+      if (!!opts.terminalReview !== Object.hasOwn(sheet.route,'terminal_review')) throw Error();
+      if (opts.terminalReview) {
+        if (report.engineering_verified !== false || report.edits !== 0 ||
+            report.source.format !== ext.slice(1) || report.sheets.length !== 1 ||
+            sheet.directory !== 'sheet-1' || sheet.route.strategy !== 'native' || sheet.route.review !== true ||
+            sheet.dwg_sha256 !== null) throw Error();
+        if (ext === '.dxf') {
+          if (sheet.dxf_sha256 !== digest) throw Error();
+        } else {
+          const readback = JSON.parse(await readFile(await workspacePath(dir,'dwg-read/receipt.json'),'utf8'));
+          if (readback.original_unchanged !== true || readback.source !== digest ||
+              readback.dxf !== sheet.dxf_sha256) throw Error();
+        }
+        await checkTerminalReview(folder,sheet.route.terminal_review,digest,sheet.dxf_sha256);
+      }
       for (const [name,sha] of [['model.json',sheet.model_sha256],['drawing.dxf',sheet.dxf_sha256],
           ['dwg-save/result.dwg',sheet.dwg_sha256]] as const) {
         if (sha !== null && await hash(await workspacePath(folder,name)) !== sha) throw Error();

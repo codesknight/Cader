@@ -24,7 +24,7 @@ import { runEngineering } from './engineering.js';
 import { vectorIntent,importReferenceImage, referencedPaths, referenceOutput, wantsRedraw } from './reference-input.js';
 
 export const SLASH_COMMANDS = [
-  ['/drawing', '解析本地 DXF、DWG、PDF 或图片并建立可编辑副本'],
+  ['/drawing', '解析本地图纸。--terminal-review [--explain] <DXF|DWG> 本机诊断端子，仅 --explain 将状态和计数送给模型解读（可能计费）'],
   ['/help', '命令与快捷键'], ['/open', '选择图片或DWG引用；CAD打开需后端能力'], ['/cd', '切换工作目录'],
   ['/status', '工作区与CAD状态'], ['/model', '查看或切换配置模型'], ['/mcp', 'list / use <配置> / tools / doctor / recover / barrier / resolve / off'],
   ['/skills', 'list / use <技能> / off'], ['/domain', '查看或切换专业'], ['/context', '上下文统计'],
@@ -52,20 +52,22 @@ export class InteractiveSession {
   execution: ExecutionSession;
   startupStatus = 'MCP 未配置；使用 /mcp use <配置>。';
   private constructor(readonly configRoot: string, workspace: string, readonly config: Awaited<ReturnType<typeof loadConfig>>,
-    readonly domains: z.infer<typeof Domains>['domains'], private readonly runner: TaskRunner, private readonly vectorRunner:typeof runVectorRedraw) {
+    readonly domains: z.infer<typeof Domains>['domains'], private readonly runner: TaskRunner, private readonly vectorRunner:typeof runVectorRedraw,
+    private readonly engineeringRunner: typeof runEngineering) {
     const redaction = environmentRedactor(); this.secrets = redaction.secrets;
     this.clean = text => terminalText(redaction.clean(text));
     this.state = newSession(workspace, config.runtime.main_profile);
     this.execution = new ExecutionSession(workspace, join(workspace, '.cader/runs', `execution-${randomUUID()}`), this.clean);
     this.store = new SessionStore(configRoot, this.clean);
   }
-  static async create(configRoot: string, workspace = configRoot, runner: TaskRunner = runTask, vectorRunner:typeof runVectorRedraw=runVectorRedraw) {
+  static async create(configRoot: string, workspace = configRoot, runner: TaskRunner = runTask, vectorRunner:typeof runVectorRedraw=runVectorRedraw,
+    engineeringRunner: typeof runEngineering = runEngineering) {
     configRoot = await realpath(configRoot); workspace = await realpath(workspace);
     const config = await loadConfig(configRoot);
     const domains = Domains.parse(parseYaml(await readFile(join(configRoot, 'configs/domains/catalog.yaml'), 'utf8'))).domains;
     if (new Set(domains.map(domain => domain.id)).size !== domains.length) throw new Error('DOMAIN_DUPLICATE');
     if (!domains.some(domain => domain.id === 'general')) throw new Error('GENERAL_DOMAIN_REQUIRED');
-    const session = new InteractiveSession(configRoot, workspace, config, domains, runner,vectorRunner);
+    const session = new InteractiveSession(configRoot, workspace, config, domains, runner,vectorRunner,engineeringRunner);
     try{await session.execution.loadPersistedBarrier();}catch{session.startupStatus='工作区历史屏障无法读取，写入已阻断；请检查原始审计。';}
     const local = join(configRoot, 'configs/mcp/AutoCAD.local.yaml');
     try {
@@ -113,7 +115,7 @@ export class InteractiveSession {
   }
   async complete(line: string): Promise<string[]> {
     if (line.startsWith('/') && !line.includes(' ')) return SLASH_COMMANDS.map(([name]) => name).filter(name => name.startsWith(line));
-    const match = line.match(/(?:^|\s)@(?:"([^"]*)|([^\s"]*))$/) ?? line.match(/^\/(?:open|cd)\s+(?:"([^"]*)|([^\s"]*))$/);
+    const match = line.match(/(?:^|\s)@(?:"([^"]*)|([^\s"]*))$/) ?? line.match(/^\/(?:open|cd|drawing(?:\s+--terminal-review(?:\s+--explain)?)?)\s+(?:"([^"]*)|([^\s"]*))$/);
     if (!match) return [];
     const prefix = match[1] ?? match[2]!, quoted = match[1] !== undefined;
     const index = Math.max(prefix.lastIndexOf('/'), prefix.lastIndexOf('\\'));
@@ -240,20 +242,59 @@ export class InteractiveSession {
           return { text: `执行权限 ${this.state.permission} · Shell ${this.state.shell}\nCAD写入仅绑定本连接新建的工作图。Agent Shell有效策略：${this.state.shell === 'deny' ? 'deny（优先于full-access）' : this.state.permission === 'read-only' ? 'deny' : this.state.permission === 'full-access' ? 'automatic' : 'ask'}。` };
         }
         case '/drawing': {
-          if (!arg) return {text:'/drawing <本地 DXF、DWG、PDF、JPG 或 PNG 路径>',error:true};
-          if (this.execution.facts().frozen || this.state.permission==='read-only')
+          const terminalReview = /^--terminal-review(?:\s|$)/.test(arg);
+          const path = arg.match(/^--terminal-review\s+(?:(--explain)\s+)?(?:"([^"\r\n]+)"|([^"\s]+))$/);
+          const explain = Boolean(path?.[1]);
+          const input = terminalReview ? path?.[2] ?? path?.[3] : arg;
+          if (!input || /^--explain(?:\s|$)/.test(arg) || (terminalReview && (!/\.(?:dxf|dwg)$/i.test(input) || input.startsWith('--'))))
+            return {text:'/drawing <本地 DXF、DWG、PDF、JPG 或 PNG 路径>\n/drawing --terminal-review [--explain] "图纸.dwg" · 仅限一个 DXF 或 DWG',error:true};
+          const {permission,workspace}=this.state;
+          const canWrite=()=>permission!=='read-only' && this.state.permission===permission &&
+            this.state.workspace===workspace && !this.execution.facts().frozen && !callbacks.signal?.aborted;
+          if (!canWrite())
             return {text:'WRITE_DENIED · 工作区当前禁止创建绘图副本。',error:true};
-          const workspace=this.state.workspace;
-          const allowed=['workspace-write','full-access'].includes(this.state.permission) ||
-            (this.state.permission==='ask' &&
-              await callbacks.confirm?.(this.clean('解析本地文件并新建绘图副本（DWG 使用 AutoCAD） '+arg),workspace));
-          if (!allowed) return {text:'WRITE_DENIED · 尚未授权新建绘图副本。',error:true};
-          const result=await runEngineering(this.configRoot,{input:arg,workspace,authorizeWrite:true,signal:callbacks.signal});
-          await this.store.event(this.state,{kind:'engineering-import',ok:result.ok,run:basename(result.runDirectory)});
+          const action=terminalReview?'在本机新建副本和只读端子诊断报告，不执行修复'+
+            (explain?'，并将诊断状态和计数发送给当前模型解读，可能计费':''):'解析本地文件并新建绘图副本';
+          const allowed=['workspace-write','full-access'].includes(permission) ||
+            (permission==='ask' && await callbacks.confirm?.(this.clean(action+'（DWG 使用 AutoCAD） '+input),workspace));
+          if (!allowed || !canWrite()) return {text:'WRITE_DENIED · 尚未授权新建绘图副本。',error:true};
+          const result=await this.engineeringRunner(this.configRoot,{input,workspace,authorizeWrite:true,terminalReview,signal:callbacks.signal});
+          await this.store.event(this.state,{kind:terminalReview?'terminal-review':'engineering-import',ok:result.ok,run:basename(result.runDirectory)});
           if(!result.ok)return {text:this.clean('解析或复核未通过，未自动重试。记录位于 '+result.runDirectory),error:true};
           const lines=result.sheets.map(s=>s.directory+' · '+s.route.strategy+' · '+s.entities+
             ' 条实体记录，含 '+s.text_entities+' 条文字或属性'+(s.route.review?'，需人工复核':''));
-          return {text:this.clean([...lines,'已生成 model.json 和 drawing.dxf，尚未验收电气逻辑。',result.runDirectory].join('\n')),error:false};
+          const review=result.sheets[0]?.route.terminal_review;
+          let explanationFailed=false;
+          if (review) {
+            const message={
+              no_proposal:'未提出修复候选，仍不能排除故障。', ambiguous:'存在多解，需核对接点和端子。',
+              blocked:'候选未通过检查。', review:'候选待人工核对。', unavailable:'未能完成诊断，请检查报告中的原因。',
+            }[review.status];
+            lines.push('端子只读诊断 · '+message+' 诊断不授权改图。',
+              review.rows+' 组端子排，'+review.contacts+' 个接点，'+review.schedule_entries+' 条表内记录，'+
+              review.ground_bars+' 个接地排，'+review.annotation_paths+' 条标注路径，'+review.candidates+' 项候选，'+review.unresolved+' 项待核。',
+              '本机报告 '+join(result.runDirectory,'sheet-1',review.file));
+            if (explain && review.status!=='unavailable') {
+              // Only this call's validated scalar fields. Never forward paths, CAD text, IDs or previous turns.
+              const {status,rows,contacts,schedule_entries,ground_bars,annotation_paths,candidates,unresolved}=review;
+              const summary={status,rows,contacts,schedule_entries,ground_bars,annotation_paths,candidates,unresolved};
+              explanationFailed=true;
+              if (canWrite()) {
+                try {
+                  const answer=await this.runner(this.configRoot,{
+                    task:'请用中文简短解释本次端子诊断计数并给出下一项人工核对建议。status 仅指引线候选，空结果无法排除故障。标注和孔位无法证明实接芯号。禁止推断图纸内容、签认、写入或验收结果。\n'+JSON.stringify(summary),
+                    workspaceRoot:workspace,modelProfile:this.state.model,disableTools:true,signal:callbacks.signal,
+                  });
+                  if (answer.ok && answer.text.trim()) {
+                    lines.push('模型解读（仅供复核）',answer.text);
+                    explanationFailed=false;
+                  }
+                } catch { /* Preserve the local report even if model configuration or transport fails. */ }
+              }
+              if (explanationFailed) lines.push('模型解读未完成，已保留本机诊断。');
+            }
+          }
+          return {text:this.clean([...lines,'已生成 model.json 和 drawing.dxf，尚未验收电气逻辑。',result.runDirectory].join('\n')),error:explanationFailed || review?.status==='unavailable'};
         }
         case '/open': {
           if (!arg) return { text: '/open <本地JPG/PNG或工作区DWG路径>', error: true };
@@ -290,6 +331,11 @@ export class InteractiveSession {
     }
     // Only a complete import request can take this local route. Never extract paths
     // from quoted conversations, questions or requests for in-place changes.
+    const terminalRequest=line.match(/^(?:请)?(?:诊断端子|review terminals)(?:\s+|[:：]\s*)(.+)$/i);
+    if (terminalRequest) {
+      if (terminalRequest[1]!.startsWith('--')) return {text:'诊断端子 "图纸.dwg" · 仅限一个 DXF 或 DWG',error:true};
+      return this.dispatch('/drawing --terminal-review '+terminalRequest[1],callbacks);
+    }
     const drawing=line.match(/^(?:请)?(?:解析|导入|读取|import |parse )\s*(?:工程图|图纸)?\s*[:：]?\s*(?:"([^"\r\n]+)"|([^"\s]+))$/i);
     const input=drawing?.[1] ?? drawing?.[2];
     if(input && /\.(?:dxf|dwg|pdf|png|jpe?g)$/i.test(input))return this.dispatch('/drawing '+input,callbacks);

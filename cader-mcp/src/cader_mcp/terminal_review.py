@@ -1,0 +1,122 @@
+"""Read-only terminal evidence for one exact engineering snapshot.
+
+The status describes the local lead diagnosis only. A table, a reciprocal
+reference or a row of holes does not establish a physical connection.
+"""
+
+from .terminal_bank_routes import bank_routes
+from .terminal_banks import inspect_banks
+from .terminal_blind import MAX_CANDIDATES, diagnose_banks
+from .terminal_details import inspect_details
+from .terminal_geometry import editable_line, norm, primitives
+
+
+def _questions(doc, banks, diagnosis, routes, details):
+    yield from diagnosis["excluded"]
+    if diagnosis["status"] == "ambiguous":
+        yield dict(reason="competing_assignments")
+    if diagnosis["status"] == "blocked":
+        if len(diagnosis["proposals"]) > MAX_CANDIDATES:
+            yield dict(reason="candidate_limit_exceeded")
+        for entry in diagnosis["proposals"]:
+            line = entry["edit"]["handle"]
+            if not editable_line(doc, line):
+                yield dict(reason="protected_line", line=line)
+    proposed = {p["marker"] for p in diagnosis["proposals"]}
+    for row in banks["rows"]:
+        for contact in row["contacts"]:
+            for marker, stems in zip(contact["circles"], contact["stems"], strict=True):
+                if len(stems) > 1:
+                    yield dict(reason="multiple_stems", marker=marker)
+                elif not stems and marker not in proposed:
+                    yield dict(reason="no_observed_stem", marker=marker)
+    for key in details["unresolved"]:
+        yield dict(reason="missing_or_ambiguous_detail", label=key)
+    if routes["rejected_positions"]:
+        yield dict(reason="duplicate_addresses", count=routes["rejected_positions"])
+    for ref in routes["references"]:
+        if ref["status"] != "reciprocal":
+            yield dict(reason="reference_" + ref["status"], label=ref["text"])
+    for pin in routes["pin_claims"]:
+        if pin["status"] != "pin_agrees":
+            yield dict(reason=pin["status"], label=pin["text"])
+        elif pin["occurrences"] > 1:
+            yield dict(reason="duplicate_pin", label=pin["text"])
+    if not (banks["rows"] or details["tables"] or details["ground_bars"] or details["unresolved"]):
+        yield dict(reason="no_supported_terminal_evidence")
+
+
+def _observe(doc):
+    # Incomplete single rows can inform lead diagnosis. Annotation routes use
+    # only paired rows, so they can share this scan without relaxing their rules.
+    _, lines, circles = primitives(doc)
+    banks = inspect_banks(doc, lines, circles, norm, incomplete=True)
+    diagnosis = diagnose_banks(doc, lines, circles, banks)
+    routes = bank_routes(doc, circles, banks)
+    details = inspect_details(doc)
+    questions = list(_questions(doc, banks, diagnosis, routes, details))
+    candidates = []
+    for item in diagnosis["proposals"]:
+        # Allowlist evidence. Never export a proposed geometry or an edit plan.
+        candidates.append(
+            dict(
+                fault=item["fault"],
+                marker=item["marker"],
+                line=item["edit"]["handle"],
+                side=next(iter(item["edit"]["endpoint"])),
+                support=item["support"],
+                reflected=item.get("reflected", False),
+                aligned=item.get("aligned", []),
+            )
+        )
+    return dict(
+        status=diagnosis["status"],
+        rows=banks["rows"],
+        shared_transverse=banks["shared_transverse"],
+        tables=details["tables"],
+        ground_bars=details["ground_bars"],
+        annotation_paths=routes.pop("annotation_paths"),
+        routes=routes,
+        candidates=candidates,
+        unresolved=questions,
+    )
+
+
+def review(doc, source_sha256, dxf_sha256, *, index_only=False):
+    if index_only:
+        evidence = dict(
+            status="unavailable",
+            rows=[],
+            shared_transverse=[],
+            tables=[],
+            ground_bars=[],
+            annotation_paths=[],
+            routes=None,
+            candidates=[],
+            unresolved=[dict(reason="index_only_fallback")],
+        )
+    else:
+        evidence = _observe(doc)
+    summary = dict(
+        status=evidence["status"],
+        rows=len(evidence["rows"]),
+        contacts=sum(len(row["contacts"]) for row in evidence["rows"]),
+        schedule_entries=sum(len(table["rows"]) for table in evidence["tables"]),
+        ground_bars=len(evidence["ground_bars"]),
+        annotation_paths=len(evidence["annotation_paths"]),
+        candidates=len(evidence["candidates"]),
+        unresolved=len(evidence["unresolved"]),
+        review_only=True,
+        write_authorized=False,
+        engineering_verified=False,
+    )
+    return dict(
+        schema="cader.terminal-review.v1",
+        source_sha256=source_sha256,
+        dxf_sha256=dxf_sha256,
+        summary=summary,
+        signoff_verified=False,
+        write_authorized=False,
+        engineering_verified=False,
+        **evidence,
+    )

@@ -53,6 +53,34 @@ test('local engineering import enforces permissions and never sends drawing path
   } finally { await chat.dispose(); await f.cleanup(); }
 });
 
+test('interactive terminal diagnosis is explicit, local and requires permission to stage a private copy', async()=>{
+  const f=await setup();
+  const chat=await InteractiveSession.create(f.root,f.root,async()=>{throw Error('no model expected');});
+  try {
+    assert.match((await chat.execute('/help')).text,/--terminal-review/);
+    let asked=0;
+    const deny={confirm:async(command:string)=>{
+      assert.match(command,/只读端子诊断报告.*不执行修复.*a b\.dxf/);
+      asked++;
+      return false;
+    }};
+    for (const request of ['/drawing --terminal-review "a b.dxf"','诊断端子 "a b.dxf"','review terminals "a b.dxf"']) {
+      assert.match((await chat.execute(request,deny)).text,/WRITE_DENIED/);
+    }
+    for (const request of ['/drawing --terminal-review','诊断端子 draft.png','诊断端子 "a b.dxf" --save-dwg']) {
+      assert.match((await chat.execute(request,deny)).text,/仅限一个 DXF 或 DWG/);
+    }
+    const revoked=await chat.execute('诊断端子 test.dwg',{confirm:async()=>{
+      chat.state.permission='read-only';
+      return true;
+    }});
+    assert.match(revoked.text,/WRITE_DENIED/);
+    assert.match((await chat.execute('诊断端子 test.dwg',deny)).text,/WRITE_DENIED/);
+    assert.equal(asked,3);
+    assert.equal(chat.state.messages.length,0);
+  } finally { await chat.dispose(); await f.cleanup(); }
+});
+
 test('interactive selections, references, paths, sessions and checkpoints never invent CAD execution', async () => {
   const f = await setup(); let dispatched = 0;
   const runner = (async () => { dispatched++; throw new Error('No model expected'); }) as TaskRunner;
@@ -180,6 +208,71 @@ test('PNG batch checks the existing write barrier before approval',async()=>{
     assert.equal(calls,0);
     assert.match(reply.text,/冻结/);
   }finally{await chat.dispose();await f.cleanup();}
+});
+
+test('terminal review only sends explicit scalar summaries to a tool-free DSH turn', async()=>{
+  const f=await setup();
+  const previous=process.env.CADER_REVIEW_FIXTURE;
+  process.env.CADER_REVIEW_FIXTURE='offline-fixture';
+  const requests:{messages:string;tools:string[]}[]=[];
+  const factory:typeof createLiveRuntime=async options=>{
+    const runtime=await createLiveRuntime({...options,profiles:options.profiles.map(
+      profile=>({...profile,api_key_env:'CADER_REVIEW_FIXTURE'}))});
+    runtime.ctx.on('llm/stream',async function*(request):AsyncGenerator<StreamChunk>{
+      requests.push({messages:JSON.stringify(request.messages),tools:request.tools?.map(t=>t.name)??[]});
+      const text='请先核对现场端子表。';
+      yield {type:'block-start',index:0,blockType:'text'};
+      yield {type:'text-delta',index:0,text};
+      yield {type:'block-end',index:0,block:{type:'text',text}};
+      yield {type:'finish',reason:{kind:'stop'}};
+    });
+    return runtime;
+  };
+  let fail=false,unavailable=false;
+  const agent:TaskRunner=async(root,input)=>{
+    if(fail)throw Error('offline');
+    return runTask(root,input,factory);
+  };
+  const engineering:typeof runEngineering=async(_root,opts)=>{
+    assert.equal(opts.terminalReview,true);
+    assert.equal(opts.input,'PRIVATE-12.dxf');
+    return {ok:true,edits:0,runDirectory:join(f.root,'PRIVATE-RUN'),sheets:[{
+      directory:'sheet-1',dxf_sha256:'a'.repeat(64),model_sha256:'b'.repeat(64),dwg_sha256:null,
+      network_passed:null,entities:21,text_entities:6,route:{strategy:'native',ocr:false,review:true,
+        terminal_review:{file:'terminal-review.json',sha256:'c'.repeat(64),
+          status:unavailable?'unavailable':'review',rows:1,contacts:6,schedule_entries:0,
+          ground_bars:0,annotation_paths:0,candidates:unavailable?0:1,unresolved:2,
+          review_only:true,engineering_verified:false,write_authorized:false}}}]};
+  };
+  const chat=await InteractiveSession.create(f.root,f.root,agent,undefined,engineering);
+  try {
+    const explain='/drawing --terminal-review --explain PRIVATE-12.dxf';
+    chat.state.summary='PRIVATE-HISTORY';
+    assert.match((await chat.execute(explain)).text,/WRITE_DENIED/);
+    const confirm=async()=>true;
+    assert.match((await chat.execute('诊断端子 PRIVATE-12.dxf',{confirm})).text,/1 项候选/);
+    assert.equal((await chat.execute('诊断端子 --explain PRIVATE-12.dxf',{confirm})).error,true);
+    assert.equal(requests.length,0);
+    const reply=await chat.execute(explain,{confirm:async command=>command.includes('可能计费')});
+    assert.match(reply.text,/请先核对现场端子表/);
+    assert.equal(reply.error,false);
+    assert.equal(requests.length,1);
+    assert.deepEqual(requests[0]!.tools,[]);
+    assert.match(requests[0]!.messages,/candidates.{1,5}1/);
+    assert.doesNotMatch(requests[0]!.messages,/PRIVATE-|c{64}|terminal-review\.json/);
+    unavailable=true;
+    assert.equal((await chat.execute(explain,{confirm})).error,true);
+    assert.equal(requests.length,1);
+    unavailable=false;fail=true;
+    const failed=await chat.execute(explain,{confirm});
+    assert.equal(failed.error,true);
+    assert.match(failed.text,/terminal-review\.json[\s\S]+模型解读未完成/);
+    assert.equal(chat.state.messages.length,0);
+  } finally {
+    if(previous===undefined)delete process.env.CADER_REVIEW_FIXTURE;
+    else process.env.CADER_REVIEW_FIXTURE=previous;
+    await chat.dispose();await f.cleanup();
+  }
 });
 
 test('real DSH turns receive prior dialogue, scoped model and domain; compaction has no tools and keeps archive', async () => {

@@ -1,5 +1,27 @@
 # Cader CLI User Guide
 
+## P3.64 (2026-12-28) · Read-only terminal review
+
+In chat, enter `review terminals "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. The Chinese shortcut is `诊断端子 "图纸.dxf"`. Review one local DXF or DWG at a time. Cader writes a private snapshot and a report in the workspace and leaves the source unchanged. The default ask mode prompts first. Read-only permissions and a frozen workspace block staging. DXF works offline. DWG requires AutoCAD Core Console on Windows.
+
+```powershell
+pnpm cader drawing --input "sheet.dxf" --permissions workspace-write --terminal-review
+pnpm live-smoke --engineering "sheet.dwg" --authorize-write --terminal-review
+```
+
+The batch `drawing` command also accepts `full-access`. Use `--terminal-review` on its own, without edits, network, repair, save, page, plot or small-text options. No online model is needed. To ask the selected model to explain the counts, use `/drawing --terminal-review --explain "sheet.dxf"` **in chat only**. This may incur charges. The tool-free turn receives only the status and seven counts from this run, with no file names, paths, digests, labels, coordinates or chat history. The local report remains available if explanation fails.
+
+Open `runDirectory/sheet-1/terminal-review.json` and compare the summary at `sheets[0].route.terminal_review`. It counts rows, contacts, schedule entries, ground bars, annotation paths, lead candidates and unresolved items. Each candidate identifies the line, endpoint side and supporting evidence. The report contains no edit plan. Keep it private as it may contain drawing labels.
+
+| Lead status | What to check |
+|---|---|
+| `review` | Check each candidate against the entity and endpoint |
+| `ambiguous` / `blocked` | Inspect `unresolved` for competing interpretations or safeguards |
+| `no_proposal` | No lead changes proposed. Schedules, holes or unsupported structures may still exist |
+| `unavailable` | The import produced a limited index and skipped diagnosis |
+
+CLI exit code 0 means the artifacts were checked. Inspect the status separately. For import or verification failures, check `failure.json` and `stderr.log` in the run directory. This review only covers supported model-space geometry. Holes, reciprocal labels and absence of proposals cannot establish physical core IDs or certify a drawing. A report never grants write access. Plain `/drawing` keeps its existing behavior.
+
 ## P3.29 (2026-12-26) · Inclined small print and chat trials
 
 On Windows with AutoCAD 2026, run `pnpm live-smoke --chat-redraw <sheet.png> --authorize-write --local-only` to exercise local chat redraw. For an authorized single, full-sheet PNG in chat, the Agent attempts a single local text trial after DWG reopening and readback if write access still holds. The trial runs offline. Without `--local-only`, the usual full-page review may send the source and the reopened plot to the configured model and incur charges.
@@ -95,7 +117,7 @@ For an AC1015 source and a nonempty `--edits` plan containing only endpoint chan
 
 ## P3.60 (2026-12-28) · Preserve source block flags
 
-When exporting a copy for `live-smoke --engineering`, Cader preserves the source BLOCK attribute-definition flag if the DXF writer clears that bit alone. Readback still checks the full fingerprint. A mismatch stops the export. The experimental bank and lead analysis runs separately in [benchmark](../../benchmark/README.md) and grants no write access.
+When exporting a copy for `live-smoke --engineering`, Cader preserves the source BLOCK attribute-definition flag if the DXF writer clears that bit alone. Readback still checks the full fingerprint. A mismatch stops the export. P3.64 adds read-only terminal review. Lead repair planning remains in [benchmark](../../benchmark/README.md) and grants no write access.
 
 ## P3.50 (2026-12-27) · Check equipment across projects and repair independent faults
 

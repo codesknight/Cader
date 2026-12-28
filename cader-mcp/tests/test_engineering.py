@@ -170,6 +170,129 @@ def test_index_and_native_edit(tmp_path):
         run(tmp_path, f)
 
 
+@pytest.mark.parametrize(
+    ("variant", "status", "reason", "candidates"),
+    [
+        ("normal", "no_proposal", None, 0),
+        ("gap", "review", None, 1),
+        ("locked", "blocked", "protected_line", 1),
+        ("competing", "ambiguous", "competing_assignments", 2),
+        ("bus", "no_proposal", "shared_bus", 0),
+        ("missing", "no_proposal", "no_observed_stem", 0),
+    ],
+)
+def test_terminal_review_is_bound_and_has_no_edit_plan(
+    tmp_path, variant, status, reason, candidates
+):
+    doc = ezdxf.new()
+    m = doc.modelspace()
+    for i in range(6):
+        x = 5 * i
+        m.add_circle((x, 0), 1)
+        m.add_text(str(i + 1), dxfattribs=dict(insert=(x, 0), height=1.5))
+        if i or variant != "missing":
+            m.add_line((x, 1 if i or variant == "normal" else 3), (x, 8))
+    if variant == "locked":
+        doc.layers.get("0").lock()
+    elif variant == "competing":
+        m.add_line((0, 5), (0, 8))
+    elif variant == "bus":
+        m.add_line((-1, 8), (26, 8))
+    source = tmp_path / "in.dxf"
+    doc.saveas(source)
+    original = eng.digest(source)
+    result = run(tmp_path, source, terminal_review=True)
+    assert result["edits"] == 0 and result["engineering_verified"] is False
+    sheet = result["sheets"][0]
+    assert sheet["dwg_sha256"] is None and sheet["route"]["review"]
+    root = tmp_path / "run" / sheet["directory"]
+    assert {p.name for p in root.iterdir()} == {"model.json", "drawing.dxf", "terminal-review.json"}
+    model = json.loads((root / "model.json").read_bytes())
+    assert all(not e["editable"] for e in model["drawing"]["entities"])
+    assert model["route"] == sheet["route"]
+    info = sheet["route"]["terminal_review"]
+    path = root / info["file"]
+    assert eng.digest(path) == info["sha256"]
+    detail = json.loads(path.read_bytes())
+    assert detail["schema"] == "cader.terminal-review.v1"
+    assert detail["source_sha256"] == eng.digest(source) == original
+    assert detail["dxf_sha256"] == eng.digest(root / "drawing.dxf") == original
+    assert {**detail["summary"], "file": path.name, "sha256": eng.digest(path)} == info
+    assert info["status"] == status and info["review_only"]
+    assert info["rows"] == 1 and info["contacts"] == 6
+    assert info["candidates"] == len(detail["candidates"]) == candidates
+    assert info["unresolved"] == len(detail["unresolved"])
+    assert not detail["signoff_verified"]
+    for flag in ("engineering_verified", "write_authorized"):
+        assert detail[flag] is info[flag] is False
+    assert "edits" not in detail
+    for item in detail["candidates"]:
+        assert item["fault"] == "gap" and item["side"] == "start"
+        assert not set(item).intersection({"edit", "edits", "endpoint", "expected"})
+    if reason:
+        assert reason in {q["reason"] for q in detail["unresolved"]}
+    else:
+        assert not detail["unresolved"]
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "edits",
+        "network",
+        "repair_branch",
+        "repair_terminal",
+        "repair_multiple",
+        "page",
+        "proof_window",
+        "proof_monochrome",
+        "save_dwg",
+        "small_text",
+        "small_text_trial",
+    ],
+)
+def test_terminal_review_rejects_other_modes_before_processing(tmp_path, mode):
+    source = tmp_path / "in.dxf"
+    example(source)
+    with pytest.raises(ValueError, match="terminal review"):
+        run(tmp_path, source, terminal_review=True, **{mode: True})
+    assert not list((tmp_path / "run").iterdir())
+
+
+def test_terminal_review_requires_native_input_and_available_index(tmp_path, monkeypatch):
+    from cader_mcp import native_index
+
+    pdf = tmp_path / "in.pdf"
+    tiny_pdf(pdf)
+    with pytest.raises(ValueError, match="terminal review"):
+        run(tmp_path, pdf, terminal_review=True)
+    source = tmp_path / "in.dxf"
+    example(source)
+    monkeypatch.setattr(native_index, "load_for_index", lambda p: (ezdxf.readfile(p), True))
+    report = run(tmp_path, source, terminal_review=True)
+    assert report["sheets"][0]["route"]["terminal_review"]["status"] == "unavailable"
+    data = json.loads((tmp_path / "run/sheet-1/terminal-review.json").read_bytes())
+    assert data["unresolved"] == [{"reason": "index_only_fallback"}] and not data["candidates"]
+
+
+def test_terminal_review_distinguishes_source_and_readback(tmp_path, monkeypatch):
+    from cader_mcp import native_dwg
+
+    source = tmp_path / "source.dwg"
+    source.write_bytes(b"AC1032stub")
+    readback = tmp_path / "snapshot.dxf"
+    example(readback)
+    monkeypatch.setattr(native_dwg, "extract", lambda *_: readback)
+    with pytest.raises(ValueError, match="authorization"):
+        run(tmp_path, source, terminal_review=True)
+    result = run(tmp_path, source, autocad=True, terminal_review=True)
+    assert result["sheets"][0]["dwg_sha256"] is None
+    data = json.loads((tmp_path / "run/sheet-1/terminal-review.json").read_bytes())
+    assert data["source_sha256"] == eng.digest(source)
+    assert data["dxf_sha256"] == eng.digest(readback)
+    assert data["unresolved"] == [{"reason": "no_supported_terminal_evidence"}]
+
+
 def test_signatures_and_outdated_plans(tmp_path):
     f = tmp_path / "in.dxf"
     f.write_bytes(b"AC1032")

@@ -58,6 +58,68 @@ def test_predict_without_board_and_report_each_assignment_error(fixture_api):
     assert len(diff) == 6 and all(v == 1 for v in diff.values())
 
 
+def frozen_pair(api, folder, name, *, duplicate=False, sch=None):
+    if sch is None:
+        sch = importlib.import_module("test_schematic_joint").sheet().replace(b'="9"', b'="10"')
+    elements = "".join(f'<element name="{k}" package="K" library="L" value=""/>' for k in "ABC")
+    refs = "".join(f'<contactref element="{k}" pad="1"/>' for k in ("ABCA" if duplicate else "ABC"))
+    pcb = f"""<eagle><drawing><board><libraries><library name="L"><packages>
+    <package name="K"><pad name="1"/></package></packages></library></libraries>
+    <elements>{elements}</elements><signals><signal name="N">{refs}</signal></signals>
+    </board></drawing></eagle>""".encode()
+    (folder / (name + ".sch")).write_bytes(sch)
+    (folder / (name + ".brd")).write_bytes(pcb)
+    return api.sha(sch), api.sha(pcb)
+
+
+def test_duplicate_board_pad_isolated_after_all_predictions(fixture_api, tmp_path, monkeypatch):
+    api = fixture_api
+    cases = {
+        "bad": frozen_pair(api, tmp_path, "bad", duplicate=True),
+        "ok": frozen_pair(api, tmp_path, "ok"),
+    }
+    with pytest.raises(ValueError, match="bad pad assignment"):
+        list(api.inputs(tmp_path, cases))
+    reads = []
+    read = api.read
+
+    def track(path):
+        reads.append(path.name)
+        return read(path)
+
+    monkeypatch.setattr(api, "read", track)
+    report = api.measure(tmp_path, cases, predict_first=True)
+    assert reads[:2] == ["bad.sch", "ok.sch"]
+    assert report["bad"] == {"status": "unsupported", "reason": "bad pad assignment"}
+    assert report["ok"]["status"] == "checked" and not any(report["ok"]["comparison"].values())
+    assert report["ok"]["recovered"] == len(report["ok"]["trials"]) == 1
+
+
+@pytest.mark.parametrize("ext", [".sch", ".brd"])
+def test_missing_or_changed_input_always_fails_batch(fixture_api, tmp_path, ext):
+    api = fixture_api
+    cases = {"bad": frozen_pair(api, tmp_path, "bad", sch=b"<broken/>")}
+    path = tmp_path / ("bad" + ext)
+    path.write_bytes(b"<changed/>")
+    with pytest.raises(ValueError, match="unfrozen input"):
+        api.measure(tmp_path, cases, predict_first=True)
+    path.unlink()
+    with pytest.raises(ValueError, match="invalid local input"):
+        api.measure(tmp_path, cases, predict_first=True)
+
+
+def test_incorrect_recovery_always_fails_batch(fixture_api, tmp_path, monkeypatch):
+    api = fixture_api
+    cases = {"ok": frozen_pair(api, tmp_path, "ok")}
+
+    def incorrect(*args):
+        raise ValueError("incorrect recovery")
+
+    monkeypatch.setattr(api, "pair_matrix", incorrect)
+    with pytest.raises(ValueError, match="incorrect recovery"):
+        api.measure(tmp_path, cases)
+
+
 @pytest.mark.parametrize(
     "value,expected", [("3.3V", "3.3V"), ("0V", "VCC"), ("GND", "VCC"), ("3V3", "VCC")]
 )
