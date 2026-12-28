@@ -20,6 +20,22 @@ BUDGET_MS = 8000
 
 
 def commands(probe):
+    return [
+        *_forms(),
+        f'(progn (setq nm-file "{(probe / "names.txt").as_posix()}") (princ))',
+        '(defun nm-open () (setq nm-in (open nr-file "r") nm-out (open nm-file "w")) '
+        "(if (and nm-in nm-out) (nm-body)))",
+        "(progn (setq nm-in nil nm-out nil) (vl-catch-all-apply 'nm-open nil) "
+        "(if nm-in (vl-catch-all-apply 'close (list nm-in))) "
+        "(if nm-out (vl-catch-all-apply 'close (list nm-out))) (princ))",
+    ]
+
+
+def _forms(*, all_layers=False, classes=MAX_CLASSES, items=MAX_ITEMS, budget=BUDGET_MS):
+    # Only fixed program text here: no working path or drawing data. A wider
+    # scan uses a separate set of functions after this transcript is closed.
+    accept = '(= (substr k 3 1) "1")' if all_layers else '(= k "C:11")'
+    layer = "" if all_layers else ' (8 . "0")'
     # Revalidate the closed selection stream against the live selection and
     # all five predicate counts before attempting any name filter. Stop early
     # enough to close this optional transcript and continue the no-fix audit.
@@ -27,7 +43,7 @@ def commands(probe):
         '(defun nm-mode () (strcat (getvar "DWGNAME") ":" (itoa (getvar "DBMOD")) '
         '":" (itoa (getvar "CMDACTIVE"))))',
         '(defun nm-time (/ n) (setq n (getvar "MILLISECS")) '
-        f"(if (not (and (numberp n) (<= nm-start n (+ nm-start {BUDGET_MS - 200})))) "
+        f"(if (not (and (numberp n) (<= nm-start n (+ nm-start {budget - 200})))) "
         '(setq nm-fail "BUDGET")) (not nm-fail))',
         '(defun nm-line (s) (if (not (equal (read-line nm-in) s)) (setq nm-fail "UNBOUND")))',
         '(defun nm-head (/ h i) (nm-line (nm-mode)) (nm-line (strcat "S:" (itoa nm-n))) '
@@ -53,17 +69,17 @@ def commands(probe):
         '(defun nm-existing (a s) (if (not (equal (cadr a) s)) (setq nm-fail "UNBOUND")) '
         "(caddr a))",
         "(defun nm-new (k s / i) (setq i (length nm-names)) "
-        f'(if (>= i {MAX_CLASSES}) (setq nm-fail "LIMIT") '
+        f'(if (>= i {classes}) (setq nm-fail "LIMIT") '
         "(setq nm-names (cons (list k s (itoa i)) nm-names))) (itoa i))",
         "(defun nm-store (i e s) (setq nm-size-n (1+ nm-size-n)) "
-        f'(if (> nm-size-n {MAX_ITEMS}) (setq nm-fail "LIMIT") '
+        f'(if (> nm-size-n {items}) (setq nm-fail "LIMIT") '
         '(setq nm-items (cons (list e (strcat (itoa i) ":" s ":")) nm-items))))',
         '(defun nm-match (i k mask) (nm-line (strcat (itoa i) ":" k ":" mask)))',
         '(defun nm-mask (k) (cdr (assoc k \'(("C:00" . "01010") ("C:01" . "01100") '
         '("C:10" . "10010") ("C:11" . "10101")))))',
         "(defun nm-normal (i e d / k m) (setq k (nr-fields (cdr (assoc 0 d)) (cdr (assoc 8 d))) "
         "m (nm-mask k)) (nm-match i k m) (nm-count m) "
-        '(if (= k "C:11") (nm-store i e (strcat "C:" (nm-class (cdr (assoc 2 d)))))))',
+        f'(if {accept} (nm-store i e (strcat "C:" (nm-class (cdr (assoc 2 d)))))))',
         "(defun nm-control (i e / d) (setq d (entget e)) "
         '(if (and (equal e (cdr (assoc -1 d))) (= "Model" (cdr (assoc 410 d)))) '
         '(nm-normal i e d) (setq nm-fail "UNBOUND")))',
@@ -86,7 +102,7 @@ def commands(probe):
         # Group 2 is constructed as a data pair. No text evaluation, command
         # interpolation, wildcard escaping or command-line value echo.
         "(defun nm-filter (name inv / tag) (setq tag (cons 2 name)) "
-        '(append \'((410 . "Model") (0 . "INSERT") (8 . "0")) '
+        f'(append \'((410 . "Model") (0 . "INSERT"){layer}) '
         '(if inv (list \'(-4 . "<NOT") tag \'(-4 . "NOT>")) (list tag))))',
         "(defun nm-pick (name inv) (if (nm-time) "
         '(vl-catch-all-apply \'ssget (list "_X" (nm-filter name inv)))))',
@@ -112,12 +128,6 @@ def commands(probe):
         "(setq r (vl-catch-all-apply 'nm-run nil)) "
         '(write-line (if (vl-catch-all-error-p r) "ERROR" r) nm-out) '
         '(write-line (nm-mode) nm-out) (write-line "END" nm-out))',
-        f'(progn (setq nm-file "{(probe / "names.txt").as_posix()}") (princ))',
-        '(defun nm-open () (setq nm-in (open nr-file "r") nm-out (open nm-file "w")) '
-        "(if (and nm-in nm-out) (nm-body)))",
-        "(progn (setq nm-in nil nm-out nil) (vl-catch-all-apply 'nm-open nil) "
-        "(if nm-in (vl-catch-all-apply 'close (list nm-in))) "
-        "(if nm-out (vl-catch-all-apply 'close (list nm-out))) (princ))",
     ]
 
 
@@ -126,16 +136,19 @@ def _check(condition):
         raise ValueError("invalid native name evidence")
 
 
-def _parse(lines, selection_lines):
+def _parse(
+    lines, selection_lines, *, all_layers=False, max_classes=MAX_CLASSES, max_items=MAX_ITEMS
+):
     """Require all selected controls in S order, including excluded names."""
     _check(len(lines) >= 4 and lines[-1] == "END")
     _check(lines[0].lower() == lines[-2].lower() == "source.dwg:0:4")
     if lines[-3] in {"NO_TIMER", "UNBOUND", "LIMIT", "BUDGET", "ERROR", "NO_CONTROL"}:
         return dict(status=lines[-3].lower())
-    _check(lines[-3] == "DONE" and re.fullmatch(r"N:[2-9]", lines[1]))
+    _check(lines[-3] == "DONE" and re.fullmatch(r"N:[1-9][0-9]?", lines[1]))
     classes = int(lines[1][2:])
-    selected = [line.split(":") for line in selection_lines[7:-3] if line.endswith(":10101")]
-    _check(classes <= MAX_CLASSES and len(selected) <= MAX_ITEMS)
+    masks = (":10101", ":10010") if all_layers else (":10101",)
+    selected = [line.split(":") for line in selection_lines[7:-3] if line.endswith(masks)]
+    _check(2 <= classes <= max_classes and len(selected) <= max_items)
     _check(len(lines) == 5 + classes + len(selected))
     sizes = []
     for i, row in enumerate(lines[2 : 2 + classes]):
@@ -145,7 +158,7 @@ def _parse(lines, selection_lines):
             if v in {"NIL", "ERROR", "TYPE"}:
                 sizes.append(None)
             else:
-                _check(re.fullmatch(r"[1-9][0-9]{0,2}", v) and int(v) <= len(selected))
+                _check(re.fullmatch(r"[1-9][0-9]{0,3}", v) and int(v) <= len(selected))
                 sizes.append(int(v))
     found = set()
     controls, targets = [], []
@@ -159,12 +172,12 @@ def _parse(lines, selection_lines):
             )
         )
         if kind == "T":
-            _check(prior[2] == detail)
+            _check(prior[2] == detail and prior[3] == "10101")
             targets.append(mask)
         else:
-            _check(kind == "C" and prior[2] == "11")
+            _check(kind == "C" and prior[2] == ("11" if prior[3] == "10101" else "10"))
             if detail != "-":
-                _check(re.fullmatch(r"[0-8]", detail) and int(detail) <= len(found))
+                _check(re.fullmatch(r"0|[1-9][0-9]?", detail) and int(detail) <= len(found))
                 found.add(int(detail))
             controls.append((detail, mask))
     _check(len(found) == classes and 2 <= len(targets) <= selection.TARGET_LIMIT)
@@ -274,7 +287,7 @@ def observe(probe, verified, evidence, pairs, count):
             "names.txt": sha,
         }
         _check(all(checked_digest(probe / key) == digest for key, digest in hashes.items()))
-        record(
+        report = record(
             probe / "names.json",
             dict(
                 schema="cader.native-reference-names.v1",
@@ -289,5 +302,6 @@ def observe(probe, verified, evidence, pairs, count):
                 **flags,
             ),
         )
+        return report, hashes
     except (ValueError, OSError):
         return

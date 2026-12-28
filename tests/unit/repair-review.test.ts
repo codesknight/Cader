@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createLiveRuntime, type StreamChunk } from '@cader/dsh-adapter';
 import { runRepairReview } from '@cader/profile';
 
@@ -8,6 +12,32 @@ const root=process.cwd();
 const key='CADER_REPAIR_STREAM_FIXTURE';
 const expected={drawing_sha256:'1'.repeat(64),evidence_sha256:'2'.repeat(64)};
 const name='cader_recheck_repair';
+
+test('the branch command accepts only registered case numbers and fails closed without evidence',()=>{
+  const cwd=mkdtempSync(join(tmpdir(),'cader-review-'));
+  try {
+    for (const id of ['17','18','19','017']) {
+      const run=spawnSync(process.execPath,[join(root,'benchmark/eagle_agent.mjs'),
+        'p375-20261229',id,'engineering-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+        expected.drawing_sha256],{cwd,encoding:'utf8',timeout:30000});
+      assert.ifError(run.error);
+      if (id==='19' || id==='017') {
+        assert.equal(run.status,2);
+        assert.match(run.stderr,/Usage:/);
+        continue;
+      }
+      assert.equal(run.status,1);
+      const result=JSON.parse(run.stdout);
+      assert.equal(result.status,'unverified');
+      assert.equal(result.case,Number(id));
+      assert.deepEqual([result.streams,result.dispatches],[0,0]);
+      assert.equal(result.write_authorized,false);
+      assert.ok(!('restored_pairs' in result));
+    }
+  } finally {
+    rmdirSync(cwd);
+  }
+});
 
 function sample() {
   const before={wires:50,instances:10,pins:20,contours:12,junctions:2,pairs:40,missed:6,extra:0};
@@ -87,6 +117,38 @@ function runner(mode='valid'):typeof createLiveRuntime {
     },enableTaskBudget(){},async dispose(){}} as unknown as Runtime;
   };
 }
+
+test('the two Mic branch repairs are bound to their own fault and dispatch',async()=>{
+  for (const [id,missed,matched,entities] of [[17,12,77,362],[18,9,161,435]] as const) {
+    for (const mode of ['valid','previous-junction','other-revision','other-proof','twice']) {
+      const {state,options}=host();
+      options.caseNumber=id;
+      const obs=state.input.observations;
+      obs.case=mode==='previous-junction'?id-2:mode==='other-revision'?35-id:id;
+      const lost=mode==='previous-junction'?6:missed;
+      for (const count of [obs.counts.before,obs.counts.undo]) {
+        Object.assign(count,{pairs:matched-lost,missed:lost});
+      }
+      for (const count of [obs.counts.fixed,obs.counts.clean]) count.pairs=matched;
+      for (const pair of Object.values(obs.pairs)) pair.checked=entities;
+      if (mode==='other-proof') state.input.binding.evidence_sha256='3'.repeat(64);
+      const result=await runRepairReview(root,options,runner(mode));
+      if (mode!=='valid') {
+        assert.equal(result.status,'unverified');
+        assert.ok(!('restored_pairs' in result));
+        continue;
+      }
+      assert.equal(result.status,'scoped_match');
+      assert.equal(result.restored_pairs,missed);
+      assert.equal(result.matched_pairs,matched);
+      assert.equal(result.checked_entities,entities);
+      assert.equal(result.next,'human_review');
+      assert.deepEqual([state.samples,state.calls],[2,1]);
+      assert.deepEqual([result.write_authorized,result.engineering_verified,result.signoff_verified],
+        [false,false,false]);
+    }
+  }
+});
 
 test('a claimed success cannot replace the dispatch, permission or stable evidence',async()=>{
   for (const mode of ['valid','omit','twice','inject','no-events','budget','changed','revoked','cancelled','wrong-drawing']) {

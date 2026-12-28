@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
-import { resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
 
 const {checkTerminalFollowup}=await import(pathToFileURL(resolve('packages/profile/dist/terminal-followup.js')).href);
@@ -101,6 +103,93 @@ test('a repeated label need not identify a shared pointer, and unique labels req
   for (const link of evidence.device_wire_links) link.wire_occurrences=1;
   const unique={...distinct,repeated_wire_labels:0,tasks:distinct.tasks.filter(t=>t!=='compare_wire_labels')};
   assert.deepEqual(checkTerminalFollowup(evidence,unique),unique);
+});
+
+function contactSample() {
+  const {evidence,summary}=wireSample();
+  const base={scope:'same_pointer_line_geometry',other:'D1',wire_insert:'C1',
+    device_identity_verified:false,electrical_verified:false,write_authorized:false};
+  const contacts=[{...base,line:'b1',far_side:'end',other_side:'interior'},
+    {...base,line:'B2',other:'d1',far_side:'start',other_side:'end'}];
+  summary.tasks.splice(1,0,'check_wire_contacts');
+  const next={...summary,device_wire_contacts:2,wire_interior_contacts:1,wire_endpoint_contacts:1};
+  return {evidence:{...evidence,device_wire_contacts:contacts},next};
+}
+
+test('planning rechecks the contact evidence even when the task list and counts agree',async()=>{
+  const {checkTerminalPlan}=await import(pathToFileURL(resolve('packages/profile/dist/engineering.js')).href);
+  const parent=resolve('.cader/tests');
+  await mkdir(parent,{recursive:true});
+  const dir=await mkdtemp(join(parent,'device-contact-'));
+  try {
+    const {evidence,next}=contactSample();
+    const source='a'.repeat(64),dxf='b'.repeat(64),file='terminal-plan.json';
+    const review={sha256:'c'.repeat(64),status:'no_proposal',unresolved:1,candidates:0};
+    const summary={source_sha256:source,write_authorized:false,engineering_verified:false,
+      status:'needs_evidence'};
+    async function inspect(actual:object,followup?:typeof next) {
+      const raw=JSON.stringify({...summary,schema:'cader.terminal-plan.v1',dxf_sha256:dxf,
+        review_sha256:review.sha256,signoff_verified:false,blockers:{no_proposal:1,
+          device_wire_review:1},tasks:followup?.tasks??next.tasks});
+      await writeFile(join(dir,file),raw);
+      return checkTerminalPlan(dir,{...summary,file,sha256:createHash('sha256').update(raw).digest('hex')},
+        source,dxf,review,actual,followup);
+    }
+    await inspect(evidence,next);
+    await assert.rejects(inspect(evidence));
+    await assert.rejects(inspect(wireSample().evidence,next));
+    await assert.rejects(inspect(evidence,{...next,tasks:next.tasks.toReversed()}));
+    await assert.rejects(inspect(evidence,{...next,wire_endpoint_contacts:0,wire_interior_contacts:2}));
+    evidence.device_wire_contacts[0]!.far_side='start';
+    await assert.rejects(inspect(evidence,next));
+  } finally { await rm(dir,{recursive:true,force:true}); }
+});
+
+test('wire contact counts describe positions on a shared peer, with no continuity claim',()=>{
+  const {evidence,next}=contactSample();
+  assert.deepEqual(checkTerminalFollowup(evidence,next),next);
+  const [a,b]=evidence.device_wire_contacts;
+  a!.other_side='start';
+  assert.deepEqual(checkTerminalFollowup(evidence,{...next,wire_endpoint_contacts:2,
+    wire_interior_contacts:0}),{...next,wire_endpoint_contacts:2,wire_interior_contacts:0});
+  a!.other_side=b!.other_side='interior';
+  const two={...next,wire_endpoint_contacts:0,wire_interior_contacts:2};
+  assert.deepEqual(checkTerminalFollowup(evidence,two),two);
+  evidence.device_wire_contacts.pop();
+  const one={...two,wire_interior_contacts:1,device_wire_contacts:1};
+  assert.deepEqual(checkTerminalFollowup(evidence,one),one);
+});
+
+test('reject forged wire-contact counts, tasks or an unbound contact list',()=>{
+  const {evidence,next}=contactSample();
+  for (const change of [{device_wire_contacts:3},{wire_interior_contacts:0},{wire_endpoint_contacts:2},
+    {wire_endpoint_contacts:undefined},{tasks:next.tasks.toReversed()},{tasks:wireSample().summary.tasks}])
+    assert.throws(()=>checkTerminalFollowup(evidence,{...next,...change}));
+  assert.throws(()=>checkTerminalFollowup(evidence,wireSample().summary));
+  assert.throws(()=>checkTerminalFollowup(wireSample().evidence,next));
+  assert.throws(()=>checkTerminalFollowup({...evidence,device_wire_contacts:[]},wireSample().summary));
+  assert.throws(()=>checkTerminalFollowup({...evidence,device_wire_links:undefined,unresolved:[]},undefined));
+});
+
+test('wire contacts bind the opposite side, distinct peer, label and exclusive endpoints',()=>{
+  const {evidence,next}=contactSample();
+  for (const change of [{line:'B2',far_side:'start'},{line:'B3'},{line:'0B1'},{far_side:'start'},
+    {far_side:'interior'},{other:'B1'},{other:'b2'},{other:'D0',wire_insert:'C2'},
+    {wire_insert:'C3'},{other:'C1'},{other:'C2'},{other:'A3'},{other:'A1'},{other:'0d1'},
+    {other_side:'end'},{other_side:'middle'},{scope:'contact'},{write_authorized:true},
+    {device_identity_verified:true},{electrical_verified:true},{wire_label:'unexpected'}]) {
+    const altered=structuredClone(evidence);
+    Object.assign(altered.device_wire_contacts[0]!,change);
+    assert.throws(()=>checkTerminalFollowup(altered,next));
+  }
+  const altered=structuredClone(evidence);
+  Object.assign(altered.device_wire_links[1]!,{wire_insert:'E1',wire_attribute:'E2'});
+  altered.device_wire_contacts[1]!.wire_insert='E1';
+  const distinct={...next,shared_wire_targets:0,shared_wire_links:0,
+    tasks:next.tasks.filter(t=>t!=='trace_shared_wire_references')};
+  assert.throws(()=>checkTerminalFollowup(altered,distinct));
+  altered.device_wire_contacts[1]!.other='D2';
+  assert.deepEqual(checkTerminalFollowup(altered,distinct),distinct);
 });
 
 test('mixed clues preserve model and block roles while allowing the same terminal LINE',()=>{

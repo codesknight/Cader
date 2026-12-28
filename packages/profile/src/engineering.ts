@@ -264,6 +264,10 @@ export async function checkTerminalPlan(folder:string, value:unknown, source:str
       detail.edits_file !== info.edits_file || detail.edits_sha256 !== info.edits_sha256 ||
       !Array.isArray(detail.tasks) || !detail.tasks.length || Object.hasOwn(detail,'edits')) throw Error();
   const blocked = Object.keys(z.record(z.string(),z.int().positive()).parse(detail.blockers)).length;
+  if (evidence.device_wire_contacts!==undefined || followup?.device_wire_contacts!==undefined) {
+    if (!followup || info.status!=='needs_evidence') throw Error();
+    checkTerminalFollowup(evidence,followup);
+  }
   if (evidence.multi_stem_paths?.length || evidence.device_wire_links || followup) {
     if (!followup || info.status!=='needs_evidence' || followup.markers!==evidence.multi_stem_paths?.length ||
         followup.device_wire_links!==evidence.device_wire_links?.length ||

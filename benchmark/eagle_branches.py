@@ -23,6 +23,8 @@ from walrus_sheet import require, sha
 # digests differ from the second junctions already replayed in P3.72.
 FTDI = "FTDI-Breakout/FTDI-Breakout_v"
 MIC = previous.MIC
+# First revision of each distinct secondary-branch topology (two forks, one).
+EXAMPLES = {"p375-17": MIC + "10", "p375-18": MIC + "13"}
 # P3.73 six-row report, including its original Windows line endings.
 REFERENCE = "e1c972bebd65ec29f60f2b4fee5550d84d8c1c262ca0812eccc70f36128e8684"
 DAMAGE = {
@@ -263,7 +265,7 @@ def simulate(damaged, board):
     )
 
 
-def _trial(name, source, board):
+def _prepare(name, source, board):
     require((sha(source), sha(board)) == previous.P372[name], "unfrozen input")
     devices, pads, _ = boards._inventory(source, board)
     snapshot = sheet.inspect_sheet(source, devices, pads)
@@ -274,6 +276,34 @@ def _trial(name, source, board):
     require(changes and len(changes) == 4, "unavailable endpoints")
     damaged = sheet.patch(source, changes)
     require(sha(damaged) == DAMAGE[name], "different trial")
+    return damaged, changes, devices, pads, snapshot[0]
+
+
+def _recover(name, source, board, damaged, changes):
+    fixed, edits, stats = simulate(damaged, board)
+    if name.startswith(FTDI):
+        raise AssertionError("duplicate center unexpectedly accepted")
+    if (
+        fixed != source
+        or edits != _inverse(changes)
+        or sheet.patch(fixed, changes) != damaged
+    ):
+        raise AssertionError("incorrect repair")
+    return fixed, edits, stats
+
+
+def replay(folder, key):
+    """The source pair also appears in P3.72, but the fault is the first mark."""
+    name = EXAMPLES[key]
+    source, board = (sheet.read(folder / (name + ext)) for ext in (".sch", ".brd"))
+    damaged, changes, devices, pads, after = _prepare(name, source, board)
+    fixed, edits, _ = _recover(name, source, board, damaged, changes)
+    before = sheet.inspect_sheet(damaged, devices, pads)[0]
+    return damaged, fixed, devices, pads, edits, before, after
+
+
+def _trial(name, source, board):
+    damaged, changes, *_ = _prepare(name, source, board)
     row = {
         "digest": DAMAGE[name],
         "review_only": True,
@@ -281,18 +311,10 @@ def _trial(name, source, board):
         "engineering_verified": False,
     }
     try:
-        fixed, edits, stats = simulate(damaged, board)
+        _, _, stats = _recover(name, source, board, damaged, changes)
     except ValueError as exc:
         row.update(status="refused", reason=str(exc))
     else:
-        if name.startswith(FTDI):
-            raise AssertionError("duplicate center unexpectedly accepted")
-        if (
-            fixed != source
-            or edits != _inverse(changes)
-            or sheet.patch(fixed, changes) != damaged
-        ):
-            raise AssertionError("incorrect repair")
         row.update(status="exact", **stats)
     return row
 

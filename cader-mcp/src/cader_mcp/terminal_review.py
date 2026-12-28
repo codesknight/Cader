@@ -11,6 +11,7 @@ from .terminal_banks import inspect_banks
 from .terminal_blind import MAX_CANDIDATES, diagnose_banks
 from .terminal_contacts import coincident_markers
 from .terminal_details import inspect_details
+from .terminal_device_contacts import wire_contacts
 from .terminal_device_wires import check_device_evidence
 from .terminal_geometry import editable_line, norm, primitives
 from .terminal_grid_axes import separate_grid_axes
@@ -66,6 +67,7 @@ def _observe(doc, source_path=None, dxf_sha256=None):
     details = inspect_details(doc)
     questions = list(_questions(doc, banks, diagnosis, routes, details))
     links, verified_source = check_device_evidence(doc, lines, stems, source_path, dxf_sha256)
+    linked_contacts = wire_contacts(doc, links, source_path, dxf_sha256)
     if links or not verified_source:
         questions = [q for q in questions if q["reason"] != "no_supported_terminal_evidence"]
     if not verified_source:
@@ -99,6 +101,7 @@ def _observe(doc, source_path=None, dxf_sha256=None):
         coincident_markers=duplicates,
         stem_contacts=contacts,
         **({"device_wire_links": links} if links else {}),
+        **({"device_wire_contacts": linked_contacts} if linked_contacts else {}),
         shared_transverse=banks["shared_transverse"],
         tables=details["tables"],
         ground_bars=details["ground_bars"],
@@ -113,6 +116,8 @@ def multi_stem_followup(report):
     """Local review tasks for withheld paths. Count paths, never infer a device count."""
     observations = report["multi_stem_paths"]
     links = report.get("device_wire_links", [])
+    contacts = report.get("device_wire_contacts", [])
+    interior = sum(contact["other_side"] == "interior" for contact in contacts)
     unverified = any(
         q["reason"] == "device_evidence_unverified" for q in report.get("unresolved", ())
     )
@@ -136,6 +141,8 @@ def multi_stem_followup(report):
         tasks.append("compare_symbol_legend")
     if hints or incomplete or links:
         tasks.append("check_device_register")
+    if contacts:
+        tasks.append("check_wire_contacts")
     if shared:
         tasks.append("trace_shared_wire_references")
     if repeated:
@@ -153,6 +160,15 @@ def multi_stem_followup(report):
         pairs_for_review=conflicts,
         **({"device_evidence_unverified": True} if unverified else {}),
         **({"tapered_overlays": overlays} if overlays else {}),
+        **(
+            dict(
+                device_wire_contacts=len(contacts),
+                wire_interior_contacts=interior,
+                wire_endpoint_contacts=len(contacts) - interior,
+            )
+            if contacts
+            else {}
+        ),
         **(
             dict(
                 device_wire_links=len(links),

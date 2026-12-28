@@ -259,17 +259,22 @@ class Inventory:
 
 
 def _reference(case):
+    from eagle_branches import EXAMPLES as branches
     from eagle_fanout import EXAMPLES
     from eagle_p369 import P369
     from eagle_p370 import P370_EXAMPLES
     from eagle_p371 import P371
     from eagle_projection import P369_EXAMPLES
 
-    if case in (15, 16):
+    if case in (15, 16, 17, 18):
         from eagle_p372 import EXAMPLES as single_crossings
         from eagle_p372 import P372
 
-        name = single_crossings[f"p372-{case}"]
+        name = (
+            branches[f"p375-{case}"]
+            if case in (17, 18)
+            else single_crossings[f"p372-{case}"]
+        )
         return name, P372[name]
     if case in (13, 14):
         name = EXAMPLES[f"p371-{case}"]
@@ -298,14 +303,29 @@ def snapshot(root, case, run, current, replay=False):
             "wrong reference",
         )
     folder = root / "new" / str(case)
-    for file in ("summary.json", "wire-order.json", "dwg-edits.json"):
-        inv.record(folder / file)
+    summary = inv.record(folder / "summary.json")
+    inv.record(folder / "wire-order.json")
+    request = inv.record(folder / "dwg-edits.json")
     sources = {k: inv.add(folder / f"{k}.dxf") for k in ("before", "clean")}
+    if case in (15, 16, 17, 18):
+        # The two faults on a sheet share the same pristine schematic and PCB.
+        from eagle_branches import DAMAGE as branch_damage
+        from eagle_p372 import DAMAGE as direct_damage
+
+        expected = branch_damage if case in (17, 18) else direct_damage
+        require(
+            summary["source"] == sources["before"]
+            and summary["fixed"] == pins[0]
+            and summary["damaged"] == expected[name],
+            "wrong Mic fault",
+        )
     for tag in STATES:
         identity, result = inv.run(
             folder / f"{tag}.log", sources[tag], edit=tag in ("fixed", "undo")
         )
         if tag == "before":
+            if case in (15, 16, 17, 18):
+                require(request["sha256"] == result, "wrong Mic repair source")
             sources["fixed"] = result
         if tag == "fixed":
             require(identity == run and result == current, "wrong repaired copy")
@@ -329,7 +349,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["snapshot", "inspect"])
     parser.add_argument("campaign")
-    parser.add_argument("case", type=int, choices=[9, 10, 11, 12, 13, 14, 15, 16])
+    parser.add_argument("case", type=int, choices=range(9, 19))
     parser.add_argument("run")
     parser.add_argument("current")
     args = parser.parse_args()

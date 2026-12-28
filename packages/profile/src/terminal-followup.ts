@@ -51,7 +51,12 @@ const deviceWire=z.strictObject({
   locator:pointerId,locator_tag:z.enum(['X4TERM01','X1TERM02']),terminal_attribute:pointerId,
   line:pointerId,side,wire_insert:pointerId,wire_attribute:pointerId,wire_occurrences:z.int().min(1).max(100000),
 });
+const wireContact=z.strictObject({
+  ...flags,scope:z.literal('same_pointer_line_geometry'),line:pointerId,far_side:side,
+  other:pointerId,other_side:z.enum(['start','end','interior']),wire_insert:pointerId,
+});
 const evidence=z.object({
+  device_wire_contacts:z.array(wireContact).min(1).max(100000).optional(),
   device_wire_links:z.array(deviceWire).min(1).max(100000).optional(),
   rows:z.array(z.object({kind:z.string().optional(),contacts:z.array(z.object({circles:z.array(id),stems:z.array(z.array(id))}))})),
   unresolved:z.array(z.looseObject({reason:z.string(),marker:id.optional(),count:z.unknown().optional()})
@@ -146,6 +151,7 @@ export const followupTasks={
   inspect_lead_contacts:'核对引线路径的交叉、分支或中断位置',
   compare_symbol_legend:'对照同版符号图例核实成对侧线',
   check_device_register:'对照设备清册和端子详图核实位号',
+  check_wire_contacts:'对照原图核查同一线号标注下的线段接触位置和接点符号',
   trace_shared_wire_references:'逐条核对指向同一线号标注的端子和线段',
   compare_wire_labels:'按标注实例区分同名线号，核对各自的端子记录',
   verify_endpoints_and_cores:'以两端端子记录和实测通断表核对线芯',
@@ -193,13 +199,22 @@ function checkPair(item:z.infer<typeof observation>, used:Set<string>, circles:S
 // Rebuild the fixed, read-only checklist from the already source-bound private review.
 // The DXF reader checks raw anchors and the XDATA pointer. Here every handle
 // must retain one role and owner, even when two ports share a wire number.
-function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>) {
+type WireCounts={
+  device_wire_links?:number;
+  repeated_wire_labels?:number;
+  shared_wire_targets?:number;
+  shared_wire_links?:number;
+  device_wire_contacts?:number;
+  wire_interior_contacts?:number;
+  wire_endpoint_contacts?:number;
+};
+function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>):WireCounts {
   const links=d.device_wire_links??[];
   const questions=d.unresolved.filter(q=>q.reason==='device_wire_review');
   if (links.length) {
     check(questions.length===1 && questions[0]!.count===links.length && !questions[0]!.marker);
   } else {
-    check(!questions.length);
+    check(!questions.length && !d.device_wire_contacts);
     if (!d.multi_stem_paths.some(obs=>obs.paths.some(p=>p.device_clues.length))) return {};
   }
   const taken=new Set<string>();
@@ -224,6 +239,7 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>) {
     if (hit.tapered_overlay) own(hit.tapered_overlay.polyline,'overlay');
   }
   const deviceTags=new Map<string,string>();
+  const byLine=new Map<string,z.infer<typeof deviceWire>>();
   const targets=new Map<string,number>();
   let repeated=0;
   for (const link of links) {
@@ -236,10 +252,32 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>) {
     own(link.locator,'locator');
     own(link.terminal_attribute,'terminal');
     own(link.line,'line');
+    byLine.set(link.line,link);
     own(link.wire_insert,'wire:'+link.wire_attribute+':'+link.wire_occurrences,true);
     own(link.wire_attribute,'label:'+link.wire_insert,true);
     targets.set(link.wire_insert,(targets.get(link.wire_insert)??0)+1);
     if (link.wire_occurrences>1) repeated++;
+  }
+  // A far endpoint can meet one peer only. Several leads may touch the
+  // same peer at distinct positions, all tied to one wire label instance.
+  const peers=new Map<string,string>();
+  const endpoints=new Set<string>();
+  let interior=0;
+  for (const hit of d.device_wire_contacts??[]) {
+    const link=byLine.get(hit.line);
+    check(link && link.side!==hit.far_side && link.wire_insert===hit.wire_insert);
+    byLine.delete(hit.line);
+    if (!peers.has(hit.other)) {
+      own(hit.other,'line');
+      peers.set(hit.other,hit.wire_insert);
+    }
+    check(peers.get(hit.other)===hit.wire_insert);
+    if (hit.other_side==='interior') interior++;
+    else {
+      const endpoint=hit.other+':'+hit.other_side;
+      check(!endpoints.has(endpoint));
+      endpoints.add(endpoint);
+    }
   }
   // A model INSERT may also be the root of a nested placement. A block's
   // LINE can be reused across different placements, never as a model LINE.
@@ -269,6 +307,8 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>) {
   if (!links.length) return {};
   const shared=[...targets.values()].filter(n=>n>1);
   return {device_wire_links:links.length,repeated_wire_labels:repeated,
+    ...(d.device_wire_contacts && {device_wire_contacts:d.device_wire_contacts.length,
+      wire_interior_contacts:interior,wire_endpoint_contacts:endpoints.size}),
     shared_wire_targets:shared.length,shared_wire_links:shared.reduce((total,n)=>total+n,0)};
 }
 
@@ -349,6 +389,7 @@ function derive(value:unknown) {
   if (stopped || conflicts) tasks.push('inspect_lead_contacts');
   if (pairs) tasks.push('compare_symbol_legend');
   if (hints || incomplete || wires.device_wire_links) tasks.push('check_device_register');
+  if (wires.device_wire_contacts) tasks.push('check_wire_contacts');
   if (wires.shared_wire_targets) tasks.push('trace_shared_wire_references');
   if (wires.repeated_wire_labels) tasks.push('compare_wire_labels');
   tasks.push('verify_endpoints_and_cores','repeat_diagnosis');

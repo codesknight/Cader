@@ -6,7 +6,12 @@ import pytest
 
 ezdxf = pytest.importorskip("ezdxf")
 
-from cader_mcp import engineering, terminal_device_wires, terminal_geometry  # noqa: E402
+from cader_mcp import (  # noqa: E402
+    engineering,
+    terminal_device_contacts,
+    terminal_device_wires,
+    terminal_geometry,
+)
 from cader_mcp.terminal_plan import review_blockers  # noqa: E402
 from cader_mcp.terminal_review import multi_stem_followup, review  # noqa: E402
 
@@ -378,6 +383,242 @@ def test_nested_clue_uses_the_actual_parent_and_block_record(tmp_path, fault):
         assert clue["path"] == [parent.dxf.handle, child.dxf.handle]
         assert clue["attribute"] == tag.dxf.handle and clue["entity"] == stroke.dxf.handle
         assert clue["occurrences"] == 2
+
+
+def _pointer_line(doc, wire, a, b):
+    line = doc.modelspace().add_line(a, b)
+    line.set_xdata(APP, [(1002, "{"), (1005, wire.dxf.handle), (1002, "}")])
+    return line
+
+
+def _second_device(ref, wire, dx, dy, name="Q2"):
+    doc = ref.doc
+    other = doc.modelspace().add_blockref(
+        "DEVICE", (1 + dx, dy), dxfattribs={"xscale": 0.5, "yscale": 0.5}
+    )
+    for attr in ref.attribs:
+        tag = attr.dxf.tag
+        value = name if tag == "TAG1" else attr.dxf.text
+        copy = other.add_attrib(tag, value, attr.dxf.insert + (dx, dy, 0))
+        copy.dxf.flags = attr.dxf.flags
+        copy.dxf.owner = other.dxf.handle
+    # Left-hand placement uses its right port. Others use their left port.
+    x = dx + 2 if dx < 0 else dx
+    return _pointer_line(doc, wire, (x, dy), (-10, dy))
+
+
+@pytest.mark.parametrize("binary", [False, True])
+def test_pointer_contacts_are_exact_far_end_observations_only(tmp_path, binary):
+    doc, _, _, wire, lines = _example()
+    first = _pointer_line(doc, wire, (-10, -5), (-10, 5))
+    second = _pointer_line(doc, wire, (12, 8), (12, 0))
+    assert "device_wire_contacts" not in _read(doc)  # No bound original.
+    source = tmp_path / "source.dxf"
+    doc.saveas(source, fmt="bin" if binary else "asc")
+    sha = engineering.digest(source)
+    result = engineering.build(source, tmp_path, sha, terminal_plan=True)
+    root = tmp_path / "sheet-1"
+    report = json.loads((root / "terminal-review.json").read_bytes())
+    followup = result["sheets"][0]["route"]["terminal_followup"]
+    assert followup == multi_stem_followup(report)
+    plan = json.loads((root / "terminal-plan.json").read_bytes())
+    assert report["device_wire_contacts"] == [
+        dict(
+            scope="same_pointer_line_geometry",
+            line=line.dxf.handle,
+            far_side=far,
+            other=peer.dxf.handle,
+            other_side=side,
+            wire_insert=wire.dxf.handle,
+            device_identity_verified=False,
+            electrical_verified=False,
+            write_authorized=False,
+        )
+        for line, far, peer, side in (
+            (lines[0], "end", first, "interior"),
+            (lines[1], "start", second, "end"),
+        )
+    ]
+    assert followup["device_wire_contacts"] == followup["device_wire_links"] == 2
+    assert followup["wire_interior_contacts"] == followup["wire_endpoint_contacts"] == 1
+    assert (
+        followup["tasks"]
+        == plan["tasks"]
+        == [
+            "check_device_register",
+            "check_wire_contacts",
+            "trace_shared_wire_references",
+            "verify_endpoints_and_cores",
+            "repeat_diagnosis",
+        ]
+    )
+    assert plan["status"] == "needs_evidence" and not plan["write_authorized"]
+    assert plan["blockers"]["device_wire_review"] == 1
+    assert not (root / "terminal-edits.json").exists() and engineering.digest(source) == sha
+
+
+@pytest.mark.parametrize("conflict", [False, True])
+def test_shared_carrier_preserves_separate_anchors_but_rejects_a_contested_end(tmp_path, conflict):
+    doc, ref, _, wire, lines = _example()
+    other = _pointer_line(doc, wire, (-10, 0), (-10, 20))
+    high = _second_device(ref, wire, 0, 5)
+    top = _second_device(ref, wire, 0, 10, "Q3")
+    if conflict:
+        _second_device(ref, wire, -22, 0, "Q4")
+    path = tmp_path / "sheet-1" / "drawing.dxf"
+    path.parent.mkdir()
+    doc.saveas(path)
+    report = _raw_observe(path)
+    assert len(report["device_wire_links"]) == 4 + int(conflict)
+    hits = report["device_wire_contacts"]
+    assert {h["other"] for h in hits} == {other.dxf.handle}
+    expected = {high.dxf.handle: "interior", top.dxf.handle: "interior"}
+    if not conflict:
+        expected[lines[0].dxf.handle] = "start"
+    assert {h["line"]: h["other_side"] for h in hits} == expected
+    tasks = multi_stem_followup(report)
+    assert tasks["wire_endpoint_contacts"] == int(not conflict)
+    assert tasks["wire_interior_contacts"] == 2 and not tasks["electrical_verified"]
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "hidden",
+        "other_layer",
+        "unlabelled",
+        "same_text_other_insert",
+        "invalid_pointer",
+        "ambiguous",
+        "hidden_competitor",
+        "other_layer_competitor",
+        "near_competitor",
+        "source_overlap",
+        "carrier_overlap",
+        "collinear",
+        "slanted",
+        "outside_segment",
+        "inside_but_near_end",
+        "almost_touching",
+        "elevated",
+        "thick",
+        "nonplanar",
+        "paper",
+        "budget",
+        "coarse_grid",
+        "owner",
+        "duplicate_point",
+        "duplicate_owner",
+        "duplicate_visibility",
+        "duplicate_pointer",
+        "duplicate_layer_visibility",
+        "duplicate_layer_flags",
+    ],
+)
+def test_inconclusive_remote_geometry_withholds_only_optional_evidence(
+    tmp_path, monkeypatch, fault
+):
+    doc, _, _, wire, _ = _example()
+    model = doc.modelspace()
+    doc.layers.add("other")
+    peer = _pointer_line(doc, wire, (-10, -10), (-10, 10))
+    if fault == "hidden":
+        peer.dxf.invisible = 1
+    elif fault == "other_layer":
+        peer.dxf.layer = "other"
+    elif fault == "unlabelled":
+        peer.discard_xdata(APP)
+    elif fault == "same_text_other_insert":
+        copy = model.add_blockref("LABEL", (70, 70))
+        attr = copy.add_attrib("WIRENO", "72", (70, 70))
+        attr.dxf.owner = copy.dxf.handle
+        peer.set_xdata(APP, [(1002, "{"), (1005, copy.dxf.handle), (1002, "}")])
+    elif fault == "invalid_pointer":
+        peer.set_xdata(APP, [(1005, wire.dxf.handle)])
+    elif fault == "ambiguous":
+        _pointer_line(doc, wire, (-10, 0), (-20, 12))
+    elif fault == "hidden_competitor":
+        model.add_line((-10, 0), (-20, 12)).dxf.invisible = 1
+    elif fault == "other_layer_competitor":
+        model.add_line((-10, 0), (-20, 12)).dxf.layer = "other"
+    elif fault == "near_competitor":
+        model.add_line((-10, 1e-9), (-20, 12))
+    elif fault == "source_overlap":
+        model.add_line((-8, 0), (-4, 0))
+    elif fault == "carrier_overlap":
+        model.add_line((-10, 6), (-10, 8))
+    elif fault == "collinear":
+        peer.dxf.start, peer.dxf.end = (-10, 0), (-20, 0)
+    elif fault == "slanted":
+        peer.dxf.start = (-10 + 1e-9, -10)
+    elif fault == "outside_segment":
+        peer.dxf.start = (-10, 1e-9)
+    elif fault == "inside_but_near_end":
+        peer.dxf.start = (-10, -1e-9)
+    elif fault == "almost_touching":
+        peer.dxf.start, peer.dxf.end = (-10 + 1e-9, -10), (-10 + 1e-9, 10)
+    elif fault == "elevated":
+        peer.dxf.start = (-10, -10, 3)
+    elif fault == "thick":
+        peer.dxf.thickness = 1
+    elif fault == "nonplanar":
+        peer.dxf.extrusion = (0, 1, 0)
+    elif fault == "paper":
+        model.move_to_layout(peer, doc.layout())
+    elif fault == "budget":
+        monkeypatch.setattr(terminal_device_contacts, "_MAX_COMPARISONS", 1)
+    elif fault == "coarse_grid":
+        model.add_line((1e12, 3), (1e12, 4))
+    path = tmp_path / "sheet-1" / "drawing.dxf"
+    path.parent.mkdir()
+    doc.saveas(path)
+    if fault in ("owner", "duplicate_owner"):
+        wrong = wire.block().block_record_handle
+        _raw_change(path, peer, 330, ["330", wrong], duplicate=fault == "duplicate_owner")
+    elif fault == "duplicate_point":
+        _raw_change(path, peer, 10, [" 10", "1", " 20", "1", " 30", "0"], duplicate=True)
+    elif fault == "duplicate_visibility":
+        _raw_change(path, peer, 8, [" 60", "1", " 60", "0"], duplicate=True)
+    elif fault == "duplicate_pointer":
+        tags = ["1001", APP, "1002", "{", "1005", wire.dxf.handle, "1002", "}"]
+        _raw_change(path, peer, 1001, tags, duplicate=True)
+    elif fault == "duplicate_layer_visibility":
+        _raw_change(path, doc.layers.get("0"), 62, [" 62", "-7"], duplicate=True)
+    elif fault == "duplicate_layer_flags":
+        _raw_change(path, doc.layers.get("0"), 70, [" 70", "1"], duplicate=True)
+    report = _raw_observe(path)
+    assert len(report["device_wire_links"]) == 2 and "device_wire_contacts" not in report
+    tasks = multi_stem_followup(report)
+    assert "device_wire_contacts" not in tasks and "check_wire_contacts" not in tasks["tasks"]
+    assert review_blockers(report, []) == {"device_wire_review": 1}
+
+
+def test_raw_competitor_missing_from_model_view_still_blocks_contact(tmp_path):
+    doc, _, _, wire, _ = _example()
+    _pointer_line(doc, wire, (-10, -5), (-10, 5))
+    competing = doc.modelspace().add_line((-10, 0), (-20, -5))
+    path = tmp_path / "sheet-1" / "drawing.dxf"
+    path.parent.mkdir()
+    doc.saveas(path)
+    sha = engineering.digest(path)
+    loaded = ezdxf.readfile(path)
+    loaded.modelspace().delete_entity(loaded.entitydb[competing.dxf.handle])
+    report = review(loaded, sha, sha, source_path=path)
+    assert "device_wire_contacts" not in report and len(report["device_wire_links"]) == 2
+    assert engineering.digest(path) == sha
+
+
+def test_paper_line_and_distant_hidden_line_do_not_compete_in_model_space(tmp_path):
+    doc, _, _, wire, _ = _example()
+    _pointer_line(doc, wire, (-10, 0), (-10, 12))
+    doc.layout().add_line((-10, 0), (-10, 5))
+    doc.modelspace().add_line((40, 2), (40, 15)).dxf.invisible = 1
+    path = tmp_path / "sheet-1" / "drawing.dxf"
+    path.parent.mkdir()
+    doc.saveas(path)
+    result = multi_stem_followup(_raw_observe(path))
+    assert result["device_wire_contacts"] == result["wire_endpoint_contacts"] == 1
+    assert result["wire_interior_contacts"] == 0
 
 
 def test_valid_device_evidence_blocks_an_independent_geometric_candidate():

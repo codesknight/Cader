@@ -103,7 +103,7 @@ def _targets(doc, links, stems):
     return wanted
 
 
-def _geometry(row, obj, pointer):
+def _geometry(row, obj, pointer, *, include_hidden=False):
     """All coordinates that affect a reported anchor must be unique and unchanged."""
     d = obj.dxf
     kind = obj.dxftype()
@@ -119,11 +119,16 @@ def _geometry(row, obj, pointer):
         raw = float(_one(row, code)), float(_one(row, code + 10)), float(get(code + 20, 0))
         _require(raw == tuple(expected))
 
-    if kind in ("TABLE", "APPID", "BLOCK_RECORD", "BLOCK", "INSERT"):
+    if kind in ("TABLE", "APPID", "BLOCK_RECORD", "BLOCK", "INSERT", "LAYER"):
         _require(_one(row, 2) == d.name)
+    if kind == "LAYER":
+        _require(int(_one(row, 62)) == d.color > 0)
+        _require(int(_one(row, 70)) == d.flags and not d.flags & 1)
+        return
     if kind in ("TABLE", "APPID", "BLOCK_RECORD"):
         return
-    _require(int(get(67, 0)) == 0 and int(get(60, 0)) == 0 and get(8, "0") == d.layer)
+    _require(int(get(67, 0)) == 0 and get(8, "0") == d.layer)
+    _require(int(get(60, 0)) == (d.invisible if include_hidden else 0))
     if kind == "BLOCK":
         _require(get(3, d.name) == d.name and int(_one(row, 70)) == d.flags)
         point(10, d.base_point)
@@ -162,7 +167,7 @@ def _geometry(row, obj, pointer):
         raise ValueError("unexpected device evidence")
 
 
-def _scan(path, wanted, pointers):
+def _scan(path, wanted, pointers, *, model_owner=None):
     section = container = None
     sequence = deque()
     seen = set()
@@ -179,6 +184,14 @@ def _scan(path, wanted, pointers):
             section = None
         if section not in ("TABLES", "BLOCKS", "ENTITIES", "OBJECTS"):
             continue
+        if model_owner and section == "ENTITIES" and kind == "LINE":
+            # Every model LINE must participate in the ambiguity check, even
+            # when there is no pointer or the line is invisible.
+            paper = int(_one(row, 67)) if any(c == 67 for c, _ in row) else 0
+            if paper == 1:
+                _require(_one(row, 330) != model_owner)
+            else:
+                _require(paper == 0 and _key(_one(row, 5)) in wanted)
         if kind == "BLOCK":
             _require(container is None and section == "BLOCKS")
             container = _one(row, 5)
@@ -195,7 +208,7 @@ def _scan(path, wanted, pointers):
                 _require(key not in seen and _one(row, code) == obj.dxf.handle)
                 _require(kind == obj.dxftype() and _one(row, 330) == owner)
                 _require(section == expected_section and container == expected_container)
-                _geometry(row, obj, pointers.get(obj.dxf.handle))
+                _geometry(row, obj, pointers.get(obj.dxf.handle), include_hidden=bool(model_owner))
                 seen.add(key)
                 if kind == "INSERT" and obj.attribs:
                     sequence.extend((a, obj.dxf.handle) for a in obj.attribs)
@@ -208,28 +221,57 @@ def _scan(path, wanted, pointers):
     _require(not sequence and seen == wanted.keys())
 
 
+def _snapshot(doc, source_path, expected):
+    path = Path(source_path)
+    _require(
+        path.name == "drawing.dxf"
+        and path.parent.name.startswith("sheet-")
+        and doc.filename
+        and Path(doc.filename).absolute() == path.absolute()
+        and not path.is_symlink()
+        and path.stat().st_nlink == 1
+        and path.stat().st_size <= 64 << 20
+    )
+    with path.open("rb") as stream:
+        _require(hashlib.file_digest(stream, "sha256").hexdigest() == expected)
+    return path
+
+
 def verify_device_source(doc, links, stems, source_path, expected):
     """Check only the bound work copy, once for wires and placement clues together."""
     if source_path is None:
         # A freshly constructed component fixture has no source to read. Never
         # follow doc.filename implicitly for a drawing loaded from elsewhere.
         return not doc.filename
-    path = Path(source_path)
     try:
-        if (
-            path.name != "drawing.dxf"
-            or not path.parent.name.startswith("sheet-")
-            or not doc.filename
-            or Path(doc.filename).absolute() != path.absolute()
-            or path.is_symlink()
-            or path.stat().st_nlink != 1
-            or path.stat().st_size > 64 << 20
-        ):
-            return False
-        with path.open("rb") as stream:
-            _require(hashlib.file_digest(stream, "sha256").hexdigest() == expected)
+        path = _snapshot(doc, source_path, expected)
         wanted = _targets(doc, links, stems)
         _scan(path, wanted, {item["line"]: item["wire_insert"] for item in links})
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, OverflowError):
+        return False
+    return True
+
+
+def verify_contact_source(doc, lines, contacts, source_path, expected):
+    """Check the entire competing LINE set separately from the original device links."""
+    try:
+        path = _snapshot(doc, source_path, expected)
+        model = doc.modelspace().block_record_handle
+        head = doc.layers.head
+        table = head.dxf.handle
+        wanted = {_key(table): (head, "0", "TABLES", None)}
+        for name in {lines[hit["line"]].dxf.layer for hit in contacts}:
+            layer = doc.layers.get(name)
+            key = _key(layer.dxf.handle)
+            _require(key and key not in wanted and layer.dxf.owner == table)
+            wanted[key] = (layer, table, "TABLES", table)
+        for h, line in lines.items():
+            key = _key(h)
+            _require(key and key not in wanted and doc.entitydb.get(h) is line)
+            _require(line.dxf.owner == model and not line.dxf.get("paperspace", 0))
+            wanted[key] = (line, model, "ENTITIES", None)
+        pointers = {hit[side]: hit["wire_insert"] for hit in contacts for side in ("line", "other")}
+        _scan(path, wanted, pointers, model_owner=model)
     except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, OverflowError):
         return False
     return True

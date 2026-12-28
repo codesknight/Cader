@@ -783,3 +783,9 @@ node benchmark/eagle_agent.mjs <campaign> <case> <fixed-run-id> <fixed-dwg-sha25
 
 - 对两份新的异常 DWG 核验失败记录执行 `python -B benchmark/native_reverse_refs.py --names <第一份工程运行目录名> <第二份工程运行目录名>`。使用本机运行目录短名，仅离线读取。按 331 反向记录、相同进程的引用次序和已审计的引用逐项对照。跨版比较使用实际引用身份和经核对的块名。输出只含统计。旧版无筛选附件可继续使用默认模式。缺少附件不能作为零命中。
 - 使用 [P3.72 样本](#p372-跨工程四臂首测及反向引用)，执行 `python -B benchmark/eagle_branches.py H/public H/branches-repeat`。第二个目录须不存在。先验证首轮受损摘要和两套原始拒绝记录，再核对剩余 6 例。3 例深一层的分支可以从受损图及板图推导，复原结果必须与原件字节相同，并能逆向恢复损坏态。另 3 例中心标记存在歧义，继续拒绝。此步骤仅作揭盲后复核，既不调用 CAD，也不改变首测。
+
+## P3.75 模型空间对照与次级分叉
+
+1. 在本机运行 `python -B benchmark/native_reverse_refs.py --model-names <第一份工程运行目录名> <第二份工程运行目录名>`。沿用前两版的目录限制，复核同进程默认层、全模型两组筛选和独立的 331 反向引用。对照按引用和名称匹配，类别序号限各自的采集过程。旧记录仍可用 --names 或默认入口。未出现的名称不计入阴性结论。
+2. 新建活动目录，令 H 为其中的 holdout 子目录。使用 [P3.72 样本](#p372-跨工程四臂首测及反向引用)中锁定的 Mic-Breakout v10、v13 两组原理图与板图。依次执行 `python -B benchmark/eagle_projection.py H/public p375-17 H/new/17` 和对应的 p375-18。两者测第一处天然四臂接点，15、16 号测同图的另一处。二者不得交换故障摘要、标题、计划或任何实机凭证。
+3. 按[另存和回退流程](#p370-供电接点揭盲后复验)只对全新工作副本使用 `pnpm live-smoke --engineering`，四态校样窗口都是 `--proof-window -10,-10,275,190 --proof-monochrome`。如结果未知，先核查原始回执。复检用 `python -B benchmark/eagle_acceptance.py H 17 18`。按[只读 Agent 复检](#p371-大板图与-agent-复检)分别传入 17、18 号及各自修复件的运行短名和摘要。结果只说明限定投影的修复件与历史回执一致。原始首测不重计。

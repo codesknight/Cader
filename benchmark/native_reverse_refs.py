@@ -15,6 +15,7 @@ from cader_mcp import native_dwg as dwg
 from cader_mcp import native_entity_identity as identity
 from cader_mcp import native_entity_slots as slots
 from cader_mcp import native_identity_check as checks
+from cader_mcp import native_model_names as model_names
 from cader_mcp import native_reference_names as names
 from cader_mcp import native_reference_selection as selection
 from cader_mcp import native_truncation as truncation
@@ -172,7 +173,9 @@ class Evidence:
             require(checked_digest(path, limit) == digest)
 
 
-def _classes(rows, references, observations, selected, raw, audited):
+def _classes(
+    rows, references, observations, selected, raw, audited, *, all_layers=False
+):
     """Ground ordinal classes in independent 331 records, without returning names."""
     definitions = {}
     for tags in rows:
@@ -183,28 +186,42 @@ def _classes(rows, references, observations, selected, raw, audited):
         require(rec[5] not in definitions and rec[2])
         definitions[rec[5]] = rec[2]
     require(len({s.casefold() for s in definitions.values()}) == len(definitions))
-    # Use exactly the calibrated model-space INSERT intersection. Other layers
-    # are not negative controls for a block name.
+    # Retain the original order across layers. Do not renumber using the
+    # smaller intersection, or use a non-INSERT as a negative control.
     controls = {}
+    seen = set()
     model = [v for v in observations if v.startswith(("S:", "U:S:"))]
     for index, (line, row) in enumerate(zip(selected[7:-3], model, strict=True)):
         pos, role, kind, mask = line.split(":")
         require(pos == str(index))
-        if mask != "10101":
-            require(role == "C")
-            continue
         if role == "T":
-            require(row == f"U:S:{index}:ENTGET_NIL" and kind in audited)
+            require(
+                mask == "10101" and row == f"U:S:{index}:ENTGET_NIL" and kind in audited
+            )
             controls[pos] = (role, kind)
         else:
-            _, handle, entity = row.split(":")
-            require(role == "C" and kind == "11" and entity == "INSERT")
-            controls[pos] = (role, definitions[references[handle]])
+            domain, handle, entity = row.split(":")
+            require(domain == "S" and role == "C")
+            require(kind in {"00", "01", "10", "11"})
+            require(
+                mask
+                == {"00": "01010", "01": "01100", "10": "10010", "11": "10101"}[kind]
+            )
+            require((entity == "INSERT") == (kind[0] == "1") == (handle in references))
+            if entity != "INSERT":
+                continue
+            require(handle not in seen)
+            seen.add(handle)
+            if all_layers or kind == "11":
+                controls[pos] = (role, definitions[references[handle]])
+    require(seen == references.keys())
 
     # Source ordinals are local to one process. Reconstruct each class by
     # independently comparing the name on the block record of every control.
     count = int(raw[1].split(":")[1])
-    require(1 <= count <= 9)
+    require(
+        2 <= count <= (model_names.MAX_CLASSES if all_layers else names.MAX_CLASSES)
+    )
     catalog, skipped, probes, hits = {}, set(), {}, {}
     masks = []
     for (ordinal, (role, key)), entry in zip(
@@ -257,30 +274,59 @@ def _classes(rows, references, observations, selected, raw, audited):
     }
 
 
-def _read_names(ev, rows, refs, selected, ids, selection_info):
+def _read_names(ev, rows, refs, selected, ids, selection_info, *, default=None):
     folder = ev.second
-    detail = ev.report(folder / "names.json")
-    _private(detail, "cader.native-reference-names.v1")
-    require(
-        detail["scope"] == "same_process_default_layer_insert_name_predicates"
-        and detail["btr_validity_verified"] is False
-        and detail["geometry_verified"] is False
-        and detail["source_sha256"] == selection_info["source_sha256"]
-        and detail["verification_sha256"] == ev.bind(folder / "verification.json")
-        and detail["selection_sha256"] == ev.bind(folder / "selection.json")
-        and detail["script_sha256"] == ev.bind(folder / "job.scr")
-        and detail["target_count"] == len(ids)
-        and detail["raw_sha256"] == ev.bind(folder / "names.txt", names.MAX_BYTES)
+    expanded = default is not None
+    key, scope, limit = (
+        ("model-names", "all_model", model_names.MAX_BYTES)
+        if expanded
+        else ("names", "default_layer", names.MAX_BYTES)
     )
-    lines = ev.read(folder / "names.txt", names.MAX_BYTES).decode("ascii")
+    detail = ev.report(folder / f"{key}.json")
+    schema = (
+        "cader.native-model-names.v1" if expanded else "cader.native-reference-names.v1"
+    )
+    lines = ev.read(folder / f"{key}.txt", limit).decode("ascii")
     raw = lines.replace("\r\n", "\n").split("\n")
     require(raw.pop() == "" and raw[-3:] == ["DONE", "source.dwg:0:4", "END"])
-    parsed = names._parse(raw, selected)
-    _same(parsed, detail["result"])
+    if expanded:
+        parent = (
+            ev.read(folder / "names.txt", names.MAX_BYTES).decode("ascii").splitlines()
+        )
+        parsed = model_names._parse(raw, selected, parent)
+    else:
+        parsed = names._parse(raw, selected)
+    _same(
+        detail,
+        {
+            "schema": schema,
+            "scope": f"same_process_{scope}_insert_name_predicates",
+            "source_sha256": selection_info["source_sha256"],
+            "verification_sha256": ev.bind(folder / "verification.json"),
+            "selection_sha256": ev.bind(folder / "selection.json"),
+            **({"names_sha256": ev.bind(folder / "names.json")} if expanded else {}),
+            "script_sha256": ev.bind(folder / "job.scr"),
+            "raw_sha256": ev.bind(folder / f"{key}.txt", limit),
+            "target_count": len(ids),
+            "result": parsed,
+            "btr_validity_verified": False,
+            "geometry_verified": False,
+            "complete_database": False,
+            "review_only": True,
+            "ok": False,
+            "retry": False,
+            "write_authorized": False,
+            "engineering_verified": False,
+            "signoff_verified": False,
+            "plot_verified": False,
+        },
+    )
     audit = ev.read(folder / "matches.txt").decode("ascii").splitlines()[1:-1]
     audited = {line.split(":")[1]: h for line, h in zip(audit, ids, strict=True)}
     observations = ev.read(folder / "observations.txt").decode("ascii").splitlines()
-    controls = _classes(rows, refs, observations, selected, raw, audited)
+    controls = _classes(
+        rows, refs, observations, selected, raw, audited, all_layers=expanded
+    )
     matches = len(controls["matches"])
     skipped = controls["skipped_count"]
     unknown = len(ids) - matches if skipped else 0
@@ -295,9 +341,50 @@ def _read_names(ev, rows, refs, selected, ids, selection_info):
             "single_match": matches,
             "no_match": len(ids) - matches - unknown,
             "unknown": unknown,
+            **(
+                {
+                    "default_classes": len(default["tested"]),
+                    "additional_classes": len(controls["tested"] - default["tested"]),
+                }
+                if expanded
+                else {}
+            ),
         },
     )
     return controls, parsed
+
+
+def _coverage(rows, default, model, expected):
+    """Both filters queried the same targets. Reject contradictory matches."""
+    regular = set()
+    for row in rows:
+        if row[0] != (0, "BLOCK_RECORD"):
+            continue
+        require(sum(code == 340 for code, _ in row) <= 1)
+        data = dict(row)
+        if data.get(340, "0") == "0" and not data[2].startswith("*"):
+            regular.add(data[2])
+    require(model["controls"] == expected and default["controls"] <= expected)
+    require(
+        default["tested"] <= model["tested"] and default["skipped"] <= model["skipped"]
+    )
+    require(model["tested"].isdisjoint(model["skipped"]))
+    require(
+        {
+            h: label
+            for h, label in model["matches"].items()
+            if label in default["tested"]
+        }
+        == default["matches"]
+    )
+    available = model["tested"] | model["skipped"]
+    return {
+        "additional_calibrated_classes": len(model["tested"] - default["tested"]),
+        "other_layer_controls": expected - default["controls"],
+        "ordinary_definitions": len(regular),
+        "ordinary_without_model_control": len(regular - available),
+        "ordinary_without_calibration": len(regular - model["tested"]),
+    }
 
 
 def _common_names(a, b):
@@ -317,7 +404,7 @@ def _common_names(a, b):
     }
 
 
-def _scan(ev, folder, source, cut, capture, survey, with_names=False):
+def _scan(ev, folder, source, cut, capture, survey, with_names=False, expanded=False):
     for name in (
         "job.scr",
         "slots.txt",
@@ -349,7 +436,13 @@ def _scan(ev, folder, source, cut, capture, survey, with_names=False):
     ]
     require(script[: len(prefix)] == prefix and script.count("_.AUDIT") == 1)
     # Accept the exact previous script for historical comparisons only.
-    variants = [True] if with_names else ([False, True] if extra else [False])
+    variants = [(False, False)]
+    if extra:
+        variants = [(True, True)]
+        if not expanded:
+            variants.append((True, False))
+            if not with_names:
+                variants.append((False, False))
     require(
         any(
             script[len(prefix) :]
@@ -359,19 +452,21 @@ def _scan(ev, folder, source, cut, capture, survey, with_names=False):
                     crosscheck=extra,
                     controls=controls,
                     selection=extra,
-                    names=version,
+                    names=include_names,
+                    model_names=include_model,
                 ),
                 "_.QUIT",
                 "_Y",
             ]
-            for version in variants
+            for include_names, include_model in variants
         )
     )
     pairs, tail = checks._pairs(folder)
     return result, report_sha, ids, pairs, tail, ticks["counts"]["selection"]["visited"]
 
 
-def _study(run, *, with_names=False):
+def _study(run, *, with_names=False, expanded=False):
+    with_names = with_names or expanded
     ev = Evidence(run)
     work, a, b = ev.work, ev.first, ev.second
     source = ev.bind(ev.run / "source.dwg", 16 << 20)
@@ -406,7 +501,7 @@ def _study(run, *, with_names=False):
     )
     first, sha1, old_ids, old_pairs, _, _ = _scan(ev, a, source, cut, capture, survey)
     second, sha2, ids, pairs, tail, n = _scan(
-        ev, b, source, cut, capture, survey, with_names
+        ev, b, source, cut, capture, survey, with_names, expanded
     )
     require(
         checks._eligible(location, first)
@@ -494,6 +589,12 @@ def _study(run, *, with_names=False):
         catalog, summary["name_predicates"] = _read_names(
             ev, rows, refs, lines, ids, detail
         )
+    all_names = None
+    if expanded:
+        all_names, summary["model_name_predicates"] = _read_names(
+            ev, rows, refs, lines, ids, detail, default=catalog
+        )
+        summary["model_name_coverage"] = _coverage(rows, catalog, all_names, len(refs))
     ev.unchanged()
     return {
         "family": _header(rows[0], "$FINGERPRINTGUID"),
@@ -503,6 +604,7 @@ def _study(run, *, with_names=False):
         "tail": capture["insert"],
         "references": refs,
         "catalog": catalog,
+        "all_names": all_names,
         "summary": summary,
     }
 
@@ -536,13 +638,18 @@ def _compare(a, b):
 
 def main(argv):
     try:
-        with_names = argv[:1] == ["--names"]
+        expanded = argv[:1] == ["--model-names"]
+        with_names = expanded or argv[:1] == ["--names"]
         runs = argv[1:] if with_names else argv
         require(len(runs) == 2 and runs[0] != runs[1])
-        a, b = (_study(run, with_names=with_names) for run in runs)
+        a, b = (_study(run, with_names=with_names, expanded=expanded) for run in runs)
         result = _compare(a, b)
         if with_names:
             result["name_controls"] = _common_names(a["catalog"], b["catalog"])
+        if expanded:
+            result["model_name_controls"] = _common_names(
+                a["all_names"], b["all_names"]
+            )
     # Third-party DXF decoding errors can embed private values and file paths.
     except Exception:  # noqa: BLE001
         print('{"status":"unverified"}')

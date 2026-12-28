@@ -1,5 +1,13 @@
 # Cader CLI User Guide
 
+## P3.75 (2026-12-29) · Follow a device lead to its far end
+
+Run `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. When an eligible device lead meets a single perpendicular model-space line on the same layer and both explicitly reference the same wire label, `terminal_followup.device_wire_contacts` counts the observed far ends. The two counts `wire_interior_contacts` and `wire_endpoint_contacts` split the total by position on the other line. Several leads can touch one line. A missing count leaves the contact unknown.
+
+Use `check_wire_contacts` to check the location and junction symbol against the source. The reader currently checks horizontal leads and vertical LINE entities. It omits ambiguous, unsupported or unverified contacts. Geometry alone cannot establish continuity or core ownership. The plan remains read-only.
+
+A failed DWG read can also produce a local `dwg-read/identity-check/model-names.json`. It extends the default-layer name check across model-space layers. A zero match covers only calibrated names. Untested names and block ownership remain unresolved.
+
 ## P3.74 (2026-12-29) · Check device evidence against the original DXF
 
 Both `/drawing --terminal-review "sheet.dxf"` and `/drawing --terminal-plan "sheet.dxf"` check device clues against the original records. A reader can silently reassign a misplaced attribute when opening a drawing. If the block, attribute owner or lead geometry cannot be confirmed, the report withholds the affected device evidence. When `terminal_followup.device_evidence_unverified` is true, begin with `check_device_source`. Compare the original block definitions, attribute owners and line endpoints, obtain a fresh export and repeat the diagnosis. The plan stays at `needs_evidence` even if there are no multi-lead markers. It cannot authorize edits.

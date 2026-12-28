@@ -7,6 +7,7 @@ from itertools import combinations
 from math import isclose
 from pathlib import Path
 
+import eagle_branches as branches
 import eagle_fanout as fanout
 import eagle_four_arm as crosses
 import eagle_holdout as boards
@@ -142,6 +143,8 @@ def first_same_net(options):
 
 
 def replay(folder, key):
+    if key in branches.EXAMPLES:
+        return branches.replay(folder, key)
     if key in mic.EXAMPLES:
         return mic.replay(folder, key)
     if key in fanout.EXAMPLES:
@@ -204,17 +207,29 @@ def _verify_repeated_name(space, inst, symbol):
     labels = [e for e in space.query('TEXT[layer=="REF"]') if e.dxf.text == name]
     require(len(labels) == 1, "expected one visible instance name")
     rendered = labels[0].dxf
+    x, y = cad.point(override)
+    height = float(override.get("size")) * 0.82
+    rotation = cad.angle(override)
+    width = len(name) * height * 0.73
+    if rotation == 180:
+        x -= width
+    if rotation == 270:
+        y -= width
+    _visible_ref(space, rendered, x, y, height, rotation, "repeated instance name")
+
+
+def _visible_ref(space, rendered, x, y, height, rotation, label):
     # A matching insertion point does not guarantee either a visible label
     # or its placement. Only accept the baseline-left TEXT emitted for NAME.
-    require("REF" in space.doc.layers, "missing instance name layer")
+    require("REF" in space.doc.layers, "missing " + label + " layer")
     layer = space.doc.layers.get("REF")
     require(
         not layer.is_off() and not layer.is_frozen() and layer.dxf.plot == 1,
-        "hidden or nonprinting instance name layer",
+        "hidden or nonprinting " + label + " layer",
     )
     require(
         rendered.style.casefold() == "standard" and rendered.style in space.doc.styles,
-        "unexpected instance name style",
+        "unexpected " + label + " style",
     )
     style = space.doc.styles.get(rendered.style).dxf
     require(
@@ -224,16 +239,8 @@ def _verify_repeated_name(space, inst, symbol):
         and not style.generation_flags
         and style.oblique == style.height == 0
         and style.width == 1,
-        "modified instance name style",
+        "modified " + label + " style",
     )
-    x, y = cad.point(override)
-    height = float(override.get("size")) * 0.82
-    rotation = cad.angle(override)
-    width = len(name) * height * 0.73
-    if rotation == 180:
-        x -= width
-    if rotation == 270:
-        y -= width
     require(
         near(rendered.insert, (x, y, 0))
         and near((rendered.height, rendered.width), (height, 0.81))
@@ -246,11 +253,37 @@ def _verify_repeated_name(space, inst, symbol):
         and not rendered.hasattr("transparency")
         and not rendered.invisible
         and not rendered.text_generation_flag,
-        "repeated instance name mismatch",
+        label + " mismatch",
     )
 
 
-def verify_geometry(doc, schematic, devices, pads, handles, *, supply_review=False):
+def mic_title(key):
+    if key in branches.EXAMPLES:
+        return "P3.75"
+    if key in mic.EXAMPLES and mic.EXAMPLES[key] in branches.EXAMPLES.values():
+        return "P3.72"
+    return None
+
+
+def _verify_mic_title(space, title):
+    # Both frozen Mic sheets use the same unrotated DRAWING_NAME field.
+    # After repair their XML is identical to the corresponding P3.72 sheet.
+    x, y = 217.17, 15.24
+    titles = [
+        t.dxf
+        for t in space.query("TEXT")
+        if t.dxf.text in ("P3.72", "P3.75") or near(t.dxf.insert, (x, y, 0))
+    ]
+    require(
+        len(titles) == 1 and titles[0].text == title and titles[0].layer == "REF",
+        "wrong Mic drawing title",
+    )
+    _visible_ref(space, titles[0], x, y, 2.032 * 0.82, 0, "Mic drawing title")
+
+
+def verify_geometry(
+    doc, schematic, devices, pads, handles, *, supply_review=False, title=None
+):
     """Recompute expected records from XML, without trusting any sidecar counts."""
     scheme = sheet.ET.fromstring(schematic).find("drawing/schematic")
     page = scheme.find("sheets/sheet")
@@ -258,6 +291,8 @@ def verify_geometry(doc, schematic, devices, pads, handles, *, supply_review=Fal
         supply.check_display(doc, page)
     proof, expected, _, _ = sheet.inspect_sheet(schematic, devices, pads)
     ms = doc.modelspace()
+    if title is not None:
+        _verify_mic_title(ms, title)
     wires = ms.query('LINE[layer=="WIRE"]')
     require(
         len(handles) == len(set(handles)) == len(expected)
@@ -383,8 +418,9 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
     damaged, fixed, devices, pads, edits, before, after = replay(folder, key)
     source = output / "before.dxf"
     mapping = output / "wire-order.json"
-    paired = key in fanout.EXAMPLES or key in mic.EXAMPLES
+    paired = key in fanout.EXAMPLES or key in mic.EXAMPLES or key in branches.EXAMPLES
     experimental = key in supply.P370_EXAMPLES or paired
+    review_title = mic_title(key)
     summary = output / "summary.json"
 
     def metadata():
@@ -412,6 +448,8 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
             title = "P3.71" if paired else "P3.70"
         if key in mic.EXAMPLES:
             title = "P3.72"
+        if review_title:
+            title = review_title
         settings = {"drawing_name": title, "supply_review": experimental}
         handles = cad.project(damaged, devices, pads, source, **settings)
         counts = verify_geometry(
@@ -421,6 +459,7 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
             pads,
             handles,
             supply_review=experimental,
+            title=review_title,
         )
         if (
             key in P365_EXAMPLES
@@ -441,6 +480,7 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
                 pads,
                 handles,
                 supply_review=experimental,
+                title=review_title,
             )
         mapping.write_text(json.dumps(handles), encoding="utf8")
         summary.write_text(metadata(), encoding="utf8")
@@ -459,11 +499,18 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
                     pads,
                     handles,
                     supply_review=True,
+                    title=review_title,
                 )
         doc, digest = read_copy(check or bind)
         state = fixed if version == "fixed" else damaged
         counts = verify_geometry(
-            doc, state, devices, pads, handles, supply_review=experimental
+            doc,
+            state,
+            devices,
+            pads,
+            handles,
+            supply_review=experimental,
+            title=review_title,
         )
         if bind:
             require(
@@ -498,6 +545,7 @@ if __name__ == "__main__":
             *supply.P370_EXAMPLES,
             *fanout.EXAMPLES,
             *mic.EXAMPLES,
+            *branches.EXAMPLES,
         ),
     )
     parser.add_argument("output", type=Path)

@@ -315,6 +315,9 @@ export class InteractiveSession {
                 lines.push('设备线索未通过原始 DXF 核验，已从本次诊断中排除。');
               if (next.device_wire_links) {
                 lines.push('图内有 '+next.device_wire_links+' 条设备端子记录经线段指向线号标注。');
+                if (next.device_wire_contacts) lines.push('其中 '+next.device_wire_contacts+
+                  ' 条线段的远端与指向同一标注的另一条线段接触，'+next.wire_interior_contacts+
+                  ' 处在对方线段内部，'+next.wire_endpoint_contacts+' 处在端点。请核对接点符号，几何接触不能证明导通。');
                 if (next.shared_wire_targets) lines.push(next.shared_wire_targets+' 个线号标注各被多条记录引用，共涉及 '+
                   next.shared_wire_links+' 条记录。');
                 if (next.repeated_wire_labels) lines.push(next.repeated_wire_labels+

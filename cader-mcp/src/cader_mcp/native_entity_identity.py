@@ -8,6 +8,7 @@ import re
 
 from . import (
     native_block_graph,
+    native_model_names,
     native_reference_names,
     native_reference_properties,
     native_reference_selection,
@@ -36,7 +37,9 @@ def setup_commands():
     ]
 
 
-def commands(probe, *, crosscheck=False, controls=None, selection=False, names=False):
+def commands(
+    probe, *, crosscheck=False, controls=None, selection=False, names=False, model_names=False
+):
     properties = (
         native_reference_properties.commands(probe, controls) if crosscheck and controls else []
     )
@@ -57,6 +60,11 @@ def commands(probe, *, crosscheck=False, controls=None, selection=False, names=F
         *properties,
         *(native_reference_selection.commands(probe) if selection and properties else []),
         *(native_reference_names.commands(probe) if names and selection and properties else []),
+        *(
+            native_model_names.commands(probe)
+            if model_names and names and selection and properties
+            else []
+        ),
         # Close the identity evidence before running AUDIT. Never depend on
         # entity names after AUDIT or save its in-memory changes.
         f'(setq nia (open "{(probe / "identity-audit.txt").as_posix()}" "w"))',

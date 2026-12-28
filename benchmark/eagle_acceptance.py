@@ -17,6 +17,7 @@ from collections import Counter
 from math import isfinite
 from pathlib import Path
 
+import eagle_branches as branches
 import eagle_fanout as fanout
 import eagle_p370 as supply
 import eagle_p372 as mic
@@ -80,7 +81,8 @@ def _reference(root, folder, *, p367=False):
     key = f"p366-{folder.name}"
     derived = f"p369-{folder.name}" in eagle_projection.P369_EXAMPLES
     direct = f"p372-{folder.name}" in mic.EXAMPLES
-    paired = direct or f"p371-{folder.name}" in fanout.EXAMPLES
+    fork = f"p375-{folder.name}" in branches.EXAMPLES
+    paired = fork or direct or f"p371-{folder.name}" in fanout.EXAMPLES
     experimental = paired or f"p370-{folder.name}" in supply.P370_EXAMPLES
     if p367:
         key = f"p367-{folder.name}"
@@ -90,6 +92,8 @@ def _reference(root, folder, *, p367=False):
         )
     elif derived:
         key = f"p369-{folder.name}"
+    elif fork:
+        key = f"p375-{folder.name}"
     elif direct:
         key = f"p372-{folder.name}"
     elif paired:
@@ -120,7 +124,11 @@ def _reference(root, folder, *, p367=False):
             and _json(order) == handles,
             "projection metadata mismatch",
         )
-    options = {"supply_review": True} if experimental else {}
+    options = (
+        {"supply_review": True, "title": eagle_projection.mic_title(key)}
+        if experimental
+        else {}
+    )
     eagle_projection.verify_geometry(doc, damaged, devices, pads, handles, **options)
     eagle_projection.verify_geometry(
         ezdxf.readfile(folder / "clean.dxf"),
@@ -157,6 +165,7 @@ def _runs(folder, *, p367=False):
         or f"p370-{folder.name}" in supply.P370_EXAMPLES
         or f"p371-{folder.name}" in fanout.EXAMPLES
         or f"p372-{folder.name}" in mic.EXAMPLES
+        or f"p375-{folder.name}" in branches.EXAMPLES
     ) and folder.parents[1].name == "holdout":
         return folder.parents[3]
     return folder.parents[2]
@@ -307,6 +316,10 @@ def assess(root, case, *, p367=False):
         f"p370-{case}" in supply.P370_EXAMPLES
         or f"p371-{case}" in fanout.EXAMPLES
         or f"p372-{case}" in mic.EXAMPLES
+        or f"p375-{case}" in branches.EXAMPLES
+    )
+    title = eagle_projection.mic_title(f"p375-{case}") or eagle_projection.mic_title(
+        f"p372-{case}"
     )
     clean, damaged, devices, pads, handles, plans = _reference(root, folder, p367=p367)
     counts = {}
@@ -338,6 +351,7 @@ def assess(root, case, *, p367=False):
             pads,
             handles,
             supply_review=experimental,
+            title=title,
         )
         require(
             not counts[tag]["extra"] and (counts[tag]["missed"] == 0) == original,
@@ -346,7 +360,13 @@ def assess(root, case, *, p367=False):
         proofs[tag] = _print(folder, tag, saved[tag], doc, p367=p367)
         if experimental:
             eagle_projection.verify_geometry(
-                proofs[tag][2], schematic, devices, pads, handles, supply_review=True
+                proofs[tag][2],
+                schematic,
+                devices,
+                pads,
+                handles,
+                supply_review=True,
+                title=title,
             )
     return dict(
         case=case,

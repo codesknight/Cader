@@ -375,3 +375,182 @@ def test_replay_requires_opt_in_and_full_command_prefix(tmp_path, monkeypatch, c
     monkeypatch.setattr(study.dwg, "_model_prelude", lambda folder: ["(princ)"])
     assert study.main([a.name, b.name]) == 1
     assert capsys.readouterr().out == '{"status":"unverified"}\n'
+
+
+def _layer_inputs(extra=1):
+    rows, refs, observed, selected, raw, ids = _control_inputs()
+    count = 2 + extra
+    order = [0, 1, 0, 1] + [k for k in range(2, count) for _ in range(2)]
+    for k in range(2, count):
+        rows.insert(13, [(0, "BLOCK_RECORD"), (5, f"{k + 20:X}"), (2, f"extra_{k}")])
+    for n, k in enumerate(order[4:], 7):
+        handle = f"{n + 100:X}"
+        refs[handle] = f"{k + 20:X}"
+        observed.append(f"S:{handle}:INSERT")
+        selected.insert(-3, f"{n}:C:10:10010")
+    size = len(order) + 2
+    full = [raw[0], f"N:{count}"]
+    for k in range(count):
+        positive = 2 + int(k in (0, count - 1))
+        full.append(f"F:{k}:{positive}:{size - positive}")
+    classes = iter(order)
+    for line in selected[7:-3]:
+        n, role, value, mask = line.split(":")
+        if role == "C":
+            if mask == "01010":
+                continue
+            index = next(classes)
+            value = str(index)
+        else:
+            index = 0 if value == "1" else count - 1
+        bits = "".join("10" if k == index else "01" for k in range(count))
+        full.append(f"{n}:{role}:{value}:{bits}")
+    full.extend(raw[-3:])
+    return rows, refs, observed, selected, raw, full, ids
+
+
+@pytest.mark.parametrize("extra", [1, 8, 12])
+def test_more_layers_preserve_default_matches_and_count_new_classes(extra):
+    rows, refs, observed, selected, raw, full, ids = _layer_inputs(extra)
+    rows.insert(14, [(0, "BLOCK_RECORD"), (5, "A5"), (2, "unreferenced")])
+    before = study._classes(rows, refs, observed, selected, raw, ids)
+    after = study._classes(rows, refs, observed, selected, full, ids, all_layers=True)
+    assert after["matches"] == {"AA": "private", "BB": f"extra_{extra + 1}"}
+    assert before["matches"] == {"AA": "private"}
+    counts = study._coverage(rows, before, after, len(refs))
+    assert counts == dict(
+        additional_calibrated_classes=extra,
+        other_layer_controls=2 * extra,
+        ordinary_definitions=extra + 3,
+        ordinary_without_model_control=1,
+        ordinary_without_calibration=1,
+    )
+    assert "private" not in json.dumps(counts)
+    assert "extra_" not in json.dumps(counts)
+    with pytest.raises(ValueError):
+        study._classes(rows, refs, observed, selected, full, ids)
+    with pytest.raises(ValueError):
+        study._classes(rows, refs, observed, selected, raw, ids, all_layers=True)
+
+
+@pytest.mark.parametrize(
+    "change", ["different_hit", "lost_hit", "hidden_hit", "wrong_scope", "skipped", "duplicate"]
+)
+def test_expanded_predicates_must_satisfy_all_prior_observations(change):
+    rows, refs, observed, selected, raw, full, ids = _layer_inputs()
+    before = study._classes(rows, refs, observed, selected, raw, ids)
+    after = study._classes(rows, refs, observed, selected, full, ids, all_layers=True)
+    if change == "different_hit":
+        after["matches"]["AA"] = "control_2"
+    elif change == "lost_hit":
+        del after["matches"]["AA"]
+    elif change == "hidden_hit":
+        after["matches"]["BB"] = "private"
+    elif change == "wrong_scope":
+        before["tested"].add("absent")
+    elif change == "skipped":
+        after["skipped"].add("private")
+    else:
+        rows[11].extend([(340, "0"), (340, "0")])
+    with pytest.raises(ValueError):
+        study._coverage(rows, before, after, len(refs))
+
+
+@pytest.mark.parametrize("change", ["mask", "duplicate", "missing", "target", "reverse", "class"])
+def test_full_model_must_bind_each_normal_insert_exactly_once(change):
+    rows, refs, observed, selected, _, full, ids = _layer_inputs()
+    if change == "mask":
+        selected[-4] = "8:C:11:10010"
+    elif change == "duplicate":
+        observed[-1] = observed[-2]
+    elif change == "missing":
+        refs["CA"] = "16"
+    elif change == "target":
+        selected[10] = "3:T:1:10010"
+    elif change == "reverse":
+        refs["6C"] = "4"
+    else:
+        full[-4] = full[-4].replace("C:2", "C:1")
+    with pytest.raises(ValueError):
+        study._classes(rows, refs, observed, selected, full, ids, all_layers=True)
+
+
+def _bound_layers(folder):
+    rows, refs, observed, selected, raw, full, ids = _layer_inputs(12)
+    ev = object.__new__(study.Evidence)
+    ev.second, ev.files = folder, {}
+    for file in ("verification.json", "selection.json", "job.scr"):
+        (folder / file).write_text("test")
+    (folder / "observations.txt").write_text("\n".join(observed) + "\n")
+    (folder / "matches.txt").write_text("source.dwg\n0:1\n1:0\nEND\n")
+    info = dict(source_sha256="c" * 64)
+    for key, lines, scope in [
+        ("names", raw, "default_layer"),
+        ("model-names", full, "all_model"),
+    ]:
+        path = folder / f"{key}.txt"
+        path.write_text("\n".join(lines) + "\n")
+        data = dict(
+            schema="cader.native-reference-names.v1",
+            scope=f"same_process_{scope}_insert_name_predicates",
+            raw_sha256=checked_digest(path),
+            source_sha256=info["source_sha256"],
+            verification_sha256=checked_digest(folder / "verification.json"),
+            selection_sha256=checked_digest(folder / "selection.json"),
+            script_sha256=checked_digest(folder / "job.scr"),
+            target_count=2,
+            result=study.names._parse(raw, selected),
+            btr_validity_verified=False,
+            geometry_verified=False,
+            complete_database=False,
+            review_only=True,
+            ok=False,
+            retry=False,
+            write_authorized=False,
+            engineering_verified=False,
+            signoff_verified=False,
+            plot_verified=False,
+        )
+        if key == "model-names":
+            data.update(
+                schema="cader.native-model-names.v1",
+                names_sha256=checked_digest(folder / "names.json"),
+                result=study.model_names._parse(full, selected, raw),
+            )
+        record(folder / f"{key}.json", data)
+    return ev, rows, refs, selected, list(ids.values()), info
+
+
+def test_full_layer_study_binds_both_transcripts(tmp_path):
+    inputs = _bound_layers(tmp_path)
+    base, _ = study._read_names(*inputs)
+    model, result = study._read_names(*inputs, default=base)
+    assert result["classes"] == 14 and result["additional_classes"] == 12
+    assert result["controls"] == 28 and result["single_match"] == 2
+    assert model["matches"] == {"AA": "private", "BB": "extra_13"}
+    assert base["matches"] == {"AA": "private"}
+    assert "extra_" not in json.dumps(result)
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "names_sha256",
+        "raw_sha256",
+        "verification_sha256",
+        "scope",
+        "result",
+        "unexpected",
+        "write_authorized",
+        "target_count",
+    ],
+)
+def test_full_layer_study_rejects_drift_before_counting(tmp_path, field):
+    inputs = _bound_layers(tmp_path)
+    base, _ = study._read_names(*inputs)
+    path = tmp_path / "model-names.json"
+    data = json.loads(path.read_bytes())
+    data[field] = {"target_count": 2.0, "write_authorized": 0}.get(field, "wrong")
+    path.write_text(json.dumps(data, indent=2))
+    with pytest.raises(ValueError):
+        study._read_names(*inputs, default=base)

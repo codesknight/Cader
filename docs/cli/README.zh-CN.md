@@ -1,5 +1,13 @@
 # Cader CLI 使用手册
 
+## P3.75 (2026-12-29) · 核查设备引线的远端
+
+运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。若设备引线远端接触唯一一条同层正交线段，且两条线都明确指向同一线号标注，`terminal_followup.device_wire_contacts` 会统计这些远端。`wire_interior_contacts` 与 `wire_endpoint_contacts` 分别统计接触在另一条线段内部和端点的次数。多条引线可能接触同一条线。未显示计数时，接触情况仍未知。
+
+按 `check_wire_contacts` 对照原图核查接触位置和接点符号。目前只核对模型空间水平引线与竖直 LINE，存在歧义、超出范围或原始记录未通过核验的接触会被省略。几何接触无法证明导通或实物线芯归属。该计划只提供复核任务。
+
+部分 DWG 读取失败时，本机还可能保留 `dwg-read/identity-check/model-names.json`，把默认层块名核查扩至模型空间其他图层。零命中只适用于已校准的名称，未测名称及异常引用的块归属仍待核。
+
 ## P3.74 (2026-12-29) · 核对原始 DXF 的设备证据
 
 运行 `/drawing --terminal-review "sheet.dxf"` 或 `/drawing --terminal-plan "sheet.dxf"` 时，系统会回查原始记录。读图程序可能在打开文件时把错挂的属性自动挂回设备。若块定义、属性归属或引线几何未通过核验，本次报告会撤下相关设备线索。看到 `terminal_followup.device_evidence_unverified` 为真时，先按 `check_device_source` 对照源图的块定义、属性归属和引线端点，重新导出后再诊断。即使没有多引线标记，计划仍为 `needs_evidence`，不能执行修改。
