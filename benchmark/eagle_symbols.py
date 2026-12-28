@@ -66,7 +66,8 @@ def expected_shape(obj, *, supply_review=False):
                 (left, bottom),
                 (left, top),
             )
-        require(obj.get("rot", "R0") == "R0", "unsupported rotated fill")
+        allowed = ("R0", "R180") if supply_review else ("R0",)
+        require(obj.get("rot", "R0") in allowed, "unsupported rotated fill")
         return ("rectangle", (x, y), (u, y), (x, v), (u, v))
     require(tag == "frame", "unknown shape")
     return ("path", True, ((x, y, 0), (x, v, 0), (u, v, 0), (u, y, 0)))

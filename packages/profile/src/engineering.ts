@@ -264,10 +264,14 @@ export async function checkTerminalPlan(folder:string, value:unknown, source:str
       detail.edits_file !== info.edits_file || detail.edits_sha256 !== info.edits_sha256 ||
       !Array.isArray(detail.tasks) || !detail.tasks.length || Object.hasOwn(detail,'edits')) throw Error();
   const blocked = Object.keys(z.record(z.string(),z.int().positive()).parse(detail.blockers)).length;
-  if (evidence.multi_stem_paths?.length || followup) {
-    if (!followup || info.status!=='needs_evidence' || detail.blockers.multi_stem_paths!==followup.markers ||
-        detail.blockers.multiple_stems!==followup.markers || !isDeepStrictEqual(detail.tasks,followup.tasks)) throw Error();
+  if (evidence.multi_stem_paths?.length || evidence.device_wire_links || followup) {
+    if (!followup || info.status!=='needs_evidence' || followup.markers!==evidence.multi_stem_paths?.length ||
+        followup.device_wire_links!==evidence.device_wire_links?.length ||
+        detail.blockers.multi_stem_paths!==(followup.markers || undefined) ||
+        detail.blockers.multiple_stems!==(followup.markers || undefined) ||
+        !isDeepStrictEqual(detail.tasks,followup.tasks)) throw Error();
   }
+  if (detail.blockers.device_wire_review!==(followup?.device_wire_links ? 1 : undefined)) throw Error();
   if (info.status === 'needs_evidence') {
     if (!blocked || info.edits_file || info.edits_sha256 || info.identity_sha256 || detail.simulation) throw Error();
     try { await lstat(join(folder,'terminal-edits.json')); }

@@ -265,6 +265,12 @@ def _reference(case):
     from eagle_p371 import P371
     from eagle_projection import P369_EXAMPLES
 
+    if case in (15, 16):
+        from eagle_p372 import EXAMPLES as single_crossings
+        from eagle_p372 import P372
+
+        name = single_crossings[f"p372-{case}"]
+        return name, P372[name]
     if case in (13, 14):
         name = EXAMPLES[f"p371-{case}"]
         return name, tuple(row[2] for row in P371[name])
@@ -323,7 +329,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["snapshot", "inspect"])
     parser.add_argument("campaign")
-    parser.add_argument("case", type=int, choices=[9, 10, 11, 12, 13, 14])
+    parser.add_argument("case", type=int, choices=[9, 10, 11, 12, 13, 14, 15, 16])
     parser.add_argument("run")
     parser.add_argument("current")
     args = parser.parse_args()

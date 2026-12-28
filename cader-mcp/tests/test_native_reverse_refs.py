@@ -1,0 +1,246 @@
+"""Read-only offline study, using synthetic group records and native receipts."""
+
+import importlib.util
+import json
+import struct
+from pathlib import Path
+from uuid import UUID
+
+import pytest
+
+from cader_mcp.native_failure_summary import checked_digest, record
+
+SPEC = importlib.util.spec_from_file_location(
+    "native_reverse_refs", Path(__file__).resolve().parents[2] / "benchmark/native_reverse_refs.py"
+)
+study = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(study)
+
+
+def _rows(version=2):
+    head = [(0, "SECTION"), (2, "HEADER"), (9, "$ACADVER"), (1, "AC1032")]
+    for name, code in [("$FINGERPRINTGUID", 1), ("$VERSIONGUID", version)]:
+        head += [(9, name), (2, "{" + str(UUID(int=code)) + "}")]
+    return [
+        head,
+        [(0, "ENDSEC")],
+        [(0, "SECTION"), (2, "CLASSES")],
+        [(0, "ENDSEC")],
+        [(0, "SECTION"), (2, "TABLES")],
+        [(0, "TABLE"), (2, "LAYER")],
+        [(0, "LAYER"), (2, "0")],
+        [(0, "LAYER"), (2, "sample")],
+        [(0, "ENDTAB")],
+        [(0, "TABLE"), (2, "BLOCK_RECORD")],
+        [(0, "BLOCK_RECORD"), (5, "1"), (2, "*Model_Space"), (340, "A1")],
+        [(0, "BLOCK_RECORD"), (5, "2"), (2, "private"), (102, "{BLKREFS"), (331, "41"), (102, "}")],
+        [(0, "ENDTAB")],
+        [(0, "ENDSEC")],
+        [(0, "SECTION"), (2, "BLOCKS")],
+        [(0, "BLOCK"), (5, "11"), (330, "1"), (2, "*Model_Space")],
+        [(0, "ENDBLK"), (5, "12"), (330, "1")],
+        [(0, "BLOCK"), (5, "21"), (330, "2"), (2, "private")],
+        [(0, "ENDBLK"), (5, "22"), (330, "2")],
+        [(0, "ENDSEC")],
+        [(0, "SECTION"), (2, "ENTITIES")],
+        [(0, "INSERT"), (5, "41"), (330, "1"), (8, "0"), (2, "private"), (10, 1.0), (20, 2.0)],
+        [(0, "HATCH"), (5, "42"), (330, "1"), (8, "sample")],
+        [
+            (0, "INSERT"),
+            (5, "ABCDEF"),
+            (330, "1"),
+            (100, "AcDbEntity"),
+            (8, "0"),
+            (100, "AcDbBlockReference"),
+        ],
+    ]
+
+
+def _binary(rows):
+    return b"AutoCAD Binary DXF\r\n\x1a\x00" + b"".join(
+        struct.pack("<H", code)
+        + (struct.pack("<d", v) if isinstance(v, float) else v.encode() + b"\0")
+        for row in rows
+        for code, v in row
+    )
+
+
+def test_reverse_group_cannot_be_replaced_with_the_containing_space():
+    refs, summary = study._reverse(_rows(), {"41": "INSERT"}, {"41", "42"}, {"ABCDEF", "FF"})
+    assert refs == {"41": "2"} and summary["audited_without_reverse_link"] == 2
+    assert summary["reverse_links"] == summary["directly_matched_insert_names"] == 1
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda rows: rows[11].insert(-1, (331, "41")),
+        lambda rows: rows[11].pop(),
+        lambda rows: rows[11].pop(-2),
+        lambda rows: rows[11].__setitem__(3, (102, "{ACAD_XDICTIONARY")),
+        lambda rows: rows[11].insert(-1, (331, "00")),
+        lambda rows: rows[11].insert(-1, (330, "AB")),
+        lambda rows: rows[11].insert(-1, (102, "{BLKREFS")),
+        lambda rows: rows[11].append((331, "AA")),
+        lambda rows: rows[11].__setitem__(2, (2, "*Model_Space")),
+        lambda rows: rows[-3].__setitem__(4, (2, "*Model_Space")),
+        lambda rows: rows[-3].append((2, "private")),
+    ],
+)
+def test_incomplete_ambiguous_or_different_links_fail_closed(change):
+    rows = _rows()
+    change(rows)
+    with pytest.raises(ValueError):
+        study._reverse(rows, {"41": "INSERT"}, {"41", "42"}, {"ABCDEF", "FF"})
+
+
+@pytest.mark.parametrize("field", ["family", "source", "revision", "ids", "tail", "references"])
+def test_only_distinct_revisions_with_common_controls_can_be_compared(field):
+    a = dict(
+        source=1,
+        revision=2,
+        family=3,
+        tail="AA",
+        ids={"AA", "BB"},
+        references={"41": "2"},
+        summary={},
+    )
+    b = dict(a, source=4, revision=5)
+    assert study._compare(a, b)["same_record_identifiers"] == 1
+    b[field] = a[field] if field in ("source", "revision") else {}
+    with pytest.raises(ValueError):
+        study._compare(a, b)
+
+
+def _evidence(root, version):
+    dwg, identity, slots = study.dwg, study.identity, study.slots
+    run = root / f"engineering-{UUID(int=version)}"
+    work = run / "dwg-read"
+    first, second = work / "model-only", work / "identity-check"
+    first.mkdir(parents=True)
+    second.mkdir()
+    for p in (run, work, first, second):
+        (p / "source.dwg").write_bytes(b"AC1021" + bytes([version]) * 100)
+    sha = checked_digest(run / "source.dwg")
+    record(
+        run / "failure.json", dict(stage="native-import", error="DXFStructureError", retry=False)
+    )
+    record(run / "claim.json", dict(source=sha, autocad=True))
+    (work / "native.txt").write_text("source.dwg\n41:INSERT\nEND\n")
+    dxf = work / "database.dxf"
+    dxf.write_bytes(_binary(_rows(version)))
+    _, cut, focus = dwg._truncation(run / "source.dwg", work, sha, dxf)
+    refs = []
+    for p in (first, second):
+        extra = p == second
+        script = [
+            *dwg._model_prelude(p),
+            *identity.prepare(p, focus),
+            *slots.commands(p, identity=True),
+            *identity.commands(p, crosscheck=extra, selection=extra, controls=[0]),
+        ]
+        (p / "job.scr").write_text("\n".join([*script, "_.QUIT", "_Y", ""]))
+        (p / "observations.txt").write_text(
+            "source.dwg\nS:41:INSERT\nS:42:OTHER\nU:S:2:ENTGET_NIL\nU:S:3:ENTGET_NIL\n"
+            "E:41:INSERT:1,2,0\nE:42:OTHER:\nU:E:2:ENTGET_NIL\nU:E:3:ENTGET_NIL\nEND\n"
+        )
+        (p / "slots.txt").write_text(
+            "source.dwg\nS:BEGIN:4\nS:0:OK\nS:1:OK\nS:2:ENTGET_NIL\nS:3:ENTGET_NIL\nS:END:4\n"
+            "E:BEGIN\nE:0:OK\nE:1:OK\nE:2:ENTGET_NIL\nE:3:ENTGET_NIL\nE:END:4\nEND\n"
+        )
+        (p / "identity.txt").write_text(
+            "source.dwg\nBOUND\nS:2:0:1\nS:3:1:0\nE:2:0:1\nE:3:1:0\nEND\n"
+        )
+        (p / "identity-audit.txt").write_text("source.dwg:0:4\nsource.dwg:0:4\nEND\n")
+        (p / "console.log").write_text(
+            "_.AUDIT\n_No\nAcDbBlockReference(ABCDEF)\n BTR Id invalid\n"
+            "AcDbBlockReference(FF)\n BTR Id invalid\n"
+            "共发现 2 个错误，已修复 0 个\n已删除 0 个对象\n_.QUIT",
+            encoding="utf-16le",
+        )
+        ticks, _ = slots.inspect(p, script, None, {"41": "INSERT"}, sha, cut)
+        _, th = record(p / "entity-slots.json", ticks)
+        report = identity.inspect(p, focus, ticks, th)
+        refs.append(record(p / "entity-identity.json", report)[1])
+    (second / "targets.txt").write_bytes(b"ABCDEF\nFF\n")
+    (second / "matches.txt").write_text("source.dwg\n0:0\n1:1\nEND\n")
+    shared = dict(
+        truncation_sha256=cut,
+        initial_identity_sha256=refs[0],
+        targets_sha256=checked_digest(second / "targets.txt"),
+        retry=False,
+    )
+    _, dispatch = record(
+        second / "dispatch.json",
+        dict(operation="VERIFY_UNREADABLE_REFERENCES", source=sha, **shared),
+    )
+    proof = record(
+        second / "verification.json",
+        dict(
+            schema="cader.native-unreadable-references.v1",
+            source_sha256=sha,
+            independent_identity_sha256=refs[1],
+            dispatch_sha256=dispatch,
+            matches_sha256=checked_digest(second / "matches.txt"),
+            scope="audited_invalid_references_in_independent_scan",
+            matched_identifiers=2,
+            same_audit_ids=True,
+            same_slot_pairs=True,
+            tail_position_verified=True,
+            review_only=True,
+            ok=False,
+            write_authorized=False,
+            complete_database=False,
+            engineering_verified=False,
+            signoff_verified=False,
+            plot_verified=False,
+            **shared,
+        ),
+    )
+    (second / "selection.txt").write_text(
+        "source.dwg:0:4\nS:4\nF:insert:3\nF:not_insert:1\nF:default_layer:3\n"
+        "F:other_layer:1\nF:intersection:3\n0:C:11:10101\n1:C:00:01010\n"
+        "2:T:0:10101\n3:T:1:10101\nDONE\nsource.dwg:0:4\nEND\n"
+    )
+    study.selection.observe(second, proof, report["evidence"], {"0": (2, 2), "1": (3, 3)}, 4)
+    return run
+
+
+def test_exact_failed_run_replay_and_tamper_checks(tmp_path, monkeypatch, capsys):
+    pytest.importorskip("ezdxf")
+    root = tmp_path / ".cader" / "runs"
+    monkeypatch.setattr(study, "ROOT", root)
+    a, b = (_evidence(root, v) for v in (2, 3))
+    assert study.main([a.name, b.name]) == 0
+    text = capsys.readouterr().out
+    assert "ABCDEF" not in text and a.name not in text and "private" not in text
+    result = json.loads(text)
+    assert result["same_drawing_family"] and result["distinct_revisions"]
+    assert not result["source_btr_state_verified"] and not result["complete_database"]
+    assert all(r["audited_without_reverse_link"] == 2 for r in result["observations"])
+    for key in (
+        "database.dxf",
+        "source.dwg",
+        "native.txt",
+        "truncation.json",
+        "model-only/identity.txt",
+        "identity-check/selection.txt",
+        "identity-check/selection.json",
+        "identity-check/targets.txt",
+        "identity-check/job.scr",
+        "identity-check/verification.json",
+        "identity-check/console.log",
+    ):
+        file = a / "dwg-read" / key
+        original = file.read_bytes()
+        file.write_bytes(original + b"changed")
+        assert study.main([a.name, b.name]) == 1
+        assert json.loads(capsys.readouterr().out) == {"status": "unverified"}
+        file.write_bytes(original)
+    (a / "manifest.json").write_text("{}")
+    assert study.main([a.name, b.name]) == 1
+
+
+def test_no_paths_or_raw_exception_text(capsys):
+    assert study.main(["../private", "sensitive"]) == 1
+    assert capsys.readouterr().out == '{"status":"unverified"}\n'

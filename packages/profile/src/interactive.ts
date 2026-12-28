@@ -311,7 +311,10 @@ export class InteractiveSession {
               '本机报告 '+join(result.runDirectory,'sheet-1',review.file));
             const next=result.sheets[0]?.route.terminal_followup;
             if (next) {
-              lines.push('发现 '+next.markers+' 个多引线标记，共 '+next.paths+' 条路径，其中 '+next.stopped_paths+
+              if (next.device_wire_links) lines.push('图内有 '+next.device_wire_links+
+                ' 条设备端子经线段指向线号，其中 '+next.repeated_wire_labels+
+                ' 条对应的线号有重名。请按端子逐一核对，不能据此认定线芯归属。');
+              if (next.markers) lines.push('发现 '+next.markers+' 个多引线标记，共 '+next.paths+' 条路径，其中 '+next.stopped_paths+
                 ' 条在分支、接触或其他限制处停止。');
               if (next.lateral_pairs) lines.push('重复侧线 '+next.lateral_pairs+' 对，共 '+next.lateral_lines+
                 ' 段，其中 '+next.pairs_for_review+' 对的周边线段需复核。');
@@ -319,7 +322,7 @@ export class InteractiveSession {
                 ' 处接触点有同层渐宽笔画重合。请对照符号图例，设备身份和电气连接仍待核。');
               if (next.paths_with_device_clues || next.incomplete_device_scans)
                 lines.push(next.paths_with_device_clues+' 条路径有设备线索，'+next.incomplete_device_scans+' 条未完成设备扫描。');
-              lines.push('几何线索不能确认设备或真实接线。请依次核对以下事项。');
+              lines.push('图内线索不能确认设备或真实接线。请依次核对以下事项。');
               for (const [i,key] of next.tasks.entries()) lines.push((i+1)+'. '+followupTasks[key]);
             }
             const plan=result.sheets[0]?.route.terminal_plan;

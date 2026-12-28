@@ -31,6 +31,63 @@ function sample() {
   return {evidence,summary};
 }
 
+function wireSample() {
+  const flags={write_authorized:false,device_identity_verified:false,electrical_verified:false};
+  const first={...flags,scope:'attribute_wire_pointer',insert:'A1',tag_attribute:'A2',
+    locator:'A3',locator_tag:'X4TERM01',terminal_attribute:'A4',line:'B1',side:'start',
+    wire_insert:'C1',wire_attribute:'C2',wire_occurrences:2};
+  const second={...first,locator:'A5',locator_tag:'X1TERM02',terminal_attribute:'A6',side:'end',line:'B2'};
+  const evidence={multi_stem_paths:[],rows:[],unresolved:[{reason:'device_wire_review',count:2}],
+    device_wire_links:[first,second]};
+  const summary={...flags,status:'needs_evidence',review_only:true,markers:0,paths:0,stopped_paths:0,
+    paths_with_device_clues:0,incomplete_device_scans:0,lateral_pairs:0,lateral_lines:0,pairs_for_review:0,
+    device_wire_links:2,repeated_wire_labels:2,
+    tasks:['check_device_register','verify_endpoints_and_cores','repeat_diagnosis']};
+  return {evidence,summary};
+}
+
+test('two ports may reference one wire label without disclosing its value or closing the review',()=>{
+  const {evidence,summary}=wireSample();
+  assert.deepEqual(checkTerminalFollowup(evidence,summary),summary);
+  for (const change of [{markers:1},{device_wire_links:3},{repeated_wire_labels:1},{tasks:summary.tasks.slice(1)},
+    {electrical_verified:true},{device_identity_verified:true},{write_authorized:true}]) {
+    assert.throws(()=>checkTerminalFollowup(evidence,{...summary,...change}));
+  }
+  for (const link of evidence.device_wire_links) link.wire_occurrences=1;
+  assert.deepEqual(checkTerminalFollowup(evidence,{...summary,repeated_wire_labels:0}),
+    {...summary,repeated_wire_labels:0});
+});
+
+test('reject missing blockers, inconsistent owners and duplicate port or wire evidence',()=>{
+  const {evidence,summary}=wireSample();
+  for (const change of [{unresolved:[]},{unresolved:evidence.unresolved.concat(evidence.unresolved)},
+    {unresolved:[{reason:'device_wire_review',count:3}]},{device_wire_links:undefined},{device_wire_links:[]}]) {
+    assert.throws(()=>checkTerminalFollowup({...evidence,...change},summary));
+  }
+  for (const change of [{insert:'E1'},{tag_attribute:'A7'},{locator:'0A3'},{locator:'a3'},
+    {locator_tag:'X4TERM01'},{locator_tag:'X2TERM02'},{terminal_attribute:'A3'},{line:'b1'},
+    {line:'C2'},{wire_insert:'C3'},{wire_attribute:'C4'},{wire_occurrences:3},{wire_occurrences:0},
+    {side:'unknown'},{write_authorized:true},{device_identity_verified:true},{electrical_verified:true},
+    {value:'PRIVATE'}]) {
+    const invalid=structuredClone(evidence);
+    Object.assign(invalid.device_wire_links[1]!,change);
+    assert.throws(()=>checkTerminalFollowup(invalid,summary));
+  }
+});
+
+test('multi-lead and device evidence share one checklist and disjoint handle roles',()=>{
+  const {evidence,summary}=wireSample();
+  const multi=sample();
+  const combined={...multi.evidence,unresolved:[...multi.evidence.unresolved,...evidence.unresolved],
+    device_wire_links:evidence.device_wire_links.map(v=>({...v,insert:'F1',tag_attribute:'F2',
+      wire_insert:'F3',wire_attribute:'F4',line:'E'+v.line,
+      locator:'E'+v.locator,terminal_attribute:'E'+v.terminal_attribute}))};
+  const expected={...multi.summary,device_wire_links:2,repeated_wire_labels:2};
+  assert.deepEqual(checkTerminalFollowup(combined,expected),expected);
+  combined.device_wire_links[0]!.locator='B2';
+  assert.throws(()=>checkTerminalFollowup(combined,expected));
+});
+
 function tapered() {
   const {evidence,summary}=sample();
   Object.assign(evidence.rows[0]!,{kind:'single'});

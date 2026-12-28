@@ -229,7 +229,11 @@ def page_model(
         # The unreferenced definition has its original objects back in the
         # index. Model-space observations are available, with planning blocked.
         observation = review(
-            doc, source["sha256"], drawing_hash, index_only=read_only and not recovered
+            doc,
+            source["sha256"],
+            drawing_hash,
+            index_only=read_only and not recovered,
+            source_path=path,
         )
         target = folder / "terminal-review.json"
         write(target, observation)

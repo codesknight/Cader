@@ -769,3 +769,12 @@ node benchmark/eagle_agent.mjs <campaign> <case> <fixed-run-id> <fixed-dwg-sha25
 ```
 
 可用编号为 9 至 14。前两项是派生对照，11、12 是 P3.70 的供电接点，13、14 是本批多焊盘接点。该离线入口以 DSH 和确定性模型流验证一次无参数、只读的主 Agent 工具调用。复核基于原始四态回执，独立重算已保存的命令和逆计划，不再调用 AutoCAD。两组几何、文字位置、72 与 144 dpi 像素对照须全部一致，修复前后两档均需出现变化。返回 `scoped_match` 时仍需人工复核。错误绑定、证据变化或未完成检查均退出 1，不得据此写入或签认。
+
+## P3.72 跨工程四臂首测及反向引用
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32)。基准只使用本机的已登记样本。请在根目录使用 cader-mcp 的锁定环境及 corpus 依赖，输出目录须新建。原始外部图纸和私有记录不入库。
+
+1. 在 H/public 中按 [eagle_p372.py](eagle_p372.py) 锁定的仓库、版本、路径和摘要放置原理图与配套板图。Watterott 和 NorthernWidget 来源采用 CC BY-SA 4.0，OpenEnergyMonitor 的 EmonGLCD 采用 CC BY-SA 3.0。登记 35 对后按线形排除跨项目重合的两族，保留 33 对。仅 ALog-Shield 指定的原理图可超出 2 MiB，仍须小于 3 MiB。
+2. 执行 `python -B benchmark/eagle_p372.py H/public H/repeat`。独立核对预测、评分、审计、双焊盘实验四份输出。两条路线对天然接点都拒绝 9/9。另列的 Mic 三版单交叉实验是揭盲后复验，不能修改首测。只有受损图与配套板图可参与求解，原件用于判分。对于仅绕中心旋转 180° 的实心矩形，只在限定投影内核对等价边界。
+3. 用 `python -B benchmark/eagle_projection.py H/public p372-15 H/new/15`、对应的 p372-16 分别准备 Mic-Breakout v10、v13。按照 [另存和回退流程](#p370-供电接点揭盲后复验)在全新隔离副本上使用 `pnpm live-smoke --engineering`，四态均取 `--proof-window -10,-10,275,190 --proof-monochrome`。用 `python -B benchmark/eagle_acceptance.py H 15 16` 复核整图。两例现已支持 [Agent 复检命令](#p371-大板图与-agent-复检)，编号为 15、16。只读复检不会启动 CAD。
+4. 异常 DWG 的独立复核使用 `python -B benchmark/native_reverse_refs.py <第一份工程运行目录名> <第二份工程运行目录名>`，分别提供本机 .cader/runs 下不同的 engineering 目录短名。仅对同族不同版的明确失败回执离线重算。反向表只描述已导出的记录，不能由映射缺失断言源块已删除。

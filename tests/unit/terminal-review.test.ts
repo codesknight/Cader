@@ -84,7 +84,7 @@ test('terminal planning rejects unbound, unauthorized and stale handoffs before 
     for(const bad of [{signoff_verified:true},{review_sha256:source},{write_authorized:true},{dxf_sha256:source},
       {tasks:[]},{blockers:{ambiguous:1}},{simulation:{...simulation,scoped_entities:2}},{edits_sha256:dxf}])
       await assert.rejects(check(bad));
-    for(const flags of [{grid_axes:[{}]},{multi_stem_paths:[{}]},{candidates:[{line:'AB',side:'end'}]}])
+    for(const flags of [{grid_axes:[{}]},{multi_stem_paths:[{}]},{device_wire_links:[{}]},{candidates:[{line:'AB',side:'end'}]}])
       await assert.rejects(check({},{},flags));
     await assert.rejects(check({},{edits_file:'../terminal-edits.json'}));
     await writeFile(join(dir,edits_file),content+' ');

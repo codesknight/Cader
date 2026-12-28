@@ -6,7 +6,7 @@ equality classes only within this single scan, never across drawings or runs.
 
 import re
 
-from . import native_block_graph, native_reference_properties
+from . import native_block_graph, native_reference_properties, native_reference_selection
 from .native_failure_summary import checked_digest
 
 LIMIT = 128
@@ -27,7 +27,7 @@ def prepare(probe, capture):
     ]
 
 
-def commands(probe, *, crosscheck=False, controls=None):
+def commands(probe, *, crosscheck=False, controls=None, selection=False):
     properties = (
         native_reference_properties.commands(probe, controls) if crosscheck and controls else []
     )
@@ -46,6 +46,7 @@ def commands(probe, *, crosscheck=False, controls=None):
         '(write-line (if ni-over "OVERFLOW" "END") ni-out) (close ni-out) (princ))',
         *(_lookups(probe, track=bool(properties)) if crosscheck else []),
         *properties,
+        *(native_reference_selection.commands(probe) if selection and properties else []),
         # Close the identity evidence before running AUDIT. Never depend on
         # entity names after AUDIT or save its in-memory changes.
         f'(setq nia (open "{(probe / "identity-audit.txt").as_posix()}" "w"))',

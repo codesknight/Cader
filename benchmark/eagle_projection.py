@@ -14,6 +14,7 @@ import eagle_lands as lands
 import eagle_multi as multi
 import eagle_p369 as watterott
 import eagle_p370 as supply
+import eagle_p372 as mic
 import ezdxf
 import walrus_cad as cad
 import walrus_sheet as sheet
@@ -141,6 +142,8 @@ def first_same_net(options):
 
 
 def replay(folder, key):
+    if key in mic.EXAMPLES:
+        return mic.replay(folder, key)
     if key in fanout.EXAMPLES:
         return fanout.replay(folder, key)
     if key in supply.P370_EXAMPLES:
@@ -380,7 +383,8 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
     damaged, fixed, devices, pads, edits, before, after = replay(folder, key)
     source = output / "before.dxf"
     mapping = output / "wire-order.json"
-    experimental = key in supply.P370_EXAMPLES or key in fanout.EXAMPLES
+    paired = key in fanout.EXAMPLES or key in mic.EXAMPLES
+    experimental = key in supply.P370_EXAMPLES or paired
     summary = output / "summary.json"
 
     def metadata():
@@ -405,7 +409,9 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
         if key in P369_EXAMPLES:
             title = "P3.69"
         if experimental:
-            title = "P3.71" if key in fanout.EXAMPLES else "P3.70"
+            title = "P3.71" if paired else "P3.70"
+        if key in mic.EXAMPLES:
+            title = "P3.72"
         settings = {"drawing_name": title, "supply_review": experimental}
         handles = cad.project(damaged, devices, pads, source, **settings)
         counts = verify_geometry(
@@ -469,7 +475,7 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
             plans = bind_endpoints(
                 doc, cad.plans_for(damaged, devices, pads, edits, handles)
             )
-            if key in fanout.EXAMPLES:
+            if paired:
                 fanout.check_plans(edits, handles, plans)
             elif experimental:
                 supply.check_plans(key, handles, plans)
@@ -491,6 +497,7 @@ if __name__ == "__main__":
             *P369_EXAMPLES,
             *supply.P370_EXAMPLES,
             *fanout.EXAMPLES,
+            *mic.EXAMPLES,
         ),
     )
     parser.add_argument("output", type=Path)

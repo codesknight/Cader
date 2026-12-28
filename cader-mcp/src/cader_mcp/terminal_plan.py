@@ -145,6 +145,8 @@ def simulate(dxf, source, *, scratch, native_source=None):
 def review_blockers(report, warnings):
     """Shared safety boundary for planning and the two sides of a checked edit."""
     blockers = Counter(q["reason"] for q in report["unresolved"])
+    if report.get("device_wire_links"):
+        blockers["device_wire_review"] = 1
     for key in ("grid_axes", "multi_stem_paths", "shared_transverse"):
         if report[key]:
             blockers[key] = len(report[key])

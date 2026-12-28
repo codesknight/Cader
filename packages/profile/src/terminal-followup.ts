@@ -44,9 +44,16 @@ const taper=z.strictObject({
   ...flags,scope:z.literal('coincident_taper_geometry'),polyline:id,tip_side:side,other_side:side,
   peer_count:z.int().min(2),length_ratio:ratio,width_ratio:ratio,
 });
+const pointerId=id.refine(v=>v[0]!=='0');
+const deviceWire=z.strictObject({
+  ...flags,scope:z.literal('attribute_wire_pointer'),insert:pointerId,tag_attribute:pointerId,
+  locator:pointerId,locator_tag:z.enum(['X4TERM01','X1TERM02']),terminal_attribute:pointerId,
+  line:pointerId,side,wire_insert:pointerId,wire_attribute:pointerId,wire_occurrences:z.int().min(1).max(100000),
+});
 const evidence=z.object({
+  device_wire_links:z.array(deviceWire).min(1).max(100000).optional(),
   rows:z.array(z.object({kind:z.string().optional(),contacts:z.array(z.object({circles:z.array(id),stems:z.array(z.array(id))}))})),
-  unresolved:z.array(z.object({reason:z.string(),marker:id.optional()})),
+  unresolved:z.array(z.object({reason:z.string(),marker:id.optional(),count:z.unknown().optional()})),
   multi_stem_paths:z.array(observation),
   stem_contacts:z.array(z.object({marker:id,line:id,other:id.optional(),relation:z.string(),
     same_layer:z.boolean().optional(),tapered_overlay:taper.optional(),write_authorized:z.literal(false)})).default([]),
@@ -179,6 +186,51 @@ function checkPair(item:z.infer<typeof observation>, used:Set<string>, circles:S
 }
 
 // Rebuild the fixed, read-only checklist from the already source-bound private review.
+// The DXF reader checks raw anchors and the XDATA pointer. Here every handle
+// must retain one role and owner, even when two ports share a wire number.
+function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>) {
+  const links=d.device_wire_links;
+  const questions=d.unresolved.filter(q=>q.reason==='device_wire_review');
+  if (!links) {
+    check(!questions.length);
+    return {};
+  }
+  check(questions.length===1 && questions[0]!.count===links.length && !questions[0]!.marker);
+  const taken=new Set<string>();
+  const roles=new Map<string,string>();
+  const own=(handle:string,role:string,shared=false)=>{
+    check(!circles.has(handle) && (!roles.has(handle) || (shared && roles.get(handle)===role)));
+    roles.set(handle,role);
+  };
+  const lines=new Set(d.rows.flatMap(r=>r.contacts.flatMap(c=>c.stems.flat())));
+  for (const obs of d.multi_stem_paths) {
+    for (const p of obs.paths) for (const line of p.lines) lines.add(line);
+    for (const p of obs.lateral_pair?.paths??[]) for (const line of p.lines) lines.add(line);
+    if (obs.lateral_pair?.diameter_line) lines.add(obs.lateral_pair.diameter_line);
+  }
+  for (const hit of d.stem_contacts) {
+    lines.add(hit.line);
+    if (hit.other) lines.add(hit.other);
+    if (hit.tapered_overlay) own(hit.tapered_overlay.polyline,'overlay');
+  }
+  let repeated=0;
+  for (const link of links) {
+    const key=link.insert+':'+link.locator_tag;
+    check(!taken.has(key));
+    taken.add(key);
+    own(link.insert,'device:'+link.tag_attribute,true);
+    own(link.tag_attribute,'tag:'+link.insert,true);
+    own(link.locator,'locator');
+    own(link.terminal_attribute,'terminal');
+    own(link.line,'line');
+    own(link.wire_insert,'wire:'+link.wire_attribute+':'+link.wire_occurrences,true);
+    own(link.wire_attribute,'label:'+link.wire_insert,true);
+    if (link.wire_occurrences>1) repeated++;
+  }
+  for (const line of lines) check(!roles.has(line) || roles.get(line)==='line');
+  return {device_wire_links:links.length,repeated_wire_labels:repeated};
+}
+
 // No label, path, handle, task text or command from a drawing enters the public result.
 function derive(value:unknown) {
   const d=evidence.parse(value);
@@ -201,7 +253,8 @@ function derive(value:unknown) {
   match(markers,[...observed.keys()]);
   match(markers,d.unresolved.filter(q=>q.reason==='multiple_stems').map(q=>id.parse(q.marker)));
   const tapered=checkedTapers(d,observed,circles);
-  if (!markers.length) return undefined;
+  const wires=checkedDeviceWires(d,circles);
+  if (!markers.length && !wires.device_wire_links) return undefined;
   const contacts=new Map<string,string[]>();
   for (const hit of d.stem_contacts) {
     check(circles.has(hit.marker) && !circles.has(hit.line));
@@ -248,11 +301,11 @@ function derive(value:unknown) {
   const tasks:Task[]=[];
   if (stopped || conflicts) tasks.push('inspect_lead_contacts');
   if (pairs) tasks.push('compare_symbol_legend');
-  if (hints || incomplete) tasks.push('check_device_register');
+  if (hints || incomplete || wires.device_wire_links) tasks.push('check_device_register');
   tasks.push('verify_endpoints_and_cores','repeat_diagnosis');
   return {status:'needs_evidence' as const,markers:markers.length,paths,stopped_paths:stopped,
     paths_with_device_clues:hints,incomplete_device_scans:incomplete,lateral_pairs:pairs,
-    lateral_lines:lateralLines.size,pairs_for_review:conflicts,...(tapered && {tapered_overlays:tapered}),tasks,review_only:true as const,
+    lateral_lines:lateralLines.size,pairs_for_review:conflicts,...(tapered && {tapered_overlays:tapered}),...wires,tasks,review_only:true as const,
     electrical_verified:false as const,device_identity_verified:false as const,write_authorized:false as const};
 }
 export type TerminalFollowup=NonNullable<ReturnType<typeof derive>>;

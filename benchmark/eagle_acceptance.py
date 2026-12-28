@@ -19,6 +19,7 @@ from pathlib import Path
 
 import eagle_fanout as fanout
 import eagle_p370 as supply
+import eagle_p372 as mic
 import eagle_projection
 import ezdxf
 import numpy as np
@@ -78,7 +79,8 @@ def _record(log, runs, source, edits, *, plot=False):
 def _reference(root, folder, *, p367=False):
     key = f"p366-{folder.name}"
     derived = f"p369-{folder.name}" in eagle_projection.P369_EXAMPLES
-    paired = f"p371-{folder.name}" in fanout.EXAMPLES
+    direct = f"p372-{folder.name}" in mic.EXAMPLES
+    paired = direct or f"p371-{folder.name}" in fanout.EXAMPLES
     experimental = paired or f"p370-{folder.name}" in supply.P370_EXAMPLES
     if p367:
         key = f"p367-{folder.name}"
@@ -88,6 +90,8 @@ def _reference(root, folder, *, p367=False):
         )
     elif derived:
         key = f"p369-{folder.name}"
+    elif direct:
+        key = f"p372-{folder.name}"
     elif paired:
         key = f"p371-{folder.name}"
     elif experimental:
@@ -152,6 +156,7 @@ def _runs(folder, *, p367=False):
         or f"p369-{folder.name}" in eagle_projection.P369_EXAMPLES
         or f"p370-{folder.name}" in supply.P370_EXAMPLES
         or f"p371-{folder.name}" in fanout.EXAMPLES
+        or f"p372-{folder.name}" in mic.EXAMPLES
     ) and folder.parents[1].name == "holdout":
         return folder.parents[3]
     return folder.parents[2]
@@ -299,7 +304,9 @@ def assess(root, case, *, p367=False):
     root = root.resolve(strict=True)
     folder = root / "new" / str(case)
     experimental = (
-        f"p370-{case}" in supply.P370_EXAMPLES or f"p371-{case}" in fanout.EXAMPLES
+        f"p370-{case}" in supply.P370_EXAMPLES
+        or f"p371-{case}" in fanout.EXAMPLES
+        or f"p372-{case}" in mic.EXAMPLES
     )
     clean, damaged, devices, pads, handles, plans = _reference(root, folder, p367=p367)
     counts = {}

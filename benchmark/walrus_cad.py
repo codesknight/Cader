@@ -124,7 +124,8 @@ def symbol_geometry(block, symbol, variant, gate, *, supply_review=False):
             x, y = point(obj, "1")
             a, b = point(obj, "2")
             corners = [(x, y), (a, y), (x, b), (a, b)]
-            if supply_review and obj.get("rot", "R0") != "R0":
+            # A half turn about the center preserves an axis-aligned filled area.
+            if supply_review and obj.get("rot", "R0") not in ("R0", "R180"):
                 require(obj.get("rot") == "R90", "unsupported rotated fill")
                 # EAGLE rotates a rectangle around its own center, in symbol
                 # coordinates. The block reference applies its transform later.

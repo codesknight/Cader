@@ -1,5 +1,13 @@
 # Cader CLI 使用手册
 
+## P3.72 (2026-12-28) · 设备端子与线号核对
+
+在本机执行 `/drawing --terminal-plan "sheet.dxf"`。若设备端子、线段端点和线号块之间存在可核对的图内引用，交互消息会给出两项计数。即使没有多引线，也可出现这份待核清单。
+
+- `terminal_followup.device_wire_links` 统计有显式线号指针、可见端子标注和唯一线段端点的记录。当前仅支持水平的 X4TERM01 和 X1TERM02 定位属性。定位属性值不能代替端子号。
+- `repeated_wire_labels` 统计上述记录中指向同名线号的条数。同名不能证明同一线芯。请对照设备清册、两端端子和对应版本的实测通断表。计划保持 `needs_evidence`，不会生成可执行编辑。
+- 既有 DWG 读取受阻时，私有目录 `dwg-read/identity-check/selection.json` 可保存按类型、图层和交集核对的结果。仅在可读对象正反对照齐全时采信相应筛选。无效引用即便通过筛选，仍不能确定目标块、位置或整图完整性。导入失败时请保留回执，勿自动重试。
+
 ## P3.71 (2026-12-28) · 渐宽笔画与修复复检
 
 用 `/drawing --terminal-plan "sheet.dxf"` 核查引线接触。在安装了 AutoCAD 的 Windows 上，可以运行 `pnpm live-smoke --engineering "copy.dwg" --authorize-write --terminal-review` 复核新建副本。

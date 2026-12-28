@@ -9,6 +9,7 @@ from .terminal_banks import inspect_banks
 from .terminal_blind import MAX_CANDIDATES, diagnose_banks
 from .terminal_contacts import coincident_markers
 from .terminal_details import inspect_details
+from .terminal_device_wires import device_wire_links
 from .terminal_geometry import editable_line, norm, primitives
 from .terminal_grid_axes import separate_grid_axes
 from .terminal_stems import multi_stem_paths
@@ -49,7 +50,7 @@ def _questions(doc, banks, diagnosis, routes, details):
         yield dict(reason="no_supported_terminal_evidence")
 
 
-def _observe(doc):
+def _observe(doc, source_path=None, dxf_sha256=None):
     # Incomplete single rows can inform lead diagnosis. Annotation routes use
     # only paired rows, so they can share this scan without relaxing their rules.
     _, lines, circles = primitives(doc)
@@ -62,6 +63,10 @@ def _observe(doc):
     routes = bank_routes(doc, circles, banks)
     details = inspect_details(doc)
     questions = list(_questions(doc, banks, diagnosis, routes, details))
+    links = device_wire_links(doc, lines, source_path=source_path, dxf_sha256=dxf_sha256)
+    if links:
+        questions = [q for q in questions if q["reason"] != "no_supported_terminal_evidence"]
+        questions.append(dict(reason="device_wire_review", count=len(links)))
     questions.extend(
         dict(reason="coincident_marker", marker=pair["marker"], other=pair["other"])
         for pair in duplicates
@@ -87,6 +92,7 @@ def _observe(doc):
         multi_stem_paths=stems,
         coincident_markers=duplicates,
         stem_contacts=contacts,
+        **({"device_wire_links": links} if links else {}),
         shared_transverse=banks["shared_transverse"],
         tables=details["tables"],
         ground_bars=details["ground_bars"],
@@ -100,7 +106,8 @@ def _observe(doc):
 def multi_stem_followup(report):
     """Local review tasks for withheld paths. Count paths, never infer a device count."""
     observations = report["multi_stem_paths"]
-    if not observations:
+    links = report.get("device_wire_links", [])
+    if not observations and not links:
         return None
     paths = [path for item in observations for path in item["paths"]]
     pairs = [item["lateral_pair"] for item in observations if "lateral_pair" in item]
@@ -114,7 +121,7 @@ def multi_stem_followup(report):
         tasks.append("inspect_lead_contacts")
     if pairs:
         tasks.append("compare_symbol_legend")
-    if hints or incomplete:
+    if hints or incomplete or links:
         tasks.append("check_device_register")
     tasks.extend(["verify_endpoints_and_cores", "repeat_diagnosis"])
     return dict(
@@ -128,6 +135,14 @@ def multi_stem_followup(report):
         lateral_lines=sum(len(path["lines"]) for pair in pairs for path in pair["paths"]),
         pairs_for_review=conflicts,
         **({"tapered_overlays": overlays} if overlays else {}),
+        **(
+            dict(
+                device_wire_links=len(links),
+                repeated_wire_labels=sum(item["wire_occurrences"] > 1 for item in links),
+            )
+            if links
+            else {}
+        ),
         tasks=tasks,
         review_only=True,
         electrical_verified=False,
@@ -136,7 +151,7 @@ def multi_stem_followup(report):
     )
 
 
-def review(doc, source_sha256, dxf_sha256, *, index_only=False):
+def review(doc, source_sha256, dxf_sha256, *, index_only=False, source_path=None):
     if index_only:
         evidence = dict(
             status="unavailable",
@@ -154,7 +169,7 @@ def review(doc, source_sha256, dxf_sha256, *, index_only=False):
             unresolved=[dict(reason="index_only_fallback")],
         )
     else:
-        evidence = _observe(doc)
+        evidence = _observe(doc, source_path, dxf_sha256)
     summary = dict(
         status=evidence["status"],
         rows=len(evidence["rows"]),

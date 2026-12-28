@@ -1,5 +1,13 @@
 # Cader CLI User Guide
 
+## P3.72 (2026-12-28) · Device terminals and wire labels
+
+Run `/drawing --terminal-plan "sheet.dxf"` locally. An explicit reference from a terminal to a line and a wire label can produce a checklist even without multi-lead markers.
+
+- `terminal_followup.device_wire_links` counts references with a visible terminal label, one matching line endpoint and an explicit wire pointer. Only horizontal X4TERM01 and X1TERM02 locators are supported. Locator values cannot supply missing terminal numbers.
+- `repeated_wire_labels` counts links whose wire label occurs more than once. Matching text does not establish core ownership. Check the device register, both endpoints and measured continuity for this drawing revision. The plan stays at `needs_evidence` with no executable edits.
+- When a DWG import fails, the private `dwg-read/identity-check/selection.json` may contain type, layer and intersection checks. Each filter needs positive and negative controls on readable entities. A matching reference still lacks a verified block target and position. Preserve the failed import receipt for review. Do not retry automatically.
+
 ## P3.71 (2026-12-28) · Tapered strokes and repair review
 
 Use `/drawing --terminal-plan "sheet.dxf"` to inspect lead contacts locally. On Windows with AutoCAD, check a fresh DWG copy with `pnpm live-smoke --engineering "copy.dwg" --authorize-write --terminal-review`.
