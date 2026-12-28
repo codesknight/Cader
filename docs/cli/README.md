@@ -1,5 +1,11 @@
 # Cader CLI User Guide
 
+## P3.80 (2026-12-29) · Review a change in line properties
+
+Use `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. For some ends counted in `group_far_ends.profile_change`, the line style and extended data on the two sides of a different middle segment match. The optional `terminal_followup.group_profile_spans` counts these observations. Its subset `group_transverse_spans` counts middle segments where two opposing perpendicular arms end at the same interior point. The latter can be zero. Both counts are omitted if no span qualifies.
+
+Follow `check_group_profile_spans` to compare junction symbols, the source drawing and the wire schedule. The private record is `continuation.far_end.profile_span`. These observations cannot determine continuity, assign a wire number or authorize an edit.
+
 ## P3.79 (2026-12-29) · Check a filled circle at a branch
 
 Run `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. An optional `terminal_followup.group_round_fills` counts multiple-line ends where three or four distinct arms share the center of a solid circular HATCH on another layer. The private observation is `continuation.far_end.round_fill`. Each one is already in `group_far_ends.multiple`.

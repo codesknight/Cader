@@ -16,12 +16,12 @@ const name='cader_recheck_repair';
 test('the branch command accepts only registered case numbers and fails closed without evidence',()=>{
   const cwd=mkdtempSync(join(tmpdir(),'cader-review-'));
   try {
-    for (const id of ['17','18','19','20','21','22','017']) {
+    for (const id of ['17','18','19','20','21','22','23','017']) {
       const run=spawnSync(process.execPath,[join(root,'benchmark/eagle_agent.mjs'),
-        id==='21'?'p379-20261229':id==='20'?'p378-20261229':id==='19'?'p377-20261229':'p375-20261229',id,'engineering-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+        id==='22'?'p380-20261229':id==='21'?'p379-20261229':id==='20'?'p378-20261229':id==='19'?'p377-20261229':'p375-20261229',id,'engineering-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
         expected.drawing_sha256],{cwd,encoding:'utf8',timeout:30000});
       assert.ifError(run.error);
-      if (id==='22' || id==='017') {
+      if (id==='23' || id==='017') {
         assert.equal(run.status,2);
         assert.match(run.stderr,/Usage:/);
         continue;
@@ -210,5 +210,48 @@ test('a scoped repair retains the independent publication discrepancy and requir
   }
   const {options,state}=host();
   Object.assign(state.input.observations,{publication});
+  assert.equal((await runRepairReview(root,options,runner())).status,'unverified');
+});
+
+test('the paired net flags require all plotted wires and retain the stroke grouping review',async()=>{
+  const paths={printed_wires:54,changed_endpoints:4,before_strokes:46,fixed_strokes:44,
+    stroke_grouping_changed:true,review_only:true};
+  const labels={registered_wires:54,label_pairs:13,matched_flags:26,vertical_labels:3,
+    mirrored_inputs:0,matched_glyphs:112,review_only:true};
+  for(const edit of [null,undefined,{registered_wires:53},{label_pairs:12},{matched_flags:25},
+    {vertical_labels:2},{mirrored_inputs:1},{matched_glyphs:111},{review_only:false},{text:'PRIVATE'}]) {
+    const {options,state}=host();
+    const obs=state.input.observations;
+    options.caseNumber=obs.case=22;
+    Object.assign(obs,{print_paths:paths});
+    for(const item of Object.values(obs.counts)) {
+      item.wires=54;
+      item.pairs=item.missed?91:112;
+      item.missed=item.missed?21:0;
+    }
+    for(const item of Object.values(obs.text)) item.shx_annotations=26;
+    if(edit!==undefined) Object.assign(obs,{net_flags:{...labels,...edit}});
+    const result=await runRepairReview(root,options,runner());
+    if(edit!==null) {
+      assert.equal(result.status,'unverified');
+      assert.ok(!('net_flags' in result));
+    } else {
+      assert.equal(result.status,'scoped_match');
+      assert.equal(result.next,'review_plot_strokes');
+      assert.deepEqual(result.print_paths,paths);
+      for(const change of [undefined,{printed_wires:53},{changed_endpoints:3},{before_strokes:44},
+        {fixed_strokes:46},{stroke_grouping_changed:false},{review_only:false},{text:'PRIVATE'}]) {
+        Object.assign(obs,{print_paths:change && {...paths,...change}});
+        const retry=await runRepairReview(root,options,runner());
+        assert.equal(retry.status,'unverified');
+        assert.ok(!('print_paths' in retry));
+      }
+      assert.deepEqual(result.net_flags,labels);
+      assert.equal(result.write_authorized,false);
+      assert.equal(result.engineering_verified,false);
+    }
+  }
+  const {state,options}=host();
+  Object.assign(state.input.observations,{net_flags:labels});
   assert.equal((await runRepairReview(root,options,runner())).status,'unverified');
 });

@@ -26,10 +26,19 @@ const published=z.strictObject({
   registered_wires:count.positive(),upright_labels:count.positive(),half_turn_inputs:count.positive(),
   matched_text:count,disputed_text:count.positive(),source_text_preserved:z.literal(true),review_only:z.literal(true),
 });
+const netFlags=z.strictObject({
+  registered_wires:count.positive(),label_pairs:count.positive(),matched_flags:count.positive(),
+  vertical_labels:count,mirrored_inputs:count,matched_glyphs:count.positive(),review_only:z.literal(true),
+});
+const printPaths=z.strictObject({
+  printed_wires:count.positive(),changed_endpoints:count.positive(),
+  before_strokes:count.positive(),fixed_strokes:count.positive(),
+  stroke_grouping_changed:z.boolean(),review_only:z.literal(true),
+});
 const receipt=z.strictObject({
   binding:stamp,
   observations:z.strictObject({
-    publication:published.optional(),
+    publication:published.optional(),net_flags:netFlags.optional(),print_paths:printPaths.optional(),
     case:count.positive(),counts:states(board),covered:z.literal(true),repair_visible:z.literal(true),
     scoped_match:z.literal(true),pairs:z.strictObject({before_undo:proof,clean_fixed:proof}),
     text:states(z.strictObject({characters:count,shx_annotations:count})),
@@ -64,8 +73,8 @@ function compare(value:unknown,expected:z.infer<typeof stamp>,caseNumber:number)
   const text=obs.text.clean;
   requireReview(text.characters+text.shx_annotations>0 && Object.values(obs.text).every(t=>isDeepStrictEqual(t,text)));
   const paper=obs.publication;
-  // Only the published comparison includes a separately pinned third reference.
-  // A complete repair cannot erase its outstanding discrepancy.
+  // Each supplementary publication check has its own pinned scope.
+  // A complete repair cannot erase an outstanding discrepancy.
   requireReview((caseNumber===21)===(paper!==undefined));
   if (paper) requireReview(
     paper.registered_wires===fixed.wires && paper.registered_wires===59 &&
@@ -73,7 +82,18 @@ function compare(value:unknown,expected:z.infer<typeof stamp>,caseNumber:number)
     paper.matched_text===13 && paper.disputed_text===1 &&
     text.shx_annotations>=paper.upright_labels,
   );
+  const labels=obs.net_flags,paths=obs.print_paths;
+  requireReview((caseNumber===22)===(paths!==undefined));
+  requireReview((caseNumber===22)===(labels!==undefined));
+  if (labels) requireReview(
+    labels.registered_wires===fixed.wires && fixed.wires===54 && fixed.pairs===112 && missed===21 &&
+    labels.label_pairs===13 && labels.matched_flags===labels.label_pairs*2 &&
+    labels.vertical_labels===3 && labels.mirrored_inputs===0 && labels.matched_glyphs===112 &&
+    text.shx_annotations>=labels.matched_flags && paths && paths.printed_wires===fixed.wires &&
+    paths.changed_endpoints===4 && paths.before_strokes===46 && paths.fixed_strokes===44 && paths.stroke_grouping_changed,
+  );
   return {restored_pairs:missed,matched_pairs:fixed.pairs,checked_entities:entities,
+    ...(labels && paths && {net_flags:labels,print_paths:paths}),
     ...(paper && {publication:paper}),
     before_fixed_changed_pixels:obs.before_fixed_changed_pixels};
 }
@@ -143,7 +163,8 @@ export async function runRepairReview(root:string,host:Host,factory:typeof creat
       isDeepStrictEqual(main.tools,[toolName]) && !invalid && dispatches===1 && successes===1 && result);
     requireReview(isDeepStrictEqual(stamp.parse(await host.snapshot(signal)),expected));
     allowed();
-    return {status:'scoped_match',next:result.publication?'review_published_labels':'human_review',...result,...flags} as const;
+    const next=result.publication?'review_published_labels':result.print_paths?'review_plot_strokes':'human_review';
+    return {status:'scoped_match',next,...result,...flags} as const;
   } catch {
     return failed;
   } finally {

@@ -129,7 +129,7 @@ def _observed_label(entity):
     return d.text, flat(d.insert), canonical(d.height), canonical(d.rotation)
 
 
-def check_display(doc, page):
+def check_layers(doc):
     """Supplement contour checks for the two pinned drawings, including plotting."""
     for name, color in (("0", 7), ("DEVICE", 7), ("NET", 3), ("WIRE", 4)):
         require(name in doc.layers, "missing review layer")
@@ -173,5 +173,10 @@ def check_display(doc, page):
                 solid.dxf.layer == "0" and solid.dxf.thickness == 0,
                 "modified symbol fill",
             )
+
+
+def check_display(doc, page):
+    check_layers(doc)
+    ms = doc.modelspace()
     labels = Counter(_observed_label(e) for e in ms.query('TEXT[layer=="NET"]'))
     require(labels == Counter(_expected_labels(page)), "network label mismatch")

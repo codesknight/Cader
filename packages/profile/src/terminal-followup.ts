@@ -60,13 +60,20 @@ const roundFill=z.strictObject({
   other_layer:z.literal(true),grouped:z.literal(false),wire_number_verified:z.literal(false),
   electrical_verified:z.literal(false),write_authorized:z.literal(false),
 });
+const profileSpan=z.strictObject({
+  scope:z.literal('group_profile_span'),middle:pointerId,opposite:pointerId,
+  transverse_arms:z.union([z.literal(0),z.literal(2)]),wire_number_verified:z.literal(false),
+  electrical_verified:z.literal(false),write_authorized:z.literal(false),
+});
 const farEnd=z.strictObject({
+  profile_span:profileSpan.optional(),
   round_fill:roundFill.optional(),
   scope:z.literal('model_line_context'),side,
   kind:z.enum(['no_line','multiple','near','group','profile_change','other']),
   line_count:z.int().nonnegative().max(100000),wire_number_verified:z.literal(false),
   electrical_verified:z.literal(false),write_authorized:z.literal(false),
 }).refine(f=>f.kind==='multiple' ? f.line_count>=2 : f.line_count===(f.kind==='no_line'?0:1))
+  .refine(f=>!f.profile_span || f.kind==='profile_change')
   .refine(f=>!f.round_fill || (f.kind==='multiple' && f.round_fill.arms===f.line_count+1));
 const groupStep=z.strictObject({
   far_end:farEnd.optional(),
@@ -185,6 +192,7 @@ export const followupTasks={
   check_group_leads:'对照原图逐处核对引线与下一线段的衔接、转向和后续分支',
   check_group_far_ends:'对照原图复核第二段远端的线段数量、图组和扩展数据差异，再核实接线依据',
   compare_group_fill_legend:'核对多条线段交会处的异层实心圆填充与同版图例，另查端子和接线记录',
+  check_group_profile_spans:'核实中段两端的线型和扩展数据，查明横向线臂的接点标记，再对照原始线号表',
   check_wire_contacts:'对照原图核查同一线号标注下的线段接触位置和接点符号',
   trace_shared_wire_references:'逐条核对指向同一线号标注的端子和线段',
   compare_wire_labels:'按标注实例区分同名线号，核对各自的端子记录',
@@ -248,6 +256,8 @@ type WireCounts={
   group_line_elbows?:number;
   adjacent_group_steps?:number;
   group_round_fills?:number;
+  group_profile_spans?:number;
+  group_transverse_spans?:number;
   group_far_ends?:Record<z.infer<typeof farEnd>['kind'],number>;
   group_terminal_unverified?:true;
 };
@@ -270,6 +280,7 @@ function checkGroupEnds(d:z.infer<typeof evidence>):WireCounts {
   const adjacentSteps=steps.filter(s=>s.adjacent_coordinate).length;
   // Legacy reports omit the entire census. Partial coverage could hide a branch.
   const hasFarEnds=steps.some(s=>s.far_end!==undefined);
+  const spans=steps.flatMap(s=>s.far_end?.profile_span?[s.far_end.profile_span]:[]);
   const fills=steps.filter(s=>s.far_end?.round_fill).length;
   const counts={no_line:0,multiple:0,near:0,group:0,profile_change:0,other:0};
   if (hasFarEnds) for (const s of steps) {
@@ -281,6 +292,8 @@ function checkGroupEnds(d:z.infer<typeof evidence>):WireCounts {
     ...(adjacentSteps && {adjacent_group_steps:adjacentSteps}),
     ...(hasFarEnds && {group_far_ends:counts}),
     ...(fills && {group_round_fills:fills}),
+    ...(spans.length && {group_profile_spans:spans.length,
+      group_transverse_spans:spans.filter(s=>s.transverse_arms===2).length}),
     ...(adjacent && {adjacent_group_ends:adjacent})};
 }
 
@@ -395,6 +408,11 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>):Wire
     if (item.continuation) own(item.continuation.line,'group_step');
     const fill=item.continuation?.far_end?.round_fill;
     if (fill) own(fill.hatch,'group_fill');
+    const span=item.continuation?.far_end?.profile_span;
+    if (span) {
+      own(span.middle,'group_middle');
+      own(span.opposite,'group_opposite');
+    }
   }
   for (const line of lines) {
     const role=roles.get(line);
@@ -490,6 +508,7 @@ function derive(value:unknown) {
   if (wires.group_line_steps) tasks.push('check_group_leads');
   if (wires.group_far_ends) tasks.push('check_group_far_ends');
   if (wires.group_round_fills) tasks.push('compare_group_fill_legend');
+  if (wires.group_profile_spans) tasks.push('check_group_profile_spans');
   if (wires.device_wire_contacts) tasks.push('check_wire_contacts');
   if (wires.shared_wire_targets) tasks.push('trace_shared_wire_references');
   if (wires.repeated_wire_labels) tasks.push('compare_wire_labels');

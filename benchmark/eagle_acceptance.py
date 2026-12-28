@@ -20,9 +20,11 @@ from pathlib import Path
 import eagle_blind as blind
 import eagle_branches as branches
 import eagle_fanout as fanout
+import eagle_net_flags as flags
 import eagle_p370 as supply
 import eagle_p372 as mic
 import eagle_p377 as dual
+import eagle_print_paths as paths
 import eagle_projection
 import eagle_published as published
 import ezdxf
@@ -88,8 +90,10 @@ def _reference(root, folder, *, p367=False):
     xbee = f"p377-{folder.name}" in dual.EXAMPLES
     watt = f"p378-{folder.name}" in blind.EXAMPLES
     captions = f"p379-{folder.name}" in published.EXAMPLES
+    oriented = f"p380-{folder.name}" in flags.EXAMPLES
     paired = (
-        captions
+        oriented
+        or captions
         or watt
         or xbee
         or fork
@@ -105,6 +109,8 @@ def _reference(root, folder, *, p367=False):
         )
     elif derived:
         key = f"p369-{folder.name}"
+    elif oriented:
+        key = f"p380-{folder.name}"
     elif captions:
         key = f"p379-{folder.name}"
     elif watt:
@@ -188,6 +194,7 @@ def _runs(folder, *, p367=False):
         or f"p377-{folder.name}" in dual.EXAMPLES
         or f"p378-{folder.name}" in blind.EXAMPLES
         or f"p379-{folder.name}" in published.EXAMPLES
+        or f"p380-{folder.name}" in flags.EXAMPLES
     ) and folder.parents[1].name == "holdout":
         return folder.parents[3]
     return folder.parents[2]
@@ -342,9 +349,11 @@ def assess(root, case, *, p367=False):
         or f"p377-{case}" in dual.EXAMPLES
         or f"p378-{case}" in blind.EXAMPLES
         or f"p379-{case}" in published.EXAMPLES
+        or f"p380-{case}" in flags.EXAMPLES
     )
     title = (
-        eagle_projection.mic_title(f"p379-{case}")
+        eagle_projection.mic_title(f"p380-{case}")
+        or eagle_projection.mic_title(f"p379-{case}")
         or eagle_projection.mic_title(f"p378-{case}")
         or eagle_projection.mic_title(f"p377-{case}")
         or eagle_projection.mic_title(f"p375-{case}")
@@ -354,6 +363,7 @@ def assess(root, case, *, p367=False):
     counts = {}
     proofs = {}
     saved = {}
+    vector_states = {}
     for tag in ("before", "fixed", "undo", "clean"):
         prev = {"fixed": "before", "undo": "fixed"}.get(tag)
         source = saved[prev] / "result.dwg" if prev else folder / f"{tag}.dxf"
@@ -387,6 +397,20 @@ def assess(root, case, *, p367=False):
             "unexpected connectivity evidence",
         )
         proofs[tag] = _print(folder, tag, saved[tag], doc, p367=p367)
+        if title == "P3.80":
+            printed = flags.check_plot(
+                schematic, proofs[tag][0][1]["plot"], proofs[tag][1]
+            )
+            wires = {
+                h: (
+                    tuple(doc.entitydb[h].dxf.start)[:2],
+                    tuple(doc.entitydb[h].dxf.end)[:2],
+                )
+                for h in handles
+            }
+            vector_states[tag] = paths.register(
+                wires, printed, {p["handle"] for p in plans}
+            )
         if title == "P3.79":
             published.check_plot(schematic, proofs[tag][0][1]["plot"], proofs[tag][1])
         if experimental:
@@ -400,6 +424,11 @@ def assess(root, case, *, p367=False):
                 title=title,
             )
     publication = {}
+    if f"p380-{case}" in flags.EXAMPLES:
+        publication["print_paths"] = paths.compare(vector_states, plans)
+        publication["net_flags"] = flags.witness(
+            root / "public", flags.EXAMPLES[f"p380-{case}"]
+        )
     if f"p379-{case}" in published.EXAMPLES:
         publication["publication"] = published.witness(root / "public")
     return dict(

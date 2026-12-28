@@ -11,6 +11,7 @@ from .terminal_device_wires import _TOL
 from .terminal_geometry import norm, visible
 from .terminal_group_fills import observe_group_fills
 from .terminal_group_source import DEVICE, PORT, SLOT, TITLE, group_records
+from .terminal_group_spans import observe_profile_spans
 from .terminal_group_steps import _adjacent_coordinate, observe_group_steps
 
 _MAX_ENTITIES = 100_000
@@ -209,6 +210,7 @@ def grouped_terminal_ends(doc, source_path, expected):
         entries = _collect(doc, fields, members)
         observe_group_steps(doc, entries, profiles, members)
         observe_group_fills(doc, entries, profiles, members, source_path, expected)
+        observe_profile_spans(doc, entries, profiles, members)
     except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, OverflowError):
         return [], True
     return entries, not entries

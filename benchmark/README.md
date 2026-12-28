@@ -816,3 +816,11 @@ node benchmark/eagle_agent.mjs <campaign> <case> <fixed-run-id> <fixed-dwg-sha25
 3. 在已封存的活动目录运行 `python -B benchmark/eagle_p379.py H0 <新结果目录>`。需有 H0/first 的四份初测报告、H0/other-views/receipts.json 的原始登记和两套 841 资料。两份校样各自扣除四臂再配准，分别考察导线、圆标记、顶层板线。坐标可还原时也保留标记身份歧义。全程离线，禁止借此投影或修复。
 4. `python -B benchmark/native_alternate_read.py <工程运行短名> <对照短名>` 只读比较同一 DWG 的两个现存导出，输入位于 .cader/runs。首项可用已核验的原生整库失败记录。第二项须为完成读取的另一 engineering-UUID，或本机 alternate-UUID。后者包括 source.dwg、result.dxf 和 evidence.json。JSON 仅含 schema（cader.alternate-export.v1）、source_sha256、export_sha256。拒绝重复路径、不同源、摘要变化、残缺文件和失败对照。退出 0 仅表示完成观测。来源独立性、无修复、原生目标和无损性仍需独立证据。
 5. 用 [终端复核命令](../docs/cli/README.zh-CN.md) 检查已授权的隔离副本。多线远端可补充圆心共端的几何观察。须将原始 HATCH 边界和独立图例分别核对，不将种子点、填充外观或临近文字直接用于电气连接。
+
+## P3.80 网标方向与打印路径
+
+1. 沿用 [P3.78 的 Watterott 版本及 CC BY-SA 4.0 许可](#p378-陌生工程与远端复核)。H0 为该轮的 holdout，需有原始配对和 [27 份同名 PDF](#p379-出版校样与多线圆填充)。将 P3.79 的 survey.json 首测保留原样，运行 `python -B benchmark/eagle_p380.py H0 <survey.json> <新结果目录>`。逐页枚举每个完整颜色组，只有唯一匹配才记录。单独核对转角和器件位移，不以局部对应替代全页通过。
+2. 在本轮 H/public 下按相同目录结构放置 WiFi-Bee_v10、LAN-Bee_v10、LAN-Bee_v12 三套 .sch、.brd 和 .pdf。运行 `python -B benchmark/eagle_net_flags.py H/public`。按原理图确定各自唯一的标注线端，以出版页整组导线配准后再查每个箭头、闭合边、排字方向和完整字串。遇到重用字形、错侧、附加文字或身份歧义时拒绝。
+3. `python -B benchmark/eagle_projection.py H/public p380-22 H/new/22` 仅使用 WiFi-Bee 的受控缺口。按 [20 号副本流程](#p378-陌生工程与远端复核)将编号改为 22，四态均用原窗口。运行 `python -B benchmark/eagle_acceptance.py H 22` 对照复开几何、打印文字、矢量路径和 PDFium 像素。0.72 pt 单色路径在此案例中对应导线。先用未编辑线校准，逐一核对端点，检查差异是否只落在计划中的四个端点。路径合并会影响其他渲染器的像素输出。
+4. `node benchmark/eagle_agent.mjs <活动目录短名> 22 <修复运行短名> <修复件摘要>` 的只读复检绑定三份原始文件、受损输入、修复计划和回执。保留 review_plot_strokes。其他渲染器的局部差异需另行复核，不能据此报告整图签认。
+5. `python -B benchmark/native_block_instances.py <工程运行短名> <对照短名>` 沿用 [同源导出对照](#p379-出版校样与多线圆填充) 的私有目录。首项须为完成读取的原生回执。检查模型空间 INSERT 可达的块成员、变换、控制点和 331 反链。集合和顺序分列，文字只检查锚点。循环引用、缺字段、不支持的变换或不完整输入均不会得到完整通过。

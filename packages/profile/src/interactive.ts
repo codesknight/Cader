@@ -333,6 +333,9 @@ export class InteractiveSession {
               }
               if (next.group_round_fills)
                 lines.push('有 '+next.group_round_fills+' 处多线交会与异层实心圆填充同心。请查同版图例，不能由圆形标记推断导通。');
+              if (next.group_profile_spans)
+                lines.push('有 '+next.group_profile_spans+' 处中段两侧的样式和扩展数据相同，其中 '+next.group_transverse_spans+
+                  ' 处有一对横向线臂。请核对接点标记及线号表，不能据此认定导通。');
               if (next.device_wire_links) {
                 lines.push('图内有 '+next.device_wire_links+' 条设备端子记录经线段指向线号标注。');
                 if (next.device_wire_contacts) lines.push('其中 '+next.device_wire_contacts+

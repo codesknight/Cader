@@ -14,6 +14,7 @@ import eagle_four_arm as crosses
 import eagle_holdout as boards
 import eagle_lands as lands
 import eagle_multi as multi
+import eagle_net_flags as flags
 import eagle_p369 as watterott
 import eagle_p370 as supply
 import eagle_p372 as mic
@@ -146,6 +147,8 @@ def first_same_net(options):
 
 
 def replay(folder, key):
+    if key in flags.EXAMPLES:
+        return flags.replay(folder, key)
     if key in published.EXAMPLES:
         published.witness(folder)
         return blind.replay(folder, "p378-20")
@@ -268,6 +271,8 @@ def _visible_ref(space, rendered, x, y, height, rotation, label):
 
 
 def mic_title(key):
+    if key in flags.EXAMPLES:
+        return "P3.80"
     if key in published.EXAMPLES:
         return "P3.79"
     if key in blind.EXAMPLES:
@@ -289,10 +294,12 @@ def _verify_mic_title(space, title):
     size, label = (1.778, "XBee") if title == "P3.77" else (2.032, "Mic")
     if title in ("P3.78", "P3.79"):
         label = "Wattuino"
+    if title == "P3.80":
+        size, label = 1.27, "Bee"
     titles = [
         t.dxf
         for t in space.query("TEXT")
-        if t.dxf.text in ("P3.72", "P3.75", "P3.77", "P3.78", "P3.79")
+        if t.dxf.text in ("P3.72", "P3.75", "P3.77", "P3.78", "P3.79", "P3.80")
         or near(t.dxf.insert, (x, y, 0))
     ]
     require(
@@ -308,7 +315,10 @@ def verify_geometry(
     """Recompute expected records from XML, without trusting any sidecar counts."""
     scheme = sheet.ET.fromstring(schematic).find("drawing/schematic")
     page = scheme.find("sheets/sheet")
-    if supply_review:
+    if title == "P3.80":
+        supply.check_layers(doc)
+        flags.check_flags(doc.modelspace(), page)
+    elif supply_review:
         supply.check_display(doc, page)
     proof, expected, _, _ = sheet.inspect_sheet(schematic, devices, pads)
     ms = doc.modelspace()
@@ -442,7 +452,8 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
     source = output / "before.dxf"
     mapping = output / "wire-order.json"
     paired = any(
-        key in m.EXAMPLES for m in (fanout, mic, branches, dual, blind, published)
+        key in m.EXAMPLES
+        for m in (fanout, mic, branches, dual, blind, published, flags)
     )
     experimental = key in supply.P370_EXAMPLES or paired
     review_title = mic_title(key)
@@ -478,6 +489,8 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
         settings = {"drawing_name": title, "supply_review": experimental}
         if key in published.EXAMPLES:
             settings["upright_captions"] = True
+        if key in flags.EXAMPLES:
+            settings["flag_drawer"] = flags.draw
         handles = cad.project(damaged, devices, pads, source, **settings)
         counts = verify_geometry(
             ezdxf.readfile(source),
@@ -576,6 +589,7 @@ if __name__ == "__main__":
             *dual.EXAMPLES,
             *blind.EXAMPLES,
             *published.EXAMPLES,
+            *flags.EXAMPLES,
         ),
     )
     parser.add_argument("output", type=Path)

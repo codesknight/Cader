@@ -881,3 +881,18 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 原生对照 | 1,910 个模型实体 | 36 条引用相符 | 异常两版各 5 项未决 |
 
 本机 `.cader/runs/p379-20261229/` 下见 `published/survey.json`、`published/final.json`、`holdout/acceptance.json`、`holdout/difference.json`、`agent/final-21.json`、`branches/verified/views.json`、`semantics/python-fill-results.json` 和 `native/ascii-pair.json`。
+
+## P3.80 网标方向与打印路径
+
+[实施](../2026-12-29.md#p380-网标方向与打印路径) · [测试](../testing.md#p380-跨页核对与打印端点) · [问题](../bugs.md#p380-路径合并和中段横臂)
+
+| 指标 | 基线 | 结果 | 口径与限制 |
+|---|---|---|---|
+| 同版首页 | 24/27 | 揭盲后完整颜色组唯一匹配 25/27 | 转角和器件位移另查 |
+| 跨页网标 | 3 张 29 对 | 58 个箭头与 216 个字符相符 | 其中 3 个向下，2 个镜像输入 |
+| 22 号实机 | 91/112 对 | 修复 112 对，撤销 91 对 | 643 个实体，165 条 SHX |
+| 导线打印 | 四态各 54 条 | 只有 4 个计划端点改变 | 46 个描边变为 44 个，72 dpi 局部差异未过 |
+| 图组端子 | 14 个扩展数据变化位置 | 12 处无其他直线接触，2 处有横臂 | 同一整数重复 409 次 |
+| 原生嵌套块 | 36 个根，8 个嵌套 | 五组对照各 216 组控制点吻合 | 反链次序有差异，异常图仍未读全 |
+
+证据目录 `.cader/runs/p380-20261229/`。见 `branches/accept/views.json`、`holdout/flags.json`、`holdout/vectors.json`、`holdout/diagnostic.json`、`holdout/control.json`、`agent/final-22.json`、`semantics/python-span-results.json`、`native/instance_checks.json` 和 `native/current.json`。

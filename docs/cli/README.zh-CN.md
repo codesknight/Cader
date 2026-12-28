@@ -1,5 +1,11 @@
 # Cader CLI 使用手册
 
+## P3.80 (2026-12-29) · 核查线段样式与扩展数据的变化
+
+运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。在 `group_far_ends.profile_change` 中，若一段直线的样式和扩展数据与两侧不同，而两侧彼此一致，`terminal_followup.group_profile_spans` 会统计核实到的中段。其中，两条方向相反的垂线在中段内部同一点结束的数量记为 `group_transverse_spans`，可以为零。未核实到符合条件的中段时，两项均省略。
+
+按 `check_group_profile_spans` 对照接点符号、原图和线号表。私有记录位于 `continuation.far_end.profile_span`。不能据此判定通断、分配线号或授权改图。
+
 ## P3.79 (2026-12-29) · 核查多线交会处的圆形填充
 
 运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。若三条或四条不同方向的线臂共端，且端点与异层实心圆 HATCH 的中心重合，`terminal_followup.group_round_fills` 会单列核实到的数量。本地明细在 `continuation.far_end.round_fill`。这些位置已计入 `group_far_ends.multiple`，不要重复相加。

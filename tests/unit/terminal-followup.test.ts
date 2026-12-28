@@ -724,3 +724,44 @@ test('reject invalid fill context and collisions even with case variants',()=>{
   Object.assign(far,{kind:'near',line_count:1});
   assert.throws(()=>checkTerminalFollowup(evidence,{...both,group_far_ends:{...both.group_far_ends,multiple:1,near:1}}));
 });
+
+function spanSample() {
+  const {evidence,counts,next,far,step}=farEndSample();
+  const span={scope:'group_profile_span',middle:'C8',opposite:'C7',transverse_arms:0,
+    wire_number_verified:false,electrical_verified:false,write_authorized:false};
+  Object.assign(far,{kind:'profile_change',line_count:1,profile_span:span});
+  const tasks=[...next.tasks.slice(0,4),'check_group_profile_spans',...next.tasks.slice(4)];
+  const summary={...next,tasks,group_far_ends:{...counts,profile_change:1},group_profile_spans:1,group_transverse_spans:0};
+  return {evidence,step,span,summary,far};
+}
+
+test('profile changes with matching outer lines schedule one inspection and count transverse pairs separately',()=>{
+  const {evidence,span,summary,far}=spanSample();
+  assert.deepEqual(checkTerminalFollowup(evidence,summary),summary);
+  span.transverse_arms=2;
+  assert.throws(()=>checkTerminalFollowup(evidence,summary));
+  summary.group_transverse_spans=1;
+  assert.deepEqual(checkTerminalFollowup(evidence,summary),summary);
+  for(const change of [{group_profile_spans:2},{group_transverse_spans:2},{group_profile_spans:undefined},
+    {group_transverse_spans:undefined},{tasks:farEndSample().next.tasks},{tasks:summary.tasks.toReversed()}])
+    assert.throws(()=>checkTerminalFollowup(evidence,{...summary,...change}));
+  far.kind='near';
+  assert.throws(()=>checkTerminalFollowup(evidence,{...summary,group_far_ends:{...summary.group_far_ends,profile_change:0,near:1}}));
+});
+
+test('span observations reject false permissions, partial crossings and reused handles across roles',()=>{
+  for (const change of [{scope:'group_line_step'},{middle:'c7'},{opposite:'c8'},{middle:'b7'},{opposite:'f1'},
+    {middle:'F6'},{opposite:'d6'},{middle:'0C8'},{transverse_arms:1},{transverse_arms:3},{signal:true},
+    {electrical_verified:true},{wire_number_verified:true},{write_authorized:true}]) {
+    const {evidence,span,summary}=spanSample();
+    Object.assign(span,change);
+    assert.throws(()=>checkTerminalFollowup(evidence,summary));
+  }
+  const {evidence,span,step,summary,far}=spanSample();
+  const other={...span,middle:'C9',opposite:'c8'};
+  Object.assign(evidence.grouped_terminal_ends[1]!,{continuation:{...step,line:'B8',far_end:{...far,profile_span:other}}});
+  const both={...summary,group_line_steps:2,group_profile_spans:2,group_far_ends:{...summary.group_far_ends,profile_change:2}};
+  assert.throws(()=>checkTerminalFollowup(evidence,both));
+  other.opposite='CA';
+  assert.deepEqual(checkTerminalFollowup(evidence,both),both);
+});

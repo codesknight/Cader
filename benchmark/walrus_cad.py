@@ -249,6 +249,7 @@ def project(
     drawing_name=PREFIX,
     supply_review=False,
     upright_captions=False,
+    flag_drawer=None,
 ):
     sch = ET.fromstring(data).find("drawing/schematic")
     wires, _, _ = collect(sch, devices, pads)
@@ -373,9 +374,12 @@ def project(
             angle(obj),
             obj.get("align", ""),
         )
+    if flag_drawer is not None:
+        flag_drawer(ms, page)
     for net in page.findall("nets/net"):
-        for label in net.findall("segment/label"):
-            net_label(ms, label, net.get("name"), supply_review=supply_review)
+        if flag_drawer is None:
+            for label in net.findall("segment/label"):
+                net_label(ms, label, net.get("name"), supply_review=supply_review)
         for mark in net.findall("segment/junction"):
             ms.add_circle(point(mark), 0.4, dxfattribs={"layer": "NET"})
     mapping = []

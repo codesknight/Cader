@@ -130,6 +130,11 @@ def multi_stem_followup(report):
     steps = [item["continuation"] for item in grouped if "continuation" in item]
     far = Counter(step["far_end"]["kind"] for step in steps if "far_end" in step)
     fills = sum("round_fill" in step.get("far_end", {}) for step in steps)
+    spans = [
+        step["far_end"]["profile_span"]
+        for step in steps
+        if "profile_span" in step.get("far_end", {})
+    ]
     adjacent_steps = sum(step.get("adjacent_coordinate") is True for step in steps)
     interior = sum(contact["other_side"] == "interior" for contact in contacts)
     unverified = any(
@@ -166,6 +171,8 @@ def multi_stem_followup(report):
         tasks.append("check_group_far_ends")
     if fills:
         tasks.append("compare_group_fill_legend")
+    if spans:
+        tasks.append("check_group_profile_spans")
     if contacts:
         tasks.append("check_wire_contacts")
     if shared:
@@ -189,6 +196,14 @@ def multi_stem_followup(report):
         **({"adjacent_group_steps": adjacent_steps} if adjacent_steps else {}),
         **({"group_far_ends": {k: far[k] for k in FAR_KINDS}} if far else {}),
         **({"group_round_fills": fills} if fills else {}),
+        **(
+            dict(
+                group_profile_spans=len(spans),
+                group_transverse_spans=sum(span["transverse_arms"] == 2 for span in spans),
+            )
+            if spans
+            else {}
+        ),
         **(
             dict(
                 group_line_steps=len(steps),
