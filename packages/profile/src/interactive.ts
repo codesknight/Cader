@@ -320,6 +320,11 @@ export class InteractiveSession {
                   ' 处设备编号、端号与线段端点可相互核对。图组不能证明线号、导通或线芯归属。');
               if (next.adjacent_group_ends)
                 lines.push('其中 '+next.adjacent_group_ends+' 处端点与端子点的一个坐标相差一个浮点数间隔，请对照原图复核。');
+              if (next.group_line_steps)
+                lines.push('其中 '+next.group_line_steps+' 条引线可追到下一段，'+next.group_line_elbows+
+                  ' 处为直角转弯。仅核对这一段，后续分支和接线待查。');
+              if (next.adjacent_group_steps)
+                lines.push('在两线段的衔接处，有 '+next.adjacent_group_steps+' 处相差一个浮点数间隔。请复核原始端点。');
               if (next.device_wire_links) {
                 lines.push('图内有 '+next.device_wire_links+' 条设备端子记录经线段指向线号标注。');
                 if (next.device_wire_contacts) lines.push('其中 '+next.device_wire_contacts+

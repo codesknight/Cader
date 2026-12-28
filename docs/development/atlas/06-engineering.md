@@ -836,3 +836,18 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 天然四臂 | 双标记三版均拒绝 | 各 1 个坐标解，2 种标记分配 | 仅揭盲后内存分析，默认拒绝不变 |
 
 本机证据见 `.cader/runs/p376-20261229/semantics/binary-results.json`、`.cader/runs/p376-20261229/final-dual/summary.json`、`.cader/runs/p376-20261229/native/compare.json` 和 `.cader/runs/p376-20261229/holdout/independent/duplicates.json`。
+
+## P3.77 跨布局对照和引线衔接
+
+[实施](../2026-12-29.md#p377-跨布局对照和引线衔接) · [核验](../testing.md#p377-固定分区与双焊盘投影) · [排障](../bugs.md#p377-分支多解和跨布局核对)
+
+| 指标 | 基线 | 结果 | 口径与限制 |
+|---|---|---|---|
+| 异源端子引线 | 5 组 52 处 | 42 条有唯一下一段，39 直延加 3 折弯 | 实机共核对 213 个实体，未核实线号 |
+| 固定区间 | 原点同分区有 1 个异常项 | 两版各 5 项都与原点小邻域不相容 | 不提供实际坐标，非整库读取 |
+| 图纸空间筛选 | 每版 11 个新增对照 | 1 个单名和 6 组双名均未命中 | 4 个单例只测组合，3 个控制排除 |
+| 四臂多解 | TMC 有 4 个次级分叉 | 3 组补齐均可达 338 对 | 拒绝投影，保留原始首测 |
+| 四态实机 | XBee 373/406 对 | 恢复 33 对，撤销回 373 对 | 揭盲后验证，闭环只覆盖受控投影 |
+| 整图与 Agent | 883 个实体，240 条 SHX 批注 | 两组对照无像素差，复检 1 次匹配 | 确定性 DSH，保留人工核查 |
+
+本机证据见 `.cader/runs/p377-20261229/semantics/group-inspection.json`、`.cader/runs/p377-20261229/native/paper.json`、`.cader/runs/p377-20261229/native/compare.json`、`.cader/runs/p377-20261229/holdout/acceptance.json` 和 `.cader/runs/p377-20261229/agent/replay-19.json`。

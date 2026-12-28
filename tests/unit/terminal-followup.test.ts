@@ -536,6 +536,12 @@ test('group planning verifies the evidence even if an altered plan is correctly 
   }
   try {
     await inspect(evidence,blocked,next);
+    const extended=groupSteps();
+    await inspect(extended.evidence,blocked,extended.summary);
+    await assert.rejects(inspect(extended.evidence,blocked,next));
+    await assert.rejects(inspect(evidence,blocked,extended.summary));
+    extended.step.line='f6';
+    await assert.rejects(inspect(extended.evidence,blocked,extended.summary));
     await assert.rejects(inspect(evidence,blocked));
     for (const issue of [{},{group_terminal_review:3},{group_terminal_unverified:1},
       {...blocked,group_terminal_unverified:1}])
@@ -565,4 +571,58 @@ test('group planning verifies the evidence even if an altered plan is correctly 
     Object.assign(evidence.grouped_terminal_ends[1]!,{adjacent_coordinate:false});
     await assert.rejects(inspect(evidence,blocked,next));
   } finally { await rm(dir,{recursive:true,force:true}); }
+});
+
+function groupSteps() {
+  const {evidence,next}=groupSample();
+  const step={scope:'group_line_step',line:'B7',side:'start',turn:'straight',
+    electrical_verified:false,wire_number_verified:false,write_authorized:false};
+  Object.assign(evidence.grouped_terminal_ends[0]!,{continuation:step});
+  const tasks=[...next.tasks.slice(0,2),'check_group_leads',...next.tasks.slice(2)];
+  return {evidence,step,summary:{...next,group_line_steps:1,group_line_elbows:0,tasks}};
+}
+
+test('a group lead can continue exactly one LINE and never inherits wire identity',()=>{
+  const {evidence,step,summary}=groupSteps();
+  assert.deepEqual(checkTerminalFollowup(evidence,summary),summary);
+  const second={...step,side:'end',turn:'elbow',line:'B8'};
+  Object.assign(step,{adjacent_coordinate:true});
+  Object.assign(evidence.grouped_terminal_ends[1]!,{continuation:second,adjacent_coordinate:true});
+  const expected={...summary,group_line_steps:2,group_line_elbows:1,adjacent_group_steps:1,adjacent_group_ends:1};
+  const checked=checkTerminalFollowup(evidence,expected);
+  assert.deepEqual(checked,expected);
+  assert.doesNotMatch(JSON.stringify(checked),/B7|B8|continuation|point_handle|wire_number/);
+  for(const change of [{group_line_steps:1},{group_line_elbows:0},{adjacent_group_steps:0},
+    {adjacent_group_ends:0},{adjacent_group_steps:undefined},{group_line_elbows:undefined},
+    {tasks:groupSample().next.tasks},{tasks:summary.tasks.toReversed()}]) {
+    assert.throws(()=>checkTerminalFollowup(evidence,{...expected,...change}));
+  }
+  Object.assign(second,{adjacent_coordinate:true});
+  assert.throws(()=>checkTerminalFollowup(evidence,{...expected,adjacent_group_steps:2}));
+});
+
+test('group continuation rejects fabricated detail, reused geometry and extra hops',()=>{
+  for(const change of [{line:'f6'},{line:'F5'},{line:'D6'},{line:'D5'},{line:'E4'},{line:'F1'},
+    {line:'0B7'},{turn:'bend'},{side:'interior'},{scope:'attribute_wire_pointer'},
+    {label:'PRIVATE'},{wire_number_verified:true},{electrical_verified:true},{write_authorized:true},
+    {adjacent_coordinate:false},{continuation:{}},{line:undefined}]) {
+    const {evidence,step,summary}=groupSteps();
+    Object.assign(step,change);
+    assert.throws(()=>checkTerminalFollowup(evidence,summary));
+  }
+  const {evidence,step,summary}=groupSteps();
+  Object.assign(evidence.grouped_terminal_ends[1]!,{continuation:{...step,line:'b7'}});
+  assert.throws(()=>checkTerminalFollowup(evidence,{...summary,group_line_steps:2}));
+});
+
+test('a wire pointer and a grouped step cannot share a continuation handle',()=>{
+  const {evidence,step,summary}=groupSteps();
+  const wired=contactSample();
+  const joint={...wired.evidence,...evidence,unresolved:[...wired.evidence.unresolved,...evidence.unresolved]};
+  const expected={...wired.next,...summary,tasks:[...summary.tasks.slice(0,3),...wired.next.tasks.slice(1)]};
+  assert.deepEqual(checkTerminalFollowup(joint,expected),expected);
+  for(const k of ['B1','b2','d1','A1','A2','C1','C2']){
+    step.line=k;
+    assert.throws(()=>checkTerminalFollowup(joint,expected));
+  }
 });

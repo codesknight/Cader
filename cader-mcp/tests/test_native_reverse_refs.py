@@ -678,3 +678,109 @@ def test_band_study_requires_exact_local_receipt(tmp_path, field):
     path.write_text(json.dumps(data))
     with pytest.raises(ValueError):
         study._read_bands(*inputs)
+
+
+def _origin_input(folder):
+    import test_native_reference_origin as sample
+
+    ev = object.__new__(study.Evidence)
+    ev.second, ev.files = folder, {}
+
+    def put(name, data):
+        (folder / name).write_text("\n".join(data) + "\n")
+
+    put("matches.txt", ["source.dwg", "0:1", "1:0", "END"])
+    put("observations.txt", sample.POINTS)
+    put("selection.txt", sample.FLAGS)
+    put("bands.txt", sample.PRIOR)
+    put("origin.txt", sample.transcript())
+    put("job.scr", ["offline"])
+    evidence = {n: checked_digest(folder / n) for n in ("observations.txt", "job.scr")}
+    _, h = record(folder / "entity-identity.json", dict(evidence=evidence))
+    proof = record(
+        folder / "verification.json",
+        dict(source_sha256="c" * 64, matched_identifiers=2, independent_identity_sha256=h),
+    )
+    selected = study.selection.observe(folder, proof, evidence, sample.PAIRS, 11)
+    bands = study.bands.observe(folder, selected)
+    study.origin.observe(folder, bands)
+    ids = ["BB", "AA"]
+    coarse, _ = study._read_bands(ev, sample.FLAGS, ids, selected[0][0])
+    return ev, sample.FLAGS, ids, coarse
+
+
+def test_fixed_predicates_compare_refined_intervals_for_the_same_identity(tmp_path):
+    inputs = _origin_input(tmp_path)
+    refined, parsed = study._read_origin(*inputs)
+    assert parsed["xy_known"] == 2 and parsed["near_origin"] == parsed["outside"] == 1
+    assert study._central(refined) == {"AA"}
+    assert refined["AA"] == ((-9e-5, 9e-5), (-9e-5, 9e-5))
+    assert study._compare_bands(refined, inputs[3])["overlap"] == 2
+    assert study._compare_bands(refined, {"AA": refined["BB"], "BB": (None, None)})["disjoint"] == 1
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "scope",
+        "observations_sha256",
+        "result",
+        "bands_sha256",
+        "raw_sha256",
+        "target_count",
+        "ok",
+        "write_authorized",
+        "geometry_verified",
+        "unknown",
+    ],
+)
+def test_origin_comparison_requires_complete_fresh_evidence(tmp_path, field):
+    args = _origin_input(tmp_path)
+    file = tmp_path / "origin.json"
+    info = json.loads(file.read_bytes())
+    info[field] = {"target_count": 2.0, "ok": 0, "geometry_verified": True}.get(field, "stale")
+    file.write_text(json.dumps(info, indent=2))
+    with pytest.raises(ValueError):
+        study._read_origin(*args)
+
+
+@pytest.mark.parametrize(
+    "change", ["order", "token", "width", "count", "extra", "missing", "header"]
+)
+def test_origin_reader_independently_checks_each_slot_and_header(tmp_path, change):
+    import test_native_reference_origin as sample
+
+    _, _, _, coarse = _origin_input(tmp_path)
+    raw = sample.transcript()
+    t = {"0": "AA", "1": "BB"}
+    if change == "order":
+        raw[5], raw[6] = raw[6], raw[5]
+    if change == "token":
+        t["0"] = "BB"
+    if change == "width":
+        raw[6] += "0"
+    if change == "count":
+        raw[1] = "F:X1:2:7"
+    if change == "extra":
+        raw.insert(-3, raw[-4])
+    if change == "missing":
+        del raw[-4]
+    if change == "header":
+        raw[2] = raw[1]
+    with pytest.raises(ValueError):
+        study._refined(coarse, t, sample.PRIOR, raw)
+
+
+def test_origin_reader_withholds_dead_bands_and_disjoint_coarse_intersections(tmp_path):
+    import test_native_reference_origin as sample
+
+    _, _, _, coarse = _origin_input(tmp_path)
+    actual = study._refined(
+        coarse,
+        {"0": "AA", "1": "BB"},
+        sample.PRIOR,
+        sample.transcript(first="00100110", last="10100110"),
+    )
+    assert actual["AA"][0] is None and actual["AA"][1] is not None
+    assert actual["BB"] == (None, None)
+    assert not study._central(actual)

@@ -121,7 +121,7 @@ def _cuts(samples):
     return [(data[i - 1] + data[i]) / 2 for i in indices]
 
 
-def _baseline(selected, observations):
+def _samples(selected, observations):
     # Reconstruct only the calibrated default layer controls via the independent
     # E traversal. The S and E orders need not agree.
     n = len(selected)
@@ -166,9 +166,14 @@ def _baseline(selected, observations):
             _check(math.isfinite(values[2]))
             controls[handle] = values
     _check(not readable and len(missing) == len(targets))
-    cuts = [_cuts(p[a] for p in controls.values()) for a in (0, 1)]
+    return expected, list(controls.values())
+
+
+def _baseline(selected, observations):
+    expected, points = _samples(selected, observations)
+    cuts = [_cuts(p[a] for p in points) for a in (0, 1)]
     patterns = []
-    for point in controls.values():
+    for point in points:
         bits = ""
         for axis, axis_cuts in enumerate(cuts):
             for t in axis_cuts:
@@ -178,7 +183,7 @@ def _baseline(selected, observations):
     return expected, patterns
 
 
-def _assess(sizes, controls, targets, patterns):
+def _calibrated(sizes, controls, targets, patterns):
     masks = controls + targets
 
     def calibrated(j):
@@ -190,7 +195,11 @@ def _assess(sizes, controls, targets, patterns):
                 return False
         return True
 
-    good = [calibrated(i) for i in range(6)]
+    return [calibrated(i) for i in range(len(sizes) // 2)]
+
+
+def _assess(sizes, controls, targets, patterns):
+    good = _calibrated(sizes, controls, targets, patterns)
     # A band is monotone in increasing cut order. Both hits, neither hit
     # (including a margin case), and a non-monotone answer remain unknown.
     legal = {"01" * j + "10" * (3 - j) for j in range(4)}
@@ -208,17 +217,19 @@ def _assess(sizes, controls, targets, patterns):
     )
 
 
-def _parse(lines, selection_lines, observations):
+def _status(lines):
     _check(len(lines) >= 4 and lines[-1] == "END")
     _check(lines[0].lower() == lines[-2].lower() == "source.dwg:0:4")
     if lines[-3] in {"NO_TIMER", "UNBOUND", "LIMIT", "BUDGET", "ERROR", "NO_CONTROL"}:
-        return dict(status=lines[-3].lower())
+        return lines[-3].lower()
     _check(lines[-3] == "DONE")
-    selected = [line.split(":") for line in selection_lines[7:-3]]
-    expected, patterns = _baseline(selected, observations)
-    _check(len(lines) == len(expected) + 10)
+
+
+def _rows(lines, expected, keys):
+    start = 1 + len(keys)
+    _check(len(lines) == len(expected) + start + 3)
     sizes = []
-    for name, header in zip(KEYS, lines[1:7], strict=True):
+    for name, header in zip(keys, lines[1:start], strict=True):
         tag, key, low, high = header.split(":")
         _check(tag == "F" and key == name)
         for size in (low, high):
@@ -228,12 +239,20 @@ def _parse(lines, selection_lines, observations):
                 _check(re.fullmatch("[1-9][0-9]{0,2}", size) and int(size) <= len(expected))
                 sizes.append(int(size))
     controls, targets = [], []
-    for meta, row in zip(expected, lines[7:-3], strict=True):
+    for meta, row in zip(expected, lines[start:-3], strict=True):
         ordinal, role, key, mask = row.split(":")
         _check((ordinal, role, key) == meta and len(mask) == len(sizes))
         _check(all(bit in ("-" if n is None else "01") for bit, n in zip(mask, sizes, strict=True)))
         (targets if role == "T" else controls).append(mask)
-    return _assess(sizes, controls, targets, patterns)
+    return sizes, controls, targets
+
+
+def _parse(lines, selection_lines, observations):
+    if status := _status(lines):
+        return dict(status=status)
+    selected = [line.split(":") for line in selection_lines[7:-3]]
+    expected, patterns = _baseline(selected, observations)
+    return _assess(*_rows(lines, expected, KEYS), patterns)
 
 
 def observe(probe, bound):
@@ -253,7 +272,7 @@ def observe(probe, bound):
         result = _parse(raw, flags, points)
         evidence = {**hashes, "selection.json": selection_sha, "bands.txt": raw_sha}
         _check(all(checked_digest(probe / key) == digest for key, digest in evidence.items()))
-        record(
+        report = record(
             probe / "bands.json",
             dict(
                 schema="cader.native-reference-bands.v1",
@@ -278,5 +297,6 @@ def observe(probe, bound):
                 plot_verified=False,
             ),
         )
+        return report, evidence
     except (OSError, ValueError):
         return

@@ -143,10 +143,10 @@ def _touches(span, center, half, radius):
     return any(sheet.intersects(span, side) for side in pairwise(corners))
 
 
-def _screen(routed, edges, pads, terminals):
-    """A single proper same-component interior crossing is recorded, never joined."""
-    for pad in terminals:
-        (node,), half = pads[pad]
+def _screen(routed, edges, pads, terminals, *, crossings=1):
+    """Check every occupied layer. Proper crossings are counted, never joined."""
+    for pad, node in ((key, p) for key in terminals for p in pads[key][0]):
+        _, half = pads[pad]
         for other, (nodes, size) in pads.items():
             if other == pad:
                 continue
@@ -200,7 +200,7 @@ def _screen(routed, edges, pads, terminals):
                 if not shared:
                     require(item.tag == other.tag == "wire", "unmarked via contact")
                     internal.add(frozenset((item, other)))
-    require(len(internal) == 1, "different board crossing profile")
+    require(len(internal) == crossings, "different board crossing profile")
 
 
 def witness(board, name, terminals):

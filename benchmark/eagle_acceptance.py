@@ -21,6 +21,7 @@ import eagle_branches as branches
 import eagle_fanout as fanout
 import eagle_p370 as supply
 import eagle_p372 as mic
+import eagle_p377 as dual
 import eagle_projection
 import ezdxf
 import numpy as np
@@ -82,7 +83,8 @@ def _reference(root, folder, *, p367=False):
     derived = f"p369-{folder.name}" in eagle_projection.P369_EXAMPLES
     direct = f"p372-{folder.name}" in mic.EXAMPLES
     fork = f"p375-{folder.name}" in branches.EXAMPLES
-    paired = fork or direct or f"p371-{folder.name}" in fanout.EXAMPLES
+    xbee = f"p377-{folder.name}" in dual.EXAMPLES
+    paired = xbee or fork or direct or f"p371-{folder.name}" in fanout.EXAMPLES
     experimental = paired or f"p370-{folder.name}" in supply.P370_EXAMPLES
     if p367:
         key = f"p367-{folder.name}"
@@ -92,6 +94,8 @@ def _reference(root, folder, *, p367=False):
         )
     elif derived:
         key = f"p369-{folder.name}"
+    elif xbee:
+        key = f"p377-{folder.name}"
     elif fork:
         key = f"p375-{folder.name}"
     elif direct:
@@ -166,6 +170,7 @@ def _runs(folder, *, p367=False):
         or f"p371-{folder.name}" in fanout.EXAMPLES
         or f"p372-{folder.name}" in mic.EXAMPLES
         or f"p375-{folder.name}" in branches.EXAMPLES
+        or f"p377-{folder.name}" in dual.EXAMPLES
     ) and folder.parents[1].name == "holdout":
         return folder.parents[3]
     return folder.parents[2]
@@ -317,9 +322,12 @@ def assess(root, case, *, p367=False):
         or f"p371-{case}" in fanout.EXAMPLES
         or f"p372-{case}" in mic.EXAMPLES
         or f"p375-{case}" in branches.EXAMPLES
+        or f"p377-{case}" in dual.EXAMPLES
     )
-    title = eagle_projection.mic_title(f"p375-{case}") or eagle_projection.mic_title(
-        f"p372-{case}"
+    title = (
+        eagle_projection.mic_title(f"p377-{case}")
+        or eagle_projection.mic_title(f"p375-{case}")
+        or eagle_projection.mic_title(f"p372-{case}")
     )
     clean, damaged, devices, pads, handles, plans = _reference(root, folder, p367=p367)
     counts = {}

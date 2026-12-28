@@ -1,5 +1,13 @@
 # Cader CLI User Guide
 
+## P3.77 (2026-12-29) · Check the next segment of a grouped lead
+
+Use `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. When a grouped terminal lead has a unique continuation, `terminal_followup.group_line_steps` counts the leads and `group_line_elbows` counts right-angle turns among them. On straight continuations, `adjacent_group_steps` flags how many joints differ by one floating-point step. This count is separate from `adjacent_group_ends` at the device. The same lead can contribute to both counts. The local review includes a `continuation` on each eligible row.
+
+Follow `check_group_leads` to check these joints and any later branches on the drawing. Only the next model-space LINE is considered. The two segments must have matching layer, style and three supported settings in XDATA. Those settings do not identify a wire. Missing or ambiguous continuations remain unresolved. The checklist grants no edit permission.
+
+After a failed DWG read, `dwg-read/identity-check/origin.json` can record whether fixed coordinate tests agree with a small region around the origin. The optional `paper-names.json` binds a private transcript for offline comparison against paper-space controls. Neither file establishes an exact point, a target block or a successful read.
+
 ## P3.76 (2026-12-29) · Review grouped terminals
 
 Use `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. For eligible drawings with device and port data in XDATA, `terminal_followup.grouped_terminal_ends` counts verified associations between a labelled terminal point and a line end. `terminal_device_groups` counts distinct drawing groups. The reader cross-checks the original GROUP members, reverse links, visible labels, device stroke and external line. Ambiguous or incomplete associations are omitted.

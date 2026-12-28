@@ -16,8 +16,10 @@ from cader_mcp import native_entity_identity as identity
 from cader_mcp import native_entity_slots as slots
 from cader_mcp import native_identity_check as checks
 from cader_mcp import native_model_names as model_names
+from cader_mcp import native_paper_names as paper
 from cader_mcp import native_reference_bands as bands
 from cader_mcp import native_reference_names as names
+from cader_mcp import native_reference_origin as origin
 from cader_mcp import native_reference_selection as selection
 from cader_mcp import native_truncation as truncation
 from cader_mcp.native_failure_summary import checked_digest
@@ -534,6 +536,258 @@ def _compare_bands(a, b):
     }
 
 
+def _refined(coarse, tokens, prior, data):
+    """Intersect each coarse band with its own two fresh, gapped comparisons."""
+    from math import inf
+
+    bands_by_mask = {
+        "1010": (-inf, -0.00011),
+        "0110": (-0.00009, 0.00009),
+        "0101": (0.00011, inf),
+    }
+
+    def intersect(base, bits):
+        if bits not in bands_by_mask or not base:
+            return None
+        lower, upper = bands_by_mask[bits]
+        lo, hi = max(lower, base[0]), min(upper, base[1])
+        return (lo, hi) if lo + 1e-7 < hi else None
+
+    result = {}
+    masks = []
+    for old, new in zip(prior[7:-3], data[5:-3], strict=True):
+        require(old.rsplit(":", 1)[0] == new.rsplit(":", 1)[0])
+        _, role, token, mask = new.split(":")
+        require(re.fullmatch("[01]{8}", mask))
+        masks.append(mask)
+        if role != "T":
+            require(role == "C" and token == "11")
+            continue
+        require(token in tokens and tokens[token] not in result)
+        h = tokens[token]
+        x, y = coarse[h]
+        result[h] = (intersect(x, mask[:4]), intersect(y, mask[4:]))
+    require(result.keys() == coarse.keys())
+    for i, key in enumerate(("X1", "X2", "Y1", "Y2")):
+        lo, hi = (sum(row[k] == "1" for row in masks) for k in (2 * i, 2 * i + 1))
+        require(data[1 + i] == f"F:{key}:{lo}:{hi}")
+    return result
+
+
+def _central(info):
+    return {
+        h
+        for h, xy in info.items()
+        if all(z and -0.00009 <= z[0] < z[1] <= 0.00009 for z in xy)
+    }
+
+
+def _read_origin(ev, selected, ids, coarse):
+    folder = ev.second
+    points = ev.read(folder / "observations.txt").decode("ascii").splitlines()
+    prior = ev.read(folder / "bands.txt", bands.MAX_BYTES).decode("ascii").splitlines()
+    data = ev.read(folder / "origin.txt", origin.MAX_BYTES).decode("ascii").splitlines()
+    parsed = origin._parse(data, selected, points, prior)
+    base = ev.report(folder / "bands.json")
+    _same(
+        ev.report(folder / "origin.json"),
+        {
+            **base,
+            "schema": "cader.native-reference-origin.v1",
+            "scope": "same_process_default_layer_insert_origin_predicates",
+            "bands_sha256": ev.bind(folder / "bands.json"),
+            "raw_sha256": ev.bind(folder / "origin.txt", origin.MAX_BYTES),
+            "result": parsed,
+        },
+    )
+    require(parsed.get("calibrated_pairs") == 4)
+    audit = ev.read(folder / "matches.txt").decode("ascii").splitlines()[1:-1]
+    tokens = {line.split(":")[1]: h for line, h in zip(audit, ids, strict=True)}
+    resolved = _refined(coarse, tokens, prior, data)
+    require(parsed["x_known"] == sum(bool(x) for x, y in resolved.values()))
+    require(parsed["y_known"] == sum(bool(y) for x, y in resolved.values()))
+    require(parsed["xy_known"] == sum(all(t) for t in resolved.values()))
+    require(parsed["near_origin"] == len(_central(resolved)))
+    require(parsed["outside"] == parsed["xy_known"] - parsed["near_origin"])
+    return resolved, parsed
+
+
+def _paper_controls(rows, survey, refs):
+    # A paper-only control must be present in the independent survey and
+    # linked by exactly one 331 in a BLOCK_RECORD. Never use nested INSERTs.
+    paper_ids = {h for h, k in survey.items() if k == "INSERT"} - refs.keys()
+    records = {}
+    flags = {}
+    for tags in rows:
+        d = dict(tags)
+        if d[0] == "BLOCK":
+            require(d[2] not in flags and sum(k == 70 for k, _ in tags) == 1)
+            flags[d[2]] = int(d[70])
+        elif d[0] == "BLOCK_RECORD":
+            for code, h in tags:
+                if code == 331 and h in paper_ids:
+                    require(h not in records)
+                    records[h] = d[2]
+    require(records.keys() == paper_ids and set(records.values()) <= flags.keys())
+    return records, flags
+
+
+def _paper(raw, model_rows, controls, flags, catalog, tokens):
+    """Require a complete calibration over all model and paper controls.
+
+    A singleton contributes only to OR filters. A pattern matching a set
+    of these filters is never reported as a literal name confirmation.
+    """
+    mode = "source.dwg:0:4"
+    require(raw[0] == mode and raw[-3:] == ["DONE", mode, "END"])
+    require(
+        2 <= len(controls) <= paper.MAX_PAPER
+        and len(model_rows) <= model_names.MAX_ITEMS
+    )
+    start = len(raw) - len(controls) - 3
+    first = start - len(model_rows)
+    require(1 < first <= 1 + paper.MAX_CLASSES * (paper.MAX_CLASSES - 1) // 2)
+    names_by_index = {}
+    index_by_name = {}
+    counts = {}
+    seen = set()
+    available = catalog["tested"] | catalog["skipped"]
+    require(set(controls.values()).isdisjoint(available))
+    expected = []
+    for row in raw[start:-3]:
+        tag, h, key, bits = row.split(":")
+        require(tag == "P" and h in controls and h not in seen)
+        seen.add(h)
+        label = controls[h]
+        if flags[label] in (0, 2) and re.fullmatch(r"[a-zA-Z0-9_ $]{1,64}", label):
+            idx = index_by_name.setdefault(label, str(len(index_by_name)))
+            require(key == idx)
+            names_by_index[key] = label
+            counts[key] = counts.get(key, 0) + 1
+        else:
+            require(key == "-")
+        expected.append((key, bits))
+    require(seen == controls.keys() and len(counts) <= paper.MAX_CLASSES)
+    filters = []
+    for a, n in counts.items():
+        if n > 1:
+            filters.append((a, a))
+        else:
+            filters.extend(
+                (a, b) for b, m in counts.items() if m == 1 and int(b) > int(a)
+            )
+    require(len(filters) == first - 1)
+    masks = []
+    targets = {}
+    for prior, item in zip(model_rows, raw[first:start], strict=True):
+        require(prior.rsplit(":", 1)[0] == item.rsplit(":", 1)[0])
+        _, role, key, bits = item.split(":")
+        if role == "T":
+            require(key in tokens and tokens[key] not in targets)
+            targets[tokens[key]] = bits
+        else:
+            require(role == "C" and key != "-")
+            # All the calibrated names are absent from the model controls.
+            expected.append(("-", bits))
+    require(targets.keys() == set(tokens.values()) and len(tokens) >= 2)
+    # Unqueried names are checked for collisions but do not supply calibration.
+    require(len(model_rows) - len(targets) >= 2)
+    for k, bits in expected:
+        require(bits == "".join("10" if k in pair else "01" for pair in filters))
+        masks.append(bits)
+    masks.extend(targets.values())
+    require(
+        all(
+            len(v) == len(filters) * 2 and re.fullmatch(r"(10|01)+", v)
+            for v in targets.values()
+        )
+    )
+    for i, (a, b) in enumerate(filters):
+        require(sum(counts[k] for k in {a, b}) >= 2)
+        yes = sum(bits[2 * i] == "1" for bits in masks)
+        require(raw[i + 1] == f"F:{a}:{b}:{yes}:{len(masks) - yes}")
+    single = {names_by_index[a] for a, b in filters if a == b}
+    paired = {names_by_index[k] for pair in filters if pair[0] != pair[1] for k in pair}
+    responses = {}
+    for h, bits in targets.items():
+        hits = {
+            frozenset(names_by_index[t] for t in pair)
+            for i, pair in enumerate(filters)
+            if bits[2 * i] == "1"
+        }
+        if hits:
+            require(h not in catalog["matches"])
+            require(
+                any(
+                    all(
+                        (k in pair) == (bits[i * 2] == "1")
+                        for i, pair in enumerate(filters)
+                    )
+                    for k in counts
+                )
+            )
+        responses[h] = hits
+    info = {
+        "paper_controls": len(controls),
+        "excluded_controls": sum(k == "-" for k, _ in expected[: len(controls)]),
+        "single_name_tests": len(single),
+        "paired_name_tests": len(filters) - len(single),
+        "names_in_pairs": len(paired),
+        "single_name_hits": sum(
+            any(len(hit) == 1 for hit in v) for v in responses.values()
+        ),
+        "pair_responses": sum(
+            any(len(hit) == 2 for hit in v) for v in responses.values()
+        ),
+        "negative_for_tested_filters": sum(not v for v in responses.values()),
+        "target_block_verified": False,
+    }
+    return (single, paired, responses), info
+
+
+def _read_paper(ev, rows, survey, refs, ids, catalog):
+    folder = ev.second
+    parent = ev.report(folder / "model-names.json")
+    data = (
+        ev.read(folder / "paper-names.txt", paper.MAX_BYTES)
+        .decode("ascii")
+        .splitlines()
+    )
+    _same(
+        ev.report(folder / "paper-names.json"),
+        {
+            **{k: v for k, v in parent.items() if k not in ("result", "names_sha256")},
+            "schema": "cader.native-paper-names.v1",
+            "scope": "uninterpreted_paper_control_transcript",
+            "model_names_sha256": ev.bind(folder / "model-names.json"),
+            "survey_sha256": ev.bind(ev.work / "native.txt"),
+            "raw_sha256": ev.bind(folder / "paper-names.txt", paper.MAX_BYTES),
+        },
+    )
+    prior = (
+        ev.read(folder / "model-names.txt", model_names.MAX_BYTES)
+        .decode("ascii")
+        .splitlines()
+    )
+    model_rows = prior[2 + parent["result"]["classes"] : -3]
+    controls, flags = _paper_controls(rows, survey, refs)
+    audit = ev.read(folder / "matches.txt").decode("ascii").splitlines()[1:-1]
+    tokens = {line.split(":")[1]: h for line, h in zip(audit, ids, strict=True)}
+    return _paper(data, model_rows, controls, flags, catalog, tokens)
+
+
+def _common_paper(a, b):
+    one, pairs, left = a
+    other, more, right = b
+    require(left.keys() == right.keys() and one == other and pairs == more)
+    return {
+        "shared_single_name_tests": len(one),
+        "shared_names_in_pairs": len(pairs),
+        "same_filter_response": sum(left[h] == right[h] for h in left),
+        "target_block_verified": False,
+    }
+
+
 def _common_names(a, b):
     # Ordinals can change across runs. Compare the literal names in memory
     # only, after resolving the target identity separately in both processes.
@@ -561,6 +815,7 @@ def _scan(
     with_names=False,
     expanded=False,
     with_bands=False,
+    recent=False,
 ):
     for name in (
         "job.scr",
@@ -595,8 +850,10 @@ def _scan(
     # Accept the exact previous script for historical comparisons only.
     # All probes live in the independent scan. The bands check requires its
     # own script segment, but does not rely on names to establish geometry.
-    minimum = 3 if with_bands else 2 if expanded else 1 if with_names else 0
-    variants = range(minimum, 4) if extra else (0,)
+    minimum = (
+        4 if recent else 3 if with_bands else 2 if expanded else 1 if with_names else 0
+    )
+    variants = range(minimum, 5) if extra else (0,)
     require(
         any(
             script[len(prefix) :]
@@ -609,6 +866,8 @@ def _scan(
                     names=version >= 1,
                     model_names=version >= 2,
                     bands=version >= 3,
+                    origin=version >= 4,
+                    paper_names=version >= 4,
                 ),
                 "_.QUIT",
                 "_Y",
@@ -620,7 +879,17 @@ def _scan(
     return result, report_sha, ids, pairs, tail, ticks["counts"]["selection"]["visited"]
 
 
-def _study(run, *, with_names=False, expanded=False, with_bands=False):
+def _study(
+    run,
+    *,
+    with_names=False,
+    expanded=False,
+    with_bands=False,
+    fixed=False,
+    papers=False,
+):
+    with_bands = with_bands or fixed
+    expanded = expanded or papers
     with_names = with_names or expanded
     ev = Evidence(run)
     work, a, b = ev.work, ev.first, ev.second
@@ -656,7 +925,16 @@ def _study(run, *, with_names=False, expanded=False, with_bands=False):
     )
     first, sha1, old_ids, old_pairs, _, _ = _scan(ev, a, source, cut, capture, survey)
     second, sha2, ids, pairs, tail, n = _scan(
-        ev, b, source, cut, capture, survey, with_names, expanded, with_bands
+        ev,
+        b,
+        source,
+        cut,
+        capture,
+        survey,
+        with_names,
+        expanded,
+        with_bands,
+        fixed or papers,
     )
     require(
         checks._eligible(location, first)
@@ -753,8 +1031,18 @@ def _study(run, *, with_names=False, expanded=False, with_bands=False):
     membership = None
     if with_bands:
         membership, summary["band_predicates"] = _read_bands(ev, lines, ids, detail)
+    paper_info = None
+    if papers:
+        paper_info, summary["paper_predicates"] = _read_paper(
+            ev, rows, survey, refs, ids, all_names
+        )
+    refined = None
+    if fixed:
+        refined, summary["origin_predicates"] = _read_origin(ev, lines, ids, membership)
     ev.unchanged()
     return {
+        "paper": paper_info,
+        "refined": refined,
         "family": _header(rows[0], "$FINGERPRINTGUID"),
         "revision": _header(rows[0], "$VERSIONGUID"),
         "source": source,
@@ -797,16 +1085,32 @@ def _compare(a, b):
 
 def main(argv):
     try:
-        with_bands = argv[:1] == ["--bands"]
-        expanded = argv[:1] == ["--model-names"]
+        fixed = argv[:1] == ["--origin"]
+        papers = argv[:1] == ["--paper-names"]
+        with_bands = fixed or argv[:1] == ["--bands"]
+        expanded = papers or argv[:1] == ["--model-names"]
         with_names = expanded or argv[:1] == ["--names"]
         runs = argv[1:] if with_names or with_bands else argv
         require(len(runs) == 2 and runs[0] != runs[1])
         a, b = (
-            _study(run, with_names=with_names, expanded=expanded, with_bands=with_bands)
+            _study(
+                run,
+                with_names=with_names,
+                expanded=expanded,
+                with_bands=with_bands,
+                fixed=fixed,
+                papers=papers,
+            )
             for run in runs
         )
         result = _compare(a, b)
+        if fixed:
+            result["origin_comparison"] = {
+                **_compare_bands(a["refined"], b["refined"]),
+                "near_in_both": len(_central(a["refined"]) & _central(b["refined"])),
+            }
+        if papers:
+            result["paper_comparison"] = _common_paper(a["paper"], b["paper"])
         if with_bands:
             result["band_comparison"] = _compare_bands(a["membership"], b["membership"])
         if with_names:

@@ -3,13 +3,14 @@
 import re
 from collections import Counter, defaultdict
 from itertools import chain
-from math import isfinite, nextafter, ulp
+from math import isfinite, ulp
 
 from .terminal_device_contacts import _near
 from .terminal_device_source import POINTER_APP
 from .terminal_device_wires import _TOL
 from .terminal_geometry import norm, visible
 from .terminal_group_source import DEVICE, PORT, SLOT, TITLE, group_records
+from .terminal_group_steps import _adjacent_coordinate, observe_group_steps
 
 _MAX_ENTITIES = 100_000
 _MAX_COMPARISONS = 2_000_000
@@ -58,20 +59,6 @@ def _at_label(point, label, points, labels):
     ) and not any(
         other is not label and p.distance(other.get_placement()[1]) <= radius + _TOL
         for other in labels
-    )
-
-
-def _adjacent_coordinate(point, end):
-    """One representable step on one axis, indistinguishable at 16 significant digits."""
-    changed = [(a, b) for a, b in zip(point, end, strict=True) if a != b]
-    if len(changed) != 1:
-        return False
-    a, b = changed[0]
-    return (
-        (a < 0 and b < 0 or a > 0 and b > 0)
-        and abs(a - b) <= 1e-11
-        and nextafter(a, b) == b
-        and format(a, ".16g") == format(b, ".16g")
     )
 
 
@@ -216,8 +203,10 @@ def grouped_terminal_ends(doc, source_path, expected):
     if source_path is None or len(model) > _MAX_ENTITIES:
         return [], True
     try:
-        fields, members = group_records(doc, source_path, expected)
+        profiles = {}
+        fields, members = group_records(doc, source_path, expected, profiles=profiles)
         entries = _collect(doc, fields, members)
+        observe_group_steps(doc, entries, profiles)
     except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, OverflowError):
         return [], True
     return entries, not entries

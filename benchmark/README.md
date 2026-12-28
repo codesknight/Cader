@@ -794,3 +794,9 @@ node benchmark/eagle_agent.mjs <campaign> <case> <fixed-run-id> <fixed-dwg-sha25
 
 1. 用 `python -B benchmark/native_reverse_refs.py --bands <运行一> <运行二>` 在本机读取两份同族、不同版本、原生读取失败的运行目录。只接受运行短名。复核源摘要、脚本、两轮身份、选择记录、12 列分区结果与可读参照。以每版实际阈值比较区间，不输出名称、坐标、句柄或阈值。某轴正反同时命中、同时未中或不单调时保留未知。任一筛选对未通过正常样本校准，比较直接失败。区间相交不保证同一坐标。只测名称仍用 `--model-names`。
 2. 用 `python -B benchmark/eagle_duplicates.py <已锁定的公共样本目录> <全新结果目录>`，输入同 [P3.72](#p372-跨工程四臂首测及反向引用)。先复验两轨首测及 P3.74 的拒绝，再单独分析 FTDI 三版。比较 16 种端点补齐组合和 16 种标记分配，保留两个标记，另核对目标网焊盘、线宽、过孔和逐边去除的影响。仅在内存中比较条件解并逆向还原，报告写入 `duplicates.json`。没有投影或改图入口，结果不得计入首测。
+
+## P3.77 图纸空间对照与双焊盘接点
+
+1. 运行 `python -B benchmark/native_reverse_refs.py --origin <运行一> <运行二>`。两份同族失败记录都要包含原有分位区间和固定比较。两个轴均用 ±0.0001 作阈值，分别留出 0.00001 的间隔，校验同一对象两种筛选相容。另用 `--paper-names` 核对原生调查、块表反向记录、模型及图纸空间的各次选择。只以受支持且非外参的图纸空间名称生成新筛选。至少两个同名正常引用才能单独测。仅出现一次的名称两两组合，联合响应不等同于单名验证。两项均只供本机离线复核。
+2. 使用 [P3.69 锁定的公共样本](#p369-watterott-四臂盲测与派生副本)，运行 `python -B benchmark/eagle_p377.py <既有公共样本目录> <全新结果目录>`。先核对三份首测摘要，再检查 TMC 与 XBee 各 16 种端点补齐子集，结果在 `subsets.json`。多解即拒绝。新结果只计入揭盲后核对。
+3. 将 XBee-USB-Adapter/XBee-Adapter_v11 的 .sch、.brd 保留相对路径复制到新活动目录 H/public，H 是本机活动的 holdout 子目录。执行 `python -B benchmark/eagle_projection.py H/public p377-19 H/new/19`，按[隔离另存与撤销流程](#p370-供电接点揭盲后复验)逐份用 `pnpm live-smoke --engineering`，四个状态均用 `--proof-window -12,-12,275,192 --proof-monochrome`。如有未知结果先对账。用 `python -B benchmark/eagle_acceptance.py H 19` 核对复开和校样。按[主 Agent 复检步骤](#p371-大板图与-agent-复检)运行 `node benchmark/eagle_agent.mjs <活动目录短名> 19 <修复运行短名> <修复件摘要>`。

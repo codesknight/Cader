@@ -16,6 +16,7 @@ import eagle_multi as multi
 import eagle_p369 as watterott
 import eagle_p370 as supply
 import eagle_p372 as mic
+import eagle_p377 as dual
 import ezdxf
 import walrus_cad as cad
 import walrus_sheet as sheet
@@ -143,6 +144,8 @@ def first_same_net(options):
 
 
 def replay(folder, key):
+    if key in dual.EXAMPLES:
+        return dual.replay(folder, key)
     if key in branches.EXAMPLES:
         return branches.replay(folder, key)
     if key in mic.EXAMPLES:
@@ -258,6 +261,8 @@ def _visible_ref(space, rendered, x, y, height, rotation, label):
 
 
 def mic_title(key):
+    if key in dual.EXAMPLES:
+        return "P3.77"
     if key in branches.EXAMPLES:
         return "P3.75"
     if key in mic.EXAMPLES and mic.EXAMPLES[key] in branches.EXAMPLES.values():
@@ -269,16 +274,18 @@ def _verify_mic_title(space, title):
     # Both frozen Mic sheets use the same unrotated DRAWING_NAME field.
     # After repair their XML is identical to the corresponding P3.72 sheet.
     x, y = 217.17, 15.24
+    # The XBee frame uses the same origin with a smaller title field.
+    size, label = (1.778, "XBee") if title == "P3.77" else (2.032, "Mic")
     titles = [
         t.dxf
         for t in space.query("TEXT")
-        if t.dxf.text in ("P3.72", "P3.75") or near(t.dxf.insert, (x, y, 0))
+        if t.dxf.text in ("P3.72", "P3.75", "P3.77") or near(t.dxf.insert, (x, y, 0))
     ]
     require(
         len(titles) == 1 and titles[0].text == title and titles[0].layer == "REF",
-        "wrong Mic drawing title",
+        f"wrong {label} drawing title",
     )
-    _visible_ref(space, titles[0], x, y, 2.032 * 0.82, 0, "Mic drawing title")
+    _visible_ref(space, titles[0], x, y, size * 0.82, 0, f"{label} drawing title")
 
 
 def verify_geometry(
@@ -418,7 +425,7 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
     damaged, fixed, devices, pads, edits, before, after = replay(folder, key)
     source = output / "before.dxf"
     mapping = output / "wire-order.json"
-    paired = key in fanout.EXAMPLES or key in mic.EXAMPLES or key in branches.EXAMPLES
+    paired = any(key in m.EXAMPLES for m in (fanout, mic, branches, dual))
     experimental = key in supply.P370_EXAMPLES or paired
     review_title = mic_title(key)
     summary = output / "summary.json"
@@ -546,6 +553,7 @@ if __name__ == "__main__":
             *fanout.EXAMPLES,
             *mic.EXAMPLES,
             *branches.EXAMPLES,
+            *dual.EXAMPLES,
         ),
     )
     parser.add_argument("output", type=Path)

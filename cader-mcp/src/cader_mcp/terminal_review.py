@@ -126,6 +126,8 @@ def multi_stem_followup(report):
     contacts = report.get("device_wire_contacts", [])
     grouped = report.get("grouped_terminal_ends", [])
     adjacent = sum(item.get("adjacent_coordinate") is True for item in grouped)
+    steps = [item["continuation"] for item in grouped if "continuation" in item]
+    adjacent_steps = sum(step.get("adjacent_coordinate") is True for step in steps)
     interior = sum(contact["other_side"] == "interior" for contact in contacts)
     unverified = any(
         q["reason"] == "device_evidence_unverified" for q in report.get("unresolved", ())
@@ -155,6 +157,8 @@ def multi_stem_followup(report):
         tasks.append("check_device_register")
     if grouped:
         tasks.append("check_group_terminals")
+    if steps:
+        tasks.append("check_group_leads")
     if contacts:
         tasks.append("check_wire_contacts")
     if shared:
@@ -175,6 +179,15 @@ def multi_stem_followup(report):
         **({"device_evidence_unverified": True} if unverified else {}),
         **({"group_terminal_unverified": True} if missing_group else {}),
         **({"adjacent_group_ends": adjacent} if adjacent else {}),
+        **({"adjacent_group_steps": adjacent_steps} if adjacent_steps else {}),
+        **(
+            dict(
+                group_line_steps=len(steps),
+                group_line_elbows=sum(step["turn"] == "elbow" for step in steps),
+            )
+            if steps
+            else {}
+        ),
         **(
             dict(
                 grouped_terminal_ends=len(grouped),

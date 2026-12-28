@@ -14,6 +14,7 @@ from . import (
     native_model_names,
     native_reference_bands,
     native_reference_names,
+    native_reference_origin,
     native_reference_properties,
     native_reference_selection,
 )
@@ -165,6 +166,8 @@ def verify(source, work, console, entity_break, first, survey):
             names=True,
             model_names=True,
             bands=True,
+            origin=True,
+            paper_names=True,
         ),
     ]
     _require(all(len(line) < 255 and line.isascii() for line in script))
@@ -255,4 +258,9 @@ def verify(source, work, console, entity_break, first, survey):
         if default_names:
             native_model_names.observe(check, default_names)
         if selected:
-            native_reference_bands.observe(check, selected)
+            from . import native_paper_names
+
+            partition = native_reference_bands.observe(check, selected)
+            if partition:
+                native_reference_origin.observe(check, partition)
+            native_paper_names.seal(check, selected, truncation["survey_sha256"])

@@ -1,5 +1,13 @@
 # Cader CLI 使用手册
 
+## P3.77 (2026-12-29) · 核查图组引线的下一段
+
+运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。`terminal_followup.group_line_steps` 统计能唯一追到下一条线段的引线，`group_line_elbows` 统计其中的直角转弯。若直延衔接处仅相差一个浮点数间隔，`adjacent_group_steps` 会单列这部分数量。它与设备端的 `adjacent_group_ends` 分开计数，同一条引线可能在两项中出现。本地诊断会在对应记录附上 `continuation`。
+
+按 `check_group_leads` 核查衔接、转向和后续分支。目前只看模型空间的下一条 LINE，要求同层、样式一致且三项扩展数据设置相同。这些设置不能识别线号。没有记录或存在多个方向时，后续路径仍待核。清单不授权改图。
+
+DWG 读取失败时，本机 `dwg-read/identity-check/origin.json` 可能记录固定坐标筛选与原点小邻域是否相容。`paper-names.json` 仅绑定供离线比对的图纸空间对照记录。两者都不确认精确坐标、目标块或整库读取成功。
+
 ## P3.76 (2026-12-29) · 核对图组中的设备端子
 
 运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。部分图纸用扩展数据记录设备和端号。程序会交叉核对原始 GROUP 成员、反向引用、可见文字、设备轮廓和外部线段。`terminal_followup.grouped_terminal_ends` 统计可相互核对的端子点与线端，`terminal_device_groups` 统计涉及的不同图组。缺少依据或有歧义的关联不计入。

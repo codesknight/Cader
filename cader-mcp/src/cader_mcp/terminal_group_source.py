@@ -1,9 +1,11 @@
 """Verify GROUP membership and literal terminal XDATA against a staged DXF."""
 
 import re
+from collections import Counter
 
 from .native_block_index import _object_id, _one, _rows
 from .terminal_device_source import _geometry, _key, _require, _scan, _snapshot
+from .terminal_group_steps import STEP_APPS, step_profile
 
 DEVICE = "元件编号"
 TITLE = "元件编号文字"
@@ -75,7 +77,24 @@ def _tables(doc, model):
     return wanted
 
 
-def group_records(doc, source_path, expected):
+def _registered_steps(doc, registrations, path):
+    if registrations != Counter(STEP_APPS):
+        return False
+    table = doc.appids.head.dxf.handle
+    wanted = {}
+    try:
+        for name in STEP_APPS:
+            app = doc.appids.get(name)
+            _require(app.dxf.owner == table and app.dxf.name == name)
+            _require(_key(app.dxf.handle) not in wanted)
+            wanted[_key(app.dxf.handle)] = (app, table, "TABLES", table)
+        _scan(path, wanted, {})
+    except (KeyError, ValueError, AttributeError, IndexError):
+        return False
+    return True
+
+
+def group_records(doc, source_path, expected, *, profiles=None):
     """Read every competing model LINE/POINT/TEXT, including hidden members."""
     path = _snapshot(doc, source_path, expected)
     model = {e.dxf.handle: e for e in doc.modelspace()}
@@ -99,6 +118,7 @@ def group_records(doc, source_path, expected):
     _scan(path, _tables(doc, model), {})
     seen = set()
     registrations = set()
+    step_apps = Counter()
     found = set()
     fields = {}
     section = None
@@ -118,6 +138,8 @@ def group_records(doc, source_path, expected):
             _require(key not in seen)
             seen.add(key)
         h = data.get(5)
+        if kind == "APPID" and data.get(2) in STEP_APPS:
+            step_apps[data[2]] += 1
         if kind == "APPID" and data.get(2) in _APPS:
             name = _one(row, 2)
             _require(section == "TABLES" and name not in registrations)
@@ -153,5 +175,10 @@ def group_records(doc, source_path, expected):
         if kind in ("POINT", "LINE", "TEXT"):
             _geometry(row, obj, None, include_hidden=True)
             fields[h] = _fields(row, obj)
+            if kind == "LINE" and profiles is not None and h not in members:
+                if profile := step_profile(row, obj):
+                    profiles[h] = profile
     _require(found == expected_entities | objects and registrations == _APPS)
+    if profiles and not _registered_steps(doc, step_apps, path):
+        profiles.clear()
     return fields, members
