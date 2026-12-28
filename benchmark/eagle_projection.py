@@ -7,6 +7,7 @@ from itertools import combinations
 from math import isclose
 from pathlib import Path
 
+import eagle_blind as blind
 import eagle_branches as branches
 import eagle_fanout as fanout
 import eagle_four_arm as crosses
@@ -144,6 +145,8 @@ def first_same_net(options):
 
 
 def replay(folder, key):
+    if key in blind.EXAMPLES:
+        return blind.replay(folder, key)
     if key in dual.EXAMPLES:
         return dual.replay(folder, key)
     if key in branches.EXAMPLES:
@@ -261,6 +264,8 @@ def _visible_ref(space, rendered, x, y, height, rotation, label):
 
 
 def mic_title(key):
+    if key in blind.EXAMPLES:
+        return "P3.78"
     if key in dual.EXAMPLES:
         return "P3.77"
     if key in branches.EXAMPLES:
@@ -276,10 +281,13 @@ def _verify_mic_title(space, title):
     x, y = 217.17, 15.24
     # The XBee frame uses the same origin with a smaller title field.
     size, label = (1.778, "XBee") if title == "P3.77" else (2.032, "Mic")
+    if title == "P3.78":
+        label = "Wattuino"
     titles = [
         t.dxf
         for t in space.query("TEXT")
-        if t.dxf.text in ("P3.72", "P3.75", "P3.77") or near(t.dxf.insert, (x, y, 0))
+        if t.dxf.text in ("P3.72", "P3.75", "P3.77", "P3.78")
+        or near(t.dxf.insert, (x, y, 0))
     ]
     require(
         len(titles) == 1 and titles[0].text == title and titles[0].layer == "REF",
@@ -425,7 +433,7 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
     damaged, fixed, devices, pads, edits, before, after = replay(folder, key)
     source = output / "before.dxf"
     mapping = output / "wire-order.json"
-    paired = any(key in m.EXAMPLES for m in (fanout, mic, branches, dual))
+    paired = any(key in m.EXAMPLES for m in (fanout, mic, branches, dual, blind))
     experimental = key in supply.P370_EXAMPLES or paired
     review_title = mic_title(key)
     summary = output / "summary.json"
@@ -554,6 +562,7 @@ if __name__ == "__main__":
             *mic.EXAMPLES,
             *branches.EXAMPLES,
             *dual.EXAMPLES,
+            *blind.EXAMPLES,
         ),
     )
     parser.add_argument("output", type=Path)

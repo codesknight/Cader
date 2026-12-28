@@ -16,6 +16,7 @@ from .terminal_device_wires import check_device_evidence
 from .terminal_geometry import editable_line, norm, primitives
 from .terminal_grid_axes import separate_grid_axes
 from .terminal_group_ports import grouped_terminal_ends
+from .terminal_group_steps import FAR_KINDS
 from .terminal_stems import multi_stem_paths
 
 
@@ -127,6 +128,7 @@ def multi_stem_followup(report):
     grouped = report.get("grouped_terminal_ends", [])
     adjacent = sum(item.get("adjacent_coordinate") is True for item in grouped)
     steps = [item["continuation"] for item in grouped if "continuation" in item]
+    far = Counter(step["far_end"]["kind"] for step in steps if "far_end" in step)
     adjacent_steps = sum(step.get("adjacent_coordinate") is True for step in steps)
     interior = sum(contact["other_side"] == "interior" for contact in contacts)
     unverified = any(
@@ -159,6 +161,8 @@ def multi_stem_followup(report):
         tasks.append("check_group_terminals")
     if steps:
         tasks.append("check_group_leads")
+    if far:
+        tasks.append("check_group_far_ends")
     if contacts:
         tasks.append("check_wire_contacts")
     if shared:
@@ -180,6 +184,7 @@ def multi_stem_followup(report):
         **({"group_terminal_unverified": True} if missing_group else {}),
         **({"adjacent_group_ends": adjacent} if adjacent else {}),
         **({"adjacent_group_steps": adjacent_steps} if adjacent_steps else {}),
+        **({"group_far_ends": {k: far[k] for k in FAR_KINDS}} if far else {}),
         **(
             dict(
                 group_line_steps=len(steps),

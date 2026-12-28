@@ -20,6 +20,7 @@ from cader_mcp import native_paper_names as paper
 from cader_mcp import native_reference_bands as bands
 from cader_mcp import native_reference_names as names
 from cader_mcp import native_reference_origin as origin
+from cader_mcp import native_reference_presence as presence
 from cader_mcp import native_reference_selection as selection
 from cader_mcp import native_truncation as truncation
 from cader_mcp.native_failure_summary import checked_digest
@@ -805,6 +806,164 @@ def _common_names(a, b):
     }
 
 
+def _presence(raw, selected, observed, labels, line_ids, tokens):
+    """Compare literal host responses, never infer a stored or missing group."""
+    require(raw[0].lower() == "source.dwg:0:4" and raw[-3:] == ["DONE", raw[0], "END"])
+    domain = []
+    controls = {"A": "101010", "B": "101001", "L": "010100"}
+    seen = set()
+    for i, (flags, row) in enumerate(zip(selected[7:-3], observed, strict=True)):
+        ix, kind, key, mask = flags.split(":")
+        require(ix == str(i))
+        if kind == "T":
+            require(row == f"U:S:{i}:ENTGET_NIL" and mask == "10101" and key in tokens)
+            domain.append((ix, kind, key))
+            continue
+        phase, h, obj = row.split(":")
+        require(kind == "C" and phase == "S" and h not in seen)
+        seen.add(h)
+        require(
+            (obj == "INSERT") == (h in labels) and (obj == "LINE") == (h in line_ids)
+        )
+        if obj == "INSERT":
+            name = labels[h]
+            require(name and key in ("10", "11"))
+            domain.append((ix, kind, "A" if re.match("[A-Za-z]", name) else "B"))
+        elif obj == "LINE":
+            require(key in ("00", "01"))
+            domain.append((ix, kind, "L"))
+    require(labels.keys() <= seen and len(domain) <= presence.MAX_ITEMS)
+    require(len(raw) == len(domain) + 10)
+    sizes = []
+    for name, line in zip(presence.FILTERS, raw[1:7], strict=True):
+        tag, key, v = line.split(":")
+        require((tag, key) == ("F", name))
+        if v in {"NIL", "ERROR", "TYPE"}:
+            sizes.append(None)
+        else:
+            require(re.fullmatch("[1-9][0-9]{0,3}", v) and int(v) <= len(domain))
+            sizes.append(int(v))
+    truth = []
+    counts = [0] * 6
+    responses = {}
+    for expected, line in zip(domain, raw[7:-3], strict=True):
+        index, role, key, bits = line.split(":")
+        require((index, role, key) == expected)
+        for j, (bit, size) in enumerate(zip(bits, sizes, strict=True)):
+            require(bit in ("-" if size is None else "01"))
+            counts[j] += int(bit == "1")
+        if role == "T":
+            require(tokens[key] not in responses)
+            responses[tokens[key]] = bits
+        else:
+            truth.append((controls[key], bits))
+    require(len(responses) == len(tokens) and set(responses) == set(tokens.values()))
+    require(all(n is None or n == counts[j] for j, n in enumerate(sizes)))
+    population = {k: sum(a == code for a, b in truth) for k, code in controls.items()}
+    require(min(population.values()) >= 2)
+    good = [
+        size is not None and all(a[i] == b[i] for a, b in truth)
+        for i, size in enumerate(sizes)
+    ]
+
+    # Observe each available positive test independently. The first two
+    # complement pairs can fail to cover a missing group on some hosts.
+    def hits(i):
+        return sum(m[i] == "1" for m in responses.values()) if good[i] else None
+
+    def conflict(m):
+        return (
+            any(good[j] and good[j + 1] and m[j] == m[j + 1] for j in (0, 2))
+            or (good[0] and good[2] and m[0:3:2] == "01")
+            or (
+                all(good[4:])
+                and (m[4:] == "11" or (good[2] and (m[2] == "1") != ("1" in m[4:])))
+            )
+        )
+
+    bad = {h for h, m in responses.items() if conflict(m)}
+    tested = good[0] and good[2] and all(good[4:])
+    masks = {
+        h: tuple(bit if ok else None for bit, ok in zip(m, good, strict=True))
+        for h, m in responses.items()
+        if h not in bad
+    }
+    return (good, masks), {
+        "healthy_insert_controls": population["A"] + population["B"],
+        "missing_group_line_controls": population["L"],
+        "calibrated": dict(zip(presence.FILTERS, good, strict=True)),
+        "any_matches": hits(0),
+        "nonempty_matches": hits(2),
+        "exclusive_prefix_matches": sum(
+            m[4:] in ("01", "10") for m in responses.values()
+        )
+        if all(good[4:])
+        else None,
+        "no_positive_response": sum(
+            m[0] == m[2] == "0" and m[4:] == ("0", "0") for m in masks.values()
+        )
+        if tested
+        else None,
+        "any_only": sum(
+            m[0] == "1" and m[2] == "0" and m[4:] == ("0", "0") for m in masks.values()
+        )
+        if tested
+        else None,
+        "conflicting_responses": len(bad),
+        "stored_group_verified": False,
+        "target_block_verified": False,
+    }
+
+
+def _read_presence(ev, rows, survey, refs, ids, selected, parent):
+    b = ev.second
+    _same(
+        ev.report(b / "presence.json"),
+        {
+            **{k: v for k, v in parent.items() if k != "result"},
+            "schema": "cader.native-reference-presence.v1",
+            "scope": "uninterpreted_model_group2_transcript",
+            "selection_sha256": ev.bind(b / "selection.json"),
+            "observations_sha256": ev.bind(b / "observations.txt"),
+            "raw_sha256": ev.bind(b / "presence.txt", presence.MAX_BYTES),
+        },
+    )
+    raw = (
+        ev.read(b / "presence.txt", presence.MAX_BYTES)
+        .decode("ascii")
+        .replace("\r\n", "\n")
+        .split("\n")
+    )
+    require(raw.pop() == "")
+    names = {
+        dict(row)[5]: dict(row)[2] for row in rows if row[0] == (0, "BLOCK_RECORD")
+    }
+    labels = {h: names[ref] for h, ref in refs.items()}
+    line_ids = {h for h, k in survey.items() if k == "LINE"}
+    observed = [
+        r
+        for r in ev.read(b / "observations.txt").decode("ascii").splitlines()
+        if r.startswith(("S:", "U:S:"))
+    ]
+    audit = ev.read(b / "matches.txt").decode("ascii").splitlines()[1:-1]
+    tokens = {line.split(":")[1]: h for line, h in zip(audit, ids, strict=True)}
+    return _presence(raw, selected, observed, labels, line_ids, tokens)
+
+
+def _common_presence(a, b):
+    ga, ma = a
+    gb, mb = b
+    cols = [j for j in range(6) if ga[j] and gb[j]]
+    shared = ma.keys() & mb.keys() if cols else set()
+    return {
+        "shared_calibrated_predicates": len(cols),
+        "comparable_targets": len(shared),
+        "same_responses": sum(all(ma[h][j] == mb[h][j] for j in cols) for h in shared),
+        "stored_group_verified": False,
+        "target_block_verified": False,
+    }
+
+
 def _scan(
     ev,
     folder,
@@ -816,6 +975,7 @@ def _scan(
     expanded=False,
     with_bands=False,
     recent=False,
+    with_presence=False,
 ):
     for name in (
         "job.scr",
@@ -851,9 +1011,19 @@ def _scan(
     # All probes live in the independent scan. The bands check requires its
     # own script segment, but does not rely on names to establish geometry.
     minimum = (
-        4 if recent else 3 if with_bands else 2 if expanded else 1 if with_names else 0
+        5
+        if with_presence
+        else 4
+        if recent
+        else 3
+        if with_bands
+        else 2
+        if expanded
+        else 1
+        if with_names
+        else 0
     )
-    variants = range(minimum, 5) if extra else (0,)
+    variants = range(minimum, 6) if extra else (0,)
     require(
         any(
             script[len(prefix) :]
@@ -868,6 +1038,7 @@ def _scan(
                     bands=version >= 3,
                     origin=version >= 4,
                     paper_names=version >= 4,
+                    presence=version >= 5,
                 ),
                 "_.QUIT",
                 "_Y",
@@ -887,6 +1058,7 @@ def _study(
     with_bands=False,
     fixed=False,
     papers=False,
+    with_presence=False,
 ):
     with_bands = with_bands or fixed
     expanded = expanded or papers
@@ -935,6 +1107,7 @@ def _study(
         expanded,
         with_bands,
         fixed or papers,
+        with_presence,
     )
     require(
         checks._eligible(location, first)
@@ -1039,8 +1212,14 @@ def _study(
     refined = None
     if fixed:
         refined, summary["origin_predicates"] = _read_origin(ev, lines, ids, membership)
+    presence_info = None
+    if with_presence:
+        presence_info, summary["group2_predicates"] = _read_presence(
+            ev, rows, survey, refs, ids, lines, detail
+        )
     ev.unchanged()
     return {
+        "presence": presence_info,
         "paper": paper_info,
         "refined": refined,
         "family": _header(rows[0], "$FINGERPRINTGUID"),
@@ -1087,10 +1266,11 @@ def main(argv):
     try:
         fixed = argv[:1] == ["--origin"]
         papers = argv[:1] == ["--paper-names"]
+        with_presence = argv[:1] == ["--presence"]
         with_bands = fixed or argv[:1] == ["--bands"]
         expanded = papers or argv[:1] == ["--model-names"]
         with_names = expanded or argv[:1] == ["--names"]
-        runs = argv[1:] if with_names or with_bands else argv
+        runs = argv[1:] if with_names or with_bands or with_presence else argv
         require(len(runs) == 2 and runs[0] != runs[1])
         a, b = (
             _study(
@@ -1100,10 +1280,13 @@ def main(argv):
                 with_bands=with_bands,
                 fixed=fixed,
                 papers=papers,
+                with_presence=with_presence,
             )
             for run in runs
         )
         result = _compare(a, b)
+        if with_presence:
+            result["group2_comparison"] = _common_presence(a["presence"], b["presence"])
         if fixed:
             result["origin_comparison"] = {
                 **_compare_bands(a["refined"], b["refined"]),

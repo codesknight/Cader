@@ -1,5 +1,16 @@
 # Cader CLI User Guide
 
+## P3.78 (2026-12-29) · Inspect the far end of the second segment
+
+Use `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. When `terminal_followup.group_far_ends` is present, every traced second segment has a local `continuation.far_end` observation. The six counts cover all `group_line_steps` exactly once.
+
+- `no_line` means no other model-space LINE was found at this end. `multiple` means two or more candidates.
+- `near` records a nearby line. `group` marks a group endpoint. `profile_change` flags a change in extended data along a straight lead. Check `other` cases individually.
+
+Follow `check_group_far_ends` on the original drawing. A missing LINE does not prove an open circuit. Wire identity and continuity need independent evidence. This review cannot authorize edits.
+
+For a failed native read, `dwg-read/identity-check/presence.json` may bind a private trace of group 2 filters. Compare it with normal references offline. A filter miss cannot establish a missing block name or identify the target block.
+
 ## P3.77 (2026-12-29) · Check the next segment of a grouped lead
 
 Use `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. When a grouped terminal lead has a unique continuation, `terminal_followup.group_line_steps` counts the leads and `group_line_elbows` counts right-angle turns among them. On straight continuations, `adjacent_group_steps` flags how many joints differ by one floating-point step. This count is separate from `adjacent_group_ends` at the device. The same lead can contribute to both counts. The local review includes a `continuation` on each eligible row.

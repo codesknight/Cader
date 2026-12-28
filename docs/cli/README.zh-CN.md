@@ -1,5 +1,16 @@
 # Cader CLI 使用手册
 
+## P3.78 (2026-12-29) · 核查第二段引线的远端
+
+运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。若有 `terminal_followup.group_far_ends`，每条追到的第二段引线都有本地记录 `continuation.far_end`。六类计数之和等于 `group_line_steps`。
+
+- `no_line` 表示未见其他模型空间 LINE，`multiple` 表示有两条或更多候选线段。
+- `near` 表示仅有近邻，`group` 表示图组端点，`profile_change` 表示直延处扩展数据发生变化。`other` 需逐处复核。
+
+按 `check_group_far_ends` 在原图上检查。未见其他 LINE 不能证明断路。线号和导通仍需独立依据，清单不授权改图。
+
+原生读取失败后，本地 `dwg-read/identity-check/presence.json` 可能绑定一份组码 2 筛选记录。需离线比对正常参照。未命中不能证明缺少块名，也不能确定目标块。
+
 ## P3.77 (2026-12-29) · 核查图组引线的下一段
 
 运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。`terminal_followup.group_line_steps` 统计能唯一追到下一条线段的引线，`group_line_elbows` 统计其中的直角转弯。若直延衔接处仅相差一个浮点数间隔，`adjacent_group_steps` 会单列这部分数量。它与设备端的 `adjacent_group_ends` 分开计数，同一条引线可能在两项中出现。本地诊断会在对应记录附上 `continuation`。

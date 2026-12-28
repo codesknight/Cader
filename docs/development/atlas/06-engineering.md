@@ -851,3 +851,18 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 整图与 Agent | 883 个实体，240 条 SHX 批注 | 两组对照无像素差，复检 1 次匹配 | 确定性 DSH，保留人工核查 |
 
 本机证据见 `.cader/runs/p377-20261229/semantics/group-inspection.json`、`.cader/runs/p377-20261229/native/paper.json`、`.cader/runs/p377-20261229/native/compare.json`、`.cader/runs/p377-20261229/holdout/acceptance.json` 和 `.cader/runs/p377-20261229/agent/replay-19.json`。
+
+## P3.78 陌生工程盲测与引线远端
+
+[实施](../2026-12-29.md#p378-陌生工程盲测与引线远端) · [验证](../testing.md#p378-独立配板与四处断线) · [问题](../bugs.md#p378-双标记与远端线索)
+
+| 指标 | 基线 | 结果 | 口径与限制 |
+|---|---|---|---|
+| 全新资料 | 9 工程 28 对 | 映射一致 17 对，完整准入 14 对 | 26 种线形中准入 12 种 |
+| 天然四臂 | 两版各一处重合双标记 | 基线及五个实验均 0/2 | 另有 10 个派生对照恢复 |
+| 揭盲后四处断线 | 12 个合格布局 | 7 个完整可逆，5 个不足四处 | 每个独立三臂位置只改一个端点 |
+| 新工程实机 | Wattuino 88/114 | 恢复 26 对，撤销回 88 对 | 515 个实体、170 条 SHX 批注，文字方向另查 |
+| 图组引线 | 52 个线端，42 条衔接 | 14 处字段变化，25 处无其他 LINE，3 处待辨 | 仅做引线远端复核 |
+| 原生异常 | 两版 5 项 | 六列各自通过校准，5 项跨版一致 | 只命中两个反集，仍未确认目标块 |
+
+证据根目录 `.cader/runs/p378-20261229/`。首测看 `holdout/first/audit.json`、`holdout/first/fanout.json`。受控实验见 `holdout/checked-final/independent.json`、`holdout/acceptance.json` 和 `agent/final-20.json`。原生、引线及旧分支各见 `native/compare.json`、`semantics/group-inspection.json` 和 `branches/independent/observations.json`。

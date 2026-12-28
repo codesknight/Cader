@@ -73,6 +73,7 @@ def _without_step(report, count=1):
     assert len(entries) == count and all("continuation" not in item for item in entries)
     tasks = multi_stem_followup(report)
     assert "check_group_leads" not in tasks["tasks"]
+    assert "group_far_ends" not in tasks and "check_group_far_ends" not in tasks["tasks"]
     assert not {"group_line_steps", "group_line_elbows", "adjacent_group_steps"} & tasks.keys()
     assert not tasks["write_authorized"] and not tasks["electrical_verified"]
 
@@ -86,7 +87,7 @@ def test_one_step_only_preserves_the_original_group_blocker(tmp_path, binary, tu
         peer.dxf.end = (3, -2)
     elif turn == "adjacent":
         peer.dxf.start = (0, nextafter(-2, -inf))
-    # The next joint is deliberately outside the scope of the result.
+    # Context only. Even another matching line cannot add a second step.
     _settings(doc.modelspace().add_line(peer.dxf.end, (6, -6)))
     if reverse:
         for obj in (lead, peer):
@@ -106,6 +107,15 @@ def test_one_step_only_preserves_the_original_group_blocker(tmp_path, binary, tu
         side="end" if reverse else "start",
         turn="elbow" if turn == "elbow" else "straight",
         **({"adjacent_coordinate": True} if turn == "adjacent" else {}),
+        far_end=dict(
+            scope="model_line_context",
+            side="start" if reverse else "end",
+            kind="other",
+            line_count=1,
+            wire_number_verified=False,
+            electrical_verified=False,
+            write_authorized=False,
+        ),
         electrical_verified=False,
         wire_number_verified=False,
         write_authorized=False,
@@ -114,6 +124,9 @@ def test_one_step_only_preserves_the_original_group_blocker(tmp_path, binary, tu
     assert followup == receipt["sheets"][0]["route"]["terminal_followup"]
     assert followup["group_line_steps"] == 1 and followup["group_line_elbows"] == int(
         turn == "elbow"
+    )
+    assert followup["group_far_ends"] == dict(
+        no_line=0, multiple=0, near=0, group=0, profile_change=0, other=1
     )
     if turn == "adjacent":
         assert followup["adjacent_group_steps"] == 1
@@ -126,6 +139,7 @@ def test_one_step_only_preserves_the_original_group_blocker(tmp_path, binary, tu
             "check_device_register",
             "check_group_terminals",
             "check_group_leads",
+            "check_group_far_ends",
             "verify_endpoints_and_cores",
             "repeat_diagnosis",
         ]
@@ -290,3 +304,184 @@ def test_step_cannot_be_restored_by_loader_normalization(tmp_path, fault):
         assert report["unresolved"] == [{"reason": "group_terminal_unverified"}]
     else:
         _without_step(_read(path, loaded))
+
+
+def _new_field(doc, line):
+    doc.appids.add("EXTRA_SETTING")
+    line.set_xdata("EXTRA_SETTING", [(1070, 7)])
+    return line
+
+
+@pytest.mark.parametrize(
+    ("case", "kind", "count"),
+    [
+        ("no_line", "no_line", 0),
+        ("symbols_only", "no_line", 0),
+        ("paper_only", "no_line", 0),
+        ("beyond", "no_line", 0),
+        ("third_branch", "multiple", 2),
+        ("hidden_branch", "multiple", 2),
+        ("near", "near", 1),
+        ("adjacent", "near", 1),
+        ("foreign_group", "group", 1),
+        ("group_not_selectable", "other", 1),
+        ("same_group", "other", 1),
+        ("hidden_group", "other", 1),
+        ("different_setting", "profile_change", 1),
+        ("different_app", "profile_change", 1),
+        ("reversed", "profile_change", 1),
+        ("unchanged", "other", 1),
+        ("hidden", "other", 1),
+        ("different_layer", "other", 1),
+        ("style_only", "other", 1),
+        ("oblique", "other", 1),
+        ("tap", "other", 1),
+        ("elbow", "other", 1),
+        ("off_plane", "other", 1),
+        ("thick", "other", 1),
+        ("no_metadata", "other", 1),
+        ("one_missing", "other", 1),
+        ("wrong_code", "other", 1),
+        ("wrong_app", "other", 1),
+    ],
+)
+def test_far_end_only_classifies_other_model_lines(tmp_path, case, kind, count):
+    doc, _, peer = _sample()
+    model = doc.modelspace()
+    if case == "symbols_only":
+        doc.blocks.new("SYMBOL").add_line((0, 0), (2, 0))
+        model.add_blockref("SYMBOL", (0, -6))
+        model.add_text("42", dxfattribs={"height": 1, "insert": (0, -6)})
+        model.add_circle((0, -6), 0.3)
+    elif case == "paper_only":
+        doc.layout().add_line((0, -6), (0, -7))
+    elif case != "no_line":
+        line = model.add_line((0, -6), (0, -9))
+        if case == "different_setting":
+            _settings(line).set_xdata(SETTINGS[0], [(1070, 9)])
+        elif case in ("unchanged", "style_only"):
+            _settings(line)
+            if case == "style_only":
+                line.dxf.color = 1
+        elif case == "one_missing":
+            _settings(line).discard_xdata(SETTINGS[0])
+        elif case == "wrong_code":
+            _new_field(doc, line).set_xdata("EXTRA_SETTING", [(1000, "7")])
+        elif case == "wrong_app":
+            doc.appids.add("VIA_WD_WNPTR")
+            line.set_xdata("VIA_WD_WNPTR", [(1070, 7)])
+        elif case != "no_metadata":
+            _new_field(doc, line)
+        if case == "beyond":
+            line.dxf.start = (0, -6 - 2e-7)
+        elif case in ("third_branch", "hidden_branch"):
+            extra = model.add_line((0, -6), (2, -6))
+            extra.dxf.invisible = int(case == "hidden_branch")
+        elif case == "near":
+            line.dxf.start = (0, -6 - 1e-9)
+        elif case == "adjacent":
+            line.dxf.start = (0, nextafter(-6, -inf))
+        elif case in ("foreign_group", "group_not_selectable", "hidden_group"):
+            group = doc.groups.new()
+            group.set_data([line])
+            if case == "group_not_selectable":
+                group.dxf.selectable = 0
+            if case == "hidden_group":
+                line.dxf.invisible = 1
+        elif case == "same_group":
+            next(iter(doc.groups))[1].extend([line])
+        elif case == "reversed":
+            line.dxf.start, line.dxf.end = line.dxf.end, line.dxf.start
+        elif case == "hidden":
+            line.dxf.invisible = 1
+        elif case == "different_layer":
+            line.dxf.layer = "body"
+        elif case == "oblique":
+            line.dxf.end = (2, -8)
+        elif case == "tap":
+            line.dxf.start, line.dxf.end = (-1, -6), (2, -6)
+        elif case == "elbow":
+            line.dxf.end = (2, -6)
+        elif case == "off_plane":
+            line.dxf.end = (0, -9, 1)
+        elif case == "thick":
+            line.dxf.thickness = 1
+    report = _read(_write(tmp_path, doc))
+    (entry,) = report["grouped_terminal_ends"]
+    step = entry["continuation"]
+    assert step["line"] == peer.dxf.handle and not step["electrical_verified"]
+    assert step["far_end"] == dict(
+        scope="model_line_context",
+        side="end",
+        kind=kind,
+        line_count=count,
+        wire_number_verified=False,
+        electrical_verified=False,
+        write_authorized=False,
+    )
+    tasks = multi_stem_followup(report)
+    assert tasks["group_far_ends"] == {
+        key: int(key == kind)
+        for key in ("no_line", "multiple", "near", "group", "profile_change", "other")
+    }
+    assert tasks["tasks"][2:4] == ["check_group_leads", "check_group_far_ends"]
+    assert not tasks["write_authorized"] and report["unresolved"] == [
+        {"reason": "group_terminal_review", "count": 1}
+    ]
+
+
+@pytest.mark.parametrize("limited", [False, True])
+def test_far_end_budget_cannot_publish_a_partial_batch(tmp_path, monkeypatch, limited):
+    doc, _, _ = _sample()
+    _anchor(doc, -16, -18, "B2")
+    model = doc.modelspace()
+    _settings(model.add_line((0, -18), (0, -22)))
+    _new_field(doc, model.add_line((0, -22), (0, -26)))
+    if limited:
+        monkeypatch.setattr(terminal_group_steps, "_MAX_FAR_COMPARISONS", len(model.query("LINE")))
+    report = _read(_write(tmp_path, doc))
+    steps = [item["continuation"] for item in report["grouped_terminal_ends"]]
+    assert len(steps) == 2 and all(("far_end" in step) != limited for step in steps)
+    followup = multi_stem_followup(report)
+    assert followup["group_line_steps"] == 2
+    assert ("check_group_far_ends" in followup["tasks"]) != limited
+    if limited:
+        assert "group_far_ends" not in followup
+    else:
+        counts = followup["group_far_ends"]
+        assert sum(counts.values()) == 2 and counts["no_line"] == counts["profile_change"] == 1
+
+
+@pytest.mark.parametrize(
+    "fault", ["value", "unregistered", "duplicate_field", "duplicate_registration"]
+)
+def test_unverified_raw_metadata_must_not_be_classified_as_a_change(tmp_path, fault):
+    doc, _, _ = _sample()
+    other = _new_field(doc, doc.modelspace().add_line((0, -6), (0, -9)))
+    path = _write(tmp_path, doc)
+    loaded = ezdxf.readfile(path)
+    raw = path.read_text(encoding="utf8")
+    if fault in ("value", "duplicate_field"):
+        h = raw.index(f"  5\n{other.dxf.handle}\n")
+        x = raw.index("1001\nEXTRA_SETTING\n", h)
+        y = raw.index("  0\n", x)
+        record = raw[x:y]
+        assert len(record.splitlines()) == 4
+        corrupted = "1001\nEXTRA_SETTING\n1070\n9\n"
+        raw = raw[:x] + corrupted + (record if fault == "duplicate_field" else "") + raw[y:]
+    else:
+        key = doc.appids.get("EXTRA_SETTING").dxf.handle
+        start = raw.index(f"  0\nAPPID\n  5\n{key}\n")
+        end = raw.index("  0\n", start + 1)
+        record = raw[start:end]
+        if fault == "unregistered":
+            raw = raw[:start] + record.replace("EXTRA_SETTING", "OTHER_SETTING") + raw[end:]
+        else:
+            duplicate = record.replace(f"  5\n{key}\n", "  5\nFFFE\n")
+            raw = raw[:start] + duplicate + raw[start:]
+    path.write_text(raw, encoding="utf8")
+    report = _read(path, loaded)
+    summary = multi_stem_followup(report)
+    assert summary["group_line_steps"] == 1
+    assert summary["group_far_ends"]["other"] == 1
+    assert not summary["group_far_ends"]["profile_change"]

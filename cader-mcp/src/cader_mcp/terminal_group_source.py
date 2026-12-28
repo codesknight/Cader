@@ -77,13 +77,13 @@ def _tables(doc, model):
     return wanted
 
 
-def _registered_steps(doc, registrations, path):
-    if registrations != Counter(STEP_APPS):
+def _registered_steps(doc, registrations, path, names=STEP_APPS):
+    if any(registrations[k.casefold()] != 1 for k in names):
         return False
     table = doc.appids.head.dxf.handle
     wanted = {}
     try:
-        for name in STEP_APPS:
+        for name in names:
             app = doc.appids.get(name)
             _require(app.dxf.owner == table and app.dxf.name == name)
             _require(_key(app.dxf.handle) not in wanted)
@@ -138,8 +138,8 @@ def group_records(doc, source_path, expected, *, profiles=None):
             _require(key not in seen)
             seen.add(key)
         h = data.get(5)
-        if kind == "APPID" and data.get(2) in STEP_APPS:
-            step_apps[data[2]] += 1
+        if kind == "APPID" and 2 in data:
+            step_apps[data[2].casefold()] += 1
         if kind == "APPID" and data.get(2) in _APPS:
             name = _one(row, 2)
             _require(section == "TABLES" and name not in registrations)
@@ -181,4 +181,11 @@ def group_records(doc, source_path, expected, *, profiles=None):
     _require(found == expected_entities | objects and registrations == _APPS)
     if profiles and not _registered_steps(doc, step_apps, path):
         profiles.clear()
+    if profiles:
+        # A different integer field may explain why a trace stopped. Its
+        # registration must not establish or invalidate the preceding step.
+        other = {h: next(iter(v[2])) for h, v in profiles.items() if len(v[2]) == 1}
+        if other and not _registered_steps(doc, step_apps, path, set(other.values())):
+            for h in other:
+                profiles.pop(h)
     return fields, members

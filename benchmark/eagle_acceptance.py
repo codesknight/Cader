@@ -17,6 +17,7 @@ from collections import Counter
 from math import isfinite
 from pathlib import Path
 
+import eagle_blind as blind
 import eagle_branches as branches
 import eagle_fanout as fanout
 import eagle_p370 as supply
@@ -84,7 +85,8 @@ def _reference(root, folder, *, p367=False):
     direct = f"p372-{folder.name}" in mic.EXAMPLES
     fork = f"p375-{folder.name}" in branches.EXAMPLES
     xbee = f"p377-{folder.name}" in dual.EXAMPLES
-    paired = xbee or fork or direct or f"p371-{folder.name}" in fanout.EXAMPLES
+    watt = f"p378-{folder.name}" in blind.EXAMPLES
+    paired = watt or xbee or fork or direct or f"p371-{folder.name}" in fanout.EXAMPLES
     experimental = paired or f"p370-{folder.name}" in supply.P370_EXAMPLES
     if p367:
         key = f"p367-{folder.name}"
@@ -94,6 +96,8 @@ def _reference(root, folder, *, p367=False):
         )
     elif derived:
         key = f"p369-{folder.name}"
+    elif watt:
+        key = f"p378-{folder.name}"
     elif xbee:
         key = f"p377-{folder.name}"
     elif fork:
@@ -171,6 +175,7 @@ def _runs(folder, *, p367=False):
         or f"p372-{folder.name}" in mic.EXAMPLES
         or f"p375-{folder.name}" in branches.EXAMPLES
         or f"p377-{folder.name}" in dual.EXAMPLES
+        or f"p378-{folder.name}" in blind.EXAMPLES
     ) and folder.parents[1].name == "holdout":
         return folder.parents[3]
     return folder.parents[2]
@@ -323,9 +328,11 @@ def assess(root, case, *, p367=False):
         or f"p372-{case}" in mic.EXAMPLES
         or f"p375-{case}" in branches.EXAMPLES
         or f"p377-{case}" in dual.EXAMPLES
+        or f"p378-{case}" in blind.EXAMPLES
     )
     title = (
-        eagle_projection.mic_title(f"p377-{case}")
+        eagle_projection.mic_title(f"p378-{case}")
+        or eagle_projection.mic_title(f"p377-{case}")
         or eagle_projection.mic_title(f"p375-{case}")
         or eagle_projection.mic_title(f"p372-{case}")
     )

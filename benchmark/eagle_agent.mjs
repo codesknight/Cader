@@ -8,7 +8,7 @@ import { runRepairReview } from '@cader/profile';
 
 const args=process.argv.slice(2);
 const [campaign,id,run,sha]=args;
-if (args.length!==4 || !/^p\d{3,4}-\d{8}$/.test(campaign) || !/^(9|1[0-9])$/.test(id) ||
+if (args.length!==4 || !/^p\d{3,4}-\d{8}$/.test(campaign) || !/^(9|1[0-9]|20)$/.test(id) ||
     !/^engineering-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(run) || !/^[a-f0-9]{64}$/.test(sha)) {
   console.error('Usage: node benchmark/eagle_agent.mjs <campaign> <case> <fixed-run-id> <fixed-dwg-sha256>');
   process.exit(2);

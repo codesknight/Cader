@@ -325,6 +325,12 @@ export class InteractiveSession {
                   ' 处为直角转弯。仅核对这一段，后续分支和接线待查。');
               if (next.adjacent_group_steps)
                 lines.push('在两线段的衔接处，有 '+next.adjacent_group_steps+' 处相差一个浮点数间隔。请复核原始端点。');
+              if (next.group_far_ends) {
+                const far=next.group_far_ends;
+                lines.push('第二段远端仅检查模型空间的 LINE。未见其他线段 '+far.no_line+' 处，多线候选 '+far.multiple+
+                  ' 处，仅近邻 '+far.near+' 处，图组端点 '+far.group+' 处，扩展数据变化 '+far.profile_change+
+                  ' 处，其他情况 '+far.other+' 处。请对照原图核实，不能据此判定通断。');
+              }
               if (next.device_wire_links) {
                 lines.push('图内有 '+next.device_wire_links+' 条设备端子记录经线段指向线号标注。');
                 if (next.device_wire_contacts) lines.push('其中 '+next.device_wire_contacts+

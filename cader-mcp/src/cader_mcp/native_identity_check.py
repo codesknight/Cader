@@ -15,6 +15,7 @@ from . import (
     native_reference_bands,
     native_reference_names,
     native_reference_origin,
+    native_reference_presence,
     native_reference_properties,
     native_reference_selection,
 )
@@ -168,6 +169,7 @@ def verify(source, work, console, entity_break, first, survey):
             bands=True,
             origin=True,
             paper_names=True,
+            presence=True,
         ),
     ]
     _require(all(len(line) < 255 and line.isascii() for line in script))
@@ -264,3 +266,4 @@ def verify(source, work, console, entity_break, first, survey):
             if partition:
                 native_reference_origin.observe(check, partition)
             native_paper_names.seal(check, selected, truncation["survey_sha256"])
+            native_reference_presence.seal(check, selected)

@@ -626,3 +626,53 @@ test('a wire pointer and a grouped step cannot share a continuation handle',()=>
     assert.throws(()=>checkTerminalFollowup(joint,expected));
   }
 });
+
+function farEndSample() {
+  const {evidence,step,summary}=groupSteps();
+  const far={scope:'model_line_context',side:'end',kind:'no_line',line_count:0,
+    wire_number_verified:false,electrical_verified:false,write_authorized:false};
+  Object.assign(step,{far_end:far});
+  const counts={no_line:0,multiple:0,near:0,group:0,profile_change:0,other:0};
+  const tasks=[...summary.tasks.slice(0,3),'check_group_far_ends',...summary.tasks.slice(3)];
+  return {evidence,step,far,counts,next:{...summary,tasks,group_far_ends:{...counts,no_line:1}}};
+}
+
+test('grouped leads count every far end once and schedule a separate read-only review',()=>{
+  const {evidence,far,counts,next}=farEndSample();
+  for (const [kind,n] of Object.entries({no_line:0,multiple:2,near:1,group:1,profile_change:1,other:1})) {
+    Object.assign(far,{kind,line_count:n});
+    const expected={...next,group_far_ends:{...counts,[kind]:1}};
+    const checked=checkTerminalFollowup(evidence,expected);
+    assert.deepEqual(checked,expected);
+    assert.doesNotMatch(JSON.stringify(checked),/B7|line_count|model_line_context|wire_number/);
+    Object.assign(far,{line_count:n===0?1:n===2?1:2});
+    assert.throws(()=>checkTerminalFollowup(evidence,expected));
+  }
+});
+
+test('far-end census rejects invented evidence, task changes and partial coverage',()=>{
+  for (const change of [{scope:'group_line_step'},{side:'start'},{kind:'joined'},{line_count:'0'},
+    {line_count:0.5},{line_count:-1},{line:'B7'},{wire_number_verified:true},
+    {electrical_verified:true},{write_authorized:true},{side:undefined}]) {
+    const {evidence,far,next}=farEndSample();
+    Object.assign(far,change);
+    assert.throws(()=>checkTerminalFollowup(evidence,next));
+  }
+  const {evidence,step,next,counts,far}=farEndSample();
+  for(const change of [{tasks:groupSteps().summary.tasks},{tasks:next.tasks.toReversed()},
+    {group_far_ends:{no_line:1}},{group_far_ends:{...counts,near:1}},
+    {group_far_ends:{...next.group_far_ends,joined:1}},{group_far_ends:undefined}]) {
+    assert.throws(()=>checkTerminalFollowup(evidence,{...next,...change}));
+  }
+  const second={...step,line:'B8',side:'end',far_end:undefined};
+  Object.assign(evidence.grouped_terminal_ends[1]!,{continuation:second});
+  const both={...next,group_line_steps:2};
+  assert.throws(()=>checkTerminalFollowup(evidence,both));
+  const expected={...both,group_far_ends:{...counts,no_line:1,multiple:1}};
+  assert.throws(()=>checkTerminalFollowup(evidence,expected));
+  const row={...far,side:'start',kind:'multiple',line_count:3};
+  Object.assign(second,{far_end:row});
+  assert.deepEqual(checkTerminalFollowup(evidence,expected),expected);
+  row.line_count=100001;
+  assert.throws(()=>checkTerminalFollowup(evidence,expected));
+});

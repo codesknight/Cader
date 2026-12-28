@@ -206,7 +206,7 @@ def grouped_terminal_ends(doc, source_path, expected):
         profiles = {}
         fields, members = group_records(doc, source_path, expected, profiles=profiles)
         entries = _collect(doc, fields, members)
-        observe_group_steps(doc, entries, profiles)
+        observe_group_steps(doc, entries, profiles, members)
     except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, OverflowError):
         return [], True
     return entries, not entries

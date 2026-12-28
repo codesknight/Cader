@@ -12,6 +12,7 @@ from . import (
     native_reference_bands,
     native_reference_names,
     native_reference_origin,
+    native_reference_presence,
     native_reference_properties,
     native_reference_selection,
 )
@@ -50,6 +51,7 @@ def commands(
     bands=False,
     origin=False,
     paper_names=False,
+    presence=False,
 ):
     properties = (
         native_reference_properties.commands(probe, controls) if crosscheck and controls else []
@@ -87,6 +89,11 @@ def commands(
         ),
         *(native_reference_origin.commands(probe) if with_origin else []),
         *(native_paper_names.commands(probe) if paper_names and with_origin else []),
+        *(
+            native_reference_presence.commands(probe)
+            if presence and paper_names and with_origin
+            else []
+        ),
         # Close the identity evidence before running AUDIT. Never depend on
         # entity names after AUDIT or save its in-memory changes.
         f'(setq nia (open "{(probe / "identity-audit.txt").as_posix()}" "w"))',

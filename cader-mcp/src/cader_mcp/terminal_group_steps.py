@@ -5,11 +5,14 @@ from math import isfinite, nextafter
 
 from .native_block_index import _one
 from .terminal_device_contacts import _near
+from .terminal_device_source import POINTER_APP
 from .terminal_device_wires import _TOL
 from .terminal_geometry import visible
 
 STEP_APPS = frozenset({"回路间距", "元件距离", "等分段数"})
+FAR_KINDS = ("no_line", "multiple", "near", "group", "profile_change", "other")
 _MAX_COMPARISONS = 2_000_000
+_MAX_FAR_COMPARISONS = 1_000_000
 _LINE_CODES = {0, 5, 330, 100, 8, 6, 48, 62, 370, 60, 67} | {
     10,
     20,
@@ -39,19 +42,23 @@ def _adjacent_coordinate(point, end):
 
 
 def step_profile(row, obj):
-    """Require precisely three registered integer settings, on the physical LINE."""
-    if not obj.xdata or obj.xdata.data.keys() != STEP_APPS or len(row) < 6:
+    """Verify the three lead settings or one different integer field at a stop."""
+    if not obj.xdata:
         return
-    if any(code not in _LINE_CODES for code, _ in row[:-6]):
+    keys = obj.xdata.data.keys()
+    if keys != STEP_APPS and (len(keys) != 1 or keys & STEP_APPS or POINTER_APP in keys):
+        return
+    count = 2 * len(keys)
+    if len(row) < count or any(code not in _LINE_CODES for code, _ in row[:-count]):
         return
     if [v for c, v in row if c == 100] != ["AcDbEntity", "AcDbLine"]:
         return
     raw = {}
     try:
-        for i in (-6, -4, -2):
+        for i in range(-count, 0, 2):
             marker, key = row[i]
             code, value = row[i + 1]
-            if marker != 1001 or key not in STEP_APPS or key in raw or code != 1070:
+            if marker != 1001 or key not in keys or key in raw or code != 1070:
                 return
             digits = str(value).strip()
             if not digits.isascii() or not digits.isdecimal() or len(digits) > 5:
@@ -97,7 +104,7 @@ def _touches(a, b, c, d, axis):
 
 def _step(item, lines, points, profiles, starts):
     h = item["line"]
-    if h not in profiles:
+    if h not in profiles or profiles[h][2].keys() != STEP_APPS:
         return
     a, b = lines[h]
     if item["side"] == "end":
@@ -165,7 +172,62 @@ def _step(item, lines, points, profiles, starts):
     )
 
 
-def observe_group_steps(doc, entries, profiles):
+def _single_stop(doc, item, line, a, b, peer, lines, profiles, members):
+    """Describe a competing model LINE, never extend the path past the first step."""
+    obj = doc.entitydb[peer]
+    c, d = lines[peer]
+    if not visible(doc, obj) or c.z or d.z or obj.dxf.thickness or c.distance(d) <= _TOL:
+        return "other"
+    if tuple(d) == tuple(b):
+        c, d = d, c
+    elif tuple(c) != tuple(b):
+        return "near" if min(b.distance(c), b.distance(d)) <= _TOL else "other"
+    if peer in members:
+        group = members[peer]
+        if group != item["group"] and doc.entitydb[group].dxf.selectable:
+            return "group"
+        return "other"
+    axis = _axis(a, b)
+    if (
+        peer in profiles
+        and profiles[peer][0] == profiles[line][0]
+        and profiles[peer][2] != profiles[line][2]
+        and _axis(c, d) == axis
+        and (b[axis] - a[axis]) * (d[axis] - c[axis]) > 0
+    ):
+        return "profile_change"
+    return "other"
+
+
+def _far_ends(doc, entries, lines, profiles, members):
+    """All steps or none. Absence of another model LINE is not an open circuit."""
+    steps = [(item, item["continuation"]) for item in entries if "continuation" in item]
+    if len(steps) * len(lines) > _MAX_FAR_COMPARISONS:
+        return
+    for item, step in steps:
+        line = step["line"]
+        a, b = lines[line]
+        if step["side"] == "end":
+            a, b = b, a
+        # Include hidden and off-layer competitors. A solitary hidden or
+        # non-planar hit cannot support a more specific classification.
+        peers = [k for k, (c, d) in lines.items() if k != line and _near(b, c, d)]
+        if len(peers) == 1:
+            kind = _single_stop(doc, item, line, a, b, peers[0], lines, profiles, members)
+        else:
+            kind = "multiple" if peers else "no_line"
+        step["far_end"] = dict(
+            scope="model_line_context",
+            side="start" if step["side"] == "end" else "end",
+            kind=kind,
+            line_count=len(peers),
+            wire_number_verified=False,
+            electrical_verified=False,
+            write_authorized=False,
+        )
+
+
+def observe_group_steps(doc, entries, profiles, members):
     """Retain the original GROUP evidence independently of this optional step."""
     if not entries or not profiles:
         return
@@ -182,3 +244,4 @@ def observe_group_steps(doc, entries, profiles):
     for item, step in found:
         if usage[step["line"]] == 1:
             item["continuation"] = step
+    _far_ends(doc, entries, lines, profiles, members)
