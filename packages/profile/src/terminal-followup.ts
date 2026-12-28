@@ -1,8 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 
-// DXF handles may use either hex case. Normalize only within this private comparison.
-const id=z.string().regex(/^[0-9A-F]{1,16}$/i).refine(v=>!/^0+$/.test(v)).toUpperCase();
+// Compare handle identities, including legacy zero-padded hex spellings.
+const hexId=z.string().regex(/^[0-9A-F]{1,16}$/i).refine(v=>!/^0+$/.test(v)).toUpperCase();
+const id=hexId.transform(v=>v.replace(/^0+/,''));
 const flags={electrical_verified:z.literal(false),device_identity_verified:z.literal(false),write_authorized:z.literal(false)};
 const chain=z.array(id).min(1).max(16);
 const clue=z.strictObject({
@@ -44,7 +45,7 @@ const taper=z.strictObject({
   ...flags,scope:z.literal('coincident_taper_geometry'),polyline:id,tip_side:side,other_side:side,
   peer_count:z.int().min(2),length_ratio:ratio,width_ratio:ratio,
 });
-const pointerId=id.refine(v=>v[0]!=='0');
+const pointerId=hexId.refine(v=>v[0]!=='0');
 const deviceWire=z.strictObject({
   ...flags,scope:z.literal('attribute_wire_pointer'),insert:pointerId,tag_attribute:pointerId,
   locator:pointerId,locator_tag:z.enum(['X4TERM01','X1TERM02']),terminal_attribute:pointerId,
@@ -53,7 +54,8 @@ const deviceWire=z.strictObject({
 const evidence=z.object({
   device_wire_links:z.array(deviceWire).min(1).max(100000).optional(),
   rows:z.array(z.object({kind:z.string().optional(),contacts:z.array(z.object({circles:z.array(id),stems:z.array(z.array(id))}))})),
-  unresolved:z.array(z.object({reason:z.string(),marker:id.optional(),count:z.unknown().optional()})),
+  unresolved:z.array(z.looseObject({reason:z.string(),marker:id.optional(),count:z.unknown().optional()})
+    .refine(q=>q.reason!=='device_evidence_unverified' || Object.keys(q).length===1)),
   multi_stem_paths:z.array(observation),
   stem_contacts:z.array(z.object({marker:id,line:id,other:id.optional(),relation:z.string(),
     same_layer:z.boolean().optional(),tapered_overlay:taper.optional(),write_authorized:z.literal(false)})).default([]),
@@ -140,6 +142,7 @@ function checkedTapers(d:z.infer<typeof evidence>,rows:Map<string,{row:number}>,
 }
 
 export const followupTasks={
+  check_device_source:'核对原始 DXF 中的块定义、属性归属和引线端点，再重新导出验证',
   inspect_lead_contacts:'核对引线路径的交叉、分支或中断位置',
   compare_symbol_legend:'对照同版符号图例核实成对侧线',
   check_device_register:'对照设备清册和端子详图核实位号',
@@ -191,13 +194,14 @@ function checkPair(item:z.infer<typeof observation>, used:Set<string>, circles:S
 // The DXF reader checks raw anchors and the XDATA pointer. Here every handle
 // must retain one role and owner, even when two ports share a wire number.
 function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>) {
-  const links=d.device_wire_links;
+  const links=d.device_wire_links??[];
   const questions=d.unresolved.filter(q=>q.reason==='device_wire_review');
-  if (!links) {
+  if (links.length) {
+    check(questions.length===1 && questions[0]!.count===links.length && !questions[0]!.marker);
+  } else {
     check(!questions.length);
-    return {};
+    if (!d.multi_stem_paths.some(obs=>obs.paths.some(p=>p.device_clues.length))) return {};
   }
-  check(questions.length===1 && questions[0]!.count===links.length && !questions[0]!.marker);
   const taken=new Set<string>();
   const roles=new Map<string,string>();
   const own=(handle:string,role:string,shared=false)=>{
@@ -209,18 +213,24 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>) {
     for (const p of obs.paths) for (const line of p.lines) lines.add(line);
     for (const p of obs.lateral_pair?.paths??[]) for (const line of p.lines) lines.add(line);
     if (obs.lateral_pair?.diameter_line) lines.add(obs.lateral_pair.diameter_line);
+    for (const hit of obs.lateral_pair?.line_context.events??[]) {
+      lines.add(hit.line);
+      if ('other' in hit) lines.add(hit.other);
+    }
   }
   for (const hit of d.stem_contacts) {
     lines.add(hit.line);
     if (hit.other) lines.add(hit.other);
     if (hit.tapered_overlay) own(hit.tapered_overlay.polyline,'overlay');
   }
+  const deviceTags=new Map<string,string>();
   const targets=new Map<string,number>();
   let repeated=0;
   for (const link of links) {
     const key=link.insert+':'+link.locator_tag;
     check(!taken.has(key));
     taken.add(key);
+    deviceTags.set(link.insert,link.tag_attribute);
     own(link.insert,'device:'+link.tag_attribute,true);
     own(link.tag_attribute,'tag:'+link.insert,true);
     own(link.locator,'locator');
@@ -231,7 +241,32 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>) {
     targets.set(link.wire_insert,(targets.get(link.wire_insert)??0)+1);
     if (link.wire_occurrences>1) repeated++;
   }
-  for (const line of lines) check(!roles.has(line) || roles.get(line)==='line');
+  // A model INSERT may also be the root of a nested placement. A block's
+  // LINE can be reused across different placements, never as a model LINE.
+  const labels=new Map<string,{attribute:string,tag:string,value:string,count:number}>();
+  for (const obs of d.multi_stem_paths) for (const p of obs.paths) for (const c of p.device_clues) {
+    check(new Set(c.path).size===c.path.length);
+    for (const [index,handle] of c.path.entries()) {
+      if (index===0 && (deviceTags.has(handle) || targets.has(handle))) continue;
+      own(handle,index===0?'model_insert':'nested_insert',true);
+    }
+    const owner=c.path.at(-1)!;
+    const tag=deviceTags.get(owner);
+    if (tag) {
+      check(c.path.length===1 && c.attribute===tag && c.tag==='TAG1');
+    } else {
+      check(!targets.has(owner));
+      own(c.attribute,'clue_attribute:'+owner,true);
+    }
+    const prior=labels.get(owner);
+    if (prior) {
+      check(prior.attribute===c.attribute && prior.tag===c.tag && prior.value===c.value &&
+        prior.count===c.occurrences);
+    } else labels.set(owner,{attribute:c.attribute,tag:c.tag,value:c.value,count:c.occurrences});
+    if (c.kind==='block_line_end') own(c.entity,'block_line',true);
+  }
+  for (const line of lines) check(!circles.has(line) && (!roles.has(line) || roles.get(line)==='line'));
+  if (!links.length) return {};
   const shared=[...targets.values()].filter(n=>n>1);
   return {device_wire_links:links.length,repeated_wire_labels:repeated,
     shared_wire_targets:shared.length,shared_wire_links:shared.reduce((total,n)=>total+n,0)};
@@ -259,8 +294,13 @@ function derive(value:unknown) {
   match(markers,[...observed.keys()]);
   match(markers,d.unresolved.filter(q=>q.reason==='multiple_stems').map(q=>id.parse(q.marker)));
   const tapered=checkedTapers(d,observed,circles);
+  const failures=d.unresolved.filter(q=>q.reason==='device_evidence_unverified');
+  if (failures.length) {
+    check(failures.length===1 && !failures[0]!.marker && !d.device_wire_links &&
+      !d.multi_stem_paths.some(obs=>obs.paths.some(p=>p.device_clues.length)));
+  }
   const wires=checkedDeviceWires(d,circles);
-  if (!markers.length && !wires.device_wire_links) return undefined;
+  if (!markers.length && !wires.device_wire_links && !failures.length) return undefined;
   const contacts=new Map<string,string[]>();
   for (const hit of d.stem_contacts) {
     check(circles.has(hit.marker) && !circles.has(hit.line));
@@ -305,6 +345,7 @@ function derive(value:unknown) {
   }
   for (const {size,count} of groups.values()) check(count%size===0);
   const tasks:Task[]=[];
+  if (failures.length) tasks.push('check_device_source');
   if (stopped || conflicts) tasks.push('inspect_lead_contacts');
   if (pairs) tasks.push('compare_symbol_legend');
   if (hints || incomplete || wires.device_wire_links) tasks.push('check_device_register');
@@ -313,7 +354,8 @@ function derive(value:unknown) {
   tasks.push('verify_endpoints_and_cores','repeat_diagnosis');
   return {status:'needs_evidence' as const,markers:markers.length,paths,stopped_paths:stopped,
     paths_with_device_clues:hints,incomplete_device_scans:incomplete,lateral_pairs:pairs,
-    lateral_lines:lateralLines.size,pairs_for_review:conflicts,...(tapered && {tapered_overlays:tapered}),...wires,tasks,review_only:true as const,
+    lateral_lines:lateralLines.size,pairs_for_review:conflicts,...(tapered && {tapered_overlays:tapered}),
+    ...(failures.length && {device_evidence_unverified:true as const}),...wires,tasks,review_only:true as const,
     electrical_verified:false as const,device_identity_verified:false as const,write_authorized:false as const};
 }
 export type TerminalFollowup=NonNullable<ReturnType<typeof derive>>;

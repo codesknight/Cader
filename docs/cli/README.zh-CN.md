@@ -1,5 +1,11 @@
 # Cader CLI 使用手册
 
+## P3.74 (2026-12-29) · 核对原始 DXF 的设备证据
+
+运行 `/drawing --terminal-review "sheet.dxf"` 或 `/drawing --terminal-plan "sheet.dxf"` 时，系统会回查原始记录。读图程序可能在打开文件时把错挂的属性自动挂回设备。若块定义、属性归属或引线几何未通过核验，本次报告会撤下相关设备线索。看到 `terminal_followup.device_evidence_unverified` 为真时，先按 `check_device_source` 对照源图的块定义、属性归属和引线端点，重新导出后再诊断。即使没有多引线标记，计划仍为 `needs_evidence`，不能执行修改。
+
+部分 DWG 读取失败后，本机可能保留 `dwg-read/identity-check/names.json`，记录块名正反筛选的统计结果。零命中仅适用于模型空间默认层已有对照且经过测试的名称，不能据此认定块丢失、整库读取成功或可以重试。
+
 ## P3.73 (2026-12-29) · 核对共用标注与同名线号
 
 运行 `/drawing --terminal-plan "sheet.dxf"` 后，若发现设备端子至线号的显式引用，`terminal_followup` 会分别统计以下情况。

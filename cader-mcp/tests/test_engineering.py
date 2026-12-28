@@ -170,9 +170,7 @@ def test_index_and_native_edit(tmp_path):
         run(tmp_path, f)
 
 
-@pytest.mark.parametrize("planning", [False, True])
-@pytest.mark.parametrize("crossing", [False, True])
-def test_multiple_leads_are_local_evidence_tasks_only(tmp_path, planning, crossing):
+def _multiple_leads(crossing):
     doc = ezdxf.new()
     model = doc.modelspace()
     for n in range(4):
@@ -187,7 +185,17 @@ def test_multiple_leads_are_local_evidence_tasks_only(tmp_path, planning, crossi
             model.add_line((x - 8, 0), (x + 8, 0))
     device = doc.blocks.new("EQUIPMENT")
     device.add_line((0, 0), (1, 1))
-    model.add_blockref("EQUIPMENT", (0, 20)).add_attrib("REF", "QF10", (0, 21))
+    ref = model.add_blockref("EQUIPMENT", (0, 20))
+    attr = ref.add_attrib("REF", "QF10", (0, 21))
+    # An attached ATTRIB must name its INSERT, even if the reader reparents it.
+    attr.dxf.owner = ref.dxf.handle
+    return doc, ref, attr
+
+
+@pytest.mark.parametrize("planning", [False, True])
+@pytest.mark.parametrize("crossing", [False, True])
+def test_multiple_leads_are_local_evidence_tasks_only(tmp_path, planning, crossing):
+    doc, _, _ = _multiple_leads(crossing)
     source = tmp_path / "diagram.dxf"
     doc.saveas(source)
     receipt = run(tmp_path, source, terminal_plan=planning, terminal_review=not planning)
@@ -223,6 +231,26 @@ def test_multiple_leads_are_local_evidence_tasks_only(tmp_path, planning, crossi
         assert plan["blockers"]["multi_stem_paths"] == 4
     else:
         assert "terminal_plan" not in route
+
+
+def test_misowned_attribute_stays_unverified_after_loader_reparenting(tmp_path):
+    doc, ref, attr = _multiple_leads(False)
+    attr.dxf.owner = doc.modelspace().block_record_handle
+    source = tmp_path / "diagram.dxf"
+    doc.saveas(source)
+    raw = source.read_text(encoding="ascii")
+    assert raw.count(f"  5\n{attr.dxf.handle}\n330\n{attr.dxf.owner}\n") == 1
+    loaded = ezdxf.readfile(source)
+    assert loaded.entitydb[attr.dxf.handle].dxf.owner == ref.dxf.handle != attr.dxf.owner
+    receipt = run(tmp_path, source, terminal_plan=True)
+    followup = receipt["sheets"][0]["route"]["terminal_followup"]
+    assert followup["device_evidence_unverified"] and followup["tasks"][0] == "check_device_source"
+    assert not followup["paths_with_device_clues"] and followup["incomplete_device_scans"] == 1
+    folder = tmp_path / "run" / "sheet-1"
+    plan = json.loads((folder / "terminal-plan.json").read_bytes())
+    assert plan["status"] == "needs_evidence"
+    assert plan["blockers"]["device_evidence_unverified"] == 1
+    assert not plan["write_authorized"] and not (folder / "terminal-edits.json").exists()
 
 
 @pytest.mark.parametrize(

@@ -2388,3 +2388,14 @@ R 为本机 `.cader/runs/p365-20261228/`。Node 24.9.0、pnpm 11.28.5、uv 锁�
 - R/holdout 下 tree_verified.py 以已冻结的受损原理图和配套板图做揭盲后实验，6 份中 3 份恢复、3 份拒绝。恢复组保留原有 4 / 4 / 3 处交叉，按独立原件和逆修改核对。见 tree-verified.json。没有新增实机运行，未调用付费模型，未验证完整 DSH app profile。
 - `pnpm typecheck`、`pnpm test` 2,461 项、`pnpm smoke` 通过。`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 519 文件、`uv run --project cader-mcp pytest -q -rs cader-mcp/tests` 4,534 项通过，2 项 Windows 链接权限跳过，`uv run --project cader-mcp cader-mcp smoke` 通过。见 qa/full-*、final-*。
 - `node docs/development/atlas/build.mjs --verify` 通过，77 阶段、511 项指标、904 个证据路径，缺失和警告均为零。中英文手册各 78 个相对链接有效。
+
+## P3.74 原生筛选与设备证据
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · [实施](2026-12-29.md#p374-块名筛选和设备归属) · [排障](bugs.md#p374-属性错挂与异常块筛选)。在根目录运行，R 为本机 `.cader/runs/p374-20261229`，H 为 P3.72 的 holdout 目录。
+
+1. **真实 CAD 读取**　对同族两版各一份新副本执行 `pnpm live-smoke --engineering <新副本> --authorize-write --terminal-review`。两次各退出 1，均为 ENGINEERING_UNVERIFIED、retry=false，未生成成功清单。源与各副本的摘要不变。原生审计只查各报 19 项错误，修复和删除均为零。两版与此前观测的引用选择、身份和目标记录一致。没有执行图纸编辑或重放。
+2. **原生离线对账**　`python -I -B R/native/offline_recheck.py`、`python -B benchmark/native_reverse_refs.py --names <运行一> <运行二>`。两版反向表分别含 852 和 797 条引用，模型共有 583 个可对照实例。9 类名称每版至少 4 个阳性和 52 个阴性样本，默认层共核对 226 和 217 条正常记录。两版 5 个异常引用各自均无匹配。去掉 --names 后新旧两轮结果都与 P3.72 逐字节相同。旧回执缺少筛选附件，加 --names 退出 1。
+3. **主 Agent 的离线交互**　`node R/session.mjs healthy1`、`node R/old.mjs earlier1` 验证既有 6 份 DXF。前两份同源导出的 16 条链与历史一致。另用 `python -I -B R/semantics/damaged.py` 生成仅一处 ATTDEF 归属差异的两图，`node R/damaged.mjs bad1` 验证健康图有两条共用标注记录，坏图先要求核对源，均不提供执行或撤销。模型调用数为零。`node R/semantics/mixed.mjs` 保留 3 个有效组合，拦下 11 个冲突。`python -I -B R/semantics/opposite.py` 交叉检查 16 条记录的远端。
+4. **揭盲后分叉**　`python -B benchmark/eagle_branches.py H/public R/holdout/confirm` 复现四份首测和六例后验。直接加 -I 会隔离同目录模块，改用正常脚本入口后通过。Mic 三版分别恢复 12、12、9 对，整图 77、77、161 对，保留异网交叉 4、4、3 处。FTDI 三版拒绝。仅内存 XML 往返。未改默认求解器。
+5. **回归**　`pnpm typecheck`、`pnpm test`（2,465 通过）、`pnpm smoke` 通过。DSH 组件与确定性模型，未评估完整 app profile。另跑两个端子测试文件 22 项及 CLI 帮助。Python 端 `uv run --project cader-mcp` 分别执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（523 文件）、`cader-mcp smoke` 和 `pytest -q -rs cader-mcp/tests`。首次 4 失败，修复正例后 4,665 通过，Windows 的符号链接和目录链接 2 项跳过。补测工程和反向表 90 项通过。新增反例的一处行宽及基准的字典格式已修正，按仓库根规则重跑两个 benchmark 文件 Ruff 检查、格式均通过。无 corpus 的四文件定向回归 121 通过、3 跳过。
+6. **档案**　`python R/links.py` 核查双语手册和开发记录相对链接，`node docs/development/atlas/build.mjs --verify` 核对 78 个阶段。

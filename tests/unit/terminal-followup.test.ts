@@ -103,6 +103,70 @@ test('a repeated label need not identify a shared pointer, and unique labels req
   assert.deepEqual(checkTerminalFollowup(evidence,unique),unique);
 });
 
+test('mixed clues preserve model and block roles while allowing the same terminal LINE',()=>{
+  const {evidence,summary}=wireSample();
+  const multi=sample();
+  const joined={...multi.evidence,unresolved:[...multi.evidence.unresolved,...evidence.unresolved],
+    device_wire_links:evidence.device_wire_links.map((v,n)=>({...v,insert:'F1',tag_attribute:'F2',
+      wire_insert:'F3',wire_attribute:'F4',line:n===0?'A1':'D8',
+      locator:'E'+v.locator,terminal_attribute:'E'+v.terminal_attribute}))};
+  const expected={...multi.summary,device_wire_links:2,repeated_wire_labels:2,shared_wire_targets:1,
+    shared_wire_links:2,tasks:[...multi.summary.tasks.slice(0,2),...summary.tasks]};
+  const first=joined.multi_stem_paths[0]!.paths[0]!.device_clues[0]!;
+  Object.assign(first,{path:['f1'],attribute:'F2',tag:'TAG1',entity:'D1',kind:'block_line_end'});
+  assert.deepEqual(checkTerminalFollowup(joined,expected),expected);
+  for (const change of [{path:['a1']},{entity:'F4'},{entity:'00A1'},{entity:'0D8'},
+    {entity:'F1'},{attribute:'Ea3'},{attribute:'F4'},{path:['F3']},{tag:'WIRENO'},
+    {attribute:'F6'},{path:['D4','0F1']},{path:['D5','D5']},{entity:'A'},{entity:'0b4'}]) {
+    const d=structuredClone(joined);
+    Object.assign(d.multi_stem_paths[0]!.paths[0]!.device_clues[0]!,change);
+    assert.throws(()=>checkTerminalFollowup(d,expected));
+  }
+  const events:object[]=joined.multi_stem_paths[0]!.lateral_pair.line_context.events;
+  events.push({part:'circle',line:'0f1',relation:'crosses_disk',same_layer:true});
+  assert.throws(()=>checkTerminalFollowup(joined,expected));
+  events.pop();
+  Object.assign(first,{kind:'base',entity:'f1'});
+  assert.deepEqual(checkTerminalFollowup(joined,expected),expected);
+});
+
+test('a nested block clue can recur under different root placements without changing owners',()=>{
+  const {evidence,summary}=sample();
+  for (const [i,obs] of evidence.multi_stem_paths.entries()) {
+    Object.assign(obs.paths[0]!.device_clues[0]!,{
+      path:['E'+i,'E7'],attribute:'D1',entity:'D2',kind:'block_line_end',occurrences:3,
+    });
+  }
+  assert.deepEqual(checkTerminalFollowup(evidence,summary),summary);
+  const c=evidence.multi_stem_paths[1]!.paths[0]!.device_clues[0]!;
+  for (const change of [{path:['E1','E9']},{path:['E7']},{entity:'0b1'},{tag:'REF'},
+    {value:'OTHER'},{occurrences:2},{attribute:'D4'}]) {
+    const saved=structuredClone(c);
+    Object.assign(c,change);
+    assert.throws(()=>checkTerminalFollowup(evidence,summary));
+    Object.assign(c,saved);
+  }
+});
+
+test('a failed physical evidence check cannot coexist with retained device clues or wires',()=>{
+  const failure={reason:'device_evidence_unverified'};
+  for (const {evidence,summary} of [sample(),wireSample()]) {
+    assert.throws(()=>checkTerminalFollowup({...evidence,
+      unresolved:[...evidence.unresolved,failure]},summary));
+  }
+  const empty={rows:[],multi_stem_paths:[],unresolved:[failure]};
+  const followup={status:'needs_evidence',device_evidence_unverified:true,markers:0,paths:0,
+    stopped_paths:0,paths_with_device_clues:0,incomplete_device_scans:0,lateral_pairs:0,lateral_lines:0,
+    pairs_for_review:0,tasks:['check_device_source','verify_endpoints_and_cores','repeat_diagnosis'],
+    review_only:true,electrical_verified:false,device_identity_verified:false,write_authorized:false};
+  assert.deepEqual(checkTerminalFollowup(empty,followup),followup);
+  assert.throws(()=>checkTerminalFollowup(empty,undefined));
+  assert.throws(()=>checkTerminalFollowup(empty,{...followup,device_evidence_unverified:false}));
+  assert.throws(()=>checkTerminalFollowup({...empty,unresolved:[failure,failure]},undefined));
+  for (const extra of [{marker:'4'},{count:1},{name:'unexpected'}])
+    assert.throws(()=>checkTerminalFollowup({...empty,unresolved:[{...failure,...extra}]},followup));
+});
+
 function tapered() {
   const {evidence,summary}=sample();
   Object.assign(evidence.rows[0]!,{kind:'single'});

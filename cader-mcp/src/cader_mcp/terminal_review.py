@@ -11,7 +11,7 @@ from .terminal_banks import inspect_banks
 from .terminal_blind import MAX_CANDIDATES, diagnose_banks
 from .terminal_contacts import coincident_markers
 from .terminal_details import inspect_details
-from .terminal_device_wires import device_wire_links
+from .terminal_device_wires import check_device_evidence
 from .terminal_geometry import editable_line, norm, primitives
 from .terminal_grid_axes import separate_grid_axes
 from .terminal_stems import multi_stem_paths
@@ -65,9 +65,13 @@ def _observe(doc, source_path=None, dxf_sha256=None):
     routes = bank_routes(doc, circles, banks)
     details = inspect_details(doc)
     questions = list(_questions(doc, banks, diagnosis, routes, details))
-    links = device_wire_links(doc, lines, source_path=source_path, dxf_sha256=dxf_sha256)
-    if links:
+    links, verified_source = check_device_evidence(doc, lines, stems, source_path, dxf_sha256)
+    if links or not verified_source:
         questions = [q for q in questions if q["reason"] != "no_supported_terminal_evidence"]
+    if not verified_source:
+        # Keep a blocker even when independent geometric candidates exist.
+        questions.append(dict(reason="device_evidence_unverified"))
+    elif links:
         questions.append(dict(reason="device_wire_review", count=len(links)))
     questions.extend(
         dict(reason="coincident_marker", marker=pair["marker"], other=pair["other"])
@@ -109,11 +113,14 @@ def multi_stem_followup(report):
     """Local review tasks for withheld paths. Count paths, never infer a device count."""
     observations = report["multi_stem_paths"]
     links = report.get("device_wire_links", [])
+    unverified = any(
+        q["reason"] == "device_evidence_unverified" for q in report.get("unresolved", ())
+    )
     # Shared INSERT references and repeated text have different denominators.
     targets = Counter(item["wire_insert"].upper() for item in links)
     shared = [count for count in targets.values() if count > 1]
     repeated = sum(item["wire_occurrences"] > 1 for item in links)
-    if not observations and not links:
+    if not observations and not links and not unverified:
         return None
     paths = [path for item in observations for path in item["paths"]]
     pairs = [item["lateral_pair"] for item in observations if "lateral_pair" in item]
@@ -122,7 +129,7 @@ def multi_stem_followup(report):
     incomplete = sum(bool(path.get("device_scan_incomplete")) for path in paths)
     conflicts = sum(pair["line_context"]["status"] == "review" for pair in pairs)
     overlays = sum("tapered_overlay" in hit for hit in report.get("stem_contacts", ()))
-    tasks = []
+    tasks = ["check_device_source"] if unverified else []
     if stopped or conflicts:
         tasks.append("inspect_lead_contacts")
     if pairs:
@@ -144,6 +151,7 @@ def multi_stem_followup(report):
         lateral_pairs=len(pairs),
         lateral_lines=sum(len(path["lines"]) for pair in pairs for path in pair["paths"]),
         pairs_for_review=conflicts,
+        **({"device_evidence_unverified": True} if unverified else {}),
         **({"tapered_overlays": overlays} if overlays else {}),
         **(
             dict(

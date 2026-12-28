@@ -272,6 +272,14 @@ export async function checkTerminalPlan(folder:string, value:unknown, source:str
         !isDeepStrictEqual(detail.tasks,followup.tasks)) throw Error();
   }
   if (detail.blockers.device_wire_review!==(followup?.device_wire_links ? 1 : undefined)) throw Error();
+  const failures=(evidence.unresolved??[]).filter((q:{reason:string})=>
+    q.reason==='device_evidence_unverified');
+  const unverified=failures.length;
+  if (unverified>1 || detail.blockers.device_evidence_unverified!==(unverified || undefined) ||
+      !!unverified!==!!followup?.device_evidence_unverified ||
+      (unverified && (Object.keys(failures[0]).length!==1 || detail.tasks[0]!=='check_device_source' ||
+        info.status!=='needs_evidence' || evidence.device_wire_links ||
+        followup?.paths_with_device_clues))) throw Error();
   if (info.status === 'needs_evidence') {
     if (!blocked || info.edits_file || info.edits_sha256 || info.identity_sha256 || detail.simulation) throw Error();
     try { await lstat(join(folder,'terminal-edits.json')); }

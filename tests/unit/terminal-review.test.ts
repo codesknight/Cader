@@ -55,6 +55,39 @@ test('terminal review binds the private evidence, counters and read-only verdict
   } finally { await rm(dir,{recursive:true,force:true}); }
 });
 
+test('device source failures remain one explicit blocker even with no multi-lead markers',async()=>{
+  const parent=resolve('.cader/tests');
+  await mkdir(parent,{recursive:true});
+  const dir=await mkdtemp(join(parent,'device-blocker-'));
+  try {
+    const file='terminal-plan.json';
+    const source='a'.repeat(64),dxf='b'.repeat(64);
+    const review={sha256:'c'.repeat(64),status:'no_proposal',unresolved:1,candidates:0};
+    const summary={source_sha256:source,write_authorized:false,engineering_verified:false,
+      status:'needs_evidence'};
+    const followup={status:'needs_evidence',device_evidence_unverified:true,markers:0,paths:0,
+      stopped_paths:0,paths_with_device_clues:0,incomplete_device_scans:0,lateral_pairs:0,lateral_lines:0,
+      pairs_for_review:0,tasks:['check_device_source','verify_endpoints_and_cores','repeat_diagnosis'],
+      review_only:true,electrical_verified:false,device_identity_verified:false,write_authorized:false};
+    async function verify(count:number,reported:number,omit=false,extra={}) {
+      const unresolved=Array.from({length:count},()=>({reason:'device_evidence_unverified',...extra}));
+      const raw=JSON.stringify({...summary,schema:'cader.terminal-plan.v1',dxf_sha256:dxf,
+        review_sha256:review.sha256,signoff_verified:false,blockers:{no_proposal:1,
+          ...(reported && {device_evidence_unverified:reported})},tasks:followup.tasks});
+      await writeFile(join(dir,file),raw);
+      return checkTerminalPlan(dir,{...summary,file,sha256:createHash('sha256').update(raw).digest('hex')},
+        source,dxf,review,{multi_stem_paths:[],unresolved},omit?undefined:followup);
+    }
+    await verify(1,1);
+    await assert.rejects(verify(1,1,true));
+    await assert.rejects(verify(1,1,false,{count:1}));
+    for (const [actual,reported] of [[1,0],[0,1],[1,2],[2,2]] as const)
+      await assert.rejects(verify(actual,reported));
+    followup.tasks.reverse();
+    await assert.rejects(verify(1,1));
+  } finally { await rm(dir,{recursive:true,force:true}); }
+});
+
 test('terminal planning rejects unbound, unauthorized and stale handoffs before dispatch',async()=>{
   const parent=resolve('.cader/tests');
   await mkdir(parent,{recursive:true});

@@ -4,17 +4,14 @@ Only the two horizontal locator patterns observed on the retained drawings are
 supported. A hidden X…TERM value is never a substitute for a visible TERM label.
 """
 
-import hashlib
 import re
 from collections import Counter, defaultdict
 from math import dist, isfinite
-from pathlib import Path
 
+from .terminal_device_source import DEVICE_FIELDS, POINTER_APP, verify_device_source
 from .terminal_geometry import norm, visible
 
-_POINTER = "VIA_WD_WNPTR"
 _PORTS = {"X4TERM01": ("TERM01", -1), "X1TERM02": ("TERM02", 1)}
-_DEVICE = {"TAG1", "TERM01", "TERM02", *_PORTS}
 _DESIGNATOR = re.compile(r"[+-]?[A-Za-z]{1,6}[0-9]{1,6}(?:[-.][0-9]+)?")
 _NUMBER = re.compile(r"[0-9]{1,12}")
 _HANDLE = re.compile(r"[1-9a-fA-F][0-9a-fA-F]{0,15}")
@@ -124,10 +121,10 @@ def _wire(doc, handle):
         not line
         or not _owned(doc, line, doc.modelspace().block_record_handle)
         or line.dxf.thickness
-        or not line.has_xdata(_POINTER)
+        or not line.has_xdata(POINTER_APP)
     ):
         return
-    data = line.get_xdata(_POINTER)
+    data = line.get_xdata(POINTER_APP)
     if (
         len(data) == 3
         and data[0] == (1002, "{")
@@ -138,88 +135,10 @@ def _wire(doc, handle):
         return data[1].value
 
 
-def _physical(doc, links, path, expected):
-    """Prove linked ownership before accepting any normalized reader objects."""
-    from .native_block_index import _one, _rows
-
-    # Only the caller's staged snapshot is eligible. Never follow a filename
-    # supplied by a drawing, an attribute, XDATA or an external reference.
-    if (
-        path.name != "drawing.dxf"
-        or not path.parent.name.startswith("sheet-")
-        or not doc.filename
-        or Path(doc.filename).absolute() != path.absolute()
-        or path.is_symlink()
-        or path.stat().st_nlink != 1
-        or path.stat().st_size > 64 << 20
-    ):
-        return False
-    with path.open("rb") as stream:
-        if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
-            return False
-    pointers = {item["line"]: item["wire_insert"] for item in links}
-    wires = set(pointers.values())
-    refs = {item["insert"] for item in links} | wires
-    targets = set(pointers) | refs
-    for h in refs:
-        ref = doc.entitydb[h]
-        names = {"WIRENO"} if h in wires else _DEVICE
-        targets.update(a.dxf.handle for a in ref.attribs if a.dxf.tag in names)
-    seen = set()
-    section = parent = None
-    for row in _rows(path):
-        kind = row[0][1]
-        if kind == "SECTION":
-            section = row[1][1]
-        elif kind == "ENDSEC":
-            section = None
-        if section != "ENTITIES":
-            continue
-        if parent and kind not in ("ATTRIB", "SEQEND"):
-            return False
-        if kind == "SEQEND" and parent:
-            if _one(row, 330) != parent:
-                return False
-            parent = None
-        h = dict(row).get(5)
-        if h not in targets:
-            continue
-        obj = doc.entitydb[h]
-        if (
-            h in seen
-            or _one(row, 5) != h
-            or _one(row, 330) != obj.dxf.owner
-            or kind != obj.dxftype()
-            or int(dict(row).get(67, 0))
-        ):
-            return False
-        seen.add(h)
-        if kind == "INSERT":
-            if int(_one(row, 66)) != 1:
-                return False
-            parent = h
-        elif kind == "ATTRIB":
-            if (
-                obj.dxf.owner != parent
-                or _one(row, 2) != obj.dxf.tag
-                or _one(row, 1) != obj.dxf.text
-            ):
-                return False
-        elif kind == "LINE":
-            starts = [i for i, t in enumerate(row) if t == (1001, _POINTER)]
-            if len(starts) != 1 or row[starts[0] + 1 : starts[0] + 4] != [
-                (1002, "{"),
-                (1005, pointers[h]),
-                (1002, "}"),
-            ]:
-                return False
-    return not parent and seen == targets
-
-
-def device_wire_links(doc, lines, *, source_path=None, dxf_sha256=None):
+def _observations(doc, lines):
     """Observe model-space pointers only. No nearest label or wire-number joins."""
     model = doc.modelspace()
-    if _POINTER not in doc.appids or len(model) > _MAX_ENTITIES:
+    if POINTER_APP not in doc.appids or len(model) > _MAX_ENTITIES:
         return []
     instances = []
     labels = Counter()
@@ -259,7 +178,7 @@ def device_wire_links(doc, lines, *, source_path=None, dxf_sha256=None):
         if "WIRENO" in names:
             if fields := _fields(doc, ref, definitions[key], {"WIRENO"}):
                 wires[ref.dxf.handle] = fields["WIRENO"]
-        elif fields := _fields(doc, ref, definitions[key], _DEVICE):
+        elif fields := _fields(doc, ref, definitions[key], DEVICE_FIELDS):
             left = _anchor(fields["X4TERM01"])
             right = _anchor(fields["X1TERM02"])
             if (
@@ -306,11 +225,21 @@ def device_wire_links(doc, lines, *, source_path=None, dxf_sha256=None):
                 )
             )
     usage = Counter(link["line"] for link in observations)
-    links = [link for link in observations if usage[link["line"]] == 1]
-    if links and source_path is not None:
-        try:
-            if not _physical(doc, links, Path(source_path), dxf_sha256):
-                return []
-        except (OSError, ValueError, KeyError, IndexError):
-            return []
+    return [link for link in observations if usage[link["line"]] == 1]
+
+
+def check_device_evidence(doc, lines, stems, source_path, dxf_sha256):
+    """Check both observations together since they can share a line or device."""
+    links = _observations(doc, lines)
+    clues = [p for item in stems for p in item["paths"] if p["device_clues"]]
+    if (links or clues) and not verify_device_source(doc, links, stems, source_path, dxf_sha256):
+        # Do not retain a partial group or treat a competing placement as unique.
+        for path in clues:
+            path.update(device_clues=[], device_scan_incomplete=True)
+        return [], False
+    return links, True
+
+
+def device_wire_links(doc, lines, *, source_path=None, dxf_sha256=None):
+    links, _ = check_device_evidence(doc, lines, [], source_path, dxf_sha256)
     return links

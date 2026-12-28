@@ -244,3 +244,134 @@ def test_exact_failed_run_replay_and_tamper_checks(tmp_path, monkeypatch, capsys
 def test_no_paths_or_raw_exception_text(capsys):
     assert study.main(["../private", "sensitive"]) == 1
     assert capsys.readouterr().out == '{"status":"unverified"}\n'
+
+
+def _control_inputs():
+    rows = _rows()
+    rows.insert(12, [(0, "BLOCK_RECORD"), (5, "4"), (2, "control_2")])
+    refs = {"41": "2", "43": "2", "44": "4", "45": "4"}
+    observed = [
+        "S:41:INSERT",
+        "S:42:HATCH",
+        "S:44:INSERT",
+        "U:S:3:ENTGET_NIL",
+        "S:43:INSERT",
+        "U:S:5:ENTGET_NIL",
+        "S:45:INSERT",
+    ]
+    selected = ["unused"] * 7 + [
+        "0:C:11:10101",
+        "1:C:00:01010",
+        "2:C:11:10101",
+        "3:T:1:10101",
+        "4:C:11:10101",
+        "5:T:0:10101",
+        "6:C:11:10101",
+        "DONE",
+        "source.dwg:0:4",
+        "END",
+    ]
+    raw = [
+        "source.dwg:0:4",
+        "N:2",
+        "F:0:3:3",
+        "F:1:2:4",
+        "0:C:0:1001",
+        "2:C:1:0110",
+        "3:T:1:1001",
+        "4:C:0:1001",
+        "5:T:0:0101",
+        "6:C:1:0110",
+        "DONE",
+        "source.dwg:0:4",
+        "END",
+    ]
+    return rows, refs, observed, selected, raw, {"1": "AA", "0": "BB"}
+
+
+def test_unfiltered_ascii_name_cannot_be_dropped_from_control_catalog():
+    rows, refs, observed, selected, raw, ids = _control_inputs()
+    refs["46"] = "5"
+    rows.insert(13, [(0, "BLOCK_RECORD"), (5, "5"), (2, "plain")])
+    observed.append("S:46:INSERT")
+    selected.insert(-3, "7:C:11:10101")
+    raw.insert(-3, "7:C:-:0101")
+    raw[2:4] = ["F:0:3:4", "F:1:2:5"]
+    with pytest.raises(ValueError):
+        study._classes(rows, refs, observed, selected, raw, ids)
+    rows[13][2] = (2, "含中文")
+    assert study._classes(rows, refs, observed, selected, raw, ids)["skipped_count"] == 1
+
+
+def test_name_filters_use_verified_reverse_records_and_bound_tokens():
+    rows, refs, observed, selected, raw, ids = _control_inputs()
+    data = study._classes(rows, refs, observed, selected, raw, ids)
+    assert data["matches"] == {"AA": "private"}
+    assert data["controls"] == 4 and data["skipped_count"] == 0
+    expected = study.names._parse(raw, selected)
+    assert expected["single_match"] == expected["no_match"] == 1
+    assert not expected["unknown"]
+    # Same ordinal in another process does not prove a shared literal name.
+    rows[11][2], rows[12][2] = (2, "control_2"), (2, "private")
+    other = study._classes(rows, refs, observed, selected, raw, ids)
+    result = study._common_names(data, other)
+    assert result["differing_class"] == 1 and result["same_class"] == 0
+    assert result["matched_in_both"] == 1 and result["shared_calibrated_classes"] == 2
+    assert "private" not in json.dumps(result) and "AA" not in json.dumps(result)
+    assert result["target_block_verified"] is False and result["geometry_verified"] is False
+    assert study._common_names(data, data)["same_class"] == 1
+    assert study._common_names(data, dict(other, matches={}))["matched_in_one"] == 1
+
+
+@pytest.mark.parametrize(
+    "index, replacement",
+    [
+        (2, "F:0:2:4"),
+        (4, "0:C:1:0110"),
+        (4, "0:C:0:0110"),
+        (5, "2:C:1:1110"),
+        (6, "3:T:0:1001"),
+        (6, "3:T:1:1010"),
+        (7, "4:C:-:0101"),
+        (8, "3:T:0:0101"),
+        (8, "5:T:0:1001"),
+        (9, "6:C:1:1001"),
+    ],
+)
+def test_name_control_disagreement_is_not_a_negative(index, replacement):
+    rows, refs, observed, selected, raw, ids = _control_inputs()
+    raw[index] = replacement
+    with pytest.raises(ValueError):
+        study._classes(rows, refs, observed, selected, raw, ids)
+
+
+@pytest.mark.parametrize(
+    "change", ["wrong_reverse", "case_alias", "duplicate_field", "wildcard", "outside_alphabet"]
+)
+def test_name_catalog_is_independently_bound(change):
+    rows, refs, observed, selected, raw, ids = _control_inputs()
+    if change == "wrong_reverse":
+        refs["43"] = "4"
+    elif change == "case_alias":
+        rows[12][2] = (2, "PRIVATE")
+    elif change == "duplicate_field":
+        rows[12].append((2, "extra"))
+    elif change == "outside_alphabet":
+        rows[12][2] = (2, "Hôtel")
+    else:
+        rows[12][2] = (2, "wild*")
+    with pytest.raises(ValueError):
+        study._classes(rows, refs, observed, selected, raw, ids)
+
+
+def test_replay_requires_opt_in_and_full_command_prefix(tmp_path, monkeypatch, capsys):
+    pytest.importorskip("ezdxf")
+    root = tmp_path / ".cader" / "runs"
+    monkeypatch.setattr(study, "ROOT", root)
+    a, b = (_evidence(root, v) for v in (2, 3))
+    assert study.main(["--names", a.name, b.name]) == 1
+    assert capsys.readouterr().out == '{"status":"unverified"}\n'
+    # Keep the slot evidence internally consistent, but change its prelude.
+    monkeypatch.setattr(study.dwg, "_model_prelude", lambda folder: ["(princ)"])
+    assert study.main([a.name, b.name]) == 1
+    assert capsys.readouterr().out == '{"status":"unverified"}\n'

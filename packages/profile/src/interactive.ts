@@ -311,6 +311,8 @@ export class InteractiveSession {
               '本机报告 '+join(result.runDirectory,'sheet-1',review.file));
             const next=result.sheets[0]?.route.terminal_followup;
             if (next) {
+              if (next.device_evidence_unverified)
+                lines.push('设备线索未通过原始 DXF 核验，已从本次诊断中排除。');
               if (next.device_wire_links) {
                 lines.push('图内有 '+next.device_wire_links+' 条设备端子记录经线段指向线号标注。');
                 if (next.shared_wire_targets) lines.push(next.shared_wire_targets+' 个线号标注各被多条记录引用，共涉及 '+

@@ -1,5 +1,11 @@
 # Cader CLI User Guide
 
+## P3.74 (2026-12-29) · Check device evidence against the original DXF
+
+Both `/drawing --terminal-review "sheet.dxf"` and `/drawing --terminal-plan "sheet.dxf"` check device clues against the original records. A reader can silently reassign a misplaced attribute when opening a drawing. If the block, attribute owner or lead geometry cannot be confirmed, the report withholds the affected device evidence. When `terminal_followup.device_evidence_unverified` is true, begin with `check_device_source`. Compare the original block definitions, attribute owners and line endpoints, obtain a fresh export and repeat the diagnosis. The plan stays at `needs_evidence` even if there are no multi-lead markers. It cannot authorize edits.
+
+Certain failed DWG reads can leave an optional local `dwg-read/identity-check/names.json` with counts from paired block name filters. A zero match applies only to names tested with model-space controls on the default layer. It cannot identify a missing block, establish a complete read or justify retrying an operation.
+
 ## P3.73 (2026-12-29) · Shared wire references and duplicate labels
 
 Run `/drawing --terminal-plan "sheet.dxf"`. For explicit links between device terminals and wire labels, `terminal_followup` distinguishes two checks.

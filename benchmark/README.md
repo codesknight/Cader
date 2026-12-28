@@ -778,3 +778,8 @@ node benchmark/eagle_agent.mjs <campaign> <case> <fixed-run-id> <fixed-dwg-sha25
 2. 执行 `python -B benchmark/eagle_p372.py H/public H/repeat`。独立核对预测、评分、审计、双焊盘实验四份输出。两条路线对天然接点都拒绝 9/9。另列的 Mic 三版单交叉实验是揭盲后复验，不能修改首测。只有受损图与配套板图可参与求解，原件用于判分。对于仅绕中心旋转 180° 的实心矩形，只在限定投影内核对等价边界。
 3. 用 `python -B benchmark/eagle_projection.py H/public p372-15 H/new/15`、对应的 p372-16 分别准备 Mic-Breakout v10、v13。按照 [另存和回退流程](#p370-供电接点揭盲后复验)在全新隔离副本上使用 `pnpm live-smoke --engineering`，四态均取 `--proof-window -10,-10,275,190 --proof-monochrome`。用 `python -B benchmark/eagle_acceptance.py H 15 16` 复核整图。两例现已支持 [Agent 复检命令](#p371-大板图与-agent-复检)，编号为 15、16。只读复检不会启动 CAD。
 4. 异常 DWG 的独立复核使用 `python -B benchmark/native_reverse_refs.py <第一份工程运行目录名> <第二份工程运行目录名>`，分别提供本机 .cader/runs 下不同的 engineering 目录短名。仅对同族不同版的明确失败回执离线重算。反向表只描述已导出的记录，不能由映射缺失断言源块已删除。
+
+## P3.74 块名筛选与次级分叉
+
+- 对两份新的异常 DWG 核验失败记录执行 `python -B benchmark/native_reverse_refs.py --names <第一份工程运行目录名> <第二份工程运行目录名>`。使用本机运行目录短名，仅离线读取。按 331 反向记录、相同进程的引用次序和已审计的引用逐项对照。跨版比较使用实际引用身份和经核对的块名。输出只含统计。旧版无筛选附件可继续使用默认模式。缺少附件不能作为零命中。
+- 使用 [P3.72 样本](#p372-跨工程四臂首测及反向引用)，执行 `python -B benchmark/eagle_branches.py H/public H/branches-repeat`。第二个目录须不存在。先验证首轮受损摘要和两套原始拒绝记录，再核对剩余 6 例。3 例深一层的分支可以从受损图及板图推导，复原结果必须与原件字节相同，并能逆向恢复损坏态。另 3 例中心标记存在歧义，继续拒绝。此步骤仅作揭盲后复核，既不调用 CAD，也不改变首测。

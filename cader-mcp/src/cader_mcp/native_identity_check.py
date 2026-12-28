@@ -11,6 +11,7 @@ from . import (
     native_block_graph,
     native_entity_identity,
     native_entity_slots,
+    native_reference_names,
     native_reference_properties,
     native_reference_selection,
 )
@@ -154,7 +155,9 @@ def verify(source, work, console, entity_break, first, survey):
         *dwg._model_prelude(check),
         *native_entity_identity.prepare(check, capture),
         *native_entity_slots.commands(check, identity=True),
-        *native_entity_identity.commands(check, crosscheck=True, controls=controls, selection=True),
+        *native_entity_identity.commands(
+            check, crosscheck=True, controls=controls, selection=True, names=True
+        ),
     ]
     _require(all(len(line) < 255 and line.isascii() for line in script))
     _, dispatch_sha = record(
@@ -236,5 +239,8 @@ def verify(source, work, console, entity_break, first, survey):
     native_reference_properties.observe(check, verified, report["evidence"]["job.scr"], controls)
     if controls and len(handles) <= native_reference_selection.TARGET_LIMIT:
         native_reference_selection.observe(
+            check, verified, report["evidence"], pairs, slots["counts"]["selection"]["visited"]
+        )
+        native_reference_names.observe(
             check, verified, report["evidence"], pairs, slots["counts"]["selection"]["visited"]
         )
