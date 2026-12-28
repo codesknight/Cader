@@ -17,7 +17,7 @@ def _digest(file):
     return sha256(file.read_bytes()).hexdigest()
 
 
-def _proof_files(folder, record):
+def _proof_files(folder, record, *, portrait=False):
     pdf = folder / "dwg-proof/proof.pdf"
     dxf = folder / "dwg-read/database.dxf"
     receipt = json.loads((folder / "dwg-read/receipt.json").read_bytes())
@@ -38,14 +38,14 @@ def _proof_files(folder, record):
         or receipt["dxf"] != _digest(dxf)
         or plot["sha256"] != _digest(pdf)
         or not plot["monochrome"]
-        or plot["paper_mm"] != [420, 297]
+        or plot["paper_mm"] != ([297, 420] if portrait else [420, 297])
     ):
         raise ValueError("inconsistent native proof")
     return dxf, pdf, receipt["dxf"]
 
 
-def _load(folder, record):
-    dxf, pdf, digest = _proof_files(folder, record)
+def _load(folder, record, *, portrait=False):
+    dxf, pdf, digest = _proof_files(folder, record, portrait=portrait)
     return ezdxf.readfile(dxf), pdf, digest
 
 
@@ -63,16 +63,17 @@ def _covers_model(doc, window):
     )
 
 
-def _render(file, scale):
+def _render(file, scale, *, portrait=False):
     import pypdfium2 as pdfium
 
     with pdfium.PdfDocument(file) as doc:
         if len(doc) != 1:
             raise ValueError("expected a single proof page")
         page = doc[0]
+        paper = (297, 420) if portrait else (420, 297)
         if any(
             abs(v * 25.4 / 72 - mm) > 0.5
-            for v, mm in zip(page.get_size(), (420, 297), strict=True)
+            for v, mm in zip(page.get_size(), paper, strict=True)
         ):
             raise ValueError("unexpected print size")
         bitmap = page.render(scale=scale, grayscale=True)

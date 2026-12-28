@@ -833,3 +833,50 @@ def test_stem_midsegment_incidence_never_creates_network_edges(api):
     extra.dxf.invisible = 1
     bar.dxf.end = (10, 7.1)
     assert not ts.analyze(doc)["banks"]["shared_transverse"]
+
+
+@pytest.mark.parametrize(
+    "mode", ["registered", "stale", "unsupported", "unregistered", "wrong_source"]
+)
+def test_joint_directional_swap_and_independent_append(api, mode):
+    ts, rev, copy, _ = api
+    joint = importlib.import_module("terminal_joint")
+    ref = fixture_model()
+    d = fixture_model()
+    for model in (ref, d):
+        model.modelspace().add_text("P1/X1/2->P2/X2/2", dxfattribs={"insert": (3, 86)})
+    declared = [v["pair"] for v in ts.analyze(ref)["hits"]]
+    expected = [(("P1", "X1", k), ("P2", "X2", k)) for k in ("1", "2")]
+    m = d.modelspace()
+    for j, e in enumerate(m.query("TEXT")[-2:]):
+        e.dxf.text = e.dxf.text[:-1] + str(2 - j)
+    if mode == "wrong_source":
+        m.query("TEXT")[-1].dxf.text = "P1/X1/5->P2/X2/1"
+    wires = [e for e in m.query("LINE") if e.dxf.start.y == 24]
+    wires[0].dxf.end = (24, 24)
+    wires[2].dxf.start = (26.2, 24)
+    digest = rev.snapshot_digest(ts.primitives(d)[1])
+    extra = m.add_line((36, 24), (44, 24))
+    if mode == "unsupported":
+        extra.dxf.thickness = 2
+    if mode == "stale":
+        m.add_line((200, 200), (203, 200))
+    if mode == "unregistered":
+        digest = None
+    before = copy.signature(d)
+    opts = dict(
+        declared=declared,
+        expected=expected,
+        sheet_map={"X1": "P1", "X2": "P2"},
+        before_append=digest,
+    )
+    if mode == "registered":
+        out, result = joint.simulate(d, **opts)
+        assert copy.signature(out) == copy.signature(ref)
+        assert result["removed"] == extra.dxf.handle
+        assert len(result["links"]) == len(result["leads"]) == 2
+        assert not result["write_authorized"]
+    else:
+        with pytest.raises(ValueError):
+            joint.simulate(d, **opts)
+    assert copy.signature(d) == before

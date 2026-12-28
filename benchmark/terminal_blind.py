@@ -106,6 +106,89 @@ def _classify(near, far, center, goal, r, others):
     return None
 
 
+def _aligned(row, side, markers):
+    points = [markers[p["circles"][side]] for p in row]
+    x0, y0, _, _ = points[0]
+    return [(x - x0, y - y0, r) for x, y, r, _ in points]
+
+
+def _anchors(row, side, markers, lines, profile):
+    """Index surviving leads and plausible damaged leads by fixed far tip."""
+    height, reach, layer, _ = profile
+    points = [markers[p["circles"][side]] for p in row]
+    result = {}
+    for j, (port, (x, y, radius, key)) in enumerate(zip(row, points, strict=True)):
+        stems = port["stems"][side]
+        for line in lines.values():
+            if line[5] != layer or (stems and line[4] not in stems):
+                continue
+            for _, near, far in _tips(line):
+                if abs(far[0] - x) > 1e-7 * radius or abs(
+                    far[1] - y - reach
+                ) > 0.15 * abs(reach):
+                    continue
+                if not stems and not _classify(
+                    near,
+                    far,
+                    (x, y),
+                    (x, height),
+                    radius,
+                    [p for p in points if p[3] != key],
+                ):
+                    continue
+                if j in result:
+                    return {}
+                result[j] = (far[1] - y, line[4])
+    return result
+
+
+def _parallel(rows, idx, side, markers, lines, shared):
+    """Transfer the contact offset only across coincident far-tip patterns.
+
+    At least one measured near tip must survive on the two rows combined.
+    Inferred tips never serve as observations for a subsequent transfer.
+    """
+    bank = rows[idx]
+    row = bank["contacts"]
+    if any(port["stems"][side] for port in row):
+        return None
+    shape = _aligned(row, side, markers)
+    _, base, radius, _ = markers[row[0]["circles"][side]]
+    solutions = []
+    for j, other in enumerate(rows):
+        donor = other["contacts"]
+        if (
+            idx == j
+            or j in shared
+            or bank["kind"] != other["kind"]
+            or len(row) != len(donor)
+        ):
+            continue
+        if any(
+            dist(a, b) > 1e-7 * radius
+            for a, b in zip(shape, _aligned(donor, side, markers), strict=True)
+        ):
+            continue
+        profile = _profile(donor, side, markers, lines)
+        if not profile:
+            continue
+        y = markers[donor[0]["circles"][side]][1]
+        offset, reach, layer, peers = profile
+        projected = (base + (offset - y), reach, layer, peers)
+        a = _anchors(donor, side, markers, lines, profile)
+        b = _anchors(row, side, markers, lines, projected)
+        if len(a) < 3 or a.keys() != b.keys():
+            continue
+        if any(abs(a[t][0] - b[t][0]) > 1e-7 * radius for t in a):
+            continue
+        handles = {h for _, h in [*a.values(), *b.values()]}
+        if len(handles) == 2 * len(a) and set(peers) <= handles:
+            solutions.append((j, profile, projected, sorted(handles)))
+    if len(solutions) == 1:
+        return solutions[0]
+    return None
+
+
 def diagnose(doc):
     """Find unique proposals, withhold the bundle on competing assignments."""
     _, segments, circles = primitives(doc)
@@ -122,11 +205,24 @@ def diagnose(doc):
     }
     options = defaultdict(list)
     excluded = []
+    paired = {}
+    for idx, bank in enumerate(report["rows"]):
+        if idx in shared:
+            continue
+        for side in range(len(bank["contacts"][0]["circles"])):
+            match = _parallel(report["rows"], idx, side, markers, lines, shared)
+            if match:
+                donor, observed, projected, anchors = match
+                paired[idx, side] = (projected, anchors)
+                paired.setdefault((donor, side), (observed, anchors))
     for idx, bank in enumerate(report["rows"]):
         row = bank["contacts"]
         for side in range(len(row[0]["circles"])):
             keys = [p["circles"][side] for p in row]
             profile = _support(report["rows"], idx, side, markers, lines, shared)
+            alignment = None
+            if not profile and (idx, side) in paired:
+                profile, alignment = paired[idx, side]
             if not profile or idx in shared:
                 excluded.append(
                     dict(
@@ -144,7 +240,11 @@ def diagnose(doc):
                 goal = (x, ordinate)
                 for line in segments:
                     h = line[4]
-                    if h in occupied or line[5] != layer:
+                    if (
+                        h in occupied
+                        or line[5] != layer
+                        or (alignment and h not in alignment)
+                    ):
                         continue
                     for attr, near, far in _tips(line):
                         if abs(far[0] - x) > 1e-7 * r or abs(
@@ -166,6 +266,7 @@ def diagnose(doc):
                                 fault=kind,
                                 marker=k,
                                 support=peers,
+                                **({"aligned": alignment} if alignment else {}),
                                 edit=dict(
                                     handle=h,
                                     expected=[[*line[:2], 0], [*line[2:4], 0]],

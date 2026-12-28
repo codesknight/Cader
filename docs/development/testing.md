@@ -2231,3 +2231,16 @@ Node 24.9.0、pnpm 11.28.5、Python 3.11.15。以下原始文件均在本机 `.c
 - `node .cader/runs/p361-20261228/test.mjs` 本机隔离 Chrome 验证 346 个位置、图组筛选、引脚筛选、冲突筛选、无结果搜索和 19 个文件链接，均通过。
 
 - `node docs/development/atlas/build.mjs --verify` 核验 65 个阶段、432 项指标，缺失 0，无告警。尚未执行远端 CI。
+
+### P3.62 · 2026-12-28 · [#32](https://github.com/codesknight/Cader/issues/32) · Milestone 3
+
+Node 24.9.0、pnpm 11.28.5、Python 3.11.15。相对证据根为本机 `.cader/runs/p362-20261228/`。未启用付费模型或完整 DSH app profile。
+
+- `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_blind.py cader-mcp/tests/test_terminal_banks.py` 98 项通过。正式全量 `uv run --project cader-mcp pytest -q cader-mcp/tests` 3,688 项、`pnpm test` 2,430 项通过。另执行 `pnpm typecheck`、`pnpm smoke`、`uv run --project cader-mcp cader-mcp smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`，均通过。benchmark 全部 terminal*.py 和 cable_schedule.py 单独 lint、格式检查通过。见 `qa/results.log`。
+- 项目 Python 执行 `focus.py`、`replay2.py`，三图分别按 P3.61 既有注入重放 96、192、240 组，整组通过分别为 96、191、240。另用种子 942862 新注入 144 组，648 端点全对。四批均未检出错误提议。16 个既有未注入模型无建议。见 `replay2.log`。受控 DXF 运行 `expandjoint.py`，48 组内存恢复后与预留模型独立核对全模型标签，输入保持原样。见 `joint-cases.json`。
+- `blind.py freeze`、`pnpm live-smoke --engineering <新来源副本.dwg> --authorize-write`、`blind.py <组号> <锁摘要>`。两图原件不变，复用首轮读回，首次端子定位均未通过。见 `lock.json`、`score10.json`、`score15.json` 和保留的 `score15.log`、`score15frozen.log`。
+- 原生执行 `pnpm live-smoke --engineering <隔离副本.dwg> --authorize-write --edits <摘要绑定计划.json>`。注入、求解、冻结、核验、恢复、对账过程见 `live62.py`、`verify62.py`、`native/audit.log`、`native/reconciled.json` 和 `native/audit.json`。在 8 处修复中 5 处使用两排对齐证据，复开最大坐标偏差为 0。
+- `pnpm live-smoke --engineering <副本.dwg> --authorize-write --proof-window <相同窗口> --proof-monochrome` 共 4 份。首次纵向尺寸限制和实际差异均保留。执行 `control62.py`、`pdftoppm -gray -r 144 -singlefile`、`inspectplot.py`。原始和恢复校样在 72 与 144 dpi 有差异，严格验收失败。见 `native/proof.json`、`control.json` 和 `pop.log`。
+- `node .cader/runs/p362-20261228/test.mjs` 在隔离 Chrome 验证 18 行数据、预览切换和 13 个本地文件链接，全部通过。
+
+- `node docs/development/atlas/build.mjs --verify` 核对 66 阶段、438 项指标，缺失 0，无告警。远端 CI 未执行。

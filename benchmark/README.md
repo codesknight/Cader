@@ -588,3 +588,12 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 - `terminal_semantics.locate(doc,tags=...,register=...)` 把嵌套块插入点逐层转换至世界坐标。外部登记形如 `{"id": ("FUSE","F1",(10,18))}`，每次调用限一张同版图。仅当块名、标注值和坐标均符合且双向独占时，才给出对应候选。仅有位置不能认定设备。
 - `terminal_semantics.junction(doc,xy,conductors=...,excluded=...,local=...)` 复核同图局部接触。conductors 为句柄到网络名的映射，excluded 只允许传入已知非导线句柄。local 为 `("join" 或 "isolate", 测量点XY, 完整导线句柄列表)`。要求点位和范围一致，异网实测连接标为冲突。未声明的图元角色保持待核。仅支持同点全连接或全部隔离，不能处理局部子组，也不据此删除接线。
 - `terminal_witness.manifest(scope,sheets,cores,profiles=...)` 在 P3.60 跨页格式的每个 sheet 中增加冻结的 dwg 项，生成确定的 UTF-8 清单。用 `review(...,trusted_keys=...,signatures=...)` 验证 issuer、reviewer 两个角色给出的 Ed25519 分离签名。字典键均为角色名，公钥为从资料包之外取得的两把不同的原始公钥，签名内容为 ASCII 角色名、一个零字节及原清单字节。调用前由外部核实组织、授权、信任来源和有效期。只验签和比对芯线两端，签名有效不代表数据独立、DWG 的读回关系正确或具备现场签认资格。
+
+## P3.62 · 平行排复核、混合故障和原生副本
+
+执行 `uv run --project cader-mcp pytest -q cader-mcp/tests/test_terminal_blind.py cader-mcp/tests/test_terminal_banks.py`。以下均为研究模块。沿用现有 CLI 编辑计划、原生回执与打印协议，未增加命令、配置或写入权限。
+
+- `terminal_blind.diagnose(doc)` 可以对一排完全没有完好引线的情况生成候选。要求同一模型中存在唯一支持排，编号位置的几何排列一致，至少三列的远端分别对齐且证据不复用。另一排必须保有实测接触偏移。只有引线受损、远端仍在的情况适用，不能据此从零生成整排导线。
+- `terminal_joint.simulate(doc, declared=..., expected=..., sheet_map=..., before_append=...)` 在只含可见无附加数据的 LINE、TEXT、CIRCLE 平面模型副本上核对。declared 为完整局部端子对列表。expected 是有向跨页端点对列表，端点包含页号、排号、端号，源端不可变。模型标注遵循 `P1/X1/1->P2/X2/1` 形式。before_append 必须是有外部来源保证的、紧邻单条短接线追加前的 `terminal_revision.snapshot_digest`，先前其他错误已存在。只有唯一跨组桥线且移除后摘要吻合才继续。总操作最多八项，复核跳线、端子、设备和有向引用后才返回内存副本，不生成原生删除指令。
+- `terminal_workflow.prepare(dwg, dxf, scratch=...)` 接收受损工作副本及本地可信原生读回目录的 database.dxf 和相邻 receipt.json。临时模拟要求逆操作、目标范围和恢复后的圆标归属均符合。返回值中只有 plan 字段采用已有 `--edits` 格式。dxf_unchanged 与 native_scope 分别用于临时 DXF 和原生回执，不能混比。调用方须核对范围、证据和授权，函数不会执行 DWG 写入。
+- `terminal_workflow.check_proofs(before, after)` 各接收工作目录 Path 和相应 `live-smoke` 单窗黑白 A3 报告组成的二元组。校验来源、相同方向、模型范围、读回图元、引线可编辑性与 72/144 dpi 栅格。纵向校样显式选用 297×420 毫米，旧横向入口不变。任一像素差异均不能通过这项对照。局部几何一致不能证明电气正确或签认有效。

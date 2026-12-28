@@ -124,3 +124,110 @@ def test_crossing_needs_a_local_observation_even_on_one_net(api):
     assert result["status"] == "joint_consistent" and not result["electrical_verified"]
     with pytest.raises(ValueError):
         check("A", ("join", (0, 0), [a, a]))
+
+
+def test_empty_row_needs_three_independent_aligned_far_tips(api):
+    blind, _ = api
+    d = ezdxf.new()
+    donor = bank(d)
+    lost = bank(d, 40, reverse=True)
+    for j, e in enumerate(lost):
+        e.dxf.end = (5 * j, 43)
+    result = blind.diagnose(d)
+    assert result["status"] == "review"
+    assert len(result["edits"]) == 6
+    assert all(len(t["aligned"]) == 12 for t in result["proposals"])
+    assert {t["handle"]: t["endpoint"]["end"] for t in result["edits"]} == {
+        e.dxf.handle: [j * 5, 41, 0] for j, e in enumerate(lost)
+    }
+    lost[1].dxf.start = (5, 48.01)
+    assert not blind.diagnose(d)["edits"]
+    lost[1].dxf.start = (5, 48)
+    for j, e in enumerate(donor):
+        e.dxf.start = (j * 5, 3)
+    assert not blind.diagnose(d)["edits"]
+
+
+def test_multiple_donors_must_not_select_by_iteration_order(api):
+    blind, _ = api
+    d = ezdxf.new()
+    bank(d)
+    bank(d, 40)
+    for j, e in enumerate(bank(d, 80)):
+        e.dxf.start = (5 * j, 84)
+    assert not blind.diagnose(d)["edits"]
+
+
+def test_sparse_whole_row_and_single_peer(api):
+    blind, _ = api
+    d = ezdxf.new()
+    for y in (0, 40):
+        for j, e in enumerate(bank(d, y)):
+            if j > 2:
+                d.modelspace().delete_entity(e)
+            elif j or y == 0:
+                e.dxf.start = (j * 5, y + 3)
+    result = blind.diagnose(d)
+    assert len(result["edits"]) == 5
+    assert all(len(t["support"]) == 1 for t in result["proposals"])
+
+
+def test_prepare_binds_native_receipt_and_checks_inverse(api, tmp_path):
+    import json
+    from hashlib import sha256
+
+    workflow = importlib.import_module("terminal_workflow")
+    d = ezdxf.new()
+    lead = bank(d)[1]
+    lead.dxf.start = (5, 4)
+    dwg = tmp_path / "source.dwg"
+    dwg.write_bytes(b"AC1032fixture")
+    dxf = tmp_path / "readback.dxf"
+    d.saveas(dxf)
+    digest = sha256(dwg.read_bytes()).hexdigest()
+    view = sha256(dxf.read_bytes()).hexdigest()
+    (tmp_path / "receipt.json").write_text(
+        json.dumps(dict(source=digest, dxf=view, original_unchanged=True))
+    )
+    result = workflow.prepare(dwg, dxf, scratch=tmp_path)
+    assert result["plan"]["sha256"] == digest and result["readback"] == view
+    assert result["plan"]["edits"][0]["handle"] == lead.dxf.handle
+    assert not result["write_authorized"] and result["native_scope"]["scoped_entities"] == 1
+    assert result["native_scope"]["before"] != result["native_scope"]["after"]
+    assert sha256(dxf.read_bytes()).hexdigest() == view
+    dwg.write_bytes(b"AC1032changed")
+    with pytest.raises(ValueError, match="inconsistent"):
+        workflow.prepare(dwg, dxf, scratch=tmp_path)
+
+
+def test_portrait_is_explicit_and_requires_matching_receipt(api, tmp_path):
+    import json
+    from hashlib import sha256
+
+    mod = importlib.import_module("terminal_acceptance")
+    f = tmp_path / "source.dwg"
+    pdf = tmp_path / "dwg-proof/proof.pdf"
+    dxf = tmp_path / "dwg-read/database.dxf"
+    for p in (f, pdf, dxf):
+        p.parent.mkdir(exist_ok=True)
+        p.write_bytes(p.name.encode())
+
+    def sha(p):
+        return sha256(p.read_bytes()).hexdigest()
+
+    (dxf.parent / "receipt.json").write_text(
+        json.dumps(dict(original_unchanged=True, source=sha(f), dxf=sha(dxf)))
+    )
+    r = dict(
+        ok=True,
+        original_unchanged=True,
+        edits=0,
+        source=dict(format="dwg", sha256=sha(f)),
+        plot=dict(monochrome=True, source_sha256=sha(f), sha256=sha(pdf), paper_mm=[297, 420]),
+    )
+    assert mod._proof_files(tmp_path, r, portrait=True)[1] == pdf
+    with pytest.raises(ValueError):
+        mod._proof_files(tmp_path, r)
+    r["plot"]["paper_mm"] = [420, 297]
+    with pytest.raises(ValueError):
+        mod._proof_files(tmp_path, r, portrait=True)
