@@ -2295,4 +2295,4 @@ R 为本机 `.cader/runs/p365-20261228/`。Node 24.9.0、pnpm 11.28.5、uv 锁�
 
 ### P3.67 首测 · 2026-12-28 · [#32](https://github.com/codesknight/Cader/issues/32)
 
-使用本机项目 Python 执行私有目录 `.cader/runs/p367-20261228/holdout/` 下 freeze.py、evaluate.py 和 review.py，保留 11 对输入首次预测、板端核对、49 组单处三臂、12 组双处三臂及 1 处四臂结果。参见[首测记录](2026-12-28.md#p367-异源多分叉盲测)。未将揭盲后的子集枚举或离线对照当作自动修复。
+使用本机项目 Python 执行私有目录 `.cader/runs/p367-20261228/holdout/` 下 freeze.py、evaluate.py 和 review.py，保留 11 对输入首次预测、板端核对、49 组单处三臂、11 组双处三臂及 1 处四臂结果。参见[首测记录](2026-12-28.md#p367-异源多分叉盲测)。未将揭盲后的子集枚举或离线对照当作自动修复。
