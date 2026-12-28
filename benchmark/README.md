@@ -544,3 +544,10 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 - `conditional_unique` 表示在给定历史假设下剩一解，`ambiguous` 表示仍有多解，`inconsistent` 表示中间记录与模型冲突，`review` 表示没有可用的多解依据。摘要失配直接报错。所有结果都不生成编辑或删除指令。
 - `minimum_checkpoints` 给出可保留同样解释集合的全部最小记录组合。索引从原图 0 开始，连续相同状态仅取首次。若中间记录不能再缩小解释集合，结果为 `[[]]`。每个解释的来源计数仅用于核查，未验证真实修订历史。
 - `review_dxf_history(declared, files)` 接收有序的 `(DXF 路径对象, SHA256)`。复核前后文件摘要、模型空间中不可变的实体标签、端子与引脚、图层开关及锁定状态。变化仅限同样式可编辑平面 LINE。未验证块定义、打印效果或未被记录的操作。
+
+### 两条相邻线误接至同一对外侧端子
+
+`terminal_adjacent.review_adjacent(ports, baseline, current, declared, tolerances=...)` 只核查基准 A–B、B–C 两条严格连线均变为 A–C 的情况。两条线必须各自触及 A、C 圆周且只穿过 B，基准声明需完整。模型入口 `review_models(reference, damaged, declared, tolerances=...)` 另核对端子清单、模型空间不变实体和图层、样式与保护状态。
+
+- 假设仅原接 B 的端点发生移动，逐个计算两种来源分配需要的最小保留端容差。每个分配取两个外端相对基准的欧氏距离最大值。`profile` 给出在各个容差下相容分配的数量，默认包含零和 1e-6，单位与原图一致。
+- `terminal_acceptance.compare_contacts` 发现两个严格接点消失、出现两条重复外侧连接时，可在 `adjacent_review` 提供以基准图为依据的只读核查。条件不符时返回空值，原拓扑检查仍失败。测得只有一组相容分配也不能证明真实修改历史或测量精度。此核查不产生端点修改与删除指令。

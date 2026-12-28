@@ -2176,3 +2176,12 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - `perm76.py` 用 3 组人工小图独立枚举动作次序和记录子集，11,520 条带来源轨迹归并成 2,743 个可区分观测。存活解释数、各线来源计数和全部最小核对集合与独立枚举一致。执行 `profile76v2.py`、`dxf76.py`，对 4 组各取 3 个中间状态，从既有原生读回生成隔离二进制 DXF，重排受影响句柄后复开并核实摘要。12 次中 8 次条件下唯一，4 次仍为双解。没有实际修订记录或新 CAD 操作。
 - `uv run --project cader-mcp pytest -q` 指定 16 个端子测试文件，396 项通过。执行 `pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,615 项）、`uv run --project cader-mcp cader-mcp smoke` 和基准端子模块 Ruff 检查通过。见 `qa26/`。执行 `node docs/development/atlas/build.mjs --verify`，62 阶段、414 指标，无缺失和警告。21 个离线 Chrome 审阅脚本通过，历史页 7 种选项、13 行和 8 个链接符合预期。
 - 下一组探索运行 `adjacent76.py`、`adj76v2.py` 和 `reject76.py`。首版私有脚本直接切片 Vec3 出错，改成元组后重试。两套已知工程共 65 对共享端子的严格连接。只向局部求解器提供每对两条线、端子清单及原图端子对，构造 924 次双故障，859 次与原坐标和分类一致，65 次双错端因两线落到同一端子对而拒绝。未做整图复原或 DWG 写入，不并入历史核查样本。
+
+### 2026-12-28 · P3.58 · #32 · 共享端子与原生工作副本
+
+- 本机 `.cader/runs/p358-20261227/` 运行 `whole77.py`，两套分别 614/660、245/264 组复原，核对完整可见平面直线集合、变更端点及目标标签。65 组拒绝。执行 `scan77.py`，对拒绝组逐一交换线序、重编句柄并增加完全重合和近重合对照，共 195 组。验证只读来源分配和原修复器拒绝。另取 6 组完整模型验证属性、图层及来源核查。
+- `source77.py freeze`、`run77.ps1`、`oracle77.py`、`audit77.py` 分别准备新副本、注入、求解、比对保留逆操作并复开。4 次 `pnpm live-smoke --engineering <新工作副本> --authorize-write --edits <摘要绑定计划>`。两套各 8 个故障，非目标 24,616 和 15,020 个实体未改动，复原后模型坐标差 0。执行 `cross77.py` 和 `version77.py`，受损时 16 和 12 个引线未明位置的记录变化，恢复后四文件观测相同，芯号仍未确认。
+- `proof77.ps1`、`gate77.py`、`pages77.py prepare`、`pages77.ps1`、`pages77.py` 跑 4 份整窗和 16 份图框打印。使用 `pnpm live-smoke --engineering <工作副本> --authorize-write --proof-window <窗口> --proof-monochrome`。受损 A、B 的 2× 和 4× 整窗变化 94/142、70/105 个像素。复原后整窗及变动图框原窗与扩展窗均无像素差。其余 53 个图框本轮未逐页重印，整图框外和图签条件仍未通过。执行 `combined77.py` 再核联合验收和 6 组重复线对照。未使用付费模型或完整 DSH app profile。
+- 首次格式检查路径展开错误已还原，见当日排障记录。显式指定文件后 Ruff 通过，`uv run --project cader-mcp pytest -q` 指定 16 个端子文件，415 项通过。`pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,634 项）、`uv run --project cader-mcp cader-mcp smoke`、端子与清册模块 Ruff 通过，见 `qa27/`。
+
+- `node docs/development/atlas/build.mjs --verify` 核验 62 阶段和 414 项指标，缺失与警告均为零。22 个离线 Chrome 脚本通过，新增审阅页验证 21 组输入与容差设置、32 个链接及 24 份三版样张。

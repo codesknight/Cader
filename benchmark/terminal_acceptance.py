@@ -160,7 +160,7 @@ def compare_contacts(left, right, a, b):
 
     _, expected, pending = collect(left, a)
     hits, observed, review = collect(right, b)
-    return dict(
+    result = dict(
         strict=[expected.total(), observed.total()],
         review=[pending.total(), review.total()],
         missing=(expected - observed).total(),
@@ -171,6 +171,25 @@ def compare_contacts(left, right, a, b):
             not editable_line(right, h["line"]) for h in hits if not h["review"]
         ),
     )
+    if (
+        result["missing"] == 2
+        and not result["unexpected"]
+        and any(
+            reason == "duplicate_link" and n == 2
+            for (_, reason, _), n in (review - pending).items()
+        )
+    ):
+        from terminal_adjacent import review_models
+
+        # Only an observation from the reference, never an independent
+        # declaration. A blocked comparison must remain blocked.
+        try:
+            detail = review_models(left, right, list(expected))
+        except ValueError:
+            result["adjacent_review"] = None
+        else:
+            result["adjacent_review"] = dict(detail, basis="reference_observation")
+    return result
 
 
 def assess(

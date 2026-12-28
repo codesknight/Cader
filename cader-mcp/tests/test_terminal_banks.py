@@ -673,3 +673,133 @@ def test_ordered_dxf_history_is_read_only(api, tmp_path, case, monkeypatch):
             monkeypatch.setattr(ezdxf, "readfile", tamper)
         with pytest.raises(ValueError):
             review_dxf_history(declared, files)
+
+
+def _collapsed(api, offset):
+    import copy
+    from math import sqrt
+
+    from terminal_observation import links
+
+    ts = api[0]
+    ref = fixture_model()
+    ports = ts.analyze(ref)["ports"]
+    lines = ts.primitives(ref)[1]
+    declared = [h["pair"] for h in links(ports, lines) if h["review"] is None]
+    doc = copy.deepcopy(ref)
+    e, f = [v for v in doc.modelspace().query("LINE") if v.dxf.start.y == 24][:2]
+    rim = sqrt(1 - offset**2)
+    e.dxf.end = (25 - rim, 24 + offset)
+    f.dxf.start = (5 + rim, 24 - offset)
+    return ref, doc, ports, declared, e, f
+
+
+@pytest.mark.parametrize("offset,counts", [(0, [2, 2, 2]), (5e-7, [1, 2, 2]), (0.01, [1, 1, 2])])
+def test_adjacent_competing_anchors_remain_read_only(api, offset, counts):
+    from terminal_adjacent import review_adjacent, review_models
+    from terminal_contact_repair import plan_contact_repair
+
+    ref, doc, ports, declared, e, f = _collapsed(api, offset)
+    signature = api[2].signature(doc)
+    report = review_models(ref, doc, declared, tolerances=[0.02, 0, 0.02])
+    assert report["shared"] == ("X1", "2")
+    assert report["observed_pair"] == (("X1", "1"), ("X1", "3"))
+    assert report["coincident"] == (offset == 0)
+    assert [v["compatible"] for v in report["profile"]] == counts
+    assert report["status"] == "review" and not report["write_authorized"]
+    assert not report["edits"] and not report["remove"] and not report["signoff_verified"]
+    assert api[2].signature(doc) == signature
+    check = api[3].compare_contacts(ref, doc, api[0].analyze(ref), api[0].analyze(doc))
+    assert not check["match"] and check["missing"] == 2
+    assert check["adjacent_review"]["basis"] == "reference_observation"
+    assert check["adjacent_review"]["profile"] == report["profile"][:2]
+    if offset:
+        (exact,) = [t for t in report["alternatives"] if not t["required_tolerance"]]
+        assert exact["current_by_original"] == [e.dxf.handle, f.dxf.handle]
+    with pytest.raises(ValueError):
+        plan_contact_repair(ref, doc, declared)
+    ts = api[0]
+    old = ts.primitives(ref)[1]
+    flipped = [
+        (u, v, x, y, str(i), layer)
+        for i, (x, y, u, v, h, layer) in enumerate(reversed(ts.primitives(doc)[1]))
+    ]
+    again = review_adjacent(ports, old[::-1], flipped, declared[::-1], tolerances=[0.02])
+    assert again["profile"] == report["profile"]
+    assert sorted(a["required_tolerance"] for a in again["alternatives"]) == sorted(
+        a["required_tolerance"] for a in report["alternatives"]
+    )
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "color",
+        "lock",
+        "outside",
+        "label",
+        "hidden",
+        "third",
+        "gap",
+        "layer",
+        "unrelated",
+        "incomplete",
+        "other_middle",
+        "duplicate",
+        "nan",
+        "infinity",
+        "negative",
+        "bool",
+    ],
+)
+def test_adjacent_review_rejects_inconsistent_context(api, case):
+    from terminal_adjacent import review_adjacent, review_models
+
+    ref, doc, ports, declared, e, f = _collapsed(api, 0.01)
+    m = doc.modelspace()
+    widths = []
+    if case == "color":
+        e.dxf.color = 2
+        check = api[3].compare_contacts(ref, doc, api[0].analyze(ref), api[0].analyze(doc))
+        assert not check["match"] and check["adjacent_review"] is None
+    elif case == "lock":
+        doc.layers.get("0").lock()
+    elif case == "outside":
+        m.add_text("unrelated")
+    elif case == "label":
+        m.query("TEXT")[1].dxf.text = "88"
+    elif case == "hidden":
+        f.dxf.invisible = 1
+    elif case == "third":
+        m.add_line((6, 24), (24, 24))
+    elif case == "gap":
+        f.dxf.start = (6.2, 24)
+    elif case == "layer":
+        doc.layers.add("OTHER")
+        e.dxf.layer = "OTHER"
+    elif case == "unrelated":
+        m.query("LINE")[0].dxf.end = (0, 54)
+    elif case == "incomplete":
+        declared.pop()
+    elif case in ("other_middle", "duplicate"):
+        if case == "other_middle":
+            ports.append(
+                dict(
+                    strip="Y",
+                    terminal="1",
+                    issues=[],
+                    marker=dict(x=11, y=24, r=0.5, handle="additional"),
+                )
+            )
+        else:
+            ports[1]["marker"]["handle"] = ports[0]["marker"]["handle"]
+        ts = api[0]
+        with pytest.raises(ValueError):
+            review_adjacent(ports, ts.primitives(ref)[1], ts.primitives(doc)[1], declared)
+        return
+    else:
+        widths = [
+            {"nan": float("nan"), "infinity": float("inf"), "negative": -0.01, "bool": True}[case]
+        ]
+    with pytest.raises(ValueError):
+        review_models(ref, doc, declared, tolerances=widths)
