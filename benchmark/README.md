@@ -559,3 +559,13 @@ project,drawing,revision,sheet,cable,core,from_device,from_terminal,to_device,to
 - 支持目前驱动的 1191 × 842 点无旋转页面。将读回几何投影至 420 × 297 mm 标称纸面。只比对显式描边直线段，保留重复次数，用 0.18 PDF 点配准容差查找唯一对应。拒绝同位重复、共享对应、未声明的直线变化和跨实体抵消。容差来自本次输出配置，不能移用于工程接点判定。
 - `no_vector_change` 列出模型端点变化但绘制线段相同的句柄。每档 `scales` 分别记录整页与恢复版的像素差、距变更前或变更后线段 1 PDF 点以内的差异像素、独占、交叠和在范围外的数量。独占仅说明空间邻域，无法推断因果。只核对绘制坐标，不能保证裁剪、透明度、字形或样式正确。
 - 这项检查独立于 `terminal_acceptance.assess`。保留模型、连接、图框、图签、整窗和逐图框检查。单项输出不授权修改、签认或交付。
+
+### 无直接引线的局部连通核对
+
+`terminal_partitions.review_project(paths, expected, expected_model_sheets=..., registers=...)` 在摘要固定的图纸读回上调用 `terminal_project.reconstruct`。也可以把刚重建的可信结果传给 `review(project, registers=...)`。结果仅供审阅。参与计算的端子、图框、接点均来自同一接线文件。无法核实的图形保留为 `excluded_contact`，不判空接。未通过原有组件一致性检查时拒绝求解。
+
+可选的 `registers` 由 `wiring_sha256`、`scope`（工程、图号、版次）及 `pages` 组成。后者按接线图框句柄索引，每项含外部 `sheet` 页号和 `devices`、`network` 两个 `(路径, SHA256)`。CSV 遵循 `field_evidence` 的 DEVICE、NETWORK 表头。调用方需要独立核实版本、页号映射和登记表来源。对已提供的页要求两份表库存相同、覆盖所分析的局部端子。未提供的页保持无约束。不同网或明确空接排除对应的可选接点。已观察到的严格连接与登记冲突时返回 `strict_conflict`，同网不能证明本地短接。
+
+先将严格接点形成的各组收缩为节点。对于每个不同的可选邻接节点对，列出一对代表端子。考虑没有可选接点与仅接通该邻接的两种情形，只有跨这两个节点的核对能区分它们，因此每个邻接至少需要一对。知道所有这些对的连通关系后，可按传递性复原局部分区。最少性只在固定图形范围、可选接点能独立成立且外部通路已隔离的模型内成立。每组最多 8 个待核接点。环路、平行接点可使不同 LINE 组合落入同一连通分区。
+
+`pair_template(report)` 输出带报告摘要的空白 JSON。每行仅填写 `connected`，允许布尔值和表示未知的 `null`，保持顺序、页和端子对。仅采用有独立隔离范围依据的记录。`review_pairs(report, (path, sha256))` 核对表单绑定、返回相容类别索引、接点组合数和矛盾组。检查结论既不证明来源或芯号，也不允许写入。另见 `terminal_banks.inspect_banks` 的 `shared_transverse`，记录同排多个唯一引线远端落在同一可见横线内部的情况，容差为各自圆半径的 0.001。仅作几何提示。

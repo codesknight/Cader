@@ -803,3 +803,33 @@ def test_adjacent_review_rejects_inconsistent_context(api, case):
         ]
     with pytest.raises(ValueError):
         review_models(ref, doc, declared, tolerances=widths)
+
+
+def test_stem_midsegment_incidence_never_creates_network_edges(api):
+    ts, *_ = api
+    doc = ezdxf.new()
+    m = doc.modelspace()
+    ends = []
+    for i in range(4):
+        x = i * 10
+        m.add_circle((x, 0), 1)
+        m.add_text(str(i + 1), dxfattribs={"insert": (x, 0), "height": 1.5})
+        ends.append(m.add_line((x, 1), (x, 7)) if i % 2 else m.add_line((x, 7), (x, 1)))
+        m.add_line((x - 2, 1), (x + 2, 1))
+    baseline = ts.analyze(doc)
+    assert not baseline["banks"]["shared_transverse"]
+    bar = m.add_line((35, 7), (-5, 7))
+    after = ts.analyze(doc)
+    (match,) = after["banks"]["shared_transverse"]
+    assert match["line"] == bar.dxf.handle
+    assert [v["stem"] for v in match["incidences"]] == [e.dxf.handle for e in ends]
+    assert after["nets"] == baseline["nets"] and after["ports"] == baseline["ports"]
+    assert not after["edges"] and not after["banks"]["signoff_verified"]
+    bar.dxf.end = (10, 7)
+    (pair,) = ts.analyze(doc)["banks"]["shared_transverse"]
+    assert len(pair["incidences"]) == 2
+    extra = m.add_line((19, 7), (21, 7))
+    assert not ts.analyze(doc)["banks"]["shared_transverse"]
+    extra.dxf.invisible = 1
+    bar.dxf.end = (10, 7.1)
+    assert not ts.analyze(doc)["banks"]["shared_transverse"]

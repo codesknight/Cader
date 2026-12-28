@@ -184,6 +184,52 @@ def _stems(circle, lines):
     return hits
 
 
+def _shared_transverse(rows, lines, circles):
+    """Flag stems ending inside a common transverse LINE for context review.
+
+    The same pattern occurs in graphical symbols. Even exact incidence
+    does not imply an electrical junction. Never extend the terminal graph.
+    """
+    if not rows:
+        return []
+    segments = {line[4]: line for line in lines}
+    marks = {c[3]: c for c in circles}
+    horizontal = [
+        line for line in lines if abs(line[3] - line[1]) < abs(line[2] - line[0])
+    ]
+    found = []
+    for index, row in enumerate(rows):
+        by_line = defaultdict(list)
+        for contact in row["contacts"]:
+            for circle, stems in zip(contact["circles"], contact["stems"], strict=True):
+                if len(stems) != 1:
+                    continue
+                a, b, c, d, h, _ = segments[stems[0]]
+                x, y, r, _ = marks[circle]
+                u, v = max(((a, b), (c, d)), key=lambda pt: hypot(pt[0] - x, pt[1] - y))
+                tol = 0.001 * r
+                hits = []
+                for left, low, right, high, handle, _ in horizontal:
+                    if (
+                        abs(high - low) > tol
+                        or not min(left, right) + tol < u < max(left, right) - tol
+                    ):
+                        continue
+                    at = low + (high - low) * (u - left) / (right - left)
+                    if abs(at - v) <= tol:
+                        hits.append(handle)
+                if len(hits) == 1:
+                    by_line[hits[0]].append(
+                        dict(text=contact["text"], circle=circle, stem=h)
+                    )
+        for handle, items in sorted(by_line.items()):
+            if len({p["text"] for p in items}) >= 2 and len(
+                {p["stem"] for p in items}
+            ) == len(items):
+                found.append(dict(row=index, line=handle, incidences=items))
+    return found
+
+
 def inspect_banks(doc, lines, circles, normalize):
     labels, attrs = collect(doc, normalize)
     groups = defaultdict(list)
@@ -230,5 +276,9 @@ def inspect_banks(doc, lines, circles, normalize):
             dict(kind="paired" if len(rows) == 2 else "single", contacts=contacts)
         )
     return dict(
-        rows=results, attributes=attrs, scope="local_candidates", signoff_verified=False
+        rows=results,
+        attributes=attrs,
+        scope="local_candidates",
+        signoff_verified=False,
+        shared_transverse=_shared_transverse(results, lines, circles),
     )

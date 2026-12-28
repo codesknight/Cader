@@ -2195,3 +2195,14 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 
 - `rename78.py` 将受损 DWG 的 DXF 读回中 30 条基准严格接线随机换序并全部换柄，4 份二进制 DXF 副本复开后各恢复 8 处微小断线，计划与换柄后的逆操作一致，未再写入原生图。这是同一注入的重排对照。见 `micro78/perm.json`。
 - `node docs/development/atlas/build.mjs --verify` 核验 62 阶段、414 项指标，缺失和警告均为零。
+
+### P3.59 · 2026-12-28 · #32 · 局部连通分区与新来源首测
+
+本机证据目录为 `.cader/runs/p359-20261228/`。使用本地 Node 24.9.0、pnpm 11.28.5 和 cader-mcp 锁定环境。
+
+- 运行上阶段 `delta78.py`、本阶段 `catalog59.py`、`probe59.py`、`hold59.py`，在首次 DWG 读回前冻结 2 个输入、指标及 28 个端子模块摘要。两次 `pnpm live-smoke --engineering <隔离副本> --authorize-write` 均报告 0 edits、原文件摘要未变。未提供编辑计划。`frozen_score59.py` 对首测使用的 28 个模块重新校验摘要，含恢复为冻结内容的局部分区脚本副本。结果见 `holdout.json`、`score8.json`、`score16.json`。揭盲后运行 `features.py`、`context*.py`、`retest.py`，8 份原生读回的旧候选字段不变，新增一组 4 个中段接触提示。
+- `trial59.py`、`native59.py` 核对 2 份四文件基准、两套相邻及一套微小断线的受损和恢复读回，3 份受损的分区记录都变化，3 份恢复与基准一致。`cross59.py` 独立计算 12 组传递闭包并交叉枚举 65,536 种构造组合。两份工程各以三种构造登记复核，核对项数及严格接点冲突符合期望。`branch59.py` 比对 8 个二进制 DXF 分支，未覆盖源文件。原始日志见 `native.log`、`cross59.log`、`branch59.log`。
+- `uv run --project cader-mcp pytest -q` 分区专项 17 项，含 729 个四节点图穷举和全部更短核对集反证。先行全量 Python 3,660 项。增加横线中段提示后端子专项 18 个文件 442 项，`uv run --project cader-mcp pytest -q cader-mcp/tests` 3,661 项，`pnpm test` 2,430 项，均通过。`pnpm typecheck`、`pnpm smoke`、`uv run --project cader-mcp cader-mcp smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 与 benchmark 端子、清册模块检查通过。见 `qa/` 和 `qa2/`。
+- `report59.py` 和 `node .cader/runs/p359-20261228/test.mjs` 已在离线 Chrome 核对筛选 98、30、63、5、0 行，切换组合 65,536、32,768 和 1，核对 118 处本机链接。未将构造输入、历史复测或空白表作现场签认。
+
+- 最终版 `verify_native.py` 重新载入 8 组四文件记录，基准报告与空白表来源一致，两个工程的分区结果与之前的重建相符。`node docs/development/atlas/build.mjs --verify` 核验 63 阶段、420 项指标，缺失与警告均为零。本轮仅本地验证，未执行远端 CI。
