@@ -6,7 +6,7 @@ contains before.dxf, clean.dxf, dwg-edits.json and eight successful CLI JSON log
 the referenced sibling run directories. When present, the projection's summary.json
 and wire-order.json are cross-checked against the pinned replay. P3.67 requires
 both files and an explicit --p367 because case numbers overlap P3.65.
-P3.69 derived four-arm controls (9, 10) require both files as well.
+P3.69 derived controls (9, 10) and P3.70 supply replays (11, 12) require both.
 
 No AutoCAD calls. Only aggregate observations are printed.
 """
@@ -17,6 +17,7 @@ from collections import Counter
 from math import isfinite
 from pathlib import Path
 
+import eagle_p370 as supply
 import eagle_projection
 import ezdxf
 import numpy as np
@@ -76,6 +77,7 @@ def _record(log, runs, source, edits, *, plot=False):
 def _reference(root, folder, *, p367=False):
     key = f"p366-{folder.name}"
     derived = f"p369-{folder.name}" in eagle_projection.P369_EXAMPLES
+    experimental = f"p370-{folder.name}" in supply.P370_EXAMPLES
     if p367:
         key = f"p367-{folder.name}"
         require(
@@ -84,6 +86,8 @@ def _reference(root, folder, *, p367=False):
         )
     elif derived:
         key = f"p369-{folder.name}"
+    elif experimental:
+        key = f"p370-{folder.name}"
     elif key not in eagle_projection.P366_EXAMPLES:
         key = f"p365-{folder.name}"
         require(key in eagle_projection.P365_EXAMPLES, "case not in pinned projections")
@@ -94,7 +98,7 @@ def _reference(root, folder, *, p367=False):
     doc = ezdxf.readfile(source)
     handles = [e.dxf.handle for e in doc.modelspace().query('LINE[layer=="WIRE"]')]
     summary, order = folder / "summary.json", folder / "wire-order.json"
-    if p367 or derived or summary.exists() or order.exists():
+    if p367 or derived or experimental or summary.exists() or order.exists():
         require(summary.is_file() and order.is_file(), "incomplete projection metadata")
         expected = {
             "source": _digest(source),
@@ -108,9 +112,15 @@ def _reference(root, folder, *, p367=False):
             and _json(order) == handles,
             "projection metadata mismatch",
         )
-    eagle_projection.verify_geometry(doc, damaged, devices, pads, handles)
+    options = {"supply_review": True} if experimental else {}
+    eagle_projection.verify_geometry(doc, damaged, devices, pads, handles, **options)
     eagle_projection.verify_geometry(
-        ezdxf.readfile(folder / "clean.dxf"), clean, devices, pads, handles
+        ezdxf.readfile(folder / "clean.dxf"),
+        clean,
+        devices,
+        pads,
+        handles,
+        **options,
     )
     plans = walrus_cad.plans_for(damaged, devices, pads, inverse, handles)
     if p367:
@@ -124,6 +134,8 @@ def _reference(root, folder, *, p367=False):
             and {p["handle"] for p in plans} == set(handles),
             "expected four independent leads",
         )
+    elif experimental:
+        supply.check_plans(key, handles, plans)
     return clean, damaged, devices, pads, handles, plans
 
 
@@ -132,6 +144,7 @@ def _runs(folder, *, p367=False):
         p367
         or f"p366-{folder.name}" in eagle_projection.P366_EXAMPLES
         or f"p369-{folder.name}" in eagle_projection.P369_EXAMPLES
+        or f"p370-{folder.name}" in supply.P370_EXAMPLES
     ) and folder.parents[1].name == "holdout":
         return folder.parents[3]
     return folder.parents[2]
@@ -278,6 +291,7 @@ def assess(root, case, *, p367=False):
     require(type(case) is int and case >= 0, "expected a nonnegative case index")
     root = root.resolve(strict=True)
     folder = root / "new" / str(case)
+    experimental = f"p370-{case}" in supply.P370_EXAMPLES
     clean, damaged, devices, pads, handles, plans = _reference(root, folder, p367=p367)
     counts = {}
     proofs = {}
@@ -302,13 +316,22 @@ def assess(root, case, *, p367=False):
         original = tag in ("clean", "fixed")
         schematic = clean if original else damaged
         counts[tag] = eagle_projection.verify_geometry(
-            doc, schematic, devices, pads, handles
+            doc,
+            schematic,
+            devices,
+            pads,
+            handles,
+            supply_review=experimental,
         )
         require(
             not counts[tag]["extra"] and (counts[tag]["missed"] == 0) == original,
             "unexpected connectivity evidence",
         )
         proofs[tag] = _print(folder, tag, saved[tag], doc, p367=p367)
+        if experimental:
+            eagle_projection.verify_geometry(
+                proofs[tag][2], schematic, devices, pads, handles, supply_review=True
+            )
     return dict(
         case=case,
         counts=counts,

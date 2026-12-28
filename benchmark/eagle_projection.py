@@ -12,6 +12,7 @@ import eagle_holdout as boards
 import eagle_lands as lands
 import eagle_multi as multi
 import eagle_p369 as watterott
+import eagle_p370 as supply
 import ezdxf
 import walrus_cad as cad
 import walrus_sheet as sheet
@@ -139,6 +140,8 @@ def first_same_net(options):
 
 
 def replay(folder, key):
+    if key in supply.P370_EXAMPLES:
+        return supply.replay(folder, key)
     if key in P369_EXAMPLES:
         return _derived_star(folder, key)
     if key in multi.P367_EXAMPLES:
@@ -241,10 +244,12 @@ def _verify_repeated_name(space, inst, symbol):
     )
 
 
-def verify_geometry(doc, schematic, devices, pads, handles):
+def verify_geometry(doc, schematic, devices, pads, handles, *, supply_review=False):
     """Recompute expected records from XML, without trusting any sidecar counts."""
     scheme = sheet.ET.fromstring(schematic).find("drawing/schematic")
     page = scheme.find("sheets/sheet")
+    if supply_review:
+        supply.check_display(doc, page)
     proof, expected, _, _ = sheet.inspect_sheet(schematic, devices, pads)
     ms = doc.modelspace()
     wires = ms.query('LINE[layer=="WIRE"]')
@@ -302,7 +307,9 @@ def verify_geometry(doc, schematic, devices, pads, handles):
         ]
         gate = sheet.index(model.findall("gates/gate"))[inst.attrib["gate"]]
         symbol = sheet.index(lib.findall("symbols/symbol"))[gate.attrib["symbol"]]
-        contours += verify_contours(doc.blocks[block], symbol)
+        contours += verify_contours(
+            doc.blocks[block], symbol, supply_review=supply_review
+        )
         _verify_repeated_name(ms, inst, symbol)
         matrix = ref.matrix44()
         starts = [
@@ -370,6 +377,21 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
     damaged, fixed, devices, pads, edits, before, after = replay(folder, key)
     source = output / "before.dxf"
     mapping = output / "wire-order.json"
+    experimental = key in supply.P370_EXAMPLES
+    summary = output / "summary.json"
+
+    def metadata():
+        return json.dumps(
+            dict(
+                source=sha(source.read_bytes()),
+                damaged=sha(damaged),
+                fixed=sha(fixed),
+                before=before,
+                after=after,
+            ),
+            indent=2,
+        )
+
     if not check and not bind:
         output.mkdir(parents=True, exist_ok=False)
         title = "P3.65" if key in P365_EXAMPLES else key.upper() + " - REVIEW"
@@ -379,51 +401,73 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
             title = "P3.67"
         if key in P369_EXAMPLES:
             title = "P3.69"
-        handles = cad.project(damaged, devices, pads, source, drawing_name=title)
+        if experimental:
+            title = "P3.70"
+        settings = {"drawing_name": title, "supply_review": experimental}
+        handles = cad.project(damaged, devices, pads, source, **settings)
         counts = verify_geometry(
-            ezdxf.readfile(source), damaged, devices, pads, handles
+            ezdxf.readfile(source),
+            damaged,
+            devices,
+            pads,
+            handles,
+            supply_review=experimental,
         )
         if (
             key in P365_EXAMPLES
             or key in P366_EXAMPLES
             or key in multi.P367_EXAMPLES
             or key in P369_EXAMPLES
+            or experimental
         ):
             clean = output / "clean.dxf"
             require(
-                cad.project(fixed, devices, pads, clean, drawing_name=title) == handles,
+                cad.project(fixed, devices, pads, clean, **settings) == handles,
                 "different clean wire order",
             )
-            verify_geometry(ezdxf.readfile(clean), fixed, devices, pads, handles)
+            verify_geometry(
+                ezdxf.readfile(clean),
+                fixed,
+                devices,
+                pads,
+                handles,
+                supply_review=experimental,
+            )
         mapping.write_text(json.dumps(handles), encoding="utf8")
-        (output / "summary.json").write_text(
-            json.dumps(
-                dict(
-                    source=sha(source.read_bytes()),
-                    damaged=sha(damaged),
-                    fixed=sha(fixed),
-                    before=before,
-                    after=after,
-                ),
-                indent=2,
-            ),
-            encoding="utf8",
-        )
+        summary.write_text(metadata(), encoding="utf8")
     else:
         handles = json.loads(mapping.read_bytes())
+        if experimental:
+            require(
+                json.loads(summary.read_bytes()) == json.loads(metadata()),
+                "different supply metadata",
+            )
+            for file, data in ((source, damaged), (output / "clean.dxf", fixed)):
+                verify_geometry(
+                    ezdxf.readfile(file),
+                    data,
+                    devices,
+                    pads,
+                    handles,
+                    supply_review=True,
+                )
         doc, digest = read_copy(check or bind)
         state = fixed if version == "fixed" else damaged
-        counts = verify_geometry(doc, state, devices, pads, handles)
+        counts = verify_geometry(
+            doc, state, devices, pads, handles, supply_review=experimental
+        )
         if bind:
             require(
                 source.read_bytes() == (bind / "source.dxf").read_bytes()
                 and sha(source.read_bytes())
-                == json.loads((output / "summary.json").read_bytes())["source"],
+                == json.loads(summary.read_bytes())["source"],
                 "different projection",
             )
             plans = bind_endpoints(
                 doc, cad.plans_for(damaged, devices, pads, edits, handles)
             )
+            if experimental:
+                supply.check_plans(key, handles, plans)
             with (output / "dwg-edits.json").open("x", encoding="utf8") as out:
                 json.dump(dict(sha256=digest, edits=plans), out, indent=2)
     print(key, version or ("bind" if bind else "project"), json.dumps(counts))
@@ -440,6 +484,7 @@ if __name__ == "__main__":
             *P366_EXAMPLES,
             *multi.P367_EXAMPLES,
             *P369_EXAMPLES,
+            *supply.P370_EXAMPLES,
         ),
     )
     parser.add_argument("output", type=Path)

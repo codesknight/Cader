@@ -72,7 +72,7 @@ def point(e, side=""):
     return tuple(map(float, xy(e, side)))
 
 
-def symbol_geometry(block, symbol, variant, gate):
+def symbol_geometry(block, symbol, variant, gate, *, supply_review=False):
     pads = {
         e.get("pin"): e.get("pad")
         for e in variant.findall("connects/connect")
@@ -123,7 +123,14 @@ def symbol_geometry(block, symbol, variant, gate):
         elif obj.tag == "rectangle":
             x, y = point(obj, "1")
             a, b = point(obj, "2")
-            block.add_solid([(x, y), (a, y), (x, b), (a, b)])
+            corners = [(x, y), (a, y), (x, b), (a, b)]
+            if supply_review and obj.get("rot", "R0") != "R0":
+                require(obj.get("rot") == "R90", "unsupported rotated fill")
+                # EAGLE rotates a rectangle around its own center, in symbol
+                # coordinates. The block reference applies its transform later.
+                cx, cy = (x + a) / 2, (y + b) / 2
+                corners = [(cx - (v - cy), cy + (u - cx)) for u, v in corners]
+            block.add_solid(corners)
         elif obj.tag == "polygon":
             vertices = [
                 (*point(v), math.tan(math.radians(float(v.get("curve", "0"))) / 4))
@@ -173,12 +180,26 @@ def upright_text(block, rotation, sign):
         )
 
 
-def net_label(space, label, name):
+def net_label(space, label, name, *, supply_review=False):
     """Keep a mirrored horizontal flag on the same side of its wire tip."""
     mirrored = "M" in label.get("rot", "")
     right_aligned = (angle(label) == 180) != mirrored
     x, y = point(label)
     offset = 0.5 if label.get("xref") == "yes" else 0
+    if supply_review:
+        require(
+            label.get("rot", "R0") in ("R0", "R90", "R180"), "unexpected label rotation"
+        )
+        if angle(label) == 90:
+            text(
+                space,
+                name,
+                (x, y + offset),
+                float(label.attrib["size"]),
+                90,
+                layer="NET",
+            )
+            return
     text(
         space,
         name,
@@ -218,7 +239,7 @@ def display_overrides(inst, symbol):
     return index(attrs)
 
 
-def project(data, devices, pads, path, *, drawing_name=PREFIX):
+def project(data, devices, pads, path, *, drawing_name=PREFIX, supply_review=False):
     sch = ET.fromstring(data).find("drawing/schematic")
     wires, _, _ = collect(sch, devices, pads)
     page = sch.find("sheets/sheet")
@@ -246,7 +267,7 @@ def project(data, devices, pads, path, *, drawing_name=PREFIX):
             index(model.findall("gates/gate"))[gate].attrib["symbol"]
         ]
         block = doc.blocks.new("SYMBOL_" + str(i + 1))
-        symbol_geometry(block, symbol, variant, gate)
+        symbol_geometry(block, symbol, variant, gate, supply_review=supply_review)
         sign = -1 if "M" in inst.get("rot", "") else 1
         ref = ms.add_blockref(
             block.name,
@@ -319,7 +340,7 @@ def project(data, devices, pads, path, *, drawing_name=PREFIX):
         )
     for net in page.findall("nets/net"):
         for label in net.findall("segment/label"):
-            net_label(ms, label, net.get("name"))
+            net_label(ms, label, net.get("name"), supply_review=supply_review)
         for mark in net.findall("segment/junction"):
             ms.add_circle(point(mark), 0.4, dxfattribs={"layer": "NET"})
     mapping = []

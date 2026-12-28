@@ -52,3 +52,59 @@ test('reject synthetic, editable and ambiguous unnamed block members',()=>{
   Object.assign(model.drawing.entities[2]!,{editable:['endpoint']});
   assert.throws(()=>validateBlockIndex(info,model,route,source,dxf,3));
 });
+
+function compound() {
+  const {info,model,route}=specimen();
+  const linked={inserts:1,attributes:2,seqends:1,seqend_owner:'insert_in_source_block_record_on_load'};
+  const block_index={...info,types:{INSERT:1,POINT:1},linked};
+  const next={...route,block_index};
+  const member={owner:'AA',layout:null,editable:[]};
+  const attrib={...member,owner:'AC',parent:'ac',type:'ATTRIB',text:'PRIVATE'};
+  const rows=[
+    {...member,type:'POINT',handle:'AB',geometry:{location:[1,2,3]},anchor:[1,2,3]},
+    {...member,type:'INSERT',handle:'AC',geometry:{attributes:['be','BF']}},
+    {...attrib,handle:'BE'}, {...attrib,handle:'BF'},
+    ...model.drawing.entities.slice(2),
+  ];
+  const validate=()=>validateBlockIndex(block_index,{...model,route:next,drawing:{...model.drawing,entities:rows}},
+    next,source,dxf,rows.length);
+  return {validate,rows,block_index,linked};
+}
+
+test('separate direct POINT and INSERT membership from linked attributes and physical terminators',()=>{
+  const {validate,block_index}=compound();
+  const result=validate();
+  assert.deepEqual(result,block_index);
+  assert.doesNotMatch(JSON.stringify(result),/PRIVATE|BE|BF|AC|handle|location/);
+  for (const extra of [{inserts:2},{attributes:1},{seqends:0},{seqends:2},{seqend_owner:'insert'},
+    {attributes:9998},{handle:'AC'}]) {
+    const sample=compound();
+    Object.assign(sample.linked,extra);
+    assert.throws(sample.validate);
+  }
+  const missing=compound();
+  Reflect.deleteProperty(missing.block_index,'linked');
+  assert.throws(missing.validate);
+});
+
+test('reject mismatched point coordinates and unlisted, displaced or misowned attribute children',()=>{
+  for (const extra of [{anchor:[1,2,4]},{anchor:[1,2]},{geometry:{location:[1,2,Infinity]}}]) {
+    const sample=compound();
+    Object.assign(sample.rows[0]!,extra);
+    assert.throws(sample.validate);
+  }
+  for (const extra of [{handle:'AD'},{layout:'Model'},{parent:'BE'},{owner:'aa'},{owner:'AB'},
+    {editable:['move']},{type:'SEQEND'},{type:'TEXT'}]) {
+    const sample=compound();
+    Object.assign(sample.rows[2]!,extra);
+    assert.throws(sample.validate);
+  }
+  for (const attributes of [[],['BF','BE'],['BE','BE'],['BE'],['BE','AD']]) {
+    const sample=compound();
+    Object.assign(sample.rows[1]!,{geometry:{attributes}});
+    assert.throws(sample.validate);
+  }
+  const stray=compound();
+  stray.rows.unshift({...stray.rows[2]!,handle:'CC'});
+  assert.throws(stray.validate);
+});

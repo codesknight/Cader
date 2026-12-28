@@ -159,3 +159,102 @@ test('only source-bound failures can supply a redacted model or block summary',a
     await assert.rejects(diagnose);
   } finally {await rm(dir,{recursive:true,force:true});}
 });
+
+test('rebuild the optional unreadable count only from two bound no-fix scans',async()=>{
+  const parent=resolve('.cader/tests');
+  await mkdir(parent,{recursive:true});
+  const root=await mkdtemp(join(parent,'native-audited-'));
+  const work=join(root,'dwg-read'),one=join(work,'model-only'),two=join(work,'identity-check');
+  async function save(folder:string,file:string,data:unknown) {
+    const bytes=Buffer.isBuffer(data)?data:Buffer.from(typeof data==='string'?data:JSON.stringify(data));
+    await writeFile(join(folder,file),bytes);
+    return createHash('sha256').update(bytes).digest('hex');
+  }
+  const failed={ok:false,retry:false,write_authorized:false,complete_database:false,review_only:true,engineering_verified:false};
+  const proof={plot_verified:false,signoff_verified:false};
+  const lines=(...rows:string[])=>['source.dwg',...rows,'END',''].join('\r\n');
+  try {
+    for (const folder of [one,two]) await mkdir(folder,{recursive:true});
+    const source=await save(root,'source.dwg','PRIVATE');
+    for (const folder of [work,one,two]) await save(folder,'source.dwg','PRIVATE');
+    await save(root,'claim.json',{source,autocad:true});
+    await save(root,'failure.json',{stage:'native-import',error:'DXFStructureError',retry:false});
+    await save(work,'dispatch.json',{source,operation:'DXFOUT',target:'database.dxf'});
+    await save(work,'model-observation-failure.json',{source,error:'ValueError',retry:false});
+    await save(one,'dispatch.json',{source,operation:'MODEL_OBSERVATIONS'});
+    const binary='AutoCAD Binary DXF\r\n\x1a\x00\0\0SECTION\0\x02\0BLOCKS\0\0\0ENDSEC\0\0\0SECTION\0\x02\0ENTITIES\0'+
+      '\0\0INSERT\0\x05\0D1\0\x4a\x01A\0\x64\0AcDbEntity\0\x08\0PRIVATE\0\x64\0AcDbBlockReference\0';
+    const cut=await save(work,'truncation.json',{...failed,...proof,schema:'cader.native-truncation.v1',
+      source_sha256:source,survey_sha256:await save(work,'native.txt',lines('AB:LINE')),
+      incomplete_dxf_sha256:await save(work,'database.dxf',binary),reason:'insert_break_after_subclass',status:'located',
+      location:{section:'ENTITIES',owner_kind:'model_space',entity:'INSERT',last_subclass:'AcDbBlockReference',
+        missing_export_fields:['block_name','insertion_point'],visibility_verified:false,source_field_loss_verified:false,
+        survey_scope:'all_layouts_core_types',survey_core:1,matched_before_break:0,
+        interrupted_in_survey:false,survey_absent_from_prefix:1}});
+    const base={...failed,source_sha256:source,truncation_sha256:cut};
+    type Change={identity?:string;log?:string;modes?:string;slots?:string;targets?:string;matches?:string;report?:object};
+    const tokens=lines('BOUND','S:1:0:0','S:2:1:1','E:0:1:1','E:2:0:0');
+    const log='_.AUDIT _No AcDbBlockReference(D1) BTR Id invalid\nAcDbBlockReference(C2) BTR Id invalid\n'+
+      '共发现 2 个错误，已修复 0 个\n已删除 0 个对象\n_.QUIT';
+    const modes='source.dwg:0:4\r\nsource.dwg:0:4\r\nEND\r\n';
+    const slots=lines('S:BEGIN:3','S:0:OK','S:1:ENTGET_NIL','S:2:ENTGET_NIL','S:END:3',
+      'E:BEGIN','E:0:ENTGET_NIL','E:1:SUBENTITY','E:2:ENTGET_NIL','E:3:OK','E:END:4');
+    async function scan(folder:string,c:Change) {
+      const core={
+        'job.scr':await save(folder,'job.scr','PRIVATE SCRIPT '+(folder===one?'first':'second')),
+        'console.log':await save(folder,'console.log',Buffer.from(c.log??log,'utf16le')),
+        'slots.txt':await save(folder,'slots.txt',c.slots??slots),
+        'observations.txt':await save(folder,'observations.txt',lines('S:AB:LINE','U:S:1:ENTGET_NIL','U:S:2:ENTGET_NIL',
+          'U:E:0:ENTGET_NIL','U:E:2:ENTGET_NIL','E:AB:LINE:')),
+      };
+      const selection={visited:3,readable:1,unreadable:2,failures:{ENTGET_NIL:2},excluded:{}};
+      const evidence={...core,'entity-slots.json':await save(folder,'entity-slots.json',{
+        ...base,schema:'cader.native-entity-slots.v1',ordinal_base:0,status:'unreadable',evidence:core,
+        counts:{selection,traversal:{...selection,visited:4,excluded:{SUBENTITY:1}}},
+      }),'identity.txt':await save(folder,'identity.txt',c.identity??tokens),
+        'identity-target.txt':await save(folder,'identity-target.txt','D1\n'),
+        'identity-audit.txt':await save(folder,'identity-audit.txt',c.modes??modes)};
+      return save(folder,'entity-identity.json',{...base,...proof,schema:'cader.native-entity-identity.v1',
+        scope:'same_process_entget_nil_only',evidence,
+        identity:{selection_nil:2,traversal_nil:2,paired:2,one_to_one:true,handle_resolved:true,
+          tail_in_both:true,tail_first_in_traversal:true,prefix_agrees:true,tail_position_verified:true},
+        audit:{status:'confirmed',errors:2,repaired:0,erased:0,invalid_reference_ids:2,tail_confirmed:true}});
+    }
+    const initial_identity_sha256=await scan(one,{});
+    async function issue(c:Change) {
+      const targets_sha256=await save(two,'targets.txt',c.targets??'C2\nD1\n');
+      const dispatch_sha256=await save(two,'dispatch.json',{source,operation:'VERIFY_UNREADABLE_REFERENCES',
+        initial_identity_sha256,truncation_sha256:cut,targets_sha256,retry:false});
+      await save(two,'verification.json',{...base,...proof,schema:'cader.native-unreadable-references.v1',
+        scope:'audited_invalid_references_in_independent_scan',initial_identity_sha256,targets_sha256,dispatch_sha256,
+        independent_identity_sha256:await scan(two,c),matches_sha256:await save(two,'matches.txt',c.matches??lines('0:0','1:1')),
+        matched_identifiers:2,same_audit_ids:true,same_slot_pairs:true,tail_position_verified:true,...c.report});
+    }
+    const read=()=>checkNativeTruncation(root,source);
+    await issue({});
+    const good=await read();
+    assert.equal(good.audited_references,2);
+    assert.doesNotMatch(JSON.stringify(good),/PRIVATE|C2|D1|[a-f0-9]{64}/);
+    const {audited_references,...original}=good;
+    assert.equal(audited_references,2);
+    for (const c of [
+      {targets:'D1\nC2\n'},{targets:'D1\nD1\n'},{matches:lines('0:0','1:0')},{matches:lines('0:1','1:0')},
+      {identity:tokens.replace('E:0:1:1','E:0:0:0')},{identity:tokens.replace('E:2:0:0','E:3:0:0')},
+      {slots:slots.replace('E:1:SUBENTITY','E:0:SUBENTITY')},{modes:modes.replace(':0:4',':1:4')},
+      {log:log.replace('_No','_Yes')},{log:log.replace('C2','AB')},{log:log.replace('修复 0','修复 1')},
+      {report:{matched_identifiers:3}},{report:{write_authorized:true}},{report:{handle:'PRIVATE'}},
+    ]) {
+      await issue(c);
+      assert.deepEqual(await read(),original);
+    }
+    await issue({});
+    for (const [folder,file] of [[work,'identity-check-failure.json'],[one,'index.json'],[two,'summary.json']] as const) {
+      await save(folder,file,{});
+      assert.deepEqual(await read(),original);
+      await rm(join(folder,file));
+    }
+    assert.deepEqual(await read(),good);
+    await appendFile(join(one,'identity.txt'),' ');
+    assert.deepEqual(await read(),original);
+  } finally {await rm(root,{recursive:true,force:true});}
+});

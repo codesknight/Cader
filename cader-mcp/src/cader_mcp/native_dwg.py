@@ -100,7 +100,9 @@ def _record(file, data):
         json.dump(data, f, indent=2, allow_nan=False)
 
 
-def _stage(source, folder, extension, *, editing=False, plotting=False, model_only=False):
+def _stage(
+    source, folder, extension, *, editing=False, plotting=False, model_only=False, crosscheck=False
+):
     root = _local(Path(".cader/runs"))
     parent = _local(folder)
     source = _local(source)
@@ -120,10 +122,10 @@ def _stage(source, folder, extension, *, editing=False, plotting=False, model_on
     work = parent / ("dwg-read" if extension == ".dwg" and not editing else "dwg-save")
     if plotting:
         work = parent / "dwg-proof"
-    if model_only:
-        if editing or plotting or extension != ".dwg":
+    if model_only or crosscheck:
+        if editing or plotting or extension != ".dwg" or (model_only and crosscheck):
             raise ValueError("model index requires a DWG snapshot")
-        work = parent / "model-only"
+        work = parent / ("identity-check" if crosscheck else "model-only")
     work.mkdir()
     staged = work / ("source" + extension)
     sha = digest(source)
@@ -377,12 +379,24 @@ def _model_index(source, work, sha, console, incomplete, entity_break=None):
             if capture and slots["status"] == "unreadable":
                 try:
                     identity = native_entity_identity.inspect(probe, capture, slots, slot_hash)
-                    _record(probe / "entity-identity.json", identity)
+                    bound = native_failure_summary.record(probe / "entity-identity.json", identity)
                 except (OSError, ValueError) as exc:
                     _record(
                         probe / "entity-identity-failure.json",
                         dict(source=sha, error=type(exc).__name__, retry=False),
                     )
+                else:
+                    from . import native_identity_check
+
+                    try:
+                        native_identity_check.verify(
+                            original, work, console, entity_break, bound, survey
+                        )
+                    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                        _record(
+                            work / "identity-check-failure.json",
+                            dict(source=sha, error=type(exc).__name__, retry=False),
+                        )
             raise ValueError("unreconciled native entity slots")
         selected, walked, rows = parsed
     else:

@@ -3,6 +3,7 @@ import { lstat, open, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
+import { auditedReferences } from './native-audited-references.js';
 
 const sha = z.string().regex(/^[0-9a-f]{64}$/);
 const handle = z.string().regex(/^[A-F0-9]{1,16}$/);
@@ -152,9 +153,13 @@ function receipts(dir:string, source:string,
     if (expected) check(createHash('sha256').update(raw).digest('hex')===expected);
     return JSON.parse(raw.toString('utf8')) as unknown;
   }
-  async function records(path:string,expected:string) {
-    const raw=await readFile(await localFile(path,128<<20));
+  async function bytes(path:string,expected:string,max=128<<20) {
+    const raw=await readFile(await localFile(path,max));
     check(createHash('sha256').update(raw).digest('hex')===expected);
+    return raw;
+  }
+  async function records(path:string,expected:string) {
+    const raw=await bytes(path,expected);
     const lines=raw.toString('latin1').split(/\r?\n/);
     if (lines.at(-1)==='') lines.pop();
     check(lines.shift()?.toLowerCase()==='source.dwg' && lines.pop()==='END');
@@ -169,8 +174,9 @@ function receipts(dir:string, source:string,
     check(isDeepStrictEqual(await json(join(work,'dispatch.json')),{source,target:'database.dxf',operation:'DXFOUT'}));
     for (const folder of [dir,work]) await bind(join(folder,'source.dwg'),source,256<<20);
   }
-  return {work,probe,absent,bind,json,records,verify};
+  return {work,probe,absent,bind,json,records,bytes,verify};
 }
+export type NativeReceipts=ReturnType<typeof receipts>;
 
 const truncation=z.strictObject({
   ...partial,schema:z.literal('cader.native-truncation.v1'),survey_sha256:sha,
@@ -189,7 +195,8 @@ const truncation=z.strictObject({
 // Independent of the optional model traversal. A matching suffix is not a usable drawing.
 export async function inspectNativeTruncation(...args:Parameters<typeof receipts>) {
   const [,source,localFile]=args;
-  const {work,json,records,verify}=receipts(...args);
+  const io=receipts(...args);
+  const {work,json,records,verify}=io;
   const record=truncation.parse(await json(join(work,'truncation.json')));
   check(record.source_sha256===source);
   await verify();
@@ -219,8 +226,11 @@ export async function inspectNativeTruncation(...args:Parameters<typeof receipts
   const ref=/^\0\0INSERT\0\x05\0([1-9A-F][0-9A-F]{0,15})\0\x4a\x01([1-9A-F][0-9A-F]{0,15})\0\x64\0AcDbEntity\0\x08\0[^\0]+\0(?:\x06\0[^\0]+\0|\x3e\0[\s\S]{2})?\x64\0AcDbBlockReference\0$/.exec(tail);
   check(ref && ref[1]!==ref[2] && all.has(ref[1]!)===loc.interrupted_in_survey &&
     (!loc.interrupted_in_survey || all.get(ref[1]!)==='INSERT'));
-  // Keep placement and detailed coverage in the private receipt.
+  // Missing or inconsistent secondary evidence cannot override the primary failure.
+  const audited_references=loc.owner_kind==='model_space' && !loc.interrupted_in_survey ?
+    await auditedReferences(io,source,record,ref[1]!,all).catch(()=>undefined) : undefined;
   return {section:loc.section,entity:loc.entity,missing_export_fields:loc.missing_export_fields,
+    ...(audited_references && {audited_references}),
     survey_scope:loc.survey_scope,survey_core:loc.survey_core,source_field_loss_verified:false as const,
     review_only:true as const,write_authorized:false as const,complete_database:false as const};
 }

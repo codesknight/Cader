@@ -15,7 +15,7 @@ def pair(node, side=""):
     return tuple(canonical(float(node.attrib[a + side])) for a in "xy")
 
 
-def expected_shape(obj):
+def expected_shape(obj, *, supply_review=False):
     tag = obj.tag
     if tag == "pin":
         x, y = pair(obj)
@@ -52,6 +52,20 @@ def expected_shape(obj):
             )
         return ("line", (x, y), (u, v))
     if tag == "rectangle":
+        if supply_review and obj.get("rot") == "R90":
+            # Independent construction from the new half-extents. SOLID stores
+            # the second edge in the opposite order from a polygon perimeter.
+            mx, my = (x + u) / 2, (y + v) / 2
+            dx, dy = (v - y) / 2, (u - x) / 2
+            left, right = canonical(mx - dx), canonical(mx + dx)
+            bottom, top = canonical(my - dy), canonical(my + dy)
+            return (
+                "rectangle",
+                (right, bottom),
+                (right, top),
+                (left, bottom),
+                (left, top),
+            )
         require(obj.get("rot", "R0") == "R0", "unsupported rotated fill")
         return ("rectangle", (x, y), (u, y), (x, v), (u, v))
     require(tag == "frame", "unknown shape")
@@ -86,10 +100,12 @@ def observed_shape(entity):
     return ("path", entity.closed, tuple(vertices))
 
 
-def verify_contours(block, symbol):
+def verify_contours(block, symbol, *, supply_review=False):
     """Preserve multiplicity and arc orientation, including the closing polygon edge."""
     expected = Counter(
-        expected_shape(o) for o in symbol if o.tag not in ("description", "text")
+        expected_shape(o, supply_review=supply_review)
+        for o in symbol
+        if o.tag not in ("description", "text")
     )
     actual = Counter(observed_shape(e) for e in block if e.dxftype() != "TEXT")
     require(actual == expected, "symbol contour mismatch")

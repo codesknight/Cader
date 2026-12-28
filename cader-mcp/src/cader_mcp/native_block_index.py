@@ -1,14 +1,16 @@
 """Read a single unreferenced, unnamed block omitted by the DXF layout loader.
 
 Use the source's original objects and physical order only in the in-memory
-index. Never name a block, change a reference or serialize this projection.
+index. Keep the loader's SEQEND ownership normalization visible to reviewers.
+Never name a block, change a reference or serialize this projection.
 """
 
+import math
 import re
 from collections import Counter
 from pathlib import Path
 
-_ALLOWED = {"LINE", "CIRCLE", "ARC", "TEXT", "INSERT", "DIMENSION", "HATCH", "LWPOLYLINE"}
+_ALLOWED = {"LINE", "CIRCLE", "ARC", "TEXT", "INSERT", "DIMENSION", "HATCH", "LWPOLYLINE", "POINT"}
 _HANDLE = re.compile("[0-9A-Fa-f]{1,16}")
 
 
@@ -26,6 +28,12 @@ def _one(tags, code):
     values = [v for c, v in tags if c == code]
     _require(len(values) == 1)
     return values[0]
+
+
+def _flag(tags, code):
+    values = [str(v).strip() for c, v in tags if c == code]
+    _require(not values or values in (["0"], ["1"]))
+    return values == ["1"]
 
 
 def _object_id(tags, code):
@@ -129,14 +137,18 @@ def _scan(path):
         if kind in ("INSERT", "DIMENSION"):
             _require(_one(row, 2).strip())
         if current is not None and current == owner:
-            _require(len(selected) < 10003 and _one(row, 330) == owner)
-            _require(kind in _ALLOWED | {"BLOCK", "ENDBLK"})
-            _require(not int(data.get(67, 0)) and not int(data.get(66, 0)))
+            # Bound the full physical stream, including every subordinate row.
+            _require(len(selected) < 10003 and not _flag(row, 67))
+            _require(not _flag(row, 66) or kind == "INSERT")
+            if kind not in {"ATTRIB", "SEQEND"}:
+                _require(_one(row, 330) == owner)
             selected.append(row)
         if kind == "ENDBLK":
             current = None
     _require(ended and {"TABLES", "BLOCKS", "ENTITIES"} <= sections)
-    _require(len(selected) >= 4 and selected[-1][0][1] == "ENDBLK")
+    _require(len(selected) >= 3 and selected[-1][0][1] == "ENDBLK")
+    if len(selected) == 3:
+        raise ValueError("unverified unnamed block without members")
     return selected
 
 
@@ -158,7 +170,8 @@ def summary(doc):
     if not blocks:
         return None
     _require(len(blocks) == 1 and len(blocks[0]) > 0)
-    return dict(
+    counts = [len(e.attribs) for e in blocks[0] if e.dxftype() == "INSERT" and e.attribs]
+    result = dict(
         scope="unnamed_definition",
         members=len(blocks[0]),
         types=dict(sorted(Counter(e.dxftype() for e in blocks[0]).items())),
@@ -166,6 +179,90 @@ def summary(doc):
         write_authorized=False,
         complete_database=False,
     )
+    if counts:
+        result["linked"] = dict(
+            inserts=len(counts),
+            attributes=sum(counts),
+            seqends=len(counts),
+            seqend_owner="insert_in_source_block_record_on_load",
+        )
+    return result
+
+
+def _object(doc, row, *, loaded_owner=None):
+    key = _handle(_one(row, 5))
+    obj = doc.entitydb.get(key)
+    _require(obj is not None and obj.is_alive and obj.dxf.handle == key)
+    _require(obj.dxftype() == row[0][1])
+    _require(obj.dxf.owner == (loaded_owner or _one(row, 330)))
+    return obj
+
+
+def _point(obj, row):
+    # The loader can synthesize default coordinates. Require actual XY tags.
+    coords = [float(_one(row, c)) for c in (10, 20)]
+    coords.append(float(_one(row, 30)) if 30 in dict(row) else 0.0)
+    _require(all(map(math.isfinite, coords)) and tuple(coords) == tuple(obj.dxf.location))
+
+
+def _linked(doc, rows, insert):
+    """Prove one contiguous ATTRIB+ / SEQEND group. Never rewrite its owners."""
+    target = insert.block()
+    _require(target is not None and not target.block.dxf.flags & 12)
+    _require(insert.dxf.row_count == insert.dxf.column_count == 1)
+    _require(not insert.has_extension_dict)
+    for attr in insert.attribs:
+        row = next(rows, None)
+        _require(row and row[0][1] == "ATTRIB" and _one(row, 330) == insert.dxf.handle)
+        _require(_object(doc, row) is attr and _one(row, 2).strip())
+        _require(not attr.has_embedded_mtext_entity and not attr.has_extension_dict)
+    row = next(rows, None)
+    _require(row and row[0][1] == "SEQEND" and _one(row, 330) == insert.dxf.handle)
+    # Only the terminator changes owners on load. It must still be exactly the
+    # original object linked to this INSERT, with the record as its loaded owner.
+    _require(_object(doc, row, loaded_owner=insert.dxf.owner) is insert.seqend)
+
+
+def _members(doc, physical):
+    rows = iter(physical)
+    for row in rows:
+        kind = row[0][1]
+        _require(kind in _ALLOWED)
+        obj = _object(doc, row)
+        if kind == "POINT":
+            _point(obj, row)
+        elif kind == "DIMENSION":
+            _require(obj.dxf.geometry in doc.blocks)
+        elif kind == "INSERT":
+            _require(obj.dxf.name in doc.blocks and bool(obj.attribs) == _flag(row, 66))
+            if obj.attribs:
+                _linked(doc, rows, obj)
+        yield obj
+
+
+def _check_owners(doc, block, start, members, end):
+    record = block.block_record_handle
+    expected = {record: {obj.dxf.handle for obj in (start, *members, end)}}
+    # Synthetic boundaries and empty INSERT terminators are created by the
+    # loader. No other unattached owner members may be silently discarded.
+    ignored = {block.block.dxf.handle, block.endblk.dxf.handle}
+    for obj in members:
+        if obj.dxftype() == "INSERT":
+            expected[obj.dxf.handle] = {a.dxf.handle for a in obj.attribs}
+            if obj.attribs:
+                expected[record].add(obj.seqend.dxf.handle)
+            elif obj.seqend is not None:
+                ignored.add(obj.seqend.dxf.handle)
+    actual = {owner: set() for owner in expected}
+    for obj in doc.entitydb.values():
+        owner = obj.dxf.get("owner")
+        if owner in actual:
+            actual[owner].add(obj.dxf.handle)
+    actual[record] -= ignored
+    _require(actual == expected)
+    handles = set().union(*expected.values())
+    _require(not handles & ignored)
+    _require(not any(e.dxf.handle in handles for b in doc.blocks for e in b))
 
 
 def include_members(doc, path):
@@ -178,34 +275,13 @@ def include_members(doc, path):
     _require(len(blanks) == 1)
     block = blanks[0]
     _require(block.name == "" and not block.is_any_layout and not len(block))
-    rows = _scan(Path(path))
-    objects = []
-    for row in rows:
-        key = _handle(_one(row, 5))
-        obj = doc.entitydb.get(key)
-        _require(obj is not None and obj.is_alive and obj.dxf.handle == key)
-        _require(obj.dxftype() == row[0][1] and obj.dxf.owner == _one(row, 330))
-        objects.append(obj)
-    record, start, *members, end = objects
+    table, begin, *physical, finish = _scan(Path(path))
+    record, start, end = (_object(doc, row) for row in (table, begin, finish))
     _require(record is block.block_record and record.dxf.owner == doc.block_records.head.dxf.handle)
     _require(start.dxf.name == "" and not start.is_xref and not start.is_xref_overlay)
     _require(start is not block.block and end is not block.endblk)
-    # Synthetic boundaries and empty INSERT terminators are created by the
-    # loader. No other unattached owner members may be silently discarded.
-    expected = {obj.dxf.handle for obj in objects[1:]}
-    ignored = {block.block.dxf.handle, block.endblk.dxf.handle}
-    for obj in members:
-        if obj.dxftype() == "DIMENSION":
-            _require(obj.dxf.geometry in doc.blocks)
-        if obj.dxftype() == "INSERT":
-            _require(not obj.attribs and obj.dxf.name in doc.blocks)
-            if obj.seqend is not None:
-                ignored.add(obj.seqend.dxf.handle)
-    actual = {
-        obj.dxf.handle for obj in doc.entitydb.values() if obj.dxf.get("owner") == record.dxf.handle
-    }
-    _require(not expected & ignored and actual - ignored == expected)
-    _require(not any(e.dxf.handle in expected for b in doc.blocks for e in b))
+    members = list(_members(doc, physical))
+    _check_owners(doc, block, start, members, end)
     record.set_block(start, end)
     for obj in members:
         record.entity_space.add(obj)

@@ -1,5 +1,17 @@
 # Cader CLI User Guide
 
+## P3.70 (2026-12-28) · Cross-check unreadable references
+
+On Windows with AutoCAD, use a fresh copy for a local review.
+
+```powershell
+pnpm live-smoke --engineering "review.dwg" --authorize-write --terminal-review
+```
+
+- If an export stops at a model-space INSERT, the local review can run one extra read-only scan on another private copy. This requires a no-fix audit, a confirmed interrupted reference and 2–64 paired unreadable objects matching the audit count. No earlier run or external file supplies the targets.
+- On exit 1, `native_truncation.audited_references` gives the number of invalid references matched individually to both enumerations. For example, 5 means five identified references. It cannot establish the missing geometry or the total number of drawing errors. This optional count is omitted when either scan lacks evidence. Private details stay under `dwg-read/identity-check/`. No retry, save or repair follows.
+- For an unnamed block, `block_index.members` and `types` include only direct members, now including POINT. Optional `linked` counts INSERT groups, attached ATTRIB rows and SEQEND markers separately. A verified difference in SEQEND ownership between the original stream and the in-memory reader is recorded in `linked.seqend_owner`. The index remains read-only. Empty definitions and unsupported dependencies can still block import.
+
 ## P3.69 (2026-12-28) · Read-only indexing of an unnamed block
 
 A normal import, `--terminal-review` or `--terminal-plan` checks for unnamed block contents omitted by the layout reader. Try `/drawing --terminal-plan "sheet.dxf"` in a session. For a new DWG working copy on Windows with AutoCAD, run the following command.

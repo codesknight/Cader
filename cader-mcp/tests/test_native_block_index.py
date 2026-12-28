@@ -24,6 +24,18 @@ def sample(folder, *, binary=False, referenced=False, child="line"):
     ]
     if child == "nested":
         members[-1].add_attrib("VALUE", "PRIVATE")
+    if child == "linked":
+        real = doc.blocks.get("real")
+        real.add_attdef("TAG1", (0, 0))
+        real.add_attdef("TAG2", (2, 1))
+        members.append(block.add_point((1, 2, 3)))
+        members.append(block.add_blockref("real", (2, 3)))
+        for insert in (members[2], members[-1]):
+            for tag in ("TAG1", "TAG2"):
+                attr = insert.add_attrib(tag, "PRIVATE")
+                # The supported raw group owns its children by INSERT. An
+                # ordinary ezdxf-created ATTRIB instead names the block record.
+                attr.dxf.owner = insert.dxf.handle
     if child == "hatch":
         members.append(block.add_hatch())
         members.append(block.add_lwpolyline([(10, 10), (5, 9)]))
@@ -38,7 +50,7 @@ def sample(folder, *, binary=False, referenced=False, child="line"):
 
 
 @pytest.mark.parametrize("binary", [False, True])
-@pytest.mark.parametrize("child", ["line", "hatch"])
+@pytest.mark.parametrize("child", ["line", "hatch", "linked"])
 def test_recover_raw_boundaries_and_members_only_for_index(tmp_path, binary, child):
     p, old, handles = sample(tmp_path, binary=binary, child=child)
     sha = engineering.digest(p)
@@ -63,6 +75,61 @@ def test_recover_raw_boundaries_and_members_only_for_index(tmp_path, binary, chi
     with pytest.raises(ValueError, match="index-only"):
         native_dwg._verify(doc, doc)
     assert not (tmp_path / "saved.dxf").exists() and not (tmp_path / "converted.dxf").exists()
+    assert engineering.digest(p) == sha
+
+
+@pytest.mark.parametrize("binary", [False, True])
+def test_linked_members_have_distinct_counts_and_visible_seqend_normalization(tmp_path, binary):
+    p, old, handles = sample(tmp_path, child="linked", binary=binary)
+    sha = engineering.digest(p)
+    owner = old.block_record_handle
+    doc = ezdxf.readfile(p)
+    rows = list(native_block_index._rows(p))
+    raw = {dict(row)[5]: dict(row) for row in rows if row[0][1] in {"ATTRIB", "SEQEND"}}
+    inserts = [doc.entitydb[h] for h in (handles[2], handles[4])]
+    objects = [obj for insert in inserts for obj in (*insert.attribs, insert.seqend)]
+    before = [(obj, obj.dxf.handle, obj.dxf.owner) for obj in objects]
+    for insert in inserts:
+        for obj in (*insert.attribs, insert.seqend):
+            assert raw[obj.dxf.handle][330] == insert.dxf.handle
+        assert all(a.dxf.owner == insert.dxf.handle for a in insert.attribs)
+        assert insert.seqend.dxf.owner == owner
+    assert native_block_index.include_members(doc, p)
+    assert all(doc.entitydb[h] is obj and obj.dxf.owner == parent for obj, h, parent in before)
+    assert list(doc.blocks.get("")) == [doc.entitydb[h] for h in handles]
+    expected = dict(
+        scope="unnamed_definition",
+        members=5,
+        types=dict(INSERT=2, LINE=1, POINT=1, TEXT=1),
+        linked=dict(
+            inserts=2,
+            attributes=4,
+            seqends=2,
+            seqend_owner="insert_in_source_block_record_on_load",
+        ),
+        review_only=True,
+        write_authorized=False,
+        complete_database=False,
+    )
+    assert native_block_index.summary(doc) == native_dwg._inventory(doc)["block_index"] == expected
+    engineering.build(p, tmp_path, sha, terminal_plan=True)
+    dest = tmp_path / "sheet-1"
+    model = json.loads((dest / "model.json").read_bytes())
+    assert model["route"]["block_index"] == expected
+    assert model["route"]["terminal_plan"]["status"] == "needs_evidence"
+    assert not (dest / "terminal-edits.json").exists()
+    assert (dest / "drawing.dxf").read_bytes() == p.read_bytes()
+    entities = model["drawing"]["entities"]
+    assert all(not e["editable"] and e["type"] != "SEQEND" for e in entities)
+    assert len(entities) == native_dwg._inventory(doc)["entities"]
+    for insert in inserts:
+        i = next(i for i, e in enumerate(entities) if e["handle"] == insert.dxf.handle)
+        children = entities[i + 1 : i + 3]
+        assert entities[i]["geometry"]["attributes"] == [a["handle"] for a in children]
+        assert all(a["parent"] == a["owner"] == insert.dxf.handle for a in children)
+        assert all(a["type"] == "ATTRIB" and a["layout"] is None for a in children)
+    point = next(e for e in entities if e["handle"] == handles[3])
+    assert point["anchor"] == point["geometry"]["location"] == [1, 2, 3]
     assert engineering.digest(p) == sha
 
 
@@ -137,6 +204,150 @@ def test_unsupported_attachments_and_blank_insert_names_rejected(tmp_path, kwarg
     p, _, _ = sample(tmp_path, **kwargs)
     with pytest.raises(ValueError, match="unnamed block"):
         native_index.load_for_index(p)
+
+
+def test_real_empty_definition_stays_rejected(tmp_path):
+    doc = ezdxf.new("R2018")
+    doc.blocks.new("UNNAMED_TEST_BLOCK")
+    p = tmp_path / "empty.dxf"
+    doc.saveas(p)
+    p.write_bytes(p.read_bytes().replace(b"UNNAMED_TEST_BLOCK", b""))
+    with pytest.raises(ValueError, match="unnamed block without members"):
+        native_index.load_for_index(p)
+
+
+def test_member_budget_includes_attributes_and_terminators(tmp_path, monkeypatch):
+    p, block, _ = sample(tmp_path, child="linked")
+    rows = list(native_block_index._rows(p))
+    pos = next(i for i, row in enumerate(rows) if dict(row).get(5) == block.endblk.dxf.handle)
+
+    def filler(i):
+        return [(0, "LINE"), (5, f"FFFF{i:X}"), (330, block.block_record_handle)]
+
+    # Five direct members plus four ATTRIBs and two SEQENDs already consume 11.
+    rows[pos:pos] = [filler(i) for i in range(9989)]
+    monkeypatch.setattr(native_block_index, "_rows", lambda _: iter(rows))
+    assert len(native_block_index._scan(p)) == 10003
+    rows.insert(pos, filler(9989))
+    with pytest.raises(ValueError, match="unnamed block"):
+        native_block_index._scan(p)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "no_flag",
+        "duplicate_flag",
+        "non_boolean_flag",
+        "wrong_attr_owner",
+        "wrong_terminator_owner",
+        "duplicate_terminator_owner",
+        "wrong_loaded_attr_owner",
+        "wrong_loaded_terminator_owner",
+        "wrong_attr_handle",
+        "unindexed_attr",
+        "unindexed_terminator",
+        "reordered",
+        "interrupted",
+        "unterminated",
+        "unexpected_terminator",
+        "crossed_terminators",
+        "missing_tag",
+        "missing_insert_target",
+        "extra_child",
+        "array",
+        "point_missing_xy",
+        "point_nonfinite",
+        "point_mismatch",
+        "point_duplicate_z",
+        "point_wrong_owner",
+    ],
+)
+def test_boundaries_refuse_ambiguous_children_without_partial_recovery(
+    tmp_path, monkeypatch, change
+):
+    p, old, ids = sample(tmp_path, child="linked")
+    doc = ezdxf.readfile(p)
+    block = doc.blocks.get("")
+    original = (block.block, block.endblk)
+    rows = list(native_block_index._rows(p))
+    first, other = doc.entitydb[ids[2]], doc.entitydb[ids[4]]
+    a, b = first.attribs
+
+    def row(obj):
+        return next(r for r in rows if dict(r).get(5) == obj.dxf.handle)
+
+    def replace(obj, code, value):
+        tags = row(obj)
+        i = next(i for i, t in enumerate(tags) if t[0] == code)
+        tags[i] = (code, value)
+
+    def drop(obj, code):
+        tags = row(obj)
+        tags[:] = [tag for tag in tags if tag[0] != code]
+
+    def swap(left, right):
+        i, j = rows.index(row(left)), rows.index(row(right))
+        rows[i], rows[j] = rows[j], rows[i]
+
+    point = doc.entitydb[ids[3]]
+    seq = first.seqend
+    if change == "no_flag":
+        drop(first, 66)
+    if change == "duplicate_flag":
+        row(first).append((66, 1))
+    if change == "non_boolean_flag":
+        replace(first, 66, 2)
+    if change == "wrong_attr_owner":
+        replace(a, 330, other.dxf.handle)
+    if change == "wrong_terminator_owner":
+        replace(seq, 330, old.block_record_handle)
+    if change == "duplicate_terminator_owner":
+        row(seq).append((330, first.dxf.handle))
+    if change == "wrong_loaded_attr_owner":
+        a.dxf.owner = old.block_record_handle
+    if change == "wrong_loaded_terminator_owner":
+        seq.dxf.owner = other.dxf.handle
+    if change == "wrong_attr_handle":
+        replace(a, 5, other.attribs[0].dxf.handle)
+    if change == "unindexed_attr":
+        rows.remove(row(a))
+    if change == "unindexed_terminator":
+        first.seqend = None
+    if change == "reordered":
+        swap(a, b)
+    if change == "interrupted":
+        swap(b, point)
+    if change == "unterminated":
+        rows.remove(row(seq))
+    if change == "unexpected_terminator":
+        rows.insert(rows.index(row(other)), [(0, "SEQEND"), (5, "CAFE"), (330, first.dxf.handle)])
+    if change == "crossed_terminators":
+        swap(seq, other.seqend)
+    if change == "missing_tag":
+        drop(b, 2)
+    if change == "missing_insert_target":
+        first.dxf.name = "MISSING"
+    if change == "extra_child":
+        doc.modelspace().add_point((2, 3)).dxf.owner = first.dxf.handle
+    if change == "array":
+        first.dxf.row_count = 2
+    if change == "point_missing_xy":
+        drop(point, 10)
+    if change == "point_nonfinite":
+        replace(point, 20, "NaN")
+    if change == "point_mismatch":
+        replace(point, 30, 4.0)
+    if change == "point_duplicate_z":
+        row(point).append((30, 3.0))
+    if change == "point_wrong_owner":
+        replace(point, 330, first.dxf.handle)
+    monkeypatch.setattr(native_block_index, "_rows", lambda _: iter(rows))
+    with pytest.raises(ValueError, match="unnamed block"):
+        native_block_index.include_members(doc, p)
+    assert not len(block) and (block.block, block.endblk) == original
+    with pytest.raises(ValueError, match="index-only"):
+        native_block_index.require_writable(doc)
 
 
 @pytest.mark.parametrize(

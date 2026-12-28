@@ -2339,3 +2339,16 @@ R 为本机 `.cader/runs/p365-20261228/`。Node 24.9.0、pnpm 11.28.5、uv 锁�
 
 - 保留异常来源后重跑全部 Python 检查。Ruff 及格式 504 文件通过，pytest 4,185 项通过，Python smoke 和另 6 个基准脚本检查均通过，见 qa/verified-*.log。首轮 TypeScript 定向调用仅收集到原有 6 项，显式编译后完整运行 8 项，见 qa/target2-ts.log。
 - `python R/report.py` 重读实机证据、19 次调用中的审计、模型及校样，5 张表 10 行与 16 个本机链接通过核对。R/links.py 检查 7 份文档 337 个相对链接与锚点，均匹配。`node docs/development/atlas/build.mjs --verify` 验证 73 阶段、489 项指标，零缺失、零警告。
+
+## P3.70 逐项身份与四态复验
+
+[实施](2026-12-28.md#p370-无效引用逐项复核与供电接点复验) · [工作项 #32](https://github.com/codesknight/Cader/issues/32)。本机 R 为 `.cader/runs/p370-20261228/`，H 为 R/holdout。专项命令使用 cader-mcp 本地解释器。测试证据与样本保留于私有运行目录。
+
+- `python -I R/blocks/replay.py pass1` 检查 78 + 27 份，结论与原始字段和成员边界一致。基线 6,633 个有名布局、472,570 个成员，追加 4,174 个有名布局、234,400 个成员，指纹未变。空名块专项 56 项通过。用独立目录复核，避免覆盖首轮。
+- `node R/session.mjs session1` 以真实本机 DXF 及确定性回调运行 4 次交互规划，均待核、禁止执行及撤销，模型调用为 0。4 个源 DWG 的新副本经 `pnpm live-smoke --engineering <副本> --authorize-write --terminal-plan` 有 3 次成功，索引统计匹配，编辑 0。另 1 次因外部图像定义失败。未重新派发。
+- 2 份历史截断 DWG 的新副本各执行一次 `pnpm live-smoke --engineering <副本> --authorize-write --terminal-review`，退出 1。两份均有主导出、第一轮观测、独立副本核对。原件及各副本字节未变，无导入成功回执。`python R/native/independent.py`、`python R/native/hatch_review.py`、`python R/native/replay.py fixed` 核对实机原始记录与 6 组历史回执。原生关联 8 文件 234 通过，无 corpus 环境的 4 个文件 79 通过、42 跳过。
+- 实机调用后接入主机可选计数，`node R/check-cut.mjs crosscheck` 离线读取新回执两份，均报告 5，模型索引仍拒绝。主机 2 个测试文件 6 项通过，覆盖更换目标、重复匹配、篡改审计与从属错误。原始实机日志没有事后新增字段。
+- [复现方法](../../benchmark/README.md#p370-供电接点揭盲后复验)。按 11、12 号各运行 8 次 `pnpm live-smoke --engineering <副本> --authorize-write`，合计 16 次成功。`python -B benchmark/eagle_acceptance.py <H> 11 12` 核对各 790、797 个实体和 279、285 条文字注释。修复与干净对照、撤销与受损的几何、文字位置和两档像素差均为零。旧批次复读 11/11，专项初次 261 过、1 失败，修复后 262 通过。无首次成绩变更。
+- `pnpm typecheck`、`pnpm test` 2,450 项、`pnpm smoke` 通过。`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 507 文件、`uv run --project cader-mcp pytest -q cader-mcp/tests` 4,267 项、`uv run --project cader-mcp cader-mcp smoke` 通过。5 个变更基准脚本 Ruff 检查及格式通过。日志见 qa/final-*。
+- `python R/report.py` 按源摘要、运行目录和结果文件核对 22 次调用，19 成功、3 失败，5 表 12 行和 21 个本机链接有效。未调用付费模型或完整 DSH app profile。
+- 无 corpus 的基础环境另测本轮 3 个新增或扩展的 Python 文件，12 过、40 跳过。`python R/links.py` 检查 7 个文档的相对链接，未发现无效项。`node docs/development/atlas/build.mjs --verify` 通过 74 阶段、495 项指标，缺失和警告均为 0。

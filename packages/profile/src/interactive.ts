@@ -25,7 +25,7 @@ import { followupTasks } from './terminal-followup.js';
 import { vectorIntent,importReferenceImage, referencedPaths, referenceOutput, wantsRedraw } from './reference-input.js';
 
 export const SLASH_COMMANDS = [
-  ['/drawing', '解析本地图纸。--terminal-review [--explain] <DXF|DWG> 本机诊断端子。空名块补录仅供只读核查。多引线可列出核查任务，导出截断时仅报告可核实的中断位置和局部计数。仅成功时 --explain 才将状态和计数送给模型解读（可能计费）。--terminal-plan <DXF|DWG> 规划，--apply-terminal-plan 或 --undo-terminal 分别确认新副本'],
+  ['/drawing', '解析本地图纸。--terminal-review [--explain] <DXF|DWG> 本机诊断端子。空名块成员与从属属性分开计数，限只读。符合条件的截断会在独立副本核对无效引用。多引线可列出核查任务，导出截断时仅报告可核实的中断位置和局部计数。仅成功时 --explain 才将状态和计数送给模型解读（可能计费）。--terminal-plan <DXF|DWG> 规划，--apply-terminal-plan 或 --undo-terminal 分别确认新副本'],
   ['/help', '命令与快捷键'], ['/open', '选择图片或DWG引用；CAD打开需后端能力'], ['/cd', '切换工作目录'],
   ['/status', '工作区与CAD状态'], ['/model', '查看或切换配置模型'], ['/mcp', 'list / use <配置> / tools / doctor / recover / barrier / resolve / off'],
   ['/skills', 'list / use <技能> / off'], ['/domain', '查看或切换专业'], ['/context', '上下文统计'],
@@ -276,7 +276,9 @@ export class InteractiveSession {
             if (cut) {
               const section=cut.section==='ENTITIES'?'实体段':'块定义段';
               lines.push('导出在'+section+'的块引用处截断，未导出块名和插入点。无法据此判断原图是否丢失这些字段。');
-              if (!partial) lines.push('全图抽查 '+cut.survey_core+' 个核心对象。模型空间枚举未通过核对，请核对同版完好源图。');
+              if (cut.audited_references) lines.push('独立副本中有 '+cut.audited_references+
+                ' 个无效块引用与两路未读位置逐一对应。请核对同版完好源图，不能据此修复或签认。');
+              else if (!partial) lines.push('全图抽查 '+cut.survey_core+' 个核心对象。模型空间枚举未通过核对，请核对同版完好源图。');
             }
             if (partial) {
               lines.push('DWG 整库导出不完整。只读核对了 '+partial.model.main_entities+' 个模型对象，不能据此修复或签认。');
@@ -291,7 +293,11 @@ export class InteractiveSession {
           const lines=result.sheets.map(s=>s.directory+' · '+s.route.strategy+' · '+s.entities+
             ' 条实体记录，含 '+s.text_entities+' 条文字或属性'+(s.route.review?'，需人工复核':''));
           const recovered=result.sheets[0]?.route.block_index;
-          if (recovered) lines.push('空名块的 '+recovered.members+' 条记录已纳入只读索引。请核对同版原图，不能据此编辑、另存或验收。');
+          if (recovered) {
+            const linked=recovered.linked;
+            const extra=linked?'另核对了 '+linked.attributes+' 条从属属性和 '+linked.seqends+' 个序列结束标记。':'';
+            lines.push('空名块的 '+recovered.members+' 条记录已纳入只读索引。'+extra+'请核对同版原图，不能据此编辑、另存或验收。');
+          }
           const review=result.sheets[0]?.route.terminal_review;
           let explanationFailed=false;
           if (review) {

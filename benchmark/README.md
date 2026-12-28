@@ -744,3 +744,12 @@ $py = "cader-mcp/.venv/Scripts/python.exe"
 2. 按既有算法在显式接点同时缩短四条引线。23 处天然接点首测全拒绝。另有 15 份使用真实器件及引脚分配的重排夹具完成恢复。受损图之外的干净参考和注入表只供独立评分。
 3. 事后实验仅接收受损原理图与板图。只研究有外部供电见证、三个独立器件以及既存异网交叉的场景。拒绝延长段碰线、近端或带标记交叉、同网或多线交点、异网无独立连接依据。重算整图连接与交叉集合，并做逆变换和逐字节评分。输出只含复验统计。TMC2100 两版能精确复原，原求解器仍拒绝。
 4. 仅将可投影的两份派生夹具用于新 CAD 工作图。对序号 9 和 10 分别执行 `& $py -B benchmark/eagle_projection.py "$H/public" "p369-$n" "$H/new/$n"`。按 P3.65 的实机步骤使用 `pnpm live-smoke --engineering`，每步明确 `--authorize-write`。受损图另存复开后追加 `--bind <dwg-save目录>` 绑定四条引线。修复、撤销、对照图分别用 `--check <dwg-save目录> --version fixed`、`restored`、`fixed`。四态分别使用 `--proof-window "20,0,240,170" --proof-monochrome`，再执行 `& $py -B benchmark/eagle_acceptance.py "$H" 9 10`。请勿将派生图与天然图合并计分。
+
+## P3.70 供电接点揭盲后复验
+
+使用 [P3.69 同一冻结批次](#p369-watterott-四臂盲测与派生副本) 中 Watterott 的 SilentStepStick-TMC2100 v10、v11，分别绑定 `p370-11`、`p370-12`。在新的私有目录 H 下复用版本、许可与摘要均已核实的 public 原件。只在本机建立工作副本。
+
+1. 以编号 11 为例，执行 `python -B benchmark/eagle_projection.py H/public p370-11 H/new/11`。同样准备编号 12。先按已冻结的四处端点构造受损态，检验受损字节摘要。求解时仅提供受损原理图和配套 PCB，固定原件和逆操作用于评分。每处恢复 0.4 个单位，保留两处既有异网交叉。旋转网络标签和矩形均核对显示几何。
+2. 使用 `pnpm live-smoke --engineering <私有输入> --authorize-write --save-dwg` 分别另存 before.dxf 和 clean.dxf。将上条投影命令附加 `--bind <受损另存目录>`，目录为该次运行的 sheet-1/dwg-save。校验后生成一次性 dwg-edits.json。另行核查并授权对受损副本运行 `--edits <dwg-edits.json>`，再对修复副本用对应的 `--edits <rollback.json>`。这两步不带另存选项。按步骤核验回执，结果不明先对账。
+3. 对已保存的四态版本用投影命令加 `--check <另存目录> --version before|fixed|restored`，干净对照使用 fixed。对每份结果分别用实机入口的 `--proof-window -10,-10,270,190 --proof-monochrome` 输出单色 PDF。四份 JSON 回执在各编号目录下命名为 before、fixed、undo、clean 加 .log，校样回执加前缀 proof。执行 `python -B benchmark/eagle_acceptance.py H 11 12` 复读。
+4. 仅确认受检投影的引脚关系、几何、文字和校样。两例均来自同一图族，P3.69 首测保持拒绝。没有扩大产品默认修复范围或提供现场通断结论。

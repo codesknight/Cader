@@ -1,5 +1,17 @@
 # Cader CLI 使用手册
 
+## P3.70 (2026-12-28) · 逐项核对未读引用
+
+在安装 AutoCAD 的 Windows 上，用新建副本执行一次本机复核。
+
+```powershell
+pnpm live-smoke --engineering "review.dwg" --authorize-write --terminal-review
+```
+
+- 导出在模型空间的 INSERT 处截断时，若只读审计已确认截断引用，且两种枚举的未读对象一一对应、数量为 2 至 64 并与无效引用数相同，本次复核可在另一份新副本上增加一次只读扫描。待查标识只取自本次审核。
+- 退出码仍为 1。可选字段 `native_truncation.audited_references` 表示逐个与两种枚举匹配的无效引用数。数值为 5 表示确认了 5 个引用，无法据此还原几何或推算全部错误。任一轮证据不足时省略该数。详细记录仅存于本次运行的 `dwg-read/identity-check/`。不会自动重试、保存或修复。
+- 空名块的 `block_index.members` 和 `types` 只统计直接成员，现支持 POINT。可选 `linked` 单列带属性的 INSERT 数、ATTRIB 数与 SEQEND 数。`linked.seqend_owner` 记录已核实的原始归属与内存加载归属差异。索引保持只读，真正空块和不支持的外部依赖仍可导致导入拒绝。
+
 ## P3.69 (2026-12-28) · 空名块的只读索引
 
 普通导入、`--terminal-review` 和 `--terminal-plan` 会检查解析器可能跳过的空名块。交互示例为 `/drawing --terminal-plan "sheet.dxf"`。使用新的 DWG 工作副本时，在安装了 AutoCAD 的 Windows 上运行以下命令。
