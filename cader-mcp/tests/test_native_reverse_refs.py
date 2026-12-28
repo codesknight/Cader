@@ -784,3 +784,114 @@ def test_origin_reader_withholds_dead_bands_and_disjoint_coarse_intersections(tm
     assert actual["AA"][0] is None and actual["AA"][1] is not None
     assert actual["BB"] == (None, None)
     assert not study._central(actual)
+
+
+def _anonymous_records():
+    def block(key, size):
+        return [
+            (0, "BLOCK_RECORD"),
+            (5, key),
+            (102, "{BLKREFS"),
+            *((331, str(i)) for i in range(size)),
+            (102, "}"),
+        ]
+
+    records = [[(0, "BLOCK_RECORD"), (5, k), (340, v)] for k, v in [("1", "A"), ("2", "B")]] + [
+        block("3", 2),
+        block("4", 3),
+        block("5", 0),
+    ]
+    mode = "source.dwg:0:4"
+    raw = [
+        mode,
+        "P:0:2:PASS:PASS",
+        "B:0:3",
+        "B:1:2",
+        "B:2:0",
+        "C:0:0",
+        "C:1:0",
+        "C:2:1",
+        "T:0:-",
+        "T:1:-",
+        "DONE",
+        mode,
+        "END",
+    ]
+    expected = [("C", "1")] * 3 + [("T", "1"), ("T", "0")]
+    observed = ["S:40:INSERT", "S:41:INSERT", "S:30:INSERT", "U:S:0", "U:S:1"]
+    return records, raw, expected, observed, {"40": "4", "41": "4", "30": "3"}
+
+
+def test_reverse_controls_compare_populations_not_table_positions():
+    inputs = _anonymous_records()
+    parsed, summary = study._blkrefs(*inputs)
+    assert parsed == {"status": "done", "control_count": 3, "block_records": 3, "links": 5}
+    assert summary == dict(
+        record_classes=3,
+        record_populations_match=True,
+        control_target_classes=2,
+        matching_model_controls=3,
+        unmatched_audit_tokens=2,
+        layout_records_excluded=2,
+        target_block_verified=False,
+        review_only=True,
+    )
+    inputs[0].reverse()
+    assert study._blkrefs(*inputs) == (parsed, summary)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "omitted",
+        "layout",
+        "layout_link",
+        "duplicate_layout",
+        "record",
+        "control",
+        "type",
+        "missing",
+        "collision",
+        "sizes",
+        "positive",
+        "probe",
+        "alias",
+    ],
+)
+def test_reverse_controls_refuse_incomplete_or_new_findings(failure):
+    inp = _anonymous_records()
+    records, raw, _, observed, refs = inp
+    if failure == "omitted":
+        records.pop()
+    elif failure == "layout":
+        records[0].pop()
+    elif failure == "layout_link":
+        records[0].append((331, "A1"))
+    elif failure == "duplicate_layout":
+        records.append(records[0])
+    elif failure == "record":
+        records[2].append((331, "A2"))
+    elif failure == "control":
+        observed[1] = "S:40:INSERT"
+    elif failure == "type":
+        observed[0] = "S:40:LINE"
+    elif failure == "missing":
+        observed.pop()
+    elif failure == "collision":
+        refs["30"] = "4"
+    elif failure == "sizes":
+        raw[2:4] = ["B:0:2", "B:1:3"]
+    elif failure == "positive":
+        raw[8] = "T:0:0"
+    elif failure == "probe":
+        raw[1:-2] = ["P:0:2:NONE:NONE", "NO_GROUP"]
+    elif failure == "alias":
+        refs["41"] = "3"
+    with pytest.raises(ValueError):
+        study._blkrefs(*inp)
+
+
+def test_new_control_mode_is_opt_in_and_needs_two_distinct_local_runs(capsys):
+    for argv in [["--blkrefs"], ["--blkrefs", "a", "a"], ["--blkrefs", "..", "b"]]:
+        assert study.main(argv) == 1
+        assert json.loads(capsys.readouterr().out) == {"status": "unverified"}

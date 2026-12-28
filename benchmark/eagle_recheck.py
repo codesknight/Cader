@@ -268,6 +268,10 @@ def _reference(case):
     from eagle_p371 import P371
     from eagle_projection import P369_EXAMPLES
 
+    if case == 30:
+        from eagle_robo import NAME, PAIR
+
+        return NAME, PAIR
     if case == 25:
         from eagle_blind import P378
         from eagle_offset_labels import NAME
@@ -327,11 +331,13 @@ def snapshot(root, case, run, current, replay=False):
     from eagle_net_flags import key_for
 
     flag_case = key_for(case) is not None
-    if case in (21, 25) or flag_case:
+    if case in (21, 25, 30) or flag_case:
         from eagle_net_flags import CAM_PDF
         from eagle_published import SHEET_ONE
+        from eagle_robo import NAME as robo_name
+        from eagle_robo import PDF as robo_pdf
 
-        PDF = {**SHEET_ONE, **CAM_PDF}
+        PDF = {**SHEET_ONE, **CAM_PDF, robo_name: robo_pdf}
 
         require(
             inv.add(root / "public" / (name + ".pdf"), 1 << 20) == PDF[name],
@@ -356,7 +362,7 @@ def snapshot(root, case, run, current, replay=False):
     inv.record(folder / "wire-order.json")
     request = inv.record(folder / "dwg-edits.json")
     sources = {k: inv.add(folder / f"{k}.dxf") for k in ("before", "clean")}
-    pin_damage = case in (15, 16, 17, 18, 19, 20, 21, 25) or flag_case
+    pin_damage = case in (15, 16, 17, 18, 19, 20, 21, 25, 30) or flag_case
     if pin_damage:
         # Pin each reviewed damage, even when pristine schematics coincide.
         from eagle_blind import DAMAGE as watt_damage
@@ -365,9 +371,13 @@ def snapshot(root, case, run, current, replay=False):
         from eagle_offset_labels import DAMAGE as offset_damage
         from eagle_p372 import DAMAGE as direct_damage
         from eagle_p377 import DAMAGE as dual_damage
+        from eagle_robo import NAME as folded_name
+        from eagle_robo_labels import DC
 
         expected = (
-            offset_damage
+            {folded_name: DC}
+            if case == 30
+            else offset_damage
             if case == 25
             else flag_damage
             if flag_case
@@ -381,7 +391,7 @@ def snapshot(root, case, run, current, replay=False):
         )
         label = (
             name.split("/")[0]
-            if flag_case or case == 25
+            if flag_case or case in (25, 30)
             else "Wattuino"
             if case in (20, 21)
             else "XBee"
@@ -424,7 +434,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["snapshot", "inspect"])
     parser.add_argument("campaign")
-    parser.add_argument("case", type=int, choices=range(9, 30))
+    parser.add_argument("case", type=int, choices=range(9, 31))
     parser.add_argument("run")
     parser.add_argument("current")
     args = parser.parse_args()

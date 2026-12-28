@@ -957,3 +957,18 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 混合文字 | 101 根注册线 | 668 个出版字形，2 份 DXF 复读 | 同版资料，离线试验 |
 
 本机 `.cader/runs/p384-20261229/` 保留 holdout/confirm-28.json、holdout/confirm-29.json、holdout/context.log、holdout/diagnostic.json、holdout/challenge.json、agent/confirm-28.json、agent/confirm-29.json、semantics/python-conflict-results.json、native/verification.json、native/reverse_controls.json 及 branches/verified/labels.json。
+
+## P3.85 折臂与反链
+
+[当日记录](../2026-12-29.md#p385-折臂反链与线段间隙) · [测试](../testing.md#p385-折臂复开与原生反链) · [问题](../bugs.md#p385-多焊盘文字与反链缺口)
+
+| 指标 | 基线 | 结果 | 适用范围 |
+|---|---|---|---|
+| 两直臂与两折臂 | 默认拒绝，979 对 | 985 对，撤销 979 | 已揭盲的单标记，非新增首测 |
+| 整图 | 101 根导线 | 双渲染四档两组零差 | 仍有屏蔽脚 17 对交叉和 1 对接触 |
+| 同端号的另一侧 | 52 个映射 | 10 段、3 处变化、283 个身份 | 止于非零间隙，映射不变 |
+| 两版反链 | 导出 852/797 个 | 原生 852/797 个 | 803/756 个健康模型引用校准 |
+| 异常目标 | 每版 5 个未读 | 每版命中 0 个 | 仍拒绝整库验收 |
+| 额外反链 | 29/21 个未分类 | 全属模型 OTHER | 具体类型待核 |
+
+本机 `.cader/runs/p385-20261229/` 留存 holdout/confirm-30.json、holdout/diagnostic.json、holdout/contacts-final.log、agent/confirm-30.json、branches/challenges.json、semantics/group-inspection.json、semantics/python-trace-results.json、native/final.json、native/independent.json、qa/full-test.log 和 qa/host-test.log。

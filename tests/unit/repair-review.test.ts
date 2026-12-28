@@ -16,12 +16,12 @@ const name='cader_recheck_repair';
 test('the branch command accepts only registered case numbers and fails closed without evidence',()=>{
   const cwd=mkdtempSync(join(tmpdir(),'cader-review-'));
   try {
-    for (const id of ['17','18','19','20','21','22','23','24','25','26','27','28','29','30','017']) {
+    for (const id of ['17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','017']) {
       const run=spawnSync(process.execPath,[join(root,'benchmark/eagle_agent.mjs'),
-        id==='28'||id==='29'?'p384-20261229':id==='26'||id==='27'?'p383-20261229':id==='25'?'p382-20261229':id==='23'||id==='24'?'p381-20261229':id==='22'?'p380-20261229':id==='21'?'p379-20261229':id==='20'?'p378-20261229':id==='19'?'p377-20261229':'p375-20261229',id,'engineering-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+        id==='30'?'p385-20261229':id==='28'||id==='29'?'p384-20261229':id==='26'||id==='27'?'p383-20261229':id==='25'?'p382-20261229':id==='23'||id==='24'?'p381-20261229':id==='22'?'p380-20261229':id==='21'?'p379-20261229':id==='20'?'p378-20261229':id==='19'?'p377-20261229':'p375-20261229',id,'engineering-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
         expected.drawing_sha256],{cwd,encoding:'utf8',timeout:30000});
       assert.ifError(run.error);
-      if (id==='30' || id==='017') {
+      if (id==='31' || id==='017') {
         assert.equal(run.status,2);
         assert.match(run.stderr,/Usage:/);
         continue;
@@ -419,4 +419,46 @@ test('one four-arm supply trial needs every arm, the paired PCB and the correct 
     Reflect.deleteProperty(obs,'centered_captions');
     assert.equal((await runRepairReview(root,options,runner())).status,'unverified');
   }
+});
+
+test('the folded contact keeps the board stub and expanded shield caption under review',async()=>{
+  const {options,state}=host();
+  const obs=state.input.observations;
+  options.caseNumber=obs.case=30;
+  for(const c of Object.values(obs.counts)) Object.assign(c,{wires:101,pairs:c.missed?979:985,
+    instances:72,pins:119,contours:423,junctions:21});
+  for(const pair of Object.values(obs.pairs)) pair.checked=996;
+  for(const text of Object.values(obs.text)) Object.assign(text,{characters:0,shx_annotations:197});
+  const print_paths={printed_wires:101,changed_endpoints:4,before_strokes:66,fixed_strokes:64,
+    stroke_grouping_changed:true,review_only:true};
+  const folded_arms={single_markers:1,elbow_arms:2,evaluated_subsets:16,best_partial_missing:3,
+    top_cuts_checked:10,tail_overhang_mm:'0.0392',tail_used:false,published_glyphs:668,published_shield_glyphs:7,
+    plotted_shield_characters:47,flag_labels:22,inline_labels:4,review_only:true,shield_strokes:66,
+    crossing_segment_pairs:17,touching_segment_pairs:1,verified_prints:4};
+  Object.assign(obs,{print_paths,folded_arms});
+  const result=await runRepairReview(root,options,runner());
+  assert.equal(result.status,'scoped_match');
+  assert.equal(result.next,'review_shield_caption');
+  assert.deepEqual(result.folded_arms,folded_arms);
+  assert.deepEqual(result.review_tasks,['check_folded_arms','check_bottom_stub','compare_mixed_labels',
+    'review_shield_caption','verify_device_values','review_plot_strokes']);
+  assert.equal(result.write_authorized,false);
+  assert.equal(result.engineering_verified,false);
+  for (const change of [{folded_arms:undefined},{print_paths:undefined},
+    ...[{top_cuts_checked:9},{tail_used:true},{tail_overhang_mm:'0'},{single_markers:2},{elbow_arms:3},
+      {evaluated_subsets:15},{best_partial_missing:0},{published_glyphs:669},{published_shield_glyphs:47},
+      {plotted_shield_characters:7},{flag_labels:21},{inline_labels:3},{shield_strokes:65},
+      {crossing_segment_pairs:0},{touching_segment_pairs:0},{verified_prints:3},{review_only:false},
+      {write_authorized:true}].map(v=>({folded_arms:{...folded_arms,...v}})),
+    ...[{changed_endpoints:3},{printed_wires:102},{before_strokes:65},{fixed_strokes:63},
+      {stroke_grouping_changed:false}].map(v=>({print_paths:{...print_paths,...v}}))]){
+    const {options:check,state:local}=host();
+    check.caseNumber=30;
+    local.input={...state.input,observations:{...obs,...change}};
+    const rejected=await runRepairReview(root,check,runner());
+    assert.equal(rejected.status,'unverified');
+    assert.ok(!('review_tasks' in rejected));
+  }
+  options.caseNumber=obs.case=29;
+  assert.equal((await runRepairReview(root,options,runner())).status,'unverified');
 });

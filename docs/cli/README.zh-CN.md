@@ -1,5 +1,11 @@
 # Cader CLI 使用手册
 
+## P3.85 (2026-12-29) · 追踪另一侧引线，止于间隙
+
+运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。同一标注涉及两个点位时，`terminal_followup.group_conflict_traces` 统计另一侧在垂线前遇到非零间隙的引线数，`group_conflict_spans` 合计这些引线上属性发生变化后又恢复的区段数。仅在连续线段可核对时同时显示两项。
+
+按 `check_group_trace_gaps` 核对原始坐标和两端线号。私有报告的 `group_point_conflicts[].other_trace.near_line` 记录间隙另一侧的垂线，追踪到间隙前即停止。不同 DXF 编码下微小间距可能变化，不能据此确认导通或跨接改图。
+
 ## P3.84 (2026-12-29) · 核对同设备同端号的不同点位
 
 运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。若未匹配的重复标注靠近一处引线，且同组两个点位的设备码和端号相同、位置字段不同，`terminal_followup.group_point_conflicts` 统计这类待核标注。每个冲突只计一次，保留在 `group_unmatched_texts` 内。没有完整证据时省略该项。原有已匹配端子数不变。

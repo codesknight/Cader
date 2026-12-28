@@ -11,6 +11,7 @@ from .terminal_group_source import _MAX_RECORDS, DEVICE, PORT, SLOT, _registered
 from .terminal_group_steps import observe_group_steps
 from .terminal_group_text import _anchor, _verify_display
 from .terminal_group_text_context import _lead
+from .terminal_group_traces import observe_conflict_traces, trace_line_layout
 
 _MAX_COMPARISONS = 1_000_000
 _POSITION = ("point", "terminal_text", "stroke", "line", "side")
@@ -38,6 +39,10 @@ def _verify_members(doc, path, rows):
     positions = [p for row in rows for p in row["positions"]]
     wanted = {p[k] for p in positions for k in ("point", "terminal_text", "stroke")}
     layers = {doc.entitydb[h].dxf.layer.casefold() for h in wanted}
+    lead_layers = {doc.entitydb[p["line"]].dxf.layer.casefold() for p in positions}
+    layer_counts = Counter()
+    plotted = set()
+    trace_lines = {}
     found = {}
     names = set()
     registered = Counter()
@@ -51,12 +56,23 @@ def _verify_members(doc, path, rows):
             section = None
         elif section == "TABLES" and kind == "APPID":
             registered[_one(record, 2).casefold()] += 1
-        elif section == "TABLES" and kind == "LAYER" and _one(record, 2).casefold() in layers:
-            _layer(doc, record)
-            _require(_one(record, 2).casefold() not in names)
-            names.add(_one(record, 2).casefold())
+        elif section == "TABLES" and kind == "LAYER":
+            name = _one(record, 2).casefold()
+            layer_counts[name] += 1
+            if name in layers:
+                _layer(doc, record)
+                _require(name not in names)
+                names.add(name)
+            if name in lead_layers:
+                try:
+                    _layer(doc, record)
+                except (KeyError, ValueError, AttributeError, TypeError, OverflowError):
+                    continue
+                plotted.add(name)
         elif section == "ENTITIES" and kind in ("TEXT", "POINT", "LINE"):
             h = _one(record, 5)
+            if kind == "LINE" and trace_line_layout(record):
+                trace_lines[h] = dict(record)[8].casefold()
             if h not in wanted:
                 continue
             obj = doc.entitydb[h]
@@ -79,6 +95,7 @@ def _verify_members(doc, path, rows):
     for p in positions:
         point = found[p["point"]]
         _require({k: v for k, v in point.items() if k != DEVICE} == found[p["terminal_text"]])
+    return {h for h, name in trace_lines.items() if name in plotted and layer_counts[name] == 1}
 
 
 def _known_lines(entries):
@@ -166,12 +183,16 @@ def _observe(doc, entries, unmatched, duplicates, fields, members, profiles, pat
                     write_authorized=False,
                 )
             )
-    if rows:
-        original = _snapshot(doc, path, expected)
-        _verify_display(doc, original, selected, grouped=True)
-        _verify_members(doc, original, rows)
+    if not rows:
+        return []
+    original = _snapshot(doc, path, expected)
+    _verify_display(doc, original, selected, grouped=True)
+    trace_lines = _verify_members(doc, original, rows)
     counts = Counter(row["text"] for row in rows)
-    return [row for row in rows if counts[row["text"]] == 1]
+    accepted = [row for row in rows if counts[row["text"]] == 1]
+    verified = {h: v for h, v in profiles.items() if h in trace_lines}
+    observe_conflict_traces(doc, accepted, claims, verified, lines, used)
+    return accepted
 
 
 def group_point_conflicts(

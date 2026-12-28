@@ -350,6 +350,8 @@ export class InteractiveSession {
                   ' 处靠近引线首段，'+next.group_unmatched_texts+' 处未匹配。请分别核查，同文不能证明同线。');
               if (next.group_point_conflicts)
                 lines.push('其中 '+next.group_point_conflicts+' 处涉及同设备同端号的两个点位。请查验位置字段，暂不指定线芯。');
+              if (next.group_conflict_traces)
+                lines.push('另一侧有 '+next.group_conflict_traces+' 条引线经过 '+next.group_conflict_spans+' 处属性变化，追踪止于垂线前的间隙。请核对原图和两端线号。');
               if (next.device_wire_links) {
                 lines.push('图内有 '+next.device_wire_links+' 条设备端子记录经线段指向线号标注。');
                 if (next.device_wire_contacts) lines.push('其中 '+next.device_wire_contacts+

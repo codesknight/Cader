@@ -1,5 +1,11 @@
 # Cader CLI User Guide
 
+## P3.85 (2026-12-29) · Trace the other lead without crossing a gap
+
+Run `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. For an unresolved two-position label, `terminal_followup.group_conflict_traces` counts opposite leads that stop just short of a perpendicular line. `group_conflict_spans` totals the intervening runs where the line properties change and return to the previous values. These fields appear together only when the chain can be checked.
+
+Follow `check_group_trace_gaps` to compare the original coordinates and wire numbers at both ends. In the private report, `group_point_conflicts[].other_trace.near_line` identifies the line across the gap. The trace stops before it. A tiny separation can vary between DXF encodings. It establishes neither continuity nor permission to join the lines.
+
 ## P3.84 (2026-12-29) · Review two positions with the same device and terminal number
 
 Run `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. An unresolved label may lie beside a lead in a group where two points share a device code and terminal number but differ in position fields. `terminal_followup.group_point_conflicts` counts such labels once each. They remain in `group_unmatched_texts`. The count is omitted without sufficient evidence. Existing terminal counts stay unchanged.

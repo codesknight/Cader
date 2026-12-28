@@ -8,6 +8,7 @@ import hashlib
 import json
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 from uuid import UUID
 
@@ -18,6 +19,7 @@ from cader_mcp import native_identity_check as checks
 from cader_mcp import native_model_names as model_names
 from cader_mcp import native_paper_names as paper
 from cader_mcp import native_reference_bands as bands
+from cader_mcp import native_reference_blkrefs as blkrefs
 from cader_mcp import native_reference_names as names
 from cader_mcp import native_reference_origin as origin
 from cader_mcp import native_reference_presence as presence
@@ -950,6 +952,99 @@ def _read_presence(ev, rows, survey, refs, ids, selected, parent):
     return _presence(raw, selected, observed, labels, line_ids, tokens)
 
 
+def _blkrefs(rows, raw, expected, observed, refs):
+    """Check anonymous record classes without equating ordinals across processes."""
+    result = blkrefs._parse(raw, expected)
+    require(result["status"] == "done" and result["control_count"] == len(refs))
+    require(len(expected) == len(observed))
+    # _reverse already validates the 102 groups, their nesting, and unique
+    # 331 links. Only compare non-layout populations, never table positions.
+    records = {}
+    layouts = set()
+    for row in rows:
+        if row[0] != (0, "BLOCK_RECORD"):
+            continue
+        fields = dict(row)
+        handle = fields[5]
+        require(handle not in records and handle not in layouts)
+        if fields.get(340, "0") != "0":
+            layouts.add(handle)
+            require(not any(code == 331 for code, _ in row))
+        else:
+            records[handle] = sum(code == 331 for code, _ in row)
+    require(len(layouts) == 2 and layouts.isdisjoint(records))
+    sizes, mapping, controls = {}, {}, set()
+    missed = 0
+    for line in raw[2:-3]:
+        kind, number, value = line.split(":")
+        if kind == "B":
+            sizes[number] = int(value)
+        elif kind == "C":
+            tag, h, typ = observed[int(number)].split(":")
+            require(tag == "S" and typ == "INSERT" and h in refs and h not in controls)
+            controls.add(h)
+            key = refs[h]
+            require(
+                mapping.setdefault(key, value) == value
+                and key in records
+                and sizes[value] == records[key]
+            )
+        else:
+            # A first positive target needs separate investigation. Do not let
+            # this absence-only comparison promote it to a resolved reference.
+            require(kind == "T" and value == "-")
+            missed += 1
+    require(
+        controls == refs.keys()
+        and len(set(mapping.values())) == len(mapping)
+        and Counter(records.values()) == Counter(sizes.values())
+    )
+    return result, {
+        "record_classes": len(sizes),
+        "record_populations_match": True,
+        "control_target_classes": len(mapping),
+        "matching_model_controls": len(controls),
+        "unmatched_audit_tokens": missed,
+        "layout_records_excluded": len(layouts),
+        "target_block_verified": False,
+        "review_only": True,
+    }
+
+
+def _read_blkrefs(ev, rows, expected, refs, parent):
+    b = ev.second
+    script = ev.read(b / "job.scr")
+    require(
+        len(script) <= blkrefs.MAX_SCRIPT and script == blkrefs._script(b, expected)
+    )
+    raw = (
+        ev.read(b / "blkrefs.txt", blkrefs.MAX_BYTES)
+        .decode("ascii")
+        .replace("\r\n", "\n")
+        .split("\n")
+    )
+    require(raw.pop() == "")
+    observed = [
+        s
+        for s in ev.read(b / "observations.txt").decode("ascii").splitlines()
+        if s.startswith(("S:", "U:S:"))
+    ]
+    result, summary = _blkrefs(rows, raw, expected, observed, refs)
+    _same(
+        ev.report(b / "blkrefs.json"),
+        {
+            **parent,
+            "schema": "cader.native-reference-blkrefs.v1",
+            "scope": "uninterpreted_block_record_reverse_links",
+            "selection_sha256": ev.bind(b / "selection.json"),
+            "observations_sha256": ev.bind(b / "observations.txt"),
+            "raw_sha256": ev.bind(b / "blkrefs.txt", blkrefs.MAX_BYTES),
+            "result": result,
+        },
+    )
+    return summary
+
+
 def _common_presence(a, b):
     ga, ma = a
     gb, mb = b
@@ -1023,7 +1118,7 @@ def _scan(
         if with_names
         else 0
     )
-    variants = range(minimum, 6) if extra else (0,)
+    variants = range(minimum, 7) if extra else (0,)
     require(
         any(
             script[len(prefix) :]
@@ -1039,6 +1134,7 @@ def _scan(
                     origin=version >= 4,
                     paper_names=version >= 4,
                     presence=version >= 5,
+                    blkrefs=version >= 6,
                 ),
                 "_.QUIT",
                 "_Y",
@@ -1059,6 +1155,7 @@ def _study(
     fixed=False,
     papers=False,
     with_presence=False,
+    with_blkrefs=False,
 ):
     with_bands = with_bands or fixed
     expanded = expanded or papers
@@ -1217,6 +1314,11 @@ def _study(
         presence_info, summary["group2_predicates"] = _read_presence(
             ev, rows, survey, refs, ids, lines, detail
         )
+    if with_blkrefs:
+        require(summary["audited_without_reverse_link"] == len(ids))
+        summary["native_reverse_controls"] = _read_blkrefs(
+            ev, rows, expected, refs, detail
+        )
     ev.unchanged()
     return {
         "presence": presence_info,
@@ -1266,7 +1368,8 @@ def main(argv):
     try:
         fixed = argv[:1] == ["--origin"]
         papers = argv[:1] == ["--paper-names"]
-        with_presence = argv[:1] == ["--presence"]
+        with_blkrefs = argv[:1] == ["--blkrefs"]
+        with_presence = with_blkrefs or argv[:1] == ["--presence"]
         with_bands = fixed or argv[:1] == ["--bands"]
         expanded = papers or argv[:1] == ["--model-names"]
         with_names = expanded or argv[:1] == ["--names"]
@@ -1281,6 +1384,7 @@ def main(argv):
                 fixed=fixed,
                 papers=papers,
                 with_presence=with_presence,
+                with_blkrefs=with_blkrefs,
             )
             for run in runs
         )

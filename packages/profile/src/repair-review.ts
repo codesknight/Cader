@@ -55,6 +55,13 @@ const centeredCaptions=z.strictObject({
   stroke_axis_gap_pt:z.literal(14.4),checked_strokes:z.literal(55),other_labels_with_contacts:z.literal(1),
   crossing_segment_pairs:z.literal(3),touching_segment_pairs:z.literal(1),verified_prints:z.literal(4),
 });
+const foldedArms=z.strictObject({
+  single_markers:z.literal(1),elbow_arms:z.literal(2),evaluated_subsets:z.literal(16),best_partial_missing:z.literal(3),
+  top_cuts_checked:z.literal(10),tail_overhang_mm:z.literal('0.0392'),tail_used:z.literal(false),
+  published_glyphs:z.literal(668),published_shield_glyphs:z.literal(7),plotted_shield_characters:z.literal(47),
+  flag_labels:z.literal(22),inline_labels:z.literal(4),review_only:z.literal(true),shield_strokes:z.literal(66),
+  crossing_segment_pairs:z.literal(17),touching_segment_pairs:z.literal(1),verified_prints:z.literal(4),
+});
 const supplySpacing=z.strictObject({
   affected_prints:z.literal(4),width_pt:z.literal(8),height_pt:z.literal(12),review_only:z.literal(true),
 });
@@ -75,6 +82,7 @@ const flagCases=new Map([
 const receipt=z.strictObject({
   binding:stamp,
   observations:z.strictObject({
+    folded_arms:foldedArms.optional(),
     release_links:releaseLinks.optional(),offset_links:offsetLinks.optional(),supply_arms:supplyArms.optional(),
     supply_spacing:supplySpacing.optional(),centered_captions:centeredCaptions.optional(),
     publication:published.optional(),net_flags:netFlags.optional(),print_paths:printPaths.optional(),
@@ -138,7 +146,16 @@ function compare(value:unknown,expected:z.infer<typeof stamp>,caseNumber:number)
   }
   const offset=obs.offset_links;
   requireReview((caseNumber===25)===(offset!==undefined));
-  if (offset) requireReview(
+  const folded=obs.folded_arms;
+  requireReview((caseNumber===30)===(folded!==undefined));
+  if (folded) requireReview(
+    !labels && paths && fixed.wires===101 && fixed.instances===72 && fixed.pins===119 &&
+    fixed.contours===423 && fixed.junctions===21 && fixed.pairs===985 && missed===6 &&
+    entities===996 && text.shx_annotations===197 && text.characters===0 &&
+    paths.printed_wires===fixed.wires && paths.changed_endpoints===4 && paths.stroke_grouping_changed &&
+    paths.before_strokes===66 && paths.fixed_strokes===64,
+  );
+  else if (offset) requireReview(
     !labels && paths && offset.registered_wires===fixed.wires && fixed.pairs===755 && missed===14 &&
     fixed.instances===86 && fixed.pins===195 && fixed.contours===453 && fixed.junctions===48 &&
     entities===1097 && text.shx_annotations===323 && text.characters===0 &&
@@ -158,6 +175,9 @@ function compare(value:unknown,expected:z.infer<typeof stamp>,caseNumber:number)
   return {restored_pairs:missed,matched_pairs:fixed.pairs,checked_entities:entities,
     ...(labels && paths && {net_flags:labels,print_paths:paths}),
     ...(links && {release_links:links}),
+    ...(folded && paths && {folded_arms:folded,print_paths:paths,
+      review_tasks:['check_folded_arms','check_bottom_stub','compare_mixed_labels',
+        'review_shield_caption','verify_device_values','review_plot_strokes'] as const}),
     ...(supply && centered && {supply_arms:supply,centered_captions:centered,
       review_tasks:['inspect_unmarked_crossing','trace_remote_supply','check_arm_membership',
         'verify_name_alignment','review_resistor_contacts','review_plot_strokes'] as const}),
@@ -234,7 +254,8 @@ export async function runRepairReview(root:string,host:Host,factory:typeof creat
       isDeepStrictEqual(main.tools,[toolName]) && !invalid && dispatches===1 && successes===1 && result);
     requireReview(isDeepStrictEqual(stamp.parse(await host.snapshot(signal)),expected));
     allowed();
-    const next=result.centered_captions?'review_resistor_contacts':result.supply_arms?'review_supply_arms':
+    const next=result.folded_arms?'review_shield_caption':
+      result.centered_captions?'review_resistor_contacts':result.supply_arms?'review_supply_arms':
       result.offset_links?'review_offset_labels':result.publication?'review_published_labels':
       result.release_links?'review_release_and_plot':
       result.print_paths?'review_plot_strokes':'human_review';

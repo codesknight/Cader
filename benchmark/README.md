@@ -855,3 +855,9 @@ node benchmark/eagle_agent.mjs <campaign> <case> <fixed-run-id> <fixed-dwg-sha25
 3. `node benchmark/eagle_agent.mjs <活动目录短名> 28 <修复运行短名> <修复件摘要>`，29 号同理。review_resistor_contacts 提醒核查相邻电阻的文字与外框。批注框分开、全部四臂复原仍不足以签发工程结论。
 4. `python -B benchmark/eagle_robo_labels.py H/public <新目录> --copies` 使用 [Robo-Badge 的 P3.83 固定材料](#p383-新工程首测和供电四臂)。默认核验原理图、配板和出版页的多端旗标、线内标签、说明及电阻文字。--copies 另行生成 DC 受损与原始状态的本地 DXF，复查两份副本。未接入真实 CAD。4.98 mm 旗框和 34.70 mm 的半转文字宽度只适用该固定版。
 5. `python -B benchmark/native_unnamed_projection.py <运行短名一> <运行短名二>` 限两份同源的本机回执。复读空名块边界、原生归属与全部直接成员。历史回执按实际留存的清单分别匹配未投影或投影后的内存结果。导出已存在的空名块成员保留原句柄，未补块名、未覆盖旧清单。
+
+## P3.85 单标记折臂与原生反链
+
+1. 复用 [P3.83 的 Robo-Badge](#p383-新工程首测和供电四臂) 原理图、配板和 PDF，在新 H/public 下保留 Robo-Badge/Robo-Badge_v10 的层次和三个文件扩展名。运行 `python -B benchmark/eagle_projection.py H/public p385-30 H/new/30`。此例已揭盲，默认诊断拒绝。仅对固定的单标记和两折臂样本比较全部 16 种组合，双标记不进入此流程。
+2. 按 [20 号四态流程](#p378-陌生工程与远端复核) 绑定本次受损件后，在授权副本上执行四处端点编辑、撤销、洁净对照和同窗打印。运行 `python -B benchmark/eagle_acceptance.py H 30` 和 `node benchmark/eagle_agent.mjs <活动目录短名> 30 <修复运行短名> <修复件摘要>`。eagle_shield.py 的打印摘要来自首张受损校样，只检验后续笔画一致性。另按出版页的线路配准读取真实缩写。review_shield_caption 要求检查屏蔽脚展开文字和相邻线条。不得据此认定底层短尾、双标记或整图电气验收已通过。
+3. 对于已采集的新原生回执，`python -B benchmark/native_reverse_refs.py --blkrefs <同族版本一运行短名> <同族版本二运行短名>` 限于失败且独立身份核验完整的两份 AC1021 读回。离线重建本次脚本，核验同进程两个已知块引用的正反对照、所有健康模型引用的分组、非布局记录成员数分布和审计项缺口。缺组、脚本旧版、混合回执、标识碰撞或出现新的目标命中均拒绝给出本轮缺失结论。此命令不会启动或重试 CAD。

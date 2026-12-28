@@ -134,6 +134,7 @@ def multi_stem_followup(report):
     grouped = report.get("grouped_terminal_ends", [])
     repeats = report.get("group_text_repeats", [])
     point_conflicts = report.get("group_point_conflicts", [])
+    traces = [row["other_trace"] for row in point_conflicts if "other_trace" in row]
     adjacent = sum(item.get("adjacent_coordinate") is True for item in grouped)
     steps = [item["continuation"] for item in grouped if "continuation" in item]
     far = Counter(step["far_end"]["kind"] for step in steps if "far_end" in step)
@@ -197,6 +198,8 @@ def multi_stem_followup(report):
         tasks.append("compare_group_text_repeats")
     if point_conflicts:
         tasks.append("check_group_point_conflicts")
+    if traces:
+        tasks.append("check_group_trace_gaps")
     if contacts:
         tasks.append("check_wire_contacts")
     if shared:
@@ -222,6 +225,14 @@ def multi_stem_followup(report):
         **({"group_round_fills": fills} if fills else {}),
         **({"group_text_interiors": text_interiors} if text_interiors else {}),
         **({"group_point_conflicts": len(point_conflicts)} if point_conflicts else {}),
+        **(
+            dict(
+                group_conflict_traces=len(traces),
+                group_conflict_spans=sum(len(t["spans"]) for t in traces),
+            )
+            if traces
+            else {}
+        ),
         **(
             dict(
                 group_text_repeats=len(repeats),

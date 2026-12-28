@@ -975,3 +975,50 @@ test('point conflict rejects identity collisions, foreign groups and disclosure'
     assert.throws(()=>checkTerminalFollowup(value,next));
   }
 });
+
+function conflictTraceSample() {
+  const {value,conflict,next}=pointSample();
+  const trace={scope:'group_conflict_trace',point:'80',step_line:'600',near_line:'601',
+    spans:[{middle:'602',opposite:'603'},{bridge:'604',middle:'605',opposite:'606'}],
+    stop:'near_perpendicular',electrical_verified:false,wire_number_verified:false,write_authorized:false};
+  Object.assign(conflict,{other_trace:trace});
+  return {value,trace,counts:{...next,group_conflict_traces:1,group_conflict_spans:2,
+    tasks:next.tasks.flatMap(t=>t==='check_group_point_conflicts'?[t,'check_group_trace_gaps']:[t])}};
+}
+
+test('the opposite lead stops before a perpendicular line and only publishes aggregate counts',()=>{
+  const {value,counts,trace}=conflictTraceSample();
+  assert.deepEqual(checkTerminalFollowup(value,counts),counts);
+  value.group_point_conflicts[0]!.positions.reverse();
+  assert.deepEqual(checkTerminalFollowup(value,counts),counts);
+  for (const change of [{group_conflict_traces:2},{group_conflict_spans:undefined},{group_conflict_spans:1},
+    {group_conflict_traces:undefined},{tasks:counts.tasks.filter(t=>t!=='check_group_trace_gaps')}])
+    assert.throws(()=>checkTerminalFollowup(value,{...counts,...change}));
+  trace.spans.pop();
+  assert.deepEqual(checkTerminalFollowup(value,{...counts,group_conflict_spans:1}),
+    {...counts,group_conflict_spans:1});
+  for (let n=1;n<=8;n++) trace.spans.push({bridge:'7'+n+'1',middle:'7'+n+'2',opposite:'7'+n+'3'});
+  assert.throws(()=>checkTerminalFollowup(value,{...counts,group_conflict_spans:9}));
+  trace.spans.pop();
+  assert.doesNotThrow(()=>checkTerminalFollowup(value,{...counts,group_conflict_spans:8}));
+});
+
+test('trace identity, order, role isolation and no-write boundary are mandatory',()=>{
+  for (const change of [{scope:'group_point_conflict'},{point:'70'},{point:'600'},{point:'F3'},
+    {step_line:'73'},{step_line:'72'},{step_line:'80'},{near_line:'FA'},{near_line:'F5'},{near_line:'600'},
+    {near_line:'606'},{step_line:'604'},{near_line:'0601'},{stop:'connected'},{wire_number_verified:true},
+    {electrical_verified:true},{write_authorized:true},{source:'PRIVATE'},{spans:[]}]) {
+    const {trace,value,counts}=conflictTraceSample();
+    Object.assign(trace,change);
+    assert.throws(()=>checkTerminalFollowup(value,counts));
+  }
+  for(const change of [{bridge:undefined},{bridge:'600'},{bridge:'F4'},{opposite:'603'},{middle:'605',opposite:'605'},
+    {terminal:'PRIVATE'},{middle:'71'},{middle:'606'}]) {
+    const {trace,value,counts}=conflictTraceSample();
+    Object.assign(trace.spans[1]!,change);
+    assert.throws(()=>checkTerminalFollowup(value,counts));
+  }
+  const {trace,value,counts}=conflictTraceSample();
+  trace.spans.reverse();
+  assert.throws(()=>checkTerminalFollowup(value,counts));
+});
