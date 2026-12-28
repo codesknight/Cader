@@ -2185,3 +2185,13 @@ pnpm live-smoke --engineering "$stage" --authorize-write --proof-window "0,0,420
 - 首次格式检查路径展开错误已还原，见当日排障记录。显式指定文件后 Ruff 通过，`uv run --project cader-mcp pytest -q` 指定 16 个端子文件，415 项通过。`pnpm typecheck`、`pnpm test`（2,430 项）、`pnpm smoke`、`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,634 项）、`uv run --project cader-mcp cader-mcp smoke`、端子与清册模块 Ruff 通过，见 `qa27/`。
 
 - `node docs/development/atlas/build.mjs --verify` 核验 62 阶段和 414 项指标，缺失与警告均为零。22 个离线 Chrome 脚本通过，新增审阅页验证 21 组输入与容差设置、32 个链接及 24 份三版样张。
+
+### P3.58 续 · 2026-12-28 · #32 · A3 端点变化与微小断线
+
+- 本机 `.cader/runs/p358-20261227/` 下运行 `source78.py freeze`、`run78.ps1`、`readback78.py`、`proof78.ps1`、`pages78.py prepare`、`pages78.ps1`、`pages78.py`、`gate78.py`、`version78.py`。实机入口为 `pnpm live-smoke --engineering`，新工作副本和另存恢复版各一次，整窗两份和受影响图框八份只读出图，基准样张复用。8 个受控微断端点与保留逆操作一致，恢复版另 15,020 个实体未变。整窗 2×、4× 均无差异，受损时严格接点缺失 8 条，四文件对照丢失 12 条电缆和 6 条引脚可达条件，复原后观测一致。见 `micro78/`，无真实模型、付费 API 或完整 DSH app profile 测试。
+- 运行 `audit78c.py`、`iso78b.py`、`aggregate78.py` 和 `report78.py`。22 组三版图框对照含两轮旧试验 18 组与本轮 4 组。前两轮逐线隔离试验在内存中临时隐藏其他变更路径，验证两版背景一致、复显等于原样，复核摘要。128 项观测有 2 项局部差异为零。新试验的 8 处在两种窗口均无对应向量变化。见 `plot78/`。08:31 运行 `delta78.py`，授权目录内 48,022 份候选自 08:03 以来未见新增或变更。
+- `uv run --project cader-mcp pytest -q` 指定 17 份端子测试，424 项通过。新增图框专项 9 项包含匿名 DXF、PDF 和模拟回执。执行 `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp pytest -q cader-mcp/tests`（3,643 项）、`uv run --project cader-mcp cader-mcp smoke`、`pnpm typecheck`、`pnpm smoke` 均通过。benchmark 28 文件 Ruff 复验通过。首次沙箱 Node 测试 2,347/2,430，获准本机重跑 `pnpm test` 后 2,430/2,430。见 `qa28/`。
+- 沙箱首次离线页面测试未返回预期结果。本机运行 23 个离线 Chrome 脚本通过，新增页筛选依次为 2、12、114 和 128 条，链接和 12 份样张核实，见 `ui78.log`。
+
+- `rename78.py` 将受损 DWG 的 DXF 读回中 30 条基准严格接线随机换序并全部换柄，4 份二进制 DXF 副本复开后各恢复 8 处微小断线，计划与换柄后的逆操作一致，未再写入原生图。这是同一注入的重排对照。见 `micro78/perm.json`。
+- `node docs/development/atlas/build.mjs --verify` 核验 62 阶段、414 项指标，缺失和警告均为零。
