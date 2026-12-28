@@ -345,6 +345,9 @@ export class InteractiveSession {
               if (next.group_lead_text_ends)
                 lines.push(next.group_lead_text_ends+' 处引线首段旁有文字，其中 '+next.group_repeated_lead_text_ends+
                   ' 处的内容重复。请查证标注归属，不能根据距离分配线号。');
+              if (next.group_text_repeats)
+                lines.push('有 '+next.group_text_repeats+' 种标注在不同图组中重复，另有 '+next.group_additional_lead_texts+
+                  ' 处靠近引线首段，'+next.group_unmatched_texts+' 处未匹配。请分别核查，同文不能证明同线。');
               if (next.device_wire_links) {
                 lines.push('图内有 '+next.device_wire_links+' 条设备端子记录经线段指向线号标注。');
                 if (next.device_wire_contacts) lines.push('其中 '+next.device_wire_contacts+

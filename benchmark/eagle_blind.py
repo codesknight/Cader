@@ -220,19 +220,24 @@ def _verify(output, name):
     require(sha(data) == FIRST[name], "different first round " + name)
 
 
-def measure(folder, output):
-    require(layouts.distinct(folder, P378) == DUPLICATES, "layout overlap changed")
-    baseline = lands.measure(folder, P378, output)
+def frozen_round(folder, output, cases, duplicates, verify):
+    require(layouts.distinct(folder, cases) == duplicates, "layout overlap changed")
+    baseline = lands.measure(folder, cases, output)
     for name in ("predictions", "results", "audit"):
-        _verify(output, name)
+        verify(output, name)
     results = {}
-    for key, source, board in boards._frozen_inputs(folder, P378):
+    for key, source, board in boards._frozen_inputs(folder, cases):
         row = baseline[key]
         trials = _trials(source, board, row) if row["admitted"] else []
         results[key] = {"admitted": row["admitted"], "trials": trials}
     with (output / "fanout.json").open("x", encoding="utf8", newline="\n") as stream:
         json.dump(results, stream, indent=2)
-    _verify(output, "fanout")
+    verify(output, "fanout")
+    return baseline, results
+
+
+def measure(folder, output):
+    baseline, results = frozen_round(folder, output, P378, DUPLICATES, _verify)
     trials = [t for row in results.values() for t in row["trials"]]
     return {
         "first": lands.totals(baseline),

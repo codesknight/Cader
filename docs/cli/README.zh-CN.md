@@ -1,5 +1,11 @@
 # Cader CLI 使用手册
 
+## P3.83 (2026-12-29) · 区分不同图组中的同文标注
+
+运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。若首段文字内容在至少两个图组中出现，且可复核全部同文标注，`terminal_followup.group_text_repeats` 统计这类文字有多少种。`group_additional_lead_texts` 统计已有不同末端文字、又在首段旁发现同文标注的点位。`group_unmatched_texts` 统计其余无法唯一对应的同文标注。前一阶段的首段和末端计数保持原义。
+
+按 `compare_group_text_repeats` 逐一核对同版资料。私有报告 `group_text_repeats` 中的 `anchors` 引用原有首段文字，`additional` 指向新增观察，`unmatched` 仅列未匹配文字。缺少合格证据时省略三项计数。重复标注不能确定线号、线芯、导通或写入许可。
+
 ## P3.82 (2026-12-29) · 核查引线首段文字和附近的其他线段
 
 运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。末端附近的文字锚点若同时靠近另一条已核实中段的内部，`terminal_followup.group_text_interiors` 会统计这类观察。它是 `group_text_ends` 的子集。私有记录 `continuation.far_end.interior_line` 指向该中段。

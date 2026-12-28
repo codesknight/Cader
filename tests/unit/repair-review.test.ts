@@ -16,12 +16,12 @@ const name='cader_recheck_repair';
 test('the branch command accepts only registered case numbers and fails closed without evidence',()=>{
   const cwd=mkdtempSync(join(tmpdir(),'cader-review-'));
   try {
-    for (const id of ['17','18','19','20','21','22','23','24','25','26','017']) {
+    for (const id of ['17','18','19','20','21','22','23','24','25','26','27','28','017']) {
       const run=spawnSync(process.execPath,[join(root,'benchmark/eagle_agent.mjs'),
-        id==='25'?'p382-20261229':id==='23'||id==='24'?'p381-20261229':id==='22'?'p380-20261229':id==='21'?'p379-20261229':id==='20'?'p378-20261229':id==='19'?'p377-20261229':'p375-20261229',id,'engineering-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+        id==='26'||id==='27'?'p383-20261229':id==='25'?'p382-20261229':id==='23'||id==='24'?'p381-20261229':id==='22'?'p380-20261229':id==='21'?'p379-20261229':id==='20'?'p378-20261229':id==='19'?'p377-20261229':'p375-20261229',id,'engineering-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
         expected.drawing_sha256],{cwd,encoding:'utf8',timeout:30000});
       assert.ifError(run.error);
-      if (id==='26' || id==='017') {
+      if (id==='28' || id==='017') {
         assert.equal(run.status,2);
         assert.match(run.stderr,/Usage:/);
         continue;
@@ -347,4 +347,52 @@ test('offset labels require a fresh geometric trace and route only to the four r
   }
   options.caseNumber=obs.case=11;
   assert.equal((await runRepairReview(root,options,runner())).status,'unverified');
+});
+
+test('one four-arm supply trial needs every arm, the paired PCB and the correct edition',async()=>{
+  for (const id of [26,27]) {
+    const {options,state}=host();
+    const obs=state.input.observations;
+    options.caseNumber=obs.case=id;
+    const early=id===26;
+    for(const c of Object.values(obs.counts))
+      Object.assign(c,{wires:58,pairs:c.missed?317:326,missed:c.missed?9:0,
+        instances:early?41:44,pins:74,contours:early?215:227,junctions:7});
+    for(const pair of Object.values(obs.pairs)) pair.checked=early?589:607;
+    for(const text of Object.values(obs.text)) Object.assign(text,{characters:0,shx_annotations:136});
+    const net_flags={registered_wires:58,label_pairs:9,matched_flags:18,vertical_labels:0,mirrored_inputs:0,
+      matched_glyphs:92,review_only:true};
+    const print_paths={printed_wires:58,changed_endpoints:4,before_strokes:44,fixed_strokes:42,
+      stroke_grouping_changed:true,review_only:true};
+    const supply_arms={connected_pads:73,pads_by_arm:[1,1,2,1],incident_unmarked_crossings:1,
+      external_supply_segments:2,evaluated_subsets:16,complete_subsets:1,best_partial_missing:4,review_only:true};
+    const supply_spacing={affected_prints:4,width_pt:8,height_pt:12,review_only:true};
+    Object.assign(obs,{net_flags,print_paths,supply_arms,supply_spacing});
+    const result=await runRepairReview(root,options,runner());
+    assert.equal(result.status,'scoped_match');
+    assert.equal(result.next,'review_supply_arms');
+    assert.deepEqual(result.supply_arms,supply_arms);
+    assert.deepEqual(result.supply_spacing,supply_spacing);
+    assert.equal(result.restored_pairs,9);
+    assert.equal(result.write_authorized,false);
+    assert.equal(result.engineering_verified,false);
+    assert.deepEqual(result.review_tasks,['inspect_unmarked_crossing','trace_remote_supply',
+      'check_arm_membership','check_supply_label_spacing','review_plot_strokes']);
+    const bad=[{connected_pads:72},{pads_by_arm:[1,2,1,1]},{external_supply_segments:1},
+      {evaluated_subsets:15},{complete_subsets:2},{best_partial_missing:0},{incident_unmarked_crossings:0},
+      {review_only:false},{write_authorized:true},{text:'PRIVATE'}];
+    for (const change of [{supply_spacing:undefined},{supply_spacing:{...supply_spacing,width_pt:0}},
+      {supply_spacing:{...supply_spacing,affected_prints:2}},{supply_arms:undefined},{net_flags:undefined},{print_paths:undefined},
+      {net_flags:{...net_flags,matched_glyphs:91}},{print_paths:{...print_paths,changed_endpoints:3}},
+      ...bad.map(v=>({supply_arms:{...supply_arms,...v}}))]) {
+      const {options:check,state:local}=host();
+      check.caseNumber=id;
+      local.input={...state.input,observations:{...obs,...change}};
+      const refused=await runRepairReview(root,check,runner());
+      assert.equal(refused.status,'unverified');
+      assert.ok(!('review_tasks' in refused));
+    }
+    options.caseNumber=obs.case=early?27:26;
+    assert.equal((await runRepairReview(root,options,runner())).status,'unverified');
+  }
 });

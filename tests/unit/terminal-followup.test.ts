@@ -878,3 +878,56 @@ test('an interior line is a reference to an observed middle segment, never a fre
     assert.throws(()=>checkTerminalFollowup(evidence,both));
   }
 });
+
+function repeatSample() {
+  const {evidence,lead,summary,step}=leadTextSample();
+  lead.literal_occurrences=3;
+  const sample=anchorSample();
+  sample.near.text='CB';
+  Object.assign(evidence.grouped_terminal_ends[2]!,{continuation:{...step,line:'B8',far_end:sample.far}});
+  const hit={point:'D3',text:'DA',anchor:'align',line_direction:'up',rotation:180};
+  const repeat={scope:'group_text_repeat',anchors:['ca'],additional:[hit],unmatched:['FA'],
+    wire_number_verified:false,electrical_verified:false,write_authorized:false};
+  const input={...evidence,group_text_repeats:[repeat]};
+  const tasks=[...summary.tasks.slice(0,4),'check_group_text_anchors','check_group_text_context',
+    'compare_group_text_repeats',...summary.tasks.slice(5)];
+  const counts={...sample.summary,...summary,tasks,group_line_steps:2,group_text_repeats:1,
+    group_additional_lead_texts:1,group_unmatched_texts:1,group_far_ends:{...summary.group_far_ends,no_line:2}};
+  return {input,repeat,counts,hit,lead};
+}
+
+test('repeat reviews compare distinct groups, count all text and leave unmatched labels unassigned',()=>{
+  const {input,repeat,counts,lead}=repeatSample();
+  assert.deepEqual(checkTerminalFollowup(input,counts),counts);
+  for(const change of [{group_text_repeats:2},{group_additional_lead_texts:2},{group_unmatched_texts:undefined},
+    {group_unmatched_texts:0},{tasks:counts.tasks.filter(t=>t!=='compare_group_text_repeats')}])
+    assert.throws(()=>checkTerminalFollowup(input,{...counts,...change}));
+  lead.literal_occurrences=2;
+  repeat.unmatched=[];
+  assert.deepEqual(checkTerminalFollowup(input,{...counts,group_unmatched_texts:0}),{...counts,group_unmatched_texts:0});
+  const ends=input.grouped_terminal_ends;
+  Object.assign(ends[2]!,{device_text:'F2',group:'F1',stroke:'F5'});
+  assert.throws(()=>checkTerminalFollowup(input,{...counts,terminal_device_groups:1,group_unmatched_texts:0}));
+});
+
+test('repeat review rejects a missing source, role collision, duplicate ownership or hidden label',()=>{
+  for (const change of [{anchors:[]},{anchors:['CB']},{anchors:['0CA']},{anchors:['D3']},{unmatched:['B8']},
+    {unmatched:['dA']},{unmatched:['cA']},{unmatched:[]},{unmatched:['FA','BA']},{scope:'other'},
+    {wire_number_verified:true},{electrical_verified:true},{write_authorized:true},{value:'PRIVATE'}]) {
+    const {input,counts,repeat}=repeatSample();
+    Object.assign(repeat,change);
+    assert.throws(()=>checkTerminalFollowup(input,counts));
+  }
+  for(const change of [{point:'F3'},{point:'E3'},{point:'E4'},{point:'00D3'},{text:'ca'},{text:'CB'},
+    {text:'b8'},{rotation:90},{line_direction:'down'},{anchor:'left'},{value:'PRIVATE'}]) {
+    const {input,counts,hit}=repeatSample();
+    Object.assign(hit,change);
+    assert.throws(()=>checkTerminalFollowup(input,counts));
+  }
+  const {input,repeat,counts,lead,hit}=repeatSample();
+  lead.literal_occurrences=4;
+  repeat.additional.push({...hit,text:'DD'});
+  assert.throws(()=>checkTerminalFollowup(input,{...counts,group_additional_lead_texts:2}));
+  const bare={rows:[],unresolved:[],multi_stem_paths:[],group_text_repeats:[repeat]};
+  assert.throws(()=>checkTerminalFollowup(bare,undefined));
+});

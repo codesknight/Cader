@@ -275,9 +275,11 @@ def _reference(case):
         return NAME, P378[NAME]
     if key := key_for(case):
         from eagle_blind import P378
+        from eagle_net_flags import CAM_PDF
+        from eagle_p383 import P383
 
         name = flag_examples[key]
-        return name, P378[name]
+        return name, P383[name] if name in CAM_PDF else P378[name]
     if case in (20, 21):
         from eagle_blind import P378, WATT
 
@@ -326,7 +328,10 @@ def snapshot(root, case, run, current, replay=False):
 
     flag_case = key_for(case) is not None
     if case in (21, 25) or flag_case:
-        from eagle_published import SHEET_ONE as PDF
+        from eagle_net_flags import CAM_PDF
+        from eagle_published import SHEET_ONE
+
+        PDF = {**SHEET_ONE, **CAM_PDF}
 
         require(
             inv.add(root / "public" / (name + ".pdf"), 1 << 20) == PDF[name],
@@ -419,7 +424,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["snapshot", "inspect"])
     parser.add_argument("campaign")
-    parser.add_argument("case", type=int, choices=range(9, 26))
+    parser.add_argument("case", type=int, choices=range(9, 28))
     parser.add_argument("run")
     parser.add_argument("current")
     args = parser.parse_args()

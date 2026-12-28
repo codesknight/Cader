@@ -144,15 +144,22 @@ def _candidate(doc, step, anchors, members):
 
 
 def _plain(doc, line, text, members, direction):
-    d = text.dxf
     if (
-        not direction
-        or d.handle in members
+        direction
+        and text.dxf.layer.casefold() != line.dxf.layer.casefold()
+        and _unmarked(doc, text, members)
+    ):
+        return text.dxf.handle, direction
+
+
+def _unmarked(doc, text, members):
+    d = text.dxf
+    return not (
+        d.handle in members
         or text.get_reactors()
         or text.has_extension_dict
         or text.xdata
         or not visible(doc, text)
-        or d.layer.casefold() == line.dxf.layer.casefold()
         or not 1 <= d.color <= 256
         or d.thickness
         or d.insert.z
@@ -161,9 +168,7 @@ def _plain(doc, line, text, members, direction):
         or d.text.strip() != d.text
         or text.plain_text() != d.text
         or any(k in d.text for k in ("\\", "%%", "%<"))
-    ):
-        return
-    return d.handle, direction
+    )
 
 
 def _observations(doc, stops, members, source_path, expected):

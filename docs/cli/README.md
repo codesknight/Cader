@@ -1,5 +1,11 @@
 # Cader CLI User Guide
 
+## P3.83 (2026-12-29) · Compare repeated labels across groups
+
+Run `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. When the same text occurs near first leads in at least two groups and all occurrences can be checked, `terminal_followup.group_text_repeats` counts distinct repeated labels. `group_additional_lead_texts` counts additional first-lead observations at points with a different end label. `group_unmatched_texts` counts occurrences without a unique match. Earlier lead and end counts retain their meaning.
+
+Use `compare_group_text_repeats` to check each occurrence against records for the same revision. The private report lists existing first-lead references under `group_text_repeats[].anchors`, new observations under `additional` and unresolved text under `unmatched`. All three counts are omitted when evidence is insufficient. Repeated wording cannot establish wire numbers, core identity, continuity or edit permission.
+
 ## P3.82 (2026-12-29) · Review text near a lead and other lines
 
 Use `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. When a nearby text anchor is also close to the interior of another verified middle segment, `terminal_followup.group_text_interiors` counts that observation. It is a subset of `group_text_ends`. The private `continuation.far_end.interior_line` references the other segment.

@@ -65,13 +65,24 @@ const profileSpan=z.strictObject({
   transverse_arms:z.union([z.literal(0),z.literal(2)]),wire_number_verified:z.literal(false),
   electrical_verified:z.literal(false),write_authorized:z.literal(false),
 });
-const textAnchor=(scope:'group_text_anchor'|'group_lead_text')=>z.strictObject({
-  scope:z.literal(scope),text:pointerId,anchor:z.enum(['insert','align']),
+const textPosition={
+  text:pointerId,anchor:z.enum(['insert','align']),
   line_direction:z.enum(['up','down','left','right']),
   rotation:z.union([z.literal(0),z.literal(90),z.literal(180),z.literal(270)]),
+};
+const alignedText=(t:{line_direction:string;rotation:number})=>
+  (t.line_direction==='up' || t.line_direction==='down')===(t.rotation%180===0);
+const groupRepeat=z.strictObject({
+  scope:z.literal('group_text_repeat'),anchors:z.array(pointerId).min(1).max(100000),
+  additional:z.array(z.strictObject({...textPosition,point:pointerId}).refine(alignedText)).max(100000),
+  unmatched:z.array(pointerId).max(100000),wire_number_verified:z.literal(false),
+  electrical_verified:z.literal(false),write_authorized:z.literal(false),
+});
+const textAnchor=(scope:'group_text_anchor'|'group_lead_text')=>z.strictObject({
+  scope:z.literal(scope),...textPosition,
   literal_occurrences:z.int().positive().max(100000),wire_number_verified:z.literal(false),
   electrical_verified:z.literal(false),write_authorized:z.literal(false),
-}).refine(t=>(t.line_direction==='up' || t.line_direction==='down')===(t.rotation%180===0));
+}).refine(alignedText);
 const farEnd=z.strictObject({
   nearby_text:textAnchor('group_text_anchor').optional(),
   lead_text:textAnchor('group_lead_text').optional(),
@@ -102,6 +113,7 @@ const groupEnd=z.strictObject({
   wire_number_verified:z.literal(false),adjacent_coordinate:z.literal(true).optional(),
 });
 const evidence=z.object({
+  group_text_repeats:z.array(groupRepeat).min(1).max(100000).optional(),
   grouped_terminal_ends:z.array(groupEnd).min(1).max(100000).optional(),
   device_wire_contacts:z.array(wireContact).min(1).max(100000).optional(),
   device_wire_links:z.array(deviceWire).min(1).max(100000).optional(),
@@ -209,6 +221,7 @@ export const followupTasks={
   check_group_profile_spans:'核实中段两端的线型和扩展数据，查明横向线臂的接点标记，再对照原始线号表',
   check_group_text_anchors:'核对引线末端的文字位置，区分同文异处和多端共用，再查同版线号表',
   check_group_text_context:'核对文字旁的其他线段及首段引线上的重复标注，用同版资料查证文字归属',
+  compare_group_text_repeats:'对照不同图组的同文标注，分别复核首段和未匹配文字，保留未确认的线号归属',
   check_wire_contacts:'对照原图核查同一线号标注下的线段接触位置和接点符号',
   trace_shared_wire_references:'逐条核对指向同一线号标注的端子和线段',
   compare_wire_labels:'按标注实例区分同名线号，核对各自的端子记录',
@@ -281,12 +294,51 @@ type WireCounts={
   group_text_interiors?:number;
   group_lead_text_ends?:number;
   group_repeated_lead_text_ends?:number;
+  group_text_repeats?:number;
+  group_additional_lead_texts?:number;
+  group_unmatched_texts?:number;
   group_far_ends?:Record<z.infer<typeof farEnd>['kind'],number>;
   group_terminal_unverified?:true;
 };
 
+function repeatCounts(d:z.infer<typeof evidence>):WireCounts {
+  if (!d.group_text_repeats) return {};
+  check(d.grouped_terminal_ends);
+  const points=new Map(d.grouped_terminal_ends.map(e=>[e.point,e]));
+  const seeds=new Map<string,{group:string;occurrences:number}>();
+  for (const end of d.grouped_terminal_ends) {
+    const lead=end.continuation?.far_end?.lead_text;
+    if (lead) seeds.set(lead.text,{group:end.group,occurrences:lead.literal_occurrences});
+  }
+  const seen=new Set<string>();
+  let unmatched=0;
+  for (const row of d.group_text_repeats) {
+    const groups=new Set<string>();
+    const size=row.anchors.length+row.additional.length+row.unmatched.length;
+    for (const h of row.anchors) {
+      const seed=seeds.get(h);
+      check(seed && seed.occurrences===size);
+      groups.add(seed.group);
+      seeds.delete(h);
+    }
+    for (const hit of row.additional) {
+      const end=points.get(hit.point);
+      const step=end?.continuation;
+      check(end && !seen.has(end.point) && step?.turn==='straight' && step.far_end?.nearby_text);
+      check(step.far_end.nearby_text.line_direction===hit.line_direction);
+      groups.add(end.group);
+      seen.add(end.point);
+    }
+    check(groups.size>=2);
+    unmatched+=row.unmatched.length;
+  }
+  return {group_text_repeats:d.group_text_repeats.length,
+    group_additional_lead_texts:seen.size,group_unmatched_texts:unmatched};
+}
+
 function checkGroupEnds(d:z.infer<typeof evidence>):WireCounts {
   const ends=d.grouped_terminal_ends??[];
+  const repeats=repeatCounts(d);
   const reports=d.unresolved.filter(q=>q.reason==='group_terminal_review');
   const failures=d.unresolved.filter(q=>q.reason==='group_terminal_unverified');
   if (failures.length) {
@@ -324,7 +376,7 @@ function checkGroupEnds(d:z.infer<typeof evidence>):WireCounts {
     check(s.far_end);
     counts[s.far_end.kind]++;
   }
-  return {grouped_terminal_ends:ends.length,terminal_device_groups:new Set(ends.map(e=>e.group)).size,
+  return {...repeats,grouped_terminal_ends:ends.length,terminal_device_groups:new Set(ends.map(e=>e.group)).size,
     ...(steps.length && {group_line_steps:steps.length,group_line_elbows:steps.filter(s=>s.turn==='elbow').length}),
     ...(adjacentSteps && {adjacent_group_steps:adjacentSteps}),
     ...(hasFarEnds && {group_far_ends:counts}),
@@ -461,6 +513,10 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>):Wire
       own(span.opposite,'group_opposite');
     }
   }
+  for (const row of d.group_text_repeats??[]) {
+    for (const hit of row.additional) own(hit.text,'additional_text');
+    for (const h of row.unmatched) own(h,'unmatched_text');
+  }
   for (const line of lines) {
     const role=roles.get(line);
     check(!circles.has(line) && (!role || role==='line' || role.startsWith('outline:')));
@@ -558,6 +614,7 @@ function derive(value:unknown) {
   if (wires.group_profile_spans) tasks.push('check_group_profile_spans');
   if (wires.group_text_ends) tasks.push('check_group_text_anchors');
   if (wires.group_text_interiors || wires.group_lead_text_ends) tasks.push('check_group_text_context');
+  if (wires.group_text_repeats) tasks.push('compare_group_text_repeats');
   if (wires.device_wire_contacts) tasks.push('check_wire_contacts');
   if (wires.shared_wire_targets) tasks.push('trace_shared_wire_references');
   if (wires.repeated_wire_labels) tasks.push('compare_wire_labels');

@@ -10,6 +10,7 @@ from .terminal_device_source import POINTER_APP
 from .terminal_device_wires import _TOL
 from .terminal_geometry import norm, visible
 from .terminal_group_fills import observe_group_fills
+from .terminal_group_repeats import group_text_repeats
 from .terminal_group_source import DEVICE, PORT, SLOT, TITLE, group_records
 from .terminal_group_spans import observe_profile_spans
 from .terminal_group_steps import _adjacent_coordinate, observe_group_steps
@@ -199,7 +200,7 @@ def _collect(doc, fields, members):
     ]
 
 
-def grouped_terminal_ends(doc, source_path, expected):
+def grouped_terminal_ends(doc, source_path, expected, *, repeats=None):
     """Ignore mere APPID registration; an actual port claim needs a bound original."""
     model = doc.modelspace()
     if not any(e.dxftype() in ("POINT", "TEXT") and e.has_xdata(PORT) for e in model):
@@ -215,6 +216,8 @@ def grouped_terminal_ends(doc, source_path, expected):
         observe_profile_spans(doc, entries, profiles, members)
         observe_group_text(doc, entries, members, source_path, expected)
         observe_text_context(doc, entries, members, source_path, expected)
+        if repeats is not None:
+            repeats.extend(group_text_repeats(doc, entries, members, source_path, expected))
     except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, OverflowError):
         return [], True
     return entries, not entries

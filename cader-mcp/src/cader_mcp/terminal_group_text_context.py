@@ -50,7 +50,7 @@ def _interior(doc, step, lines, middle, shared):
         return other
 
 
-def _lead(doc, item, lines, anchors, members):
+def _lead(doc, item, lines, anchors, members, *, separate_end_text=None):
     step = item["continuation"]
     if step["turn"] != "straight":
         return
@@ -67,6 +67,10 @@ def _lead(doc, item, lines, anchors, members):
         # Preserve the old two-height rule at the far end. Behind the stop
         # examine only an interior projection onto the first lead itself.
         if point.distance(stop) <= 2 * height + _TOL:
+            # A separate literal census may already have a verified, unique
+            # forward anchor. It cannot also be the first segment's text.
+            if text.dxf.handle == separate_end_text:
+                continue
             return
         if _inside(point, a, b, axis) and abs(point[1 - axis] - a[1 - axis]) <= height + _TOL:
             if hit:

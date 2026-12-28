@@ -303,6 +303,10 @@ def _verify_mic_title(space, title):
         label = "RedFly"
     if title in flags.TITLES.values():
         size, label = 1.27, "Bee"
+    if title == flags.TITLES["p383-26"]:
+        size, label = 1.27, "CAM"
+    if title == flags.TITLES["p383-27"]:
+        size, label = 1.778, "CAM"
     titles = [
         t.dxf
         for t in space.query("TEXT")

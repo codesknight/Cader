@@ -927,3 +927,18 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 六层板四臂 | 三版各 16 种组合 | 轨迹证据保留 2、4、4 种 | 没有实际铜面或实测 |
 
 本机证据在 `.cader/runs/p382-20261229/`，包括 `holdout/decoded.json`、`holdout/challenge.json`、`holdout/confirm-25.json`、`holdout/diagnostic.json`、`agent/confirm-25.json`、`semantics/python-context-results.json`、`native/summary-final.json`、`native/failed_scope.json` 和 `branches/verified/branches.json`。
+
+## P3.83 陌生工程与四臂供电
+
+[实施](../2026-12-29.md#p383-陌生工程与四臂供电) · [测试](../testing.md#p383-异源首测与四态复验) · [问题](../bugs.md#p383-同网异版和投影文字间距)
+
+| 指标 | 基线 | 结果 | 口径与限制 |
+|---|---|---|---|
+| 新配对 | 12 个项目 23 版 | 20 版通过配板映射，16 版共同准入 | 仅一个布局重复 |
+| 天然四臂 | 去重 4 处 | 仅基线恢复 1，只有实验恢复 1，均拒绝 2 | 后验修复单列 |
+| 供电实机 | 两版各 317 对 | 各恢复 326 对，撤销 317 对 | 同一布局，批注框仍重叠 |
+| 端子重名 | 两种各 9 处 | 14 处原观察，新增 3，未匹配 1 | 同源两编码，另有异源负对照 |
+| 原生排序 | 27 对 | 14 对范围相符，13 对拒绝 | 不推断缺失块目标 |
+| Robo-Badge | 两处拒绝 | 各 16 种组合，只有全修复匹配 | 仍保留标记归属和板底短尾问题 |
+
+本机 `.cader/runs/p383-20261229/` 保留 holdout/first、holdout/replay、holdout/challenge.json、holdout/diagnostic.json、holdout/last-26.json、holdout/last-27.json、agent/checked-26.json、agent/checked-27.json、semantics/group-inspection.json、native/verification.json 与 branches/recheck-public/robo.json。

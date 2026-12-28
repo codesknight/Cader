@@ -84,7 +84,7 @@ def _record(log, runs, source, edits, *, plot=False):
     return folder, record
 
 
-def _reference(root, folder, *, p367=False):
+def _reference(root, folder, *, p367=False, publication=None):
     key = f"p366-{folder.name}"
     derived = f"p369-{folder.name}" in eagle_projection.P369_EXAMPLES
     direct = f"p372-{folder.name}" in mic.EXAMPLES
@@ -134,9 +134,12 @@ def _reference(root, folder, *, p367=False):
     elif key not in eagle_projection.P366_EXAMPLES:
         key = f"p365-{folder.name}"
         require(key in eagle_projection.P365_EXAMPLES, "case not in pinned projections")
-    damaged, clean, devices, pads, inverse, before, after = eagle_projection.replay(
-        root / "public", key
-    )
+    trial = eagle_projection.replay(root / "public", key)
+    damaged, clean, devices, pads, inverse, before, after = trial
+    if publication is not None and flags.EXAMPLES.get(key) in flags.CAM_PDF:
+        publication["supply_arms"] = flags.cohort.supply_evidence(
+            root / "public", flags.EXAMPLES[key], trial
+        )
     source = folder / "before.dxf"
     doc = ezdxf.readfile(source)
     handles = [e.dxf.handle for e in doc.modelspace().query('LINE[layer=="WIRE"]')]
@@ -290,7 +293,7 @@ def _difference(a, b):
     return int(np.count_nonzero(a != b))
 
 
-def _compare(proofs):
+def _compare(proofs, *, cam=False):
     windows = [proof[1]["plot"]["window"] for proof, _, _ in proofs.values()]
     require(all(window == windows[0] for window in windows), "different print windows")
     text = {}
@@ -328,6 +331,7 @@ def _compare(proofs):
             "proof readback changed",
         )
     return {
+        **({"supply_spacing": flags.cohort.supply_spacing(text)} if cam else {}),
         "pairs": results,
         "text": {
             k: {"characters": a.total(), "shx_annotations": b.total()}
@@ -368,7 +372,10 @@ def assess(root, case, *, p367=False):
         or eagle_projection.mic_title(f"p375-{case}")
         or eagle_projection.mic_title(f"p372-{case}")
     )
-    clean, damaged, devices, pads, handles, plans = _reference(root, folder, p367=p367)
+    publication = {}
+    clean, damaged, devices, pads, handles, plans = _reference(
+        root, folder, p367=p367, publication=publication
+    )
     counts = {}
     proofs = {}
     saved = {}
@@ -439,7 +446,6 @@ def assess(root, case, *, p367=False):
                 supply_review=True,
                 title=title,
             )
-    publication = {}
     if title == offsets.TITLE:
         publication["offset_links"] = offsets.witness(root / "public")
         publication["print_paths"] = paths.compare(vector_states, plans)
@@ -455,7 +461,7 @@ def assess(root, case, *, p367=False):
         **publication,
         counts=counts,
         covered=True,
-        **_compare(proofs),
+        **_compare(proofs, cam="supply_arms" in publication),
         engineering_verified=False,
         signoff_verified=False,
         write_authorized=False,

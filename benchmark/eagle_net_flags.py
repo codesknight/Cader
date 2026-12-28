@@ -15,6 +15,7 @@ from itertools import pairwise
 from pathlib import Path
 
 import eagle_blind as blind
+import eagle_p383 as cohort
 import eagle_published as paper
 import walrus_sheet as sheet
 from walrus_sheet import require, sha
@@ -26,6 +27,8 @@ CASES = {
     "22": ("p380-22", "P3.80", WIFI),
     "23": ("p381-23", "P3.81 v10", LAN),
     "24": ("p381-24", "P3.81 v12", LAN12),
+    "26": ("p383-26", "P3.83 v11", cohort.CAM11),
+    "27": ("p383-27", "P3.83 v12", cohort.CAM12),
 }
 EXAMPLES = {key: name for key, _, name in CASES.values()}
 TITLES = {key: title for key, title, _ in CASES.values()}
@@ -37,7 +40,13 @@ def key_for(case):
     return entry[0] if entry else None
 
 
+CAM_PDF = {
+    cohort.CAM11: "773c1f266d41b6ffae625f578723ed08335ab4049359c19365d35b2a4ebb39f3",
+    cohort.CAM12: "682cf2310946e1c6fbb27369b515cf5f80dc582dcfd84e31c918094955ac8efb",
+}
 DAMAGE = {
+    cohort.CAM11: "b6fea1e7061509c781d9255b82f464372c4a4e541e4da39aefa718acd80103f8",
+    cohort.CAM12: "c3dafc7b4b5d3c21ade5779942a866437d6d9eed804240c6dced09f7f6b89066",
     WIFI: "4a343d5077d9343aea10c47d900558e6ca2d67c1352f601e463fcf3ea98a8ea8",
     LAN: "c35668296a8cbc00359e8cd86ef0c1b56a98e48f3557a9fccdec2b5f1716f5d2",
     LAN12: "e9b13411ffbd9946c09cc0901f1b93889dc616768cd4d86652beee0219548e43",
@@ -166,14 +175,17 @@ def _arrow(flag, lines, convert, scale, used):
     return length
 
 
-def _glyphs(flag, chars, anchor, scale, length, used):
+def _glyphs(flag, chars, anchor, scale, length, used, *, landscape=False):
     x, y = anchor
     vertical = flag.rotation == "R270"
     sign = 1 if flag.rotation == "R0" else -1
     height = SIZE * scale
     spans = []
     for i, c in enumerate(chars):
-        if vertical:
+        if landscape:
+            a, b = c["x0"] - x, c["x1"] - x
+            offset = (c["y0"] + c["y1"]) / 2 - y
+        elif vertical:
             a, b = -c["x1"] - y, -c["x0"] - y
             offset = x - (c["y0"] + c["y1"]) / 2
         else:
@@ -188,6 +200,14 @@ def _glyphs(flag, chars, anchor, scale, length, used):
             else (p == s == 0 and q > 0 > r)
         )
         origin = x - ty if vertical else -tx - y
+        if landscape:
+            direction = (
+                not vertical
+                and p == s == 0.75
+                and q == r == 0
+                and c["fontname"] == "CIDFont+F1"
+            )
+            origin = ty - y
         require(
             direction
             and i not in used
@@ -204,17 +224,39 @@ def _glyphs(flag, chars, anchor, scale, length, used):
     require(
         spans
         and abs((spans[0][0] if sign == 1 else -spans[-1][1]) - height) < 0.15
-        and all(abs(a[1] - b[0]) < 0.15 for a, b in pairwise(spans)),
+        and all(
+            abs(a[1] - b[0]) < 0.15
+            # The embedded CID subset kerns ME at both ends of TIMEPULS.
+            or (
+                landscape
+                and (a[2], b[2]) == ("M", "E")
+                and abs(a[1] - b[0] - 0.18216) < 0.001
+            )
+            for a, b in pairwise(spans)
+        ),
         "displaced or incomplete flag word",
     )
     return "".join(g[2] for g in spans)
 
 
-def compare(page, view):
+def compare(page, view, *, landscape=False):
     reference, physical = paper._lines(page, view)
-    convert, scale, _ = paper._fit(reference, physical)
+    if landscape:
+        require(
+            view.rotation == 0 and view.width > view.height,
+            "unexpected CAM orientation",
+        )
+        physical = [
+            [(x, view.height - y) for x, y in obj["pts"]]
+            for obj in view.lines
+            if obj["stroking_color"] == (0.05098, 0.670588, 0.462745)
+        ]
+    convert, scale, _ = paper._fit(reference, physical, quantized=landscape)
     lines = [
-        [(view.height - y, -x) for x, y in obj["pts"]]
+        [
+            (x, view.height - y) if landscape else (view.height - y, -x)
+            for x, y in obj["pts"]
+        ]
         for obj in view.lines
         if isinstance(obj["stroking_color"], tuple)
         and len(set(obj["stroking_color"])) == 1
@@ -224,7 +266,13 @@ def compare(page, view):
     for flag in rows:
         length = _arrow(flag, lines, convert, scale, used_lines)
         observed = _glyphs(
-            flag, view.chars, convert(flag.tip), scale, length, used_chars
+            flag,
+            view.chars,
+            convert(flag.tip),
+            scale,
+            length,
+            used_chars,
+            landscape=landscape,
         )
         require(observed == flag.name, "published label conflict")
     return {
@@ -241,14 +289,55 @@ def compare(page, view):
 def witness(folder, name):
     import pdfplumber
 
+    if name in CAM_PDF:
+        source = sheet.read(folder / (name + ".sch"))
+        pdf = sheet.read(folder / (name + ".pdf"))
+        require(
+            sha(source) == cohort.P383[name][0] and sha(pdf) == CAM_PDF[name],
+            "different CAM publication",
+        )
+        page = sheet.ET.fromstring(source).find("drawing/schematic/sheets/sheet")
+        with pdfplumber.open(io.BytesIO(pdf)) as book:
+            view, _board = book.pages
+            return compare(page, view, landscape=name == cohort.CAM12)
     page, pdf = paper._inputs(folder, folder, name)
     with pdfplumber.open(io.BytesIO(pdf)) as book:
         return compare(page, book.pages[0])
 
 
+def _supply_trial(folder, name):
+    _, source, board = next(
+        blind.boards._frozen_inputs(folder, {name: cohort.P383[name]})
+    )
+    # Exact arm ends at the sole natural cross from the sealed first round.
+    changes = {
+        8: ("x2", "73.66", "74.06"),
+        9: ("y1", "99.06", "98.806"),
+        10: ("y1", "99.06", "99.314"),
+        11: ("x1", "73.66", "73.26"),
+    }
+    damaged = sheet.patch(source, changes)
+    require(sha(damaged) == DAMAGE[name], "different CAM trial")
+    fixed, edits, stats = blind.supply.simulate(damaged, board)
+    expected = {i: (k, b, a) for i, (k, a, b) in changes.items()}
+    require(
+        fixed == source
+        and list(edits.items()) == list(expected.items())
+        and stats == {"contacts": 1, "matched": 326, "missing": 9}
+        and sheet.patch(fixed, changes) == damaged,
+        "different CAM repair",
+    )
+    devices, pads, _ = blind.boards._inventory(source, board)
+    before = sheet.inspect_sheet(damaged, devices, pads)[0]
+    after = sheet.inspect_sheet(fixed, devices, pads)[0]
+    return damaged, fixed, devices, pads, edits, before, after
+
+
 def replay(folder, key):
     name = EXAMPLES[key]
     witness(folder, name)
+    if name in CAM_PDF:
+        return _supply_trial(folder, name)
     _, source, board = next(
         blind.boards._frozen_inputs(folder, {name: blind.P378[name]})
     )

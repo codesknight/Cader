@@ -49,16 +49,28 @@ const offsetLinks=z.strictObject({
   coincident_pins:z.literal(6),contact_pads:z.literal(30),label_pairs:z.literal(38),
   remote_pairs:z.literal(27),matched_glyphs:z.literal(104),review_only:z.literal(true),
 });
+const supplySpacing=z.strictObject({
+  affected_prints:z.literal(4),width_pt:z.literal(8),height_pt:z.literal(12),review_only:z.literal(true),
+});
+const supplyArms=z.strictObject({
+  connected_pads:z.literal(73),pads_by_arm:z.tuple([z.literal(1),z.literal(1),z.literal(2),z.literal(1)]),
+  incident_unmarked_crossings:z.literal(1),external_supply_segments:z.literal(2),
+  evaluated_subsets:z.literal(16),complete_subsets:z.literal(1),best_partial_missing:z.literal(4),
+  review_only:z.literal(true),
+});
+const camFlags={wires:58,pairs:326,missed:9,labelPairs:9,vertical:0,mirrored:0,glyphs:92,beforeStrokes:44,fixedStrokes:42};
 const lanFlags={missed:57,labelPairs:8,vertical:0,mirrored:1,glyphs:52,beforeStrokes:86};
 const flagCases=new Map([
   [22,{wires:54,pairs:112,missed:21,labelPairs:13,vertical:3,mirrored:0,glyphs:112,beforeStrokes:46,fixedStrokes:44}],
   [23,{...lanFlags,wires:136,pairs:718,fixedStrokes:84}],
   [24,{...lanFlags,wires:137,pairs:693,fixedStrokes:85}],
+  [26,camFlags],[27,camFlags],
 ]);
 const receipt=z.strictObject({
   binding:stamp,
   observations:z.strictObject({
-    release_links:releaseLinks.optional(),offset_links:offsetLinks.optional(),
+    release_links:releaseLinks.optional(),offset_links:offsetLinks.optional(),supply_arms:supplyArms.optional(),
+    supply_spacing:supplySpacing.optional(),
     publication:published.optional(),net_flags:netFlags.optional(),print_paths:printPaths.optional(),
     case:count.positive(),counts:states(board),covered:z.literal(true),repair_visible:z.literal(true),
     scoped_match:z.literal(true),pairs:z.strictObject({before_undo:proof,clean_fixed:proof}),
@@ -106,6 +118,15 @@ function compare(value:unknown,expected:z.infer<typeof stamp>,caseNumber:number)
   const labels=obs.net_flags,paths=obs.print_paths;
   const ref=flagCases.get(caseNumber),links=obs.release_links;
   requireReview((caseNumber===23 || caseNumber===24)===(links!==undefined));
+  const supply=obs.supply_arms;
+  requireReview((caseNumber===26 || caseNumber===27)===(supply!==undefined));
+  const spacing=obs.supply_spacing;
+  requireReview((supply!==undefined)===(spacing!==undefined));
+  if (supply) {
+    const earlier=caseNumber===26;
+    requireReview(fixed.instances===(earlier?41:44) && fixed.pins===74 && fixed.contours===(earlier?215:227) &&
+      fixed.junctions===7 && entities===(earlier?589:607) && text.characters===0 && text.shx_annotations===136);
+  }
   const offset=obs.offset_links;
   requireReview((caseNumber===25)===(offset!==undefined));
   if (offset) requireReview(
@@ -128,6 +149,8 @@ function compare(value:unknown,expected:z.infer<typeof stamp>,caseNumber:number)
   return {restored_pairs:missed,matched_pairs:fixed.pairs,checked_entities:entities,
     ...(labels && paths && {net_flags:labels,print_paths:paths}),
     ...(links && {release_links:links}),
+    ...(supply && spacing && {supply_arms:supply,supply_spacing:spacing,
+      review_tasks:['inspect_unmarked_crossing','trace_remote_supply','check_arm_membership','check_supply_label_spacing','review_plot_strokes'] as const}),
     ...(offset && paths && {offset_links:offset,print_paths:paths,
       review_tasks:['compare_equidistant_leads','check_coincident_pins','verify_remote_pads','review_plot_strokes'] as const}),
     ...(paper && {publication:paper}),
@@ -199,7 +222,7 @@ export async function runRepairReview(root:string,host:Host,factory:typeof creat
       isDeepStrictEqual(main.tools,[toolName]) && !invalid && dispatches===1 && successes===1 && result);
     requireReview(isDeepStrictEqual(stamp.parse(await host.snapshot(signal)),expected));
     allowed();
-    const next=result.offset_links?'review_offset_labels':result.publication?'review_published_labels':
+    const next=result.supply_arms?'review_supply_arms':result.offset_links?'review_offset_labels':result.publication?'review_published_labels':
       result.release_links?'review_release_and_plot':
       result.print_paths?'review_plot_strokes':'human_review';
     return {status:'scoped_match',next,...result,...flags} as const;

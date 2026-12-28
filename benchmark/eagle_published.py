@@ -106,7 +106,7 @@ SHEET_ONE = {
 }
 
 
-def _fit(reference, published):
+def _fit(reference, published, *, quantized=False):
     """Match every individual wire in landscape drawing coordinates, in PDF points."""
     require(len(reference) == len(published) > 0, "different wire inventory")
 
@@ -119,6 +119,16 @@ def _fit(reference, published):
     def fit(i):
         a, b = extent(reference, i)
         c, d = extent(published, i)
+        if quantized:
+            # Grid rounding at either extreme biases the scale on short axes.
+            # Fit the sorted marginal distributions, then still demand a unique
+            # two-end match for every single line under the original tolerance.
+            from statistics import linear_regression
+
+            return linear_regression(
+                sorted(p[i] for pair in reference for p in pair),
+                sorted(p[i] for pair in published for p in pair),
+            )
         return d / b, c - a * d / b
 
     sx, tx = fit(0)
