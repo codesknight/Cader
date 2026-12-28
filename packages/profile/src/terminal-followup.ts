@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 
 // DXF handles may use either hex case. Normalize only within this private comparison.
-const id=z.string().regex(/^[0-9A-F]{1,16}$/i).toUpperCase();
+const id=z.string().regex(/^[0-9A-F]{1,16}$/i).refine(v=>!/^0+$/.test(v)).toUpperCase();
 const flags={electrical_verified:z.literal(false),device_identity_verified:z.literal(false),write_authorized:z.literal(false)};
 const chain=z.array(id).min(1).max(16);
 const clue=z.strictObject({
@@ -38,12 +38,18 @@ const observation=z.strictObject({
   ...flags,marker:id,paths:z.array(path).min(2),scope:z.literal('line_endpoint_observations'),
   lateral_pair:pair.optional(),
 });
+const side=z.enum(['start','end']);
+const ratio=z.number().positive().lt(1);
+const taper=z.strictObject({
+  ...flags,scope:z.literal('coincident_taper_geometry'),polyline:id,tip_side:side,other_side:side,
+  peer_count:z.int().min(2),length_ratio:ratio,width_ratio:ratio,
+});
 const evidence=z.object({
-  rows:z.array(z.object({contacts:z.array(z.object({circles:z.array(id),stems:z.array(z.array(id))}))})),
+  rows:z.array(z.object({kind:z.string().optional(),contacts:z.array(z.object({circles:z.array(id),stems:z.array(z.array(id))}))})),
   unresolved:z.array(z.object({reason:z.string(),marker:id.optional()})),
   multi_stem_paths:z.array(observation),
   stem_contacts:z.array(z.object({marker:id,line:id,other:id.optional(),relation:z.string(),
-    same_layer:z.boolean().optional(),write_authorized:z.literal(false)})).default([]),
+    same_layer:z.boolean().optional(),tapered_overlay:taper.optional(),write_authorized:z.literal(false)})).default([]),
 });
 
 function check(condition:unknown):asserts condition {
@@ -53,6 +59,77 @@ function check(condition:unknown):asserts condition {
 function match(a:string[],b:string[]) {
   const seen=new Set(a);
   check(a.length===b.length && seen.size===a.length && new Set(b).size===a.length && b.every(k=>seen.has(k)));
+}
+
+// Only count an overlay attached to a unique stopped path. The actual segment
+// and width checks run in the DXF reader, which has access to the raw geometry.
+function checkedTapers(d:z.infer<typeof evidence>,rows:Map<string,{row:number}>,circles:Set<string>) {
+  if (!d.stem_contacts.some(hit=>hit.tapered_overlay)) return 0;
+  const involved=new Set(circles);
+  // Single-stem contacts are absent from multi_stem_paths but still own LINE handles.
+  for (const row of d.rows) for (const c of row.contacts) {
+    for (const stems of c.stems) for (const h of stems) involved.add(h);
+  }
+  const stopped=new Map<string,number>();
+  for (const item of d.multi_stem_paths) {
+    for (const p of item.paths) {
+      for (const line of p.lines) involved.add(line);
+      for (const clue of p.device_clues) {
+        for (const h of clue.path) involved.add(h);
+        involved.add(clue.attribute);
+        involved.add(clue.entity);
+      }
+      if (p.stop==='contact_review') {
+        const key=item.marker+':'+p.lines.at(-1);
+        stopped.set(key,1+(stopped.get(key)??0));
+      }
+    }
+    for (const p of item.lateral_pair?.paths??[]) for (const line of p.lines) involved.add(line);
+    if (item.lateral_pair?.diameter_line) involved.add(item.lateral_pair.diameter_line);
+    for (const event of item.lateral_pair?.line_context.events??[]) {
+      involved.add(event.line);
+      if ('other' in event) involved.add(event.other);
+    }
+  }
+  const hits=new Map<string,number>();
+  for (const hit of d.stem_contacts) {
+    // The DXF reader withholds the entire optional group after any incomplete scan.
+    check(hit.relation!=='inspection_limit');
+    involved.add(hit.line);
+    if (hit.other) involved.add(hit.other);
+    hits.set(hit.marker,1+(hits.get(hit.marker)??0));
+  }
+  const groups=new Map<string,z.infer<typeof taper>[]>();
+  let count=0;
+  for (const hit of d.stem_contacts) {
+    const t=hit.tapered_overlay;
+    if (!t) continue;
+    const location=rows.get(hit.marker);
+    check(location && d.rows[location.row]?.kind==='single' && hits.get(hit.marker)===1 &&
+      hit.same_layer && hit.other && hit.relation==='other_endpoint_inside' &&
+      stopped.get(hit.marker+':'+hit.line)===1 && !involved.has(t.polyline));
+    involved.add(t.polyline);
+    const key=location.row+':'+t.peer_count;
+    const group=groups.get(key)??[];
+    group.push(t);
+    groups.set(key,group);
+    count++;
+  }
+  let budget=2_000_000;
+  for (const group of groups.values()) {
+    check(group.length%(group[0]!.peer_count+1)===0);
+    // The Python grouping key rounds the ratios to six decimal places.
+    for (const a of group) {
+      let matches=0;
+      for (const b of group) {
+        check(--budget>=0);
+        if (a!==b && Math.abs(a.length_ratio-b.length_ratio)<=1.000001e-6 &&
+            Math.abs(a.width_ratio-b.width_ratio)<=1.000001e-6 && ++matches===a.peer_count) break;
+      }
+      check(matches===a.peer_count);
+    }
+  }
+  return count;
 }
 
 export const followupTasks={
@@ -123,6 +200,7 @@ function derive(value:unknown) {
   const markers=d.multi_stem_paths.map(item=>item.marker);
   match(markers,[...observed.keys()]);
   match(markers,d.unresolved.filter(q=>q.reason==='multiple_stems').map(q=>id.parse(q.marker)));
+  const tapered=checkedTapers(d,observed,circles);
   if (!markers.length) return undefined;
   const contacts=new Map<string,string[]>();
   for (const hit of d.stem_contacts) {
@@ -174,7 +252,7 @@ function derive(value:unknown) {
   tasks.push('verify_endpoints_and_cores','repeat_diagnosis');
   return {status:'needs_evidence' as const,markers:markers.length,paths,stopped_paths:stopped,
     paths_with_device_clues:hints,incomplete_device_scans:incomplete,lateral_pairs:pairs,
-    lateral_lines:lateralLines.size,pairs_for_review:conflicts,tasks,review_only:true as const,
+    lateral_lines:lateralLines.size,pairs_for_review:conflicts,...(tapered && {tapered_overlays:tapered}),tasks,review_only:true as const,
     electrical_verified:false as const,device_identity_verified:false as const,write_authorized:false as const};
 }
 export type TerminalFollowup=NonNullable<ReturnType<typeof derive>>;

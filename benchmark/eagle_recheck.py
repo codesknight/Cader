@@ -1,0 +1,341 @@
+"""Read-only evidence binding for a repair review requested by the host.
+
+Run from the workspace root. No CAD process, external dependency resolution,
+model, network or new exports. Only the profile's trusted launcher supplies IDs.
+"""
+
+import argparse
+import hashlib
+import json
+import re
+import stat
+from pathlib import Path
+
+from walrus_sheet import require, sha
+
+RUN = re.compile("engineering-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
+STATES = ("before", "fixed", "undo", "clean")
+
+
+def _unique(items):
+    result = {}
+    for key, value in items:
+        require(key not in result, "ambiguous JSON")
+        result[key] = value
+    return result
+
+
+def _direct(file, directory):
+    info = file.lstat()
+    require(
+        not getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        and (
+            stat.S_ISDIR(info.st_mode)
+            if directory
+            else stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+        ),
+        "indirect evidence",
+    )
+    return info
+
+
+def _replay(folder, request, revision, reverse, data_sha):
+    """Rebuild the command payload and fingerprints in memory. Never dispatch."""
+    import ezdxf
+    from cader_mcp import native_dwg_edit, native_revision
+
+    sheet = folder / "sheet-1"
+    initial = ezdxf.readfile(folder / "dwg-read/database.dxf")
+    expected = ezdxf.readfile(sheet / "drawing.dxf")
+    actual = ezdxf.readfile(sheet / "dwg-save/dwg-read/database.dxf")
+    ops = request["edits"]
+    scope, commands = native_dwg_edit._commands(expected, ops)
+    require(
+        scope == 4 and sha(commands.encode("utf8")) == data_sha,
+        "command payload differs",
+    )
+    targets, handles = native_revision.targets_for(initial, ops)
+    before, untouched = native_dwg_edit._seal(initial, handles)
+    after, others = native_dwg_edit._seal(expected, handles)
+    require(
+        revision["synthetic_defpoints"] is False
+        and revision["reexported_font_names"] == 0
+        and before[1] == revision["before"] != revision["after"] == after[1]
+        and untouched
+        == others
+        == (revision["unchanged_entities"], revision["unchanged_sha256"])
+        and native_dwg_edit._seal(actual, handles) == (after, others)
+        and native_revision.apply(targets, ops) == reverse["edits"]
+        and native_dwg_edit._seal(initial, handles) == (after, others),
+        "edit or inverse differs",
+    )
+
+
+def _revision(verification, receipt, plan, reverse, rollback_sha, undo):
+    rev = receipt["revision"]
+    require(
+        rev == verification["dwg_revision"]
+        and verification["verified"] is True
+        and verification["count"] == receipt["checked"]
+        and len(plan["edits"])
+        == len({op["handle"] for op in plan["edits"]})
+        == rev["scoped_entities"]
+        == 4
+        and rev["unchanged_entities"] + 4 == receipt["checked"]
+        and rev["rollback"] == dict(file="rollback.json", sha256=rollback_sha)
+        and rev["inverse_checked"] is True
+        and rev["rollback_verified"] is undo
+        and plan["sha256"] == receipt["source"]
+        and (plan.get("restore") == rev["after"] if undo else "restore" not in plan)
+        and reverse["sha256"] == receipt["dwg"]
+        and reverse["restore"] == rev["before"],
+        "inconsistent revision",
+    )
+
+
+class Inventory:
+    """Allow only fixed paths and eight distinct directly nested run folders."""
+
+    def __init__(self, runs, replay=False):
+        self.replay = replay
+        self.runs = runs
+        self.files = {}
+        _direct(runs.parent, True)
+        _direct(runs, True)
+
+    def add(self, path, limit=64 << 20, *, record=False, cli=False):
+        name = path.relative_to(self.runs)
+        require(
+            ".." not in name.parts and path not in self.files,
+            "duplicate or foreign evidence",
+        )
+        parent = self.runs
+        for part in name.parts[:-1]:
+            parent = parent / part
+            _direct(parent, True)
+        before = _direct(path, False)
+        require(0 < before.st_size <= limit, "unexpected size")
+        with path.open("rb") as handle:
+            raw = handle.read(before.st_size + 1)
+        after = _direct(path, False)
+        require(
+            before.st_size == len(raw) == after.st_size
+            and before.st_ino == after.st_ino
+            and before.st_mtime_ns == after.st_mtime_ns,
+            "file changed",
+        )
+        self.files[path] = sha(raw)
+        if record or cli:
+            text = raw.decode("utf-8-sig")
+            return json.loads(
+                text[text.index("{") :] if cli else text, object_pairs_hook=_unique
+            )
+        return self.files[path]
+
+    def record(self, path):
+        return self.add(path, 1 << 20, record=True)
+
+    def fingerprint(self):
+        entries = sorted(
+            (p.relative_to(self.runs).as_posix(), h) for p, h in self.files.items()
+        )
+        return hashlib.sha256(
+            json.dumps(entries, separators=(",", ":")).encode()
+        ).hexdigest()
+
+    def export(self, folder, expected):
+        reader = folder / "dwg-read"
+        receipt = self.record(reader / "receipt.json")
+        require(
+            self.record(reader / "dispatch.json")
+            == dict(source=expected, target="database.dxf", operation="DXFOUT")
+            and self.add(reader / "source.dwg") == receipt["source"] == expected
+            and self.add(reader / "database.dxf") == receipt["dxf"]
+            and self.add(reader / "native.txt") == receipt["survey"]
+            and receipt["original_unchanged"] is True,
+            "unbound database",
+        )
+
+    def run(self, log, source, *, plot=False, edit=False):
+        body = self.add(log, 1 << 20, cli=True)
+        folder = Path(body["runDirectory"])
+        require(
+            folder.parent == self.runs
+            and RUN.fullmatch(folder.name)
+            and str(folder) == body["runDirectory"],
+            "invalid run",
+        )
+        _direct(folder, True)
+        require(not (folder / "failure.json").exists(), "failed dispatch")
+        require(
+            body
+            == dict(
+                self.record(folder / "manifest.json"), ok=True, runDirectory=str(folder)
+            )
+            and self.record(folder / "claim.json") == dict(source=source, autocad=True)
+            and body["edits"] == (4 if edit else 0)
+            and body["source"]["sha256"] == source
+            and body["original_unchanged"] is True
+            and body["engineering_verified"] is False,
+            "invalid run receipt",
+        )
+        ext = ".dwg" if edit or plot else ".dxf"
+        require(self.add(folder / ("source" + ext)) == source, "wrong source")
+        if ext == ".dwg":
+            self.export(folder, source)
+        (sheet,) = body["sheets"]
+        target = folder / "sheet-1"
+        model = self.add(target / "model.json", record=True)
+        audit = model["verification"]
+        require(
+            self.add(target / "drawing.dxf") == sheet["dxf_sha256"] == audit["sha256"]
+            and self.files[target / "model.json"] == sheet["model_sha256"]
+            and model["source"] == body["source"]
+            and model["backing"] == dict(file="drawing.dxf", sha256=sheet["dxf_sha256"])
+            and audit["edits"] == body["edits"]
+            and len(model["drawing"]["entities"]) == sheet["entities"],
+            "unbound model",
+        )
+        if plot:
+            proof = folder / "dwg-proof"
+            require(
+                self.add(proof / "source.dwg") == source
+                and self.add(proof / "proof.pdf") == body["plot"]["sha256"]
+                and self.record(proof / "dispatch.json")
+                == dict(
+                    source=source,
+                    operation="PLOT",
+                    window=body["plot"]["window"],
+                    monochrome=True,
+                ),
+                "unbound proof",
+            )
+            return
+        saved = target / "dwg-save"
+        expected = dict(source=source, target="result.dwg", operation="SAVEAS")
+        if edit:
+            request = self.record(folder / "edits.json")
+            reverse = self.record(saved / "rollback.json")
+            local = self.record(target / "rollback.json")
+            require(
+                audit["revision"]["rollback"]
+                == dict(
+                    file="rollback.json", sha256=self.files[target / "rollback.json"]
+                )
+                and local == dict(reverse, sha256=sheet["dxf_sha256"]),
+                "unbound local inverse",
+            )
+            expected.update(
+                operation="DIRECT_EDIT",
+                scope=4,
+                edits=self.add(saved / "edits.dat"),
+                expected=sheet["dxf_sha256"],
+            )
+        receipt = self.record(saved / "receipt.json")
+        digest = self.add(saved / "result.dwg")
+        require(
+            self.record(saved / "dispatch.json") == expected
+            and self.add(saved / ("source" + ext)) == receipt["source"] == source
+            and sheet["dwg_sha256"] == receipt["dwg"] == digest
+            and digest != source
+            and receipt["reopened"] is True,
+            "unbound native save",
+        )
+        self.export(saved, digest)
+        if edit:
+            _revision(
+                audit,
+                receipt,
+                request,
+                reverse,
+                self.files[saved / "rollback.json"],
+                log.stem == "undo",
+            )
+            if self.replay:
+                _replay(
+                    folder, request, receipt["revision"], reverse, expected["edits"]
+                )
+        return folder.name, digest
+
+
+def _reference(case):
+    from eagle_fanout import EXAMPLES
+    from eagle_p369 import P369
+    from eagle_p370 import P370_EXAMPLES
+    from eagle_p371 import P371
+    from eagle_projection import P369_EXAMPLES
+
+    if case in (13, 14):
+        name = EXAMPLES[f"p371-{case}"]
+        return name, tuple(row[2] for row in P371[name])
+    if case in (9, 10):
+        name = P369_EXAMPLES[f"p369-{case}"][0]
+    else:
+        name = P370_EXAMPLES[f"p370-{case}"][0]
+    return name, P369[name]
+
+
+def snapshot(root, case, run, current, replay=False):
+    require(
+        root.name == "holdout"
+        and re.fullmatch(r"p[1-9][0-9]{2,3}-[0-9]{8}", root.parent.name)
+        and root.parents[1] == Path.cwd() / ".cader/runs"
+        and RUN.fullmatch(run)
+        and re.fullmatch("[0-9a-f]{64}", current),
+        "invalid review request",
+    )
+    inv = Inventory(root.parents[1], replay)
+    name, pins = _reference(case)
+    for ext, expected in zip((".sch", ".brd"), pins, strict=True):
+        require(
+            inv.add(root / "public" / (name + ext), 3 << 20) == expected,
+            "wrong reference",
+        )
+    folder = root / "new" / str(case)
+    for file in ("summary.json", "wire-order.json", "dwg-edits.json"):
+        inv.record(folder / file)
+    sources = {k: inv.add(folder / f"{k}.dxf") for k in ("before", "clean")}
+    for tag in STATES:
+        identity, result = inv.run(
+            folder / f"{tag}.log", sources[tag], edit=tag in ("fixed", "undo")
+        )
+        if tag == "before":
+            sources["fixed"] = result
+        if tag == "fixed":
+            require(identity == run and result == current, "wrong repaired copy")
+            sources["undo"] = result
+        inv.run(folder / f"proof{tag}.log", result, plot=True)
+    return dict(drawing_sha256=current, evidence_sha256=inv.fingerprint())
+
+
+def inspect(root, case, run, current):
+    from eagle_acceptance import assess
+
+    binding = snapshot(root, case, run, current, True)
+    result = assess(root, case)
+    require(
+        snapshot(root, case, run, current) == binding, "changed during verification"
+    )
+    return dict(binding=binding, observations=result)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["snapshot", "inspect"])
+    parser.add_argument("campaign")
+    parser.add_argument("case", type=int, choices=[9, 10, 11, 12, 13, 14])
+    parser.add_argument("run")
+    parser.add_argument("current")
+    args = parser.parse_args()
+    require(
+        re.fullmatch(r"p[1-9][0-9]{2,3}-[0-9]{8}", args.campaign), "invalid campaign"
+    )
+    folder = Path.cwd() / ".cader/runs" / args.campaign / "holdout"
+    handler = inspect if args.action == "inspect" else snapshot
+    print(
+        json.dumps(handler(folder, args.case, args.run, args.current), allow_nan=False)
+    )
+
+
+if __name__ == "__main__":
+    main()

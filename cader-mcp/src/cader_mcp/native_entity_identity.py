@@ -6,7 +6,7 @@ equality classes only within this single scan, never across drawings or runs.
 
 import re
 
-from . import native_block_graph
+from . import native_block_graph, native_reference_properties
 from .native_failure_summary import checked_digest
 
 LIMIT = 128
@@ -27,7 +27,10 @@ def prepare(probe, capture):
     ]
 
 
-def commands(probe, *, crosscheck=False):
+def commands(probe, *, crosscheck=False, controls=None):
+    properties = (
+        native_reference_properties.commands(probe, controls) if crosscheck and controls else []
+    )
     return [
         "(defun ni-id (e / p n) (foreach p ni-ids (if (equal e (cadr p)) (setq n (car p)))) "
         "(if (null n) (setq n (length ni-ids) ni-ids (cons (list n e) ni-ids))) n)",
@@ -41,7 +44,8 @@ def commands(probe, *, crosscheck=False):
         '(write-line (if (eq (type ni-target) \'ENAME) "BOUND" "ABSENT") ni-out)',
         "(progn (foreach ni-p (reverse ni-items) (ni-save ni-p)) "
         '(write-line (if ni-over "OVERFLOW" "END") ni-out) (close ni-out) (princ))',
-        *(_lookups(probe) if crosscheck else []),
+        *(_lookups(probe, track=bool(properties)) if crosscheck else []),
+        *properties,
         # Close the identity evidence before running AUDIT. Never depend on
         # entity names after AUDIT or save its in-memory changes.
         f'(setq nia (open "{(probe / "identity-audit.txt").as_posix()}" "w"))',
@@ -54,9 +58,14 @@ def commands(probe, *, crosscheck=False):
     ]
 
 
-def _lookups(probe):
+def _lookups(probe, *, track=False):
     # Compare to classes created by this process only. Never allocate a new
     # class for a handle that did not match an unreadable entity.
+    # Preserve the original identity-only script for old evidence checks.
+    start, before, lookup = "", "", "(nx-lookup nx-h)"
+    if track:
+        start, lookup = " nx-seen nil", "nx-key"
+        before = "(setq nx-key (nx-lookup nx-h) nx-seen (cons nx-key nx-seen)) "
     return [
         "(defun nx-id (e / p n) (foreach p ni-ids (if (equal e (cadr p)) (setq n (car p)))) "
         '(if (null n) "UNMATCHED" (itoa n)))',
@@ -65,8 +74,8 @@ def _lookups(probe):
         f'(setq nx-in (open "{(probe / "targets.txt").as_posix()}" "r"))',
         f'(setq nx-out (open "{(probe / "matches.txt").as_posix()}" "w"))',
         '(write-line (getvar "DWGNAME") nx-out)',
-        "(progn (setq nx-i 0) (while (setq nx-h (read-line nx-in)) "
-        '(write-line (strcat (itoa nx-i) ":" (nx-lookup nx-h)) nx-out) '
+        f"(progn (setq nx-i 0{start}) (while (setq nx-h (read-line nx-in)) {before}"
+        f'(write-line (strcat (itoa nx-i) ":" {lookup}) nx-out) '
         "(setq nx-i (1+ nx-i))) (close nx-in) (princ))",
         '(progn (write-line "END" nx-out) (close nx-out) (princ))',
     ]

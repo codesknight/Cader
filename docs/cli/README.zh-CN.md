@@ -1,5 +1,13 @@
 # Cader CLI 使用手册
 
+## P3.71 (2026-12-28) · 渐宽笔画与修复复检
+
+用 `/drawing --terminal-plan "sheet.dxf"` 核查引线接触。在安装了 AutoCAD 的 Windows 上，可以运行 `pnpm live-smoke --engineering "copy.dwg" --authorize-write --terminal-review` 复核新建副本。
+
+- 可选字段 `terminal_followup.tapered_overlays` 统计需复核的接触点上有多少处同层渐宽笔画重合。请核对图例和设备清册。该观察不能确认设备身份或电气通断，接触点仍留在核查清单中。
+- 独立核对未读引用时，Cader 可先在可读块上检验固定属性列表。本机 `dwg-read/identity-check/properties.json` 可记录未发现函数绑定或正常对象校验出错。跳过的属性仍未知，导入退出码仍为 1。
+- [离线修复基准](../../benchmark/README.md#p371-大板图与-agent-复检)使用已有本机回执和确定性模型流，调用一次只读 Agent 工具。限定范围内的一致性结论需核对当前修复副本、撤销、独立对照及四态整图校样。该结果不授予编辑或签认权限。
+
 ## P3.70 (2026-12-28) · 逐项核对未读引用
 
 在安装 AutoCAD 的 Windows 上，用新建副本执行一次本机复核。

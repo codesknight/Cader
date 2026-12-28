@@ -753,3 +753,19 @@ $py = "cader-mcp/.venv/Scripts/python.exe"
 2. 使用 `pnpm live-smoke --engineering <私有输入> --authorize-write --save-dwg` 分别另存 before.dxf 和 clean.dxf。将上条投影命令附加 `--bind <受损另存目录>`，目录为该次运行的 sheet-1/dwg-save。校验后生成一次性 dwg-edits.json。另行核查并授权对受损副本运行 `--edits <dwg-edits.json>`，再对修复副本用对应的 `--edits <rollback.json>`。这两步不带另存选项。按步骤核验回执，结果不明先对账。
 3. 对已保存的四态版本用投影命令加 `--check <另存目录> --version before|fixed|restored`，干净对照使用 fixed。对每份结果分别用实机入口的 `--proof-window -10,-10,270,190 --proof-monochrome` 输出单色 PDF。四份 JSON 回执在各编号目录下命名为 before、fixed、undo、clean 加 .log，校样回执加前缀 proof。执行 `python -B benchmark/eagle_acceptance.py H 11 12` 复读。
 4. 仅确认受检投影的引脚关系、几何、文字和校样。两例均来自同一图族，P3.69 首测保持拒绝。没有扩大产品默认修复范围或提供现场通断结论。
+
+## P3.71 大板图与 Agent 复检
+
+[Watterott RPi-FabScan-HAT](https://github.com/watterott/RPi-FabScan-HAT/tree/a88d2a9cd92ab1b2e5ae5bd004b68311d860972b/hardware) 的 v10、v11、v12 三对原理图和板图来自同一固定版本，许可见[原项目 README](https://github.com/watterott/RPi-FabScan-HAT/blob/a88d2a9cd92ab1b2e5ae5bd004b68311d860972b/README.md)。遵循 CC BY-SA 4.0。在本机私有 H/public/RPi-FabScan-HAT 下保留对应文件。H 指 `.cader/runs/<campaign>/holdout`，批次名形如 `p371-20261228`。不分发原图。Python 使用 cader-mcp 锁定环境与 corpus 依赖。
+
+1. 执行 `python -B benchmark/eagle_p371.py H/public H/repeat`。预测、原判分与引脚焊盘独立检查必须逐字节符合首次锁定结果。只有三份指定板图可使用小于 3 MiB 的上限，按大小、Git 对象和 SHA-256 核对，普通读取规则不变。v11 与 v12 属于相同线形。
+2. 另行执行 `python -B benchmark/eagle_fanout.py H/public H/post.json`。这一步属于揭盲后复验。将 4 个端点分别沿原臂缩短，恢复实验只接收受损原理图和配套板图。与原始字节及逆操作核对后才进入下一步。
+3. 对 v10、v11 分别用编号 13、14 和键 `p371-13`、`p371-14`，例如 `python -B benchmark/eagle_projection.py H/public p371-13 H/new/13`。按 [P3.70 的另存、绑定、修复和回退过程](#p370-供电接点揭盲后复验)使用全新隔离副本，四态打印改用 `--proof-window -10,-10,400,275 --proof-monochrome`。仅在明确授权后从 `pnpm live-smoke` 启动真实 CAD。核验命令为 `python -B benchmark/eagle_acceptance.py H 13 14`。
+4. 对已完成的结果，从当前已核实的修复回执独立取得运行目录的末级名称和修复 DWG 的 SHA-256。构建后在仓库根目录执行以下命令，将参数替换为对应的实际值。使用 `cader-mcp/.venv`，每次仅复核一个案例。
+
+```powershell
+pnpm build
+node benchmark/eagle_agent.mjs <campaign> <case> <fixed-run-id> <fixed-dwg-sha256>
+```
+
+可用编号为 9 至 14。前两项是派生对照，11、12 是 P3.70 的供电接点，13、14 是本批多焊盘接点。该离线入口以 DSH 和确定性模型流验证一次无参数、只读的主 Agent 工具调用。复核基于原始四态回执，独立重算已保存的命令和逆计划，不再调用 AutoCAD。两组几何、文字位置、72 与 144 dpi 像素对照须全部一致，修复前后两档均需出现变化。返回 `scoped_match` 时仍需人工复核。错误绑定、证据变化或未完成检查均退出 1，不得据此写入或签认。

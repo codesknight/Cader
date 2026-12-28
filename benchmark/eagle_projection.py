@@ -7,6 +7,7 @@ from itertools import combinations
 from math import isclose
 from pathlib import Path
 
+import eagle_fanout as fanout
 import eagle_four_arm as crosses
 import eagle_holdout as boards
 import eagle_lands as lands
@@ -140,6 +141,8 @@ def first_same_net(options):
 
 
 def replay(folder, key):
+    if key in fanout.EXAMPLES:
+        return fanout.replay(folder, key)
     if key in supply.P370_EXAMPLES:
         return supply.replay(folder, key)
     if key in P369_EXAMPLES:
@@ -377,7 +380,7 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
     damaged, fixed, devices, pads, edits, before, after = replay(folder, key)
     source = output / "before.dxf"
     mapping = output / "wire-order.json"
-    experimental = key in supply.P370_EXAMPLES
+    experimental = key in supply.P370_EXAMPLES or key in fanout.EXAMPLES
     summary = output / "summary.json"
 
     def metadata():
@@ -402,7 +405,7 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
         if key in P369_EXAMPLES:
             title = "P3.69"
         if experimental:
-            title = "P3.70"
+            title = "P3.71" if key in fanout.EXAMPLES else "P3.70"
         settings = {"drawing_name": title, "supply_review": experimental}
         handles = cad.project(damaged, devices, pads, source, **settings)
         counts = verify_geometry(
@@ -466,7 +469,9 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
             plans = bind_endpoints(
                 doc, cad.plans_for(damaged, devices, pads, edits, handles)
             )
-            if experimental:
+            if key in fanout.EXAMPLES:
+                fanout.check_plans(edits, handles, plans)
+            elif experimental:
                 supply.check_plans(key, handles, plans)
             with (output / "dwg-edits.json").open("x", encoding="utf8") as out:
                 json.dump(dict(sha256=digest, edits=plans), out, indent=2)
@@ -485,6 +490,7 @@ if __name__ == "__main__":
             *multi.P367_EXAMPLES,
             *P369_EXAMPLES,
             *supply.P370_EXAMPLES,
+            *fanout.EXAMPLES,
         ),
     )
     parser.add_argument("output", type=Path)

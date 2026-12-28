@@ -31,6 +31,75 @@ function sample() {
   return {evidence,summary};
 }
 
+function tapered() {
+  const {evidence,summary}=sample();
+  Object.assign(evidence.rows[0]!,{kind:'single'});
+  const stem_contacts=evidence.multi_stem_paths.map(({marker,paths,lateral_pair})=>{
+    const line=marker+'2',other=marker+'8';
+    paths[1]!.stop='contact_review';
+    const event={part:'vertical',relation:'other_endpoint_inside',line,other,same_layer:true};
+    lateral_pair.line_context.events=[event];
+    return {marker,line,other,relation:event.relation,same_layer:true,write_authorized:false,
+      tapered_overlay:{scope:'coincident_taper_geometry',tip_side:'start',other_side:'end',polyline:marker+'9',
+        length_ratio:0.2,width_ratio:0.1,peer_count:2,device_identity_verified:false,electrical_verified:false,
+        write_authorized:false}};
+  });
+  return {evidence:{...evidence,stem_contacts},summary:{...summary,tapered_overlays:3}};
+}
+
+test('tapered strokes stay separate from electrical and device assertions',()=>{
+  const {evidence,summary}=tapered();
+  Object.assign(evidence.stem_contacts[0]!.tapered_overlay,{length_ratio:0.2000004,tip_side:'end'});
+  assert.deepEqual(checkTerminalFollowup(evidence,summary),summary);
+  assert.throws(()=>checkTerminalFollowup(evidence,{...summary,tapered_overlays:2}));
+  for (const change of [{polyline:'0'},{polyline:'0000'},{polyline:'A2'},{polyline:'B8'},{polyline:'b9'},
+    {polyline:'C5'},{polyline:'AA'},{polyline:'AB'},{peer_count:1},{peer_count:3},
+    {tip_side:'middle'},{width_ratio:0},{width_ratio:0.11},{length_ratio:0.200002},{other_side:'both'},
+    {device_identity_verified:true},{electrical_verified:true},{write_authorized:true},{name:'PRIVATE'}]) {
+    const copy=structuredClone(evidence);
+    Object.assign(copy.stem_contacts[0]!.tapered_overlay,change);
+    assert.throws(()=>checkTerminalFollowup(copy,summary));
+  }
+  for (const change of [{marker:'B'},{same_layer:false},{relation:'interior_crossing'},{line:'A1'}]) {
+    const copy=structuredClone(evidence);
+    Object.assign(copy.stem_contacts[0]!,change);
+    assert.throws(()=>checkTerminalFollowup(copy,summary));
+  }
+  Object.assign(evidence.rows[0]!,{kind:'double'});
+  assert.throws(()=>checkTerminalFollowup(evidence,summary));
+});
+
+test('a taper cannot reuse a single stem or a separate line-context handle',()=>{
+  const {evidence,summary}=tapered();
+  const single={circles:['D'],stems:[['D1']],label:'PRIVATE'};
+  evidence.rows[0]!.contacts.push(single);
+  assert.deepEqual(checkTerminalFollowup(evidence,summary),summary);
+  single.stems=[['a9']];
+  assert.throws(()=>checkTerminalFollowup(evidence,summary));
+  single.stems=[['D1']];
+  const ctx=evidence.multi_stem_paths[1]!.lateral_pair.line_context;
+  Object.assign(ctx,{events:[...ctx.events,{part:'circle',relation:'rim_touch',line:'a9',same_layer:true}]});
+  assert.throws(()=>checkTerminalFollowup(evidence,summary));
+});
+
+test('a scan limit on a separate marker excludes all tapers but preserves the ordinary checklist',()=>{
+  const {evidence,summary}=tapered();
+  evidence.rows[0]!.contacts.push({circles:['D'],stems:[['D1']],label:'PRIVATE'});
+  const limit={marker:'D',line:'D1',relation:'inspection_limit',write_authorized:false};
+  const partial={...evidence,stem_contacts:[...evidence.stem_contacts,limit]};
+  assert.throws(()=>checkTerminalFollowup(partial,summary));
+  for (const hit of evidence.stem_contacts) Reflect.deleteProperty(hit,'tapered_overlay');
+  Reflect.deleteProperty(summary,'tapered_overlays');
+  assert.deepEqual(checkTerminalFollowup(partial,summary),summary);
+});
+
+test('one tapered contact cannot certify two stopped paths with a shared last line',()=>{
+  const {evidence,summary}=tapered();
+  Object.assign(evidence.multi_stem_paths[0]!.paths[0]!,
+    {lines:['A1','a2'],stop:'contact_review',tip:null,device_clues:[]});
+  assert.throws(()=>checkTerminalFollowup(evidence,{...summary,stopped_paths:4,paths_with_device_clues:2}));
+});
+
 test('withheld terminal tasks match source paths without exporting labels or task text',()=>{
   const {evidence,summary}=sample();
   const safe=checkTerminalFollowup(evidence,summary);

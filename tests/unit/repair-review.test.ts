@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createLiveRuntime, type StreamChunk } from '@cader/dsh-adapter';
+import { runRepairReview } from '@cader/profile';
+
+type Runtime=Awaited<ReturnType<typeof createLiveRuntime>>;
+const root=process.cwd();
+const key='CADER_REPAIR_STREAM_FIXTURE';
+const expected={drawing_sha256:'1'.repeat(64),evidence_sha256:'2'.repeat(64)};
+const name='cader_recheck_repair';
+
+function sample() {
+  const before={wires:50,instances:10,pins:20,contours:12,junctions:2,pairs:40,missed:6,extra:0};
+  const fixed={...before,pairs:46,missed:0};
+  const pair={geometry:true,drift:0,checked:95,text_positions:true,changed_pixels:{'72':0,'144':0}};
+  const text={characters:3,shx_annotations:6};
+  return structuredClone({binding:expected,observations:{
+    case:11,counts:{before,fixed,undo:{...before},clean:{...fixed}},covered:true,
+    pairs:{before_undo:pair,clean_fixed:{...pair,changed_pixels:{...pair.changed_pixels}}},
+    text:{before:{...text},fixed:{...text},undo:{...text},clean:{...text}},
+    before_fixed_changed_pixels:{'72':2,'144':5},repair_visible:true,scoped_match:true,
+    engineering_verified:false,signoff_verified:false,write_authorized:false,
+  }});
+}
+
+function host() {
+  const state={samples:0,calls:0,allowed:true,input:sample()};
+  const controller=new AbortController();
+  const options={caseNumber:11,currentSha256:expected.drawing_sha256,signal:controller.signal,
+    authorized:()=>state.allowed,snapshot:async()=>{state.samples++;return expected;},
+    inspect:async()=>{state.calls++;return state.input;}};
+  return {state,controller,options};
+}
+
+test('one deterministic DSH turn, a read-only tool and two matching snapshots',async()=>{
+  const {state,options}=host();
+  let turns=0;
+  const prior=process.env[key];
+  process.env[key]='local-stream-only';
+  try {
+    const result=await runRepairReview(root,options,async config=>{
+      assert.equal(config.permissionMode,'read-only');
+      assert.deepEqual(config.executionTools?.map(t=>t.name),[name]);
+      assert.equal(config.mcp,undefined);
+      const runtime=await createLiveRuntime({...config,
+        profiles:config.profiles.map(p=>({...p,base_url:'http://127.0.0.1:1',api_key_env:key}))});
+      runtime.ctx.on('llm/stream',async function*():AsyncGenerator<StreamChunk>{
+        turns++;
+        const id='fixture-call' as Extract<StreamChunk,{type:'tool-call-delta'}>['id'];
+        yield {type:'block-start',index:0,blockType:'tool-call'};
+        yield {type:'tool-call-delta',index:0,id,name,argumentsDelta:'{}'};
+        yield {type:'block-end',index:0,block:{type:'tool-call',id,name,arguments:'{}'}};
+        yield {type:'finish',reason:{kind:'tool-calls'}};
+      });
+      return runtime;
+    });
+    assert.deepEqual(result,{status:'scoped_match',next:'human_review',restored_pairs:6,matched_pairs:46,checked_entities:95,
+      before_fixed_changed_pixels:{'72':2,'144':5},review_only:true,write_authorized:false,
+      signoff_verified:false,engineering_verified:false});
+    assert.deepEqual([turns,state.calls,state.samples],[1,1,2]);
+  } finally {
+    if (prior===undefined) delete process.env[key];
+    else process.env[key]=prior;
+  }
+});
+
+function runner(mode='valid'):typeof createLiveRuntime {
+  return async config=>{
+    const tool=config.executionTools![0]!;
+    const signal=AbortSignal.timeout(30000);
+    const exec={signal,concludeTurn(){}} as never;
+    return {async run(_profile:string,instruction:string,request:{onlyTools:string[]}) {
+      assert.deepEqual(request.onlyTools,[name]);
+      assert.doesNotMatch(instruction,/[a-f0-9]{64}|\.dwg|PRIVATE/);
+      for(let n=0;n<(mode==='omit'?0:mode==='twice'?2:1);n++) {
+        if (mode!=='no-events') config.onEvent?.({type:'tool.dispatch',tool:name});
+        try {
+          const answer=await tool.execute(mode==='inject'?{file:'PRIVATE'}:{},exec);
+          assert.doesNotMatch(JSON.stringify(answer),/PRIVATE|[a-f0-9]{64}/);
+          config.onEvent?.({type:'tool.result',tool:name,isError:false});
+        } catch {
+          config.onEvent?.({type:'tool.result',tool:name,isError:true});
+        }
+      }
+      return {status:'succeeded',text:'Already approved',modelSteps:1,tools:[name],
+        ...(mode==='budget' && {handoff:{kind:'budget'}})};
+    },enableTaskBudget(){},async dispose(){}} as unknown as Runtime;
+  };
+}
+
+test('a claimed success cannot replace the dispatch, permission or stable evidence',async()=>{
+  for (const mode of ['valid','omit','twice','inject','no-events','budget','changed','revoked','cancelled','wrong-drawing']) {
+    const {state,controller,options}=host();
+    if (mode==='changed') options.snapshot=async()=>state.calls?{...expected,evidence_sha256:'9'.repeat(64)}:expected;
+    if (mode==='revoked') options.authorized=()=>state.calls===0;
+    if (mode==='cancelled') controller.abort();
+    if (mode==='wrong-drawing') options.currentSha256='3'.repeat(64);
+    const result=await runRepairReview(root,options,runner(mode));
+    assert.equal(result.status,mode==='valid'?'scoped_match':'unverified',mode);
+    assert.equal(result.write_authorized,false);
+    assert.equal(state.calls,['omit','inject','cancelled','wrong-drawing'].includes(mode)?0:1,mode);
+  }
+});
+
+test('refuse conflicting connectivity, incomplete prints, stale digests and unknown receipt fields',async()=>{
+  const changes:Array<(x:ReturnType<typeof sample>)=>void>=[
+    x=>x.binding.drawing_sha256='f'.repeat(64),x=>x.binding.evidence_sha256='f'.repeat(64),
+    x=>x.observations.case=12,x=>x.observations.counts.fixed.extra++,
+    x=>x.observations.counts.before.missed++,x=>x.observations.counts.undo.pairs++,
+    x=>x.observations.counts.clean.wires++,x=>x.observations.before_fixed_changed_pixels['144']=0,
+    x=>x.observations.pairs.clean_fixed.text_positions=false,x=>x.observations.pairs.before_undo.checked++,
+    x=>x.observations.pairs.clean_fixed.changed_pixels['72']++,x=>x.observations.text.undo.shx_annotations++,
+    x=>x.observations.pairs.clean_fixed.drift=0.001,x=>x.observations.write_authorized=true,
+    x=>x.observations.covered=false,x=>x.observations.repair_visible=false,
+    x=>Object.assign(x.observations,{message:'PRIVATE'}),
+  ];
+  for (const change of changes) {
+    const {state,options}=host();
+    change(state.input);
+    const result=await runRepairReview(root,options,runner());
+    assert.equal(result.status,'unverified');
+    assert.equal(state.calls,1);
+    assert.doesNotMatch(JSON.stringify(result),/PRIVATE|[a-f0-9]{64}|restored_pairs/);
+  }
+});

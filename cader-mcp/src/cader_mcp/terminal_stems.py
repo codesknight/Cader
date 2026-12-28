@@ -8,6 +8,7 @@ from math import dist, isfinite
 from .terminal_contacts import StemContacts
 from .terminal_geometry import norm, visible
 from .terminal_lateral import lateral_pairs
+from .terminal_taper import observe_tapers
 
 _TAGS = {"DEVICE", "REF", "TAG1", "TAG2", "位号", "设备位号"}
 _DESIGNATOR = re.compile(r"[A-Z]{1,6}[0-9]{1,6}(?:[-.][0-9]+)?")
@@ -190,4 +191,5 @@ def multi_stem_paths(doc, banks, lines, circles, *, contacts=None):
     for observation in observations:
         if pair := pairs.get(observation["marker"]):
             observation["lateral_pair"] = pair
+    observe_tapers(doc, banks, observations, contacts, segments, marks)
     return observations

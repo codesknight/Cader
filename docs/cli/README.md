@@ -1,5 +1,13 @@
 # Cader CLI User Guide
 
+## P3.71 (2026-12-28) · Tapered strokes and repair review
+
+Use `/drawing --terminal-plan "sheet.dxf"` to inspect lead contacts locally. On Windows with AutoCAD, check a fresh DWG copy with `pnpm live-smoke --engineering "copy.dwg" --authorize-write --terminal-review`.
+
+- Optional `terminal_followup.tapered_overlays` counts repeated tapered strokes at withheld contacts. Check the symbol legend and device register. These observations establish neither equipment identity nor electrical continuity. A contact stays on the review list.
+- During an independent check of unreadable references, Cader can test a fixed set of native properties against readable blocks first. The private `dwg-read/identity-check/properties.json` can record a missing function binding or a failed control. Skipped properties remain unknown. The import still exits 1.
+- The [offline repair benchmark](../../benchmark/README.md#p371-大板图与-agent-复检) exercises a single read-only Agent tool with existing local receipts and a deterministic model stream. A scoped match requires the fixed copy, rollback, independent reference and four complete prints. It provides no permission to edit or sign off.
+
 ## P3.70 (2026-12-28) · Cross-check unreadable references
 
 On Windows with AutoCAD, use a fresh copy for a local review.

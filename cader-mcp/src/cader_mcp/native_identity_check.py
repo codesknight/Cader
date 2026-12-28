@@ -7,7 +7,12 @@ running its own no-fix audit. Neither process imports or saves the database.
 
 import re
 
-from . import native_block_graph, native_entity_identity, native_entity_slots
+from . import (
+    native_block_graph,
+    native_entity_identity,
+    native_entity_slots,
+    native_reference_properties,
+)
 from .native_failure_summary import checked_digest, record
 
 
@@ -39,7 +44,7 @@ def _bound(probe, bound):
     _require(all(checked_digest(probe / k) == v for k, v in report["evidence"].items()))
 
 
-def _targets(probe, bound, capture, survey):
+def _targets(probe, bound, capture, survey, controls=None):
     report, _ = bound
     _bound(probe, bound)
     audit = native_block_graph._audit(
@@ -57,8 +62,11 @@ def _targets(probe, bound, capture, survey):
     )
     # Check the readable parts independently without accepting a filtered model.
     selected, walked = {}, {}
+    position = -1
     with (probe / "observations.txt").open(encoding="ascii") as stream:
         for line in stream:
+            if line.startswith(("S:", "U:S:")):
+                position += 1
             if not line.startswith(("S:", "E:")):
                 continue
             phase, handle, kind, *point = line.rstrip("\r\n").split(":")
@@ -71,6 +79,8 @@ def _targets(probe, bound, capture, survey):
                 and survey.get(handle, "OTHER") == kind
             )
             items[handle] = kind
+            if phase == "S" and kind == "INSERT" and controls is not None and len(controls) < 2:
+                controls.append(position)
     _require(selected and selected == walked)
     _bound(probe, bound)
     return handles
@@ -131,7 +141,8 @@ def verify(source, work, console, entity_break, first, survey):
         _bound(probe, first)
 
     unchanged()
-    handles = _targets(probe, first, capture, survey)
+    controls = []
+    handles = _targets(probe, first, capture, survey, controls)
     _, check, staged, expected = dwg._stage(source, work, ".dwg", crosscheck=True)
     _require(expected == sha)
     targets = check / "targets.txt"
@@ -142,7 +153,7 @@ def verify(source, work, console, entity_break, first, survey):
         *dwg._model_prelude(check),
         *native_entity_identity.prepare(check, capture),
         *native_entity_slots.commands(check, identity=True),
-        *native_entity_identity.commands(check, crosscheck=True),
+        *native_entity_identity.commands(check, crosscheck=True, controls=controls),
     ]
     _require(all(len(line) < 255 and line.isascii() for line in script))
     _, dispatch_sha = record(
@@ -193,7 +204,7 @@ def verify(source, work, console, entity_break, first, survey):
     unchanged()
     _bound(check, second)
     dwg._unchanged(source, staged, sha)
-    record(
+    verified = record(
         check / "verification.json",
         dict(
             schema="cader.native-unreadable-references.v1",
@@ -219,3 +230,6 @@ def verify(source, work, console, entity_break, first, survey):
             plot_verified=False,
         ),
     )
+    # A separate, non-authorizing report. Never make optional property output
+    # a prerequisite for the already completed two-pass identity verification.
+    native_reference_properties.observe(check, verified, report["evidence"]["job.scr"], controls)

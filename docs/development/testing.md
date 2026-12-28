@@ -2352,3 +2352,16 @@ R 为本机 `.cader/runs/p365-20261228/`。Node 24.9.0、pnpm 11.28.5、uv 锁�
 - `pnpm typecheck`、`pnpm test` 2,450 项、`pnpm smoke` 通过。`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 507 文件、`uv run --project cader-mcp pytest -q cader-mcp/tests` 4,267 项、`uv run --project cader-mcp cader-mcp smoke` 通过。5 个变更基准脚本 Ruff 检查及格式通过。日志见 qa/final-*。
 - `python R/report.py` 按源摘要、运行目录和结果文件核对 22 次调用，19 成功、3 失败，5 表 12 行和 21 个本机链接有效。未调用付费模型或完整 DSH app profile。
 - 无 corpus 的基础环境另测本轮 3 个新增或扩展的 Python 文件，12 过、40 跳过。`python R/links.py` 检查 7 个文档的相对链接，未发现无效项。`node docs/development/atlas/build.mjs --verify` 通过 74 阶段、495 项指标，缺失和警告均为 0。
+
+## P3.71 多焊盘与只读工具复检
+
+[实施](2026-12-28.md#p371-四臂接点与-agent-四态复检) · [工作项 #32](https://github.com/codesknight/Cader/issues/32)。R 为本机 `.cader/runs/p371-20261228/`，H 为 R/holdout，专项脚本用本地 Python 解释器。实机一共 18 次，16 次成功，2 次原生导入明确失败。运行记录已对账。
+
+- 新家族的三对公开板图超过原读取额度。先执行 `python -I -B H/census.py register`，限定三个已登记文件的大小例外，再按许可和树对象核对、冻结、首测和复读。与旧 112 对没有重复。首测与复读的预测、结果、审计逐字节相同。`python -B benchmark/eagle_p371.py H/public H/investigation/repeat` 复现 3/3 双重准入，共 954 个焊盘，天然 0/3、派生 3/3。两个版本线形相同。揭盲后 `python -B benchmark/eagle_fanout.py H/public H/investigation/postcheck.json` 精确恢复 3/3，原默认规则继续拒绝。专项 31 项通过，旧 13 组 52 态仍可复核。
+- 两份 AC1021 隔离副本各运行一次 `pnpm live-smoke --engineering <隔离副本> --authorize-write --terminal-review`，退出 1，均匹配 5 个引用，无修复、无重试。`python -I -B R/native/independent_properties.py`、`python -I -B R/native/controls/coverage.py` 核对首份缺少函数绑定、第二份正常对照直接读取出错。两份分别跳过 30 项异常对象属性，未生成整库索引。原生专项 5 文件 166 项通过，其中新增 45 项。
+- `python -I R/semantics/replay.py after1` 对照 4 份冻结图、4 份补充样本和 5 份同源二进制。历史 74 份中 6 份重跑、68 份只查旧记录。72 处待核接触中有 12 处同层渐宽笔画，原始顶点及段宽核验 3 排各 4 个。专项 650 项通过，其中新增 30 项。`node R/session.mjs session1` 和 `session2` 用 4 份真实 DXF 离线核查 `--terminal-plan`，均为 needs_evidence，编辑数及模型回调为 0，执行和撤销均被拦截。通断表第 8、9、10 项及真实线芯待核。
+- `python -B benchmark/eagle_projection.py H/public p371-13 H/new/13` 和对应的 14 号生成两种线形投影。各运行 8 次 `pnpm live-smoke --engineering <隔离副本> --authorize-write`，含受损和干净版另存 DWG、绑定后修复、逆操作及四态 `--check`，校样使用 `--proof-window -10,-10,400,275 --proof-monochrome`。`python -B benchmark/eagle_acceptance.py H 13 14` 核对 2,426 / 2,468 个实体、660 / 673 条 SHX 文字。连接对数 2,592 → 2,739、2,695 → 2,847。修复前后两档分别变化 8 和 21 像素，修复对干净、撤销对受损的几何、文字位置和两档像素差均为零。仅验证投影。
+- `node benchmark/eagle_agent.mjs <campaign> <case> <fixed-run-id> <fixed-dwg-sha256>` 复核第 9–14 组真实历史回执，6/6 由 DSH 主 Agent 通过一次只读工具调用复检。错运行、错摘要、错样本 3/3 在调用模型前拦截。首次内存反例暴露自洽性问题，增加原生命令、修改范围、正逆模型及前后摘要重算，再复核 6/6 通过。见 agent/replay-*.json。采用确定性模型流，未调用付费模型，未验证完整 DSH app profile。
+- `pnpm typecheck`、`pnpm test` 2,457 项、`pnpm smoke` 通过。`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 513 文件、`uv run --project cader-mcp pytest -q cader-mcp/tests` 及补充反例后带 `-rs` 的复跑、`uv run --project cader-mcp cader-mcp smoke` 通过。最终 Python 4,388 通过，2 项 Windows 符号链接权限跳过，硬链接用例通过。5 个基准脚本 Ruff 与格式通过。无 corpus 环境首次收集失败，移动可选依赖导入后 4 文件 87 通过、7 跳过。见 qa/confirmed-*、rechecked-*、lean3.log。
+- `python R/report.py` 核对本机报告 5 表 15 行、22 个链接，原始文件与私有路径留在运行目录。
+- `node docs/development/atlas/build.mjs --verify` 首次发现下轮目录缺少综述。补入实际已收集的 20 个仓库目录统计后通过，76 个阶段、502 个指标、缺失及警告均为 0。两本 CLI 手册各 78 个相对链接匹配。

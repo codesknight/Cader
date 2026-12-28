@@ -108,6 +108,7 @@ def multi_stem_followup(report):
     hints = sum(bool(path["device_clues"]) for path in paths)
     incomplete = sum(bool(path.get("device_scan_incomplete")) for path in paths)
     conflicts = sum(pair["line_context"]["status"] == "review" for pair in pairs)
+    overlays = sum("tapered_overlay" in hit for hit in report.get("stem_contacts", ()))
     tasks = []
     if stopped or conflicts:
         tasks.append("inspect_lead_contacts")
@@ -126,6 +127,7 @@ def multi_stem_followup(report):
         lateral_pairs=len(pairs),
         lateral_lines=sum(len(path["lines"]) for pair in pairs for path in pair["paths"]),
         pairs_for_review=conflicts,
+        **({"tapered_overlays": overlays} if overlays else {}),
         tasks=tasks,
         review_only=True,
         electrical_verified=False,
