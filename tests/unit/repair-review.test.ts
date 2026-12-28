@@ -16,12 +16,12 @@ const name='cader_recheck_repair';
 test('the branch command accepts only registered case numbers and fails closed without evidence',()=>{
   const cwd=mkdtempSync(join(tmpdir(),'cader-review-'));
   try {
-    for (const id of ['17','18','19','20','21','017']) {
+    for (const id of ['17','18','19','20','21','22','017']) {
       const run=spawnSync(process.execPath,[join(root,'benchmark/eagle_agent.mjs'),
-        id==='20'?'p378-20261229':id==='19'?'p377-20261229':'p375-20261229',id,'engineering-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+        id==='21'?'p379-20261229':id==='20'?'p378-20261229':id==='19'?'p377-20261229':'p375-20261229',id,'engineering-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
         expected.drawing_sha256],{cwd,encoding:'utf8',timeout:30000});
       assert.ifError(run.error);
-      if (id==='21' || id==='017') {
+      if (id==='22' || id==='017') {
         assert.equal(run.status,2);
         assert.match(run.stderr,/Usage:/);
         continue;
@@ -184,4 +184,31 @@ test('refuse conflicting connectivity, incomplete prints, stale digests and unkn
     assert.equal(state.calls,1);
     assert.doesNotMatch(JSON.stringify(result),/PRIVATE|[a-f0-9]{64}|restored_pairs/);
   }
+});
+
+test('a scoped repair retains the independent publication discrepancy and requires manual review',async()=>{
+  const publication={registered_wires:59,upright_labels:14,half_turn_inputs:7,matched_text:13,disputed_text:1,
+    source_text_preserved:true,review_only:true};
+  for (const edit of [null,undefined,{registered_wires:58},{upright_labels:15},{half_turn_inputs:0},
+    {matched_text:14},{disputed_text:0},{source_text_preserved:false},{review_only:false},{text:'PRIVATE'}]) {
+    const {options,state}=host();
+    const obs=state.input.observations;
+    options.caseNumber=obs.case=21;
+    for (const item of Object.values(obs.counts)) item.wires=59;
+    for (const item of Object.values(obs.text)) item.shx_annotations=170;
+    if (edit!==undefined) Object.assign(obs,{publication:{...publication,...edit}});
+    const result=await runRepairReview(root,options,runner());
+    if (edit!==null) {
+      assert.equal(result.status,'unverified');
+      assert.ok(!('publication' in result));
+    } else {
+      assert.equal(result.status,'scoped_match');
+      assert.equal(result.next,'review_published_labels');
+      assert.deepEqual(result.publication,publication);
+      assert.equal(result.write_authorized,false);
+    }
+  }
+  const {options,state}=host();
+  Object.assign(state.input.observations,{publication});
+  assert.equal((await runRepairReview(root,options,runner())).status,'unverified');
 });

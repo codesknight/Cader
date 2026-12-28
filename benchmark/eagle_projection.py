@@ -18,6 +18,7 @@ import eagle_p369 as watterott
 import eagle_p370 as supply
 import eagle_p372 as mic
 import eagle_p377 as dual
+import eagle_published as published
 import ezdxf
 import walrus_cad as cad
 import walrus_sheet as sheet
@@ -145,6 +146,9 @@ def first_same_net(options):
 
 
 def replay(folder, key):
+    if key in published.EXAMPLES:
+        published.witness(folder)
+        return blind.replay(folder, "p378-20")
     if key in blind.EXAMPLES:
         return blind.replay(folder, key)
     if key in dual.EXAMPLES:
@@ -264,6 +268,8 @@ def _visible_ref(space, rendered, x, y, height, rotation, label):
 
 
 def mic_title(key):
+    if key in published.EXAMPLES:
+        return "P3.79"
     if key in blind.EXAMPLES:
         return "P3.78"
     if key in dual.EXAMPLES:
@@ -281,12 +287,12 @@ def _verify_mic_title(space, title):
     x, y = 217.17, 15.24
     # The XBee frame uses the same origin with a smaller title field.
     size, label = (1.778, "XBee") if title == "P3.77" else (2.032, "Mic")
-    if title == "P3.78":
+    if title in ("P3.78", "P3.79"):
         label = "Wattuino"
     titles = [
         t.dxf
         for t in space.query("TEXT")
-        if t.dxf.text in ("P3.72", "P3.75", "P3.77", "P3.78")
+        if t.dxf.text in ("P3.72", "P3.75", "P3.77", "P3.78", "P3.79")
         or near(t.dxf.insert, (x, y, 0))
     ]
     require(
@@ -308,6 +314,8 @@ def verify_geometry(
     ms = doc.modelspace()
     if title is not None:
         _verify_mic_title(ms, title)
+    if title == "P3.79":
+        published._caption_check(ms, page)
     wires = ms.query('LINE[layer=="WIRE"]')
     require(
         len(handles) == len(set(handles)) == len(expected)
@@ -433,7 +441,9 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
     damaged, fixed, devices, pads, edits, before, after = replay(folder, key)
     source = output / "before.dxf"
     mapping = output / "wire-order.json"
-    paired = any(key in m.EXAMPLES for m in (fanout, mic, branches, dual, blind))
+    paired = any(
+        key in m.EXAMPLES for m in (fanout, mic, branches, dual, blind, published)
+    )
     experimental = key in supply.P370_EXAMPLES or paired
     review_title = mic_title(key)
     summary = output / "summary.json"
@@ -466,6 +476,8 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
         if review_title:
             title = review_title
         settings = {"drawing_name": title, "supply_review": experimental}
+        if key in published.EXAMPLES:
+            settings["upright_captions"] = True
         handles = cad.project(damaged, devices, pads, source, **settings)
         counts = verify_geometry(
             ezdxf.readfile(source),
@@ -563,6 +575,7 @@ if __name__ == "__main__":
             *branches.EXAMPLES,
             *dual.EXAMPLES,
             *blind.EXAMPLES,
+            *published.EXAMPLES,
         ),
     )
     parser.add_argument("output", type=Path)

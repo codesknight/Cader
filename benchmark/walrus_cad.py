@@ -240,7 +240,16 @@ def display_overrides(inst, symbol):
     return index(attrs)
 
 
-def project(data, devices, pads, path, *, drawing_name=PREFIX, supply_review=False):
+def project(
+    data,
+    devices,
+    pads,
+    path,
+    *,
+    drawing_name=PREFIX,
+    supply_review=False,
+    upright_captions=False,
+):
     sch = ET.fromstring(data).find("drawing/schematic")
     wires, _, _ = collect(sch, devices, pads)
     page = sch.find("sheets/sheet")
@@ -331,6 +340,31 @@ def project(data, devices, pads, path, *, drawing_name=PREFIX, supply_review=Fal
         else:
             ms.add_line(start, end, dxfattribs={"layer": "NOTES"})
     for obj in page.findall("plain/text"):
+        if (
+            upright_captions
+            and obj.get("layer") == "97"
+            and obj.get("align") == "center-left"
+        ):
+            # A non-spinning half turn swaps the anchor side. Do not inherit a
+            # reversed baseline or replace a source string with publication text.
+            require(
+                obj.get("rot", "R0") in ("R0", "R180"), "unsupported caption transform"
+            )
+            align = (
+                TextEntityAlignment.MIDDLE_RIGHT
+                if obj.get("rot") == "R180"
+                else TextEntityAlignment.MIDDLE_LEFT
+            )
+            item = ms.add_text(
+                obj.text,
+                dxfattribs={
+                    "layer": "NOTES",
+                    "width": 0.81,
+                    "height": float(obj.attrib["size"]) * 0.82,
+                },
+            )
+            item.set_placement(point(obj), align=align)
+            continue
         text(
             ms,
             obj.text,

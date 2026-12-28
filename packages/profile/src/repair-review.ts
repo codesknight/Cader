@@ -22,9 +22,14 @@ const proof=z.strictObject({
   changed_pixels:z.strictObject({'72':z.literal(0),'144':z.literal(0)}),
 });
 const limits={engineering_verified:false,signoff_verified:false,write_authorized:false} as const;
+const published=z.strictObject({
+  registered_wires:count.positive(),upright_labels:count.positive(),half_turn_inputs:count.positive(),
+  matched_text:count,disputed_text:count.positive(),source_text_preserved:z.literal(true),review_only:z.literal(true),
+});
 const receipt=z.strictObject({
   binding:stamp,
   observations:z.strictObject({
+    publication:published.optional(),
     case:count.positive(),counts:states(board),covered:z.literal(true),repair_visible:z.literal(true),
     scoped_match:z.literal(true),pairs:z.strictObject({before_undo:proof,clean_fixed:proof}),
     text:states(z.strictObject({characters:count,shx_annotations:count})),
@@ -58,7 +63,18 @@ function compare(value:unknown,expected:z.infer<typeof stamp>,caseNumber:number)
   requireReview(obs.pairs.before_undo.checked===entities && entities>=fixed.wires+fixed.instances);
   const text=obs.text.clean;
   requireReview(text.characters+text.shx_annotations>0 && Object.values(obs.text).every(t=>isDeepStrictEqual(t,text)));
+  const paper=obs.publication;
+  // Only the published comparison includes a separately pinned third reference.
+  // A complete repair cannot erase its outstanding discrepancy.
+  requireReview((caseNumber===21)===(paper!==undefined));
+  if (paper) requireReview(
+    paper.registered_wires===fixed.wires && paper.registered_wires===59 &&
+    paper.upright_labels===14 && paper.half_turn_inputs===7 &&
+    paper.matched_text===13 && paper.disputed_text===1 &&
+    text.shx_annotations>=paper.upright_labels,
+  );
   return {restored_pairs:missed,matched_pairs:fixed.pairs,checked_entities:entities,
+    ...(paper && {publication:paper}),
     before_fixed_changed_pixels:obs.before_fixed_changed_pixels};
 }
 
@@ -127,7 +143,7 @@ export async function runRepairReview(root:string,host:Host,factory:typeof creat
       isDeepStrictEqual(main.tools,[toolName]) && !invalid && dispatches===1 && successes===1 && result);
     requireReview(isDeepStrictEqual(stamp.parse(await host.snapshot(signal)),expected));
     allowed();
-    return {status:'scoped_match',next:'human_review',...result,...flags} as const;
+    return {status:'scoped_match',next:result.publication?'review_published_labels':'human_review',...result,...flags} as const;
   } catch {
     return failed;
   } finally {

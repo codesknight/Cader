@@ -1,5 +1,11 @@
 # Cader CLI User Guide
 
+## P3.79 (2026-12-29) · Check a filled circle at a branch
+
+Run `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. An optional `terminal_followup.group_round_fills` counts multiple-line ends where three or four distinct arms share the center of a solid circular HATCH on another layer. The private observation is `continuation.far_end.round_fill`. Each one is already in `group_far_ends.multiple`.
+
+Follow `compare_group_fill_legend` to check the symbol against the same edition of the legend and the terminal records. This observation cannot confirm an electrical junction or authorize a change. If the count is absent, the symbol remains unverified.
+
 ## P3.78 (2026-12-29) · Inspect the far end of the second segment
 
 Use `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. When `terminal_followup.group_far_ends` is present, every traced second segment has a local `continuation.far_end` observation. The six counts cover all `group_line_steps` exactly once.

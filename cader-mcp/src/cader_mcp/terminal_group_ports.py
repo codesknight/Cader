@@ -9,6 +9,7 @@ from .terminal_device_contacts import _near
 from .terminal_device_source import POINTER_APP
 from .terminal_device_wires import _TOL
 from .terminal_geometry import norm, visible
+from .terminal_group_fills import observe_group_fills
 from .terminal_group_source import DEVICE, PORT, SLOT, TITLE, group_records
 from .terminal_group_steps import _adjacent_coordinate, observe_group_steps
 
@@ -207,6 +208,7 @@ def grouped_terminal_ends(doc, source_path, expected):
         fields, members = group_records(doc, source_path, expected, profiles=profiles)
         entries = _collect(doc, fields, members)
         observe_group_steps(doc, entries, profiles, members)
+        observe_group_fills(doc, entries, profiles, members, source_path, expected)
     except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, OverflowError):
         return [], True
     return entries, not entries

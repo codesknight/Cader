@@ -1,5 +1,11 @@
 # Cader CLI 使用手册
 
+## P3.79 (2026-12-29) · 核查多线交会处的圆形填充
+
+运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。若三条或四条不同方向的线臂共端，且端点与异层实心圆 HATCH 的中心重合，`terminal_followup.group_round_fills` 会单列核实到的数量。本地明细在 `continuation.far_end.round_fill`。这些位置已计入 `group_far_ends.multiple`，不要重复相加。
+
+按 `compare_group_fill_legend` 对照同版图例和端子记录。圆形填充不能证明电气连接，也不授权改图。没有这项计数时，符号含义仍待核。
+
 ## P3.78 (2026-12-29) · 核查第二段引线的远端
 
 运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。若有 `terminal_followup.group_far_ends`，每条追到的第二段引线都有本地记录 `continuation.far_end`。六类计数之和等于 `group_line_steps`。

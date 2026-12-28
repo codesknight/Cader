@@ -808,3 +808,11 @@ node benchmark/eagle_agent.mjs <campaign> <case> <fixed-run-id> <fixed-dwg-sha25
 3. `python -B benchmark/eagle_p378.py .cader/runs <新结果目录>` 在原始活动目录上核对 P3.66、P3.67 外部参照及 P3.69、P3.72 六份旧故障。只向分析函数传入受损原理图。标记交换、单边切断和次级分叉成对可达均不提供改图授权。
 4. 20 号受控投影是 Wattuino-Nanite841_v10 的四个不同三臂接点。运行 `python -B benchmark/eagle_projection.py H/public p378-20 H/new/20`，按[隔离流程](#p370-供电接点揭盲后复验)逐状态使用 `pnpm live-smoke --engineering`。四次校样均加 `--proof-window -12,-12,275,192 --proof-monochrome`，使用 `python -B benchmark/eagle_acceptance.py H 20` 核对复开、撤销和整图校样。按[主 Agent 复检步骤](#p371-大板图与-agent-复检)运行 `node benchmark/eagle_agent.mjs <活动目录短名> 20 <修复运行短名> <修复件摘要>`。
 5. 两版异常 DWG 的本地失败记录使用 `python -B benchmark/native_reverse_refs.py --presence <运行短名一> <运行短名二>` 复核。仅校准后的组码 2 通配及反集、两种首字符筛选可比较。与缺组 LINE 响应一致也不能推定实际内容。
+
+## P3.79 出版校样与多线圆填充
+
+1. 沿用 [P3.78 的来源、版本与许可](#p378-陌生工程与远端复核)。H0 是保留初测的 holdout 目录，H 是本轮独立目录。将公开的 Watterott 同版本同名 PDF 放在 H0/other-views 下，保留与 H0/public 相同的子目录。运行 `python -B benchmark/eagle_published.py H0/public --survey H0/other-views`。固定 27 份 PDF 摘要，首张原理图与首页指定颜色的直线必须双向唯一匹配。该步骤不校验端子或 PCB。
+2. 按 [PDF 清单](eagle_published.py) 将四套 Nanite 的 .sch、.brd 和 .pdf 同名放入 H/public/Wattuino。运行 `python -B benchmark/eagle_published.py H/public`，先查线，再查整行文字与方向。保留校样冲突，不替换源文。运行 `python -B benchmark/eagle_projection.py H/public p379-21 H/new/21`，仅此例启用两列标注的正向投影。沿用 [20 号四态隔离和打印步骤](#p378-陌生工程与远端复核)，编号改为 21。用 `python -B benchmark/eagle_acceptance.py H 21` 和 `node benchmark/eagle_agent.mjs <活动目录短名> 21 <修复运行短名> <修复件摘要>` 复检，主 Agent 将未决文字交给 review_published_labels。
+3. 在已封存的活动目录运行 `python -B benchmark/eagle_p379.py H0 <新结果目录>`。需有 H0/first 的四份初测报告、H0/other-views/receipts.json 的原始登记和两套 841 资料。两份校样各自扣除四臂再配准，分别考察导线、圆标记、顶层板线。坐标可还原时也保留标记身份歧义。全程离线，禁止借此投影或修复。
+4. `python -B benchmark/native_alternate_read.py <工程运行短名> <对照短名>` 只读比较同一 DWG 的两个现存导出，输入位于 .cader/runs。首项可用已核验的原生整库失败记录。第二项须为完成读取的另一 engineering-UUID，或本机 alternate-UUID。后者包括 source.dwg、result.dxf 和 evidence.json。JSON 仅含 schema（cader.alternate-export.v1）、source_sha256、export_sha256。拒绝重复路径、不同源、摘要变化、残缺文件和失败对照。退出 0 仅表示完成观测。来源独立性、无修复、原生目标和无损性仍需独立证据。
+5. 用 [终端复核命令](../docs/cli/README.zh-CN.md) 检查已授权的隔离副本。多线远端可补充圆心共端的几何观察。须将原始 HATCH 边界和独立图例分别核对，不将种子点、填充外观或临近文字直接用于电气连接。

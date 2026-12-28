@@ -676,3 +676,51 @@ test('far-end census rejects invented evidence, task changes and partial coverag
   row.line_count=100001;
   assert.throws(()=>checkTerminalFollowup(evidence,expected));
 });
+
+function roundFillSample() {
+  const {evidence,counts,next,far,step}=farEndSample();
+  const fill={scope:'solid_hatch_center',hatch:'C9',arms:3,other_layer:true,grouped:false,
+    wire_number_verified:false,electrical_verified:false,write_authorized:false};
+  Object.assign(far,{kind:'multiple',line_count:2,round_fill:fill});
+  const tasks=[...next.tasks.slice(0,4),'compare_group_fill_legend',...next.tasks.slice(4)];
+  const summary={...next,tasks,group_far_ends:{...counts,multiple:1},group_round_fills:1};
+  return {evidence,far,step,fill,summary};
+}
+
+test('round fill adds an independent legend check, without disclosing handles or confirming a junction',()=>{
+  const {evidence,far,fill,summary}=roundFillSample();
+  for(const n of [3,4]) {
+    fill.arms=n;
+    far.line_count=n-1;
+    const checked=checkTerminalFollowup(evidence,summary);
+    assert.deepEqual(checked,summary);
+    assert.doesNotMatch(JSON.stringify(checked),/hatch|C9|B7|solid_hatch_center|wire_number/);
+    assert.equal(checked?.electrical_verified,false);
+  }
+  far.line_count=2;
+  assert.throws(()=>checkTerminalFollowup(evidence,summary));
+  fill.arms=3;
+  for(const change of [{group_round_fills:0},{group_round_fills:undefined},{group_round_fills:2},
+    {tasks:farEndSample().next.tasks},{tasks:summary.tasks.toReversed()}])
+    assert.throws(()=>checkTerminalFollowup(evidence,{...summary,...change}));
+});
+
+test('reject invalid fill context and collisions even with case variants',()=>{
+  for(const change of [{scope:'group_line_step'},{arms:2},{arms:5},{arms:'3'},{other_layer:false},
+    {grouped:true},{hatch:'0c9'},{hatch:'b7'},{hatch:'f1'},{hatch:'F6'},{hatch:'d6'},
+    {group:'C3'},{electrical_verified:true},{wire_number_verified:true},{write_authorized:true}]){
+    const {evidence,fill,summary}=roundFillSample();
+    Object.assign(fill,change);
+    assert.throws(()=>checkTerminalFollowup(evidence,summary));
+  }
+  const {evidence,far,fill,step,summary}=roundFillSample();
+  const alt={...fill,hatch:'c9'};
+  const other={...step,line:'B8',far_end:{...far,round_fill:alt}};
+  Object.assign(evidence.grouped_terminal_ends[1]!,{continuation:other});
+  const both={...summary,group_line_steps:2,group_round_fills:2,group_far_ends:{...summary.group_far_ends,multiple:2}};
+  assert.throws(()=>checkTerminalFollowup(evidence,both));
+  alt.hatch='C8';
+  assert.deepEqual(checkTerminalFollowup(evidence,both),both);
+  Object.assign(far,{kind:'near',line_count:1});
+  assert.throws(()=>checkTerminalFollowup(evidence,{...both,group_far_ends:{...both.group_far_ends,multiple:1,near:1}}));
+});

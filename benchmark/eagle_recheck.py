@@ -266,7 +266,7 @@ def _reference(case):
     from eagle_p371 import P371
     from eagle_projection import P369_EXAMPLES
 
-    if case == 20:
+    if case in (20, 21):
         from eagle_blind import P378, WATT
 
         return WATT, P378[WATT]
@@ -310,12 +310,19 @@ def snapshot(root, case, run, current, replay=False):
             inv.add(root / "public" / (name + ext), 3 << 20) == expected,
             "wrong reference",
         )
+    if case == 21:
+        from eagle_published import PDF
+
+        require(
+            inv.add(root / "public" / (name + ".pdf"), 1 << 20) == PDF[name],
+            "wrong publication",
+        )
     folder = root / "new" / str(case)
     summary = inv.record(folder / "summary.json")
     inv.record(folder / "wire-order.json")
     request = inv.record(folder / "dwg-edits.json")
     sources = {k: inv.add(folder / f"{k}.dxf") for k in ("before", "clean")}
-    if case in (15, 16, 17, 18, 19, 20):
+    if case in (15, 16, 17, 18, 19, 20, 21):
         # Pin each reviewed damage, even when pristine schematics coincide.
         from eagle_blind import DAMAGE as watt_damage
         from eagle_branches import DAMAGE as branch_damage
@@ -324,14 +331,14 @@ def snapshot(root, case, run, current, replay=False):
 
         expected = (
             watt_damage
-            if case == 20
+            if case in (20, 21)
             else dual_damage
             if case == 19
             else branch_damage
             if case in (17, 18)
             else direct_damage
         )
-        label = "Wattuino" if case == 20 else "XBee" if case == 19 else "Mic"
+        label = "Wattuino" if case in (20, 21) else "XBee" if case == 19 else "Mic"
         require(
             summary["source"] == sources["before"]
             and summary["fixed"] == pins[0]
@@ -343,7 +350,7 @@ def snapshot(root, case, run, current, replay=False):
             folder / f"{tag}.log", sources[tag], edit=tag in ("fixed", "undo")
         )
         if tag == "before":
-            if case in (15, 16, 17, 18, 19, 20):
+            if case in (15, 16, 17, 18, 19, 20, 21):
                 require(request["sha256"] == result, f"wrong {label} repair source")
             sources["fixed"] = result
         if tag == "fixed":
@@ -368,7 +375,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["snapshot", "inspect"])
     parser.add_argument("campaign")
-    parser.add_argument("case", type=int, choices=range(9, 21))
+    parser.add_argument("case", type=int, choices=range(9, 22))
     parser.add_argument("run")
     parser.add_argument("current")
     args = parser.parse_args()

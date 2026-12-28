@@ -331,6 +331,8 @@ export class InteractiveSession {
                   ' 处，仅近邻 '+far.near+' 处，图组端点 '+far.group+' 处，扩展数据变化 '+far.profile_change+
                   ' 处，其他情况 '+far.other+' 处。请对照原图核实，不能据此判定通断。');
               }
+              if (next.group_round_fills)
+                lines.push('有 '+next.group_round_fills+' 处多线交会与异层实心圆填充同心。请查同版图例，不能由圆形标记推断导通。');
               if (next.device_wire_links) {
                 lines.push('图内有 '+next.device_wire_links+' 条设备端子记录经线段指向线号标注。');
                 if (next.device_wire_contacts) lines.push('其中 '+next.device_wire_contacts+

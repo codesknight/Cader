@@ -866,3 +866,18 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 原生异常 | 两版 5 项 | 六列各自通过校准，5 项跨版一致 | 只命中两个反集，仍未确认目标块 |
 
 证据根目录 `.cader/runs/p378-20261229/`。首测看 `holdout/first/audit.json`、`holdout/first/fanout.json`。受控实验见 `holdout/checked-final/independent.json`、`holdout/acceptance.json` 和 `agent/final-20.json`。原生、引线及旧分支各见 `native/compare.json`、`semantics/group-inspection.json` 和 `branches/independent/observations.json`。
+
+## P3.79 出版校样与多线圆填充
+
+[实施](../2026-12-29.md#p379-出版校样与多线圆填充) · [测试](../testing.md#p379-引脚文字与导出对照) · [问题](../bugs.md#p379-同名校样与圆心歧义)
+
+| 指标 | 基线 | 结果 | 口径与限制 |
+|---|---|---|---|
+| 出版原理图首页 | 27 份同版文件 | 24 份逐线匹配，共 2,483 条 | 另 3 份保留差异 |
+| 两列标注 | 3 张 36 处 | 34 处原文相符，两版各 1 处冲突 | 仅复核，不代改 |
+| 21 号受控副本 | 14 处标注，7 处倒置 | 修正方向，88 → 114 → 88 对 | 受损位置与 20 号相同 |
+| 天然四臂 | 两版各 16 种组合 | 全补坐标可逆，标记歧义 2/2 | 无写入，首测仍 0/2 |
+| 多线圆填充 | 17 个填充，42 处远端 | 1 处异层圆心三臂共端 | 不确定通断 |
+| 原生对照 | 1,910 个模型实体 | 36 条引用相符 | 异常两版各 5 项未决 |
+
+本机 `.cader/runs/p379-20261229/` 下见 `published/survey.json`、`published/final.json`、`holdout/acceptance.json`、`holdout/difference.json`、`agent/final-21.json`、`branches/verified/views.json`、`semantics/python-fill-results.json` 和 `native/ascii-pair.json`。
