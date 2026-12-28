@@ -1,5 +1,27 @@
 # Cader CLI User Guide
 
+## P3.66 (2026-12-28) · Verify terminal repairs and rollbacks
+
+After confirmation, `/drawing --apply-terminal-plan` and `/drawing --undo-terminal` automatically check the published copy. Each operation uses the existing readback of its new working copy and makes no online model call. The source, edits, marker, lead, endpoint side and fault class must match the approved plan.
+
+In batch mode, combine `--terminal-check` with `--edits`. Set `$edits` to the reviewed workspace path of `terminal-edits.json`. Use the output of one successful repair and its matching `rollback.json` for `$copy` and `$undo`. Each command is a separate authorization.
+
+```powershell
+pnpm cader drawing --input "sheet.dxf" --permissions workspace-write --edits "$edits" --terminal-check
+pnpm cader drawing --input "$copy" --permissions workspace-write --edits "$undo" --terminal-check
+pnpm live-smoke --engineering "sheet.dwg" --authorize-write --edits "$edits" --terminal-check
+```
+
+- Use one DXF or DWG and a complete terminal endpoint plan. Other drawing options, including planning, review, network, save and proof modes, are excluded. Plain `--edits` keeps its existing behavior.
+- Before native dispatch, Cader re-derives the full set of 1 to 8 candidates from the damaged state and checks blockers and simulated fingerprints. It checks contact correspondence, bystanders and the inverse against the published DXF or the actual native re-export of the new DWG. Rollback must reproduce the original faults.
+- Inspect `sheets[0].route.terminal_check` and `sheet-1/terminal-check.json`. Status `leads_restored` means each original candidate matches a lead with no remaining proposals. Status `damage_reproduced` means rollback restored the original candidates. Check `matched`, `candidates_before`, `candidates_after` and `unchanged_entities`. Cable cores, printed output and engineering sign-off still require independent review.
+- On `ENGINEERING_UNVERIFIED`, do not replay. Inspect `failure.json`, `stderr.log` and the dispatch, save and readback records under `sheet-1/dwg-save`. A completed native copy may exist even when the final check fails.
+- Inspect `coincident_markers` and `stem_contacts` in the private review for overlapping circles and line-interior contacts. Device clues alone cannot establish physical wiring.
+
+A conservative clearance check may reject a repair if the changed span overlaps the bounds of a curve or geometry in a nested block.
+
+If DWG export stops in a block definition during a standalone `--terminal-review`, inspect `dwg-read/model-only/` in the failed run. Where available, `block-observations.json` lists block references and affected model instances. A failed probe may leave `block-observation-failure.json`. These files are for diagnosis only. The command still fails. Never substitute the partial index or an automatically cleaned drawing for the full source.
+
 ## P3.65 (2026-12-28) · Plan and review terminal repairs
 
 Enter `plan terminal repair "sheet.dxf"`, `规划端子修复 "图纸.dxf"` or `/drawing --terminal-plan "sheet.dxf"` in chat. Planning runs locally with no model call. The copy permissions below apply. Use this mode alone, without `--explain` or other drawing options. DXF works offline. DWG requires Windows AutoCAD.

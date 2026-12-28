@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 SCHEMA = "cader.engineering.v1"
 FORMATS = {
@@ -148,6 +149,19 @@ def check_network(doc, file, source_hash):
     return verify_connections(doc, **params)
 
 
+def native_warnings(data, texts):
+    warnings = []
+    if data["unsupported"]:
+        warnings.append("opaque_entities")
+    if any(e.get("unresolved") for e in data["entities"]):
+        warnings.append("unresolved_reference")
+    if any(k in data["counts"] for k in ("IMAGE", "PDFUNDERLAY", "OLE2FRAME")):
+        warnings.append("embedded_content_needs_visual_review")
+    if not texts:
+        warnings.append("no_native_labels_check_outlines_or_underlays")
+    return warnings
+
+
 def page_model(
     path,
     folder,
@@ -162,6 +176,7 @@ def page_model(
     require_ctb=False,
     terminal_review=False,
     terminal_plan=False,
+    terminal_trial=None,
 ):
     """Keep exact DXF bindings alongside the common query/edit index."""
     from .native_dxf import describe
@@ -186,14 +201,7 @@ def page_model(
     count = len(data["entities"])
     texts = sum(t.get("type") in {"TEXT", "MTEXT", "ATTDEF", "ATTRIB"} for t in data["entities"])
     if route["strategy"] == "native":
-        if data["unsupported"]:
-            route["warnings"].append("opaque_entities")
-        if any(e.get("unresolved") for e in data["entities"]):
-            route["warnings"].append("unresolved_reference")
-        if any(k in data["counts"] for k in ("IMAGE", "PDFUNDERLAY", "OLE2FRAME")):
-            route["warnings"].append("embedded_content_needs_visual_review")
-        if not texts:
-            route["warnings"].append("no_native_labels_check_outlines_or_underlays")
+        route["warnings"].extend(native_warnings(data, texts))
         route["review"] = bool(route["warnings"])
     passed = None
     if network:
@@ -251,6 +259,11 @@ def page_model(
             write(folder / "network-reopened.json", verdict)
             if limited or not verdict["passed"]:
                 raise ValueError("reopened DWG network mismatch")
+    if terminal_trial is not None:
+        from .terminal_check import verify_output
+
+        route["terminal_check"] = verify_output(terminal_trial, folder, dwg, audit)
+        route["review"] = True
     if digest(path) != drawing_hash:
         raise ValueError("changed backing file")
     write(folder / "model.json", payload)
@@ -286,16 +299,24 @@ def build(
     small_text_trial=False,
     terminal_review=False,
     terminal_plan=False,
+    terminal_check=False,
+    terminal_identity=None,
 ):
     """Source is a private immutable snapshot. Never write to a supplied source path."""
     kind = identify(source)
     if digest(source) != expected:
         raise ValueError("source changed")
+    if terminal_identity is not None and (
+        not terminal_check or not re.fullmatch("[a-f0-9]{64}", terminal_identity)
+    ):
+        raise ValueError("unbound terminal identity")
+    if terminal_check and (terminal_review or terminal_plan or edits is None):
+        raise ValueError("terminal check requires a separate edit request")
     if terminal_review and terminal_plan:
         raise ValueError("choose one terminal mode")
-    if (terminal_review or terminal_plan) and (
+    if (terminal_review or terminal_plan or terminal_check) and (
         kind not in ("dxf", "dwg")
-        or edits is not None
+        or (edits is not None and not terminal_check)
         or network is not None
         or repair_branch is not None
         or repair_terminal is not None
@@ -336,6 +357,10 @@ def build(
     proof = None
     plan = patch(edits, expected, edits_sha256=edits_sha256)
     operations = plan["edits"] if plan else None
+    if terminal_check:
+        from .terminal_check import validate_endpoints
+
+        validate_endpoints(operations)
     if small_text or small_text_trial:
         if kind not in ("png", "jpeg"):
             raise ValueError("small-text review requires an image")
@@ -351,16 +376,32 @@ def build(
         target = dest / "drawing.dxf"
         if proof is not None:
             write(dest / proof_name, proof)
+        trial = None
         if native and operations:
             from .native_dxf import native_copy
 
-            result = native_copy(
-                material,
-                target,
-                operations,
-                restore=plan.get("restore") if kind == "dxf" else None,
-                rollback=dest / "rollback.json",
-            )
+            restore = plan.get("restore") if kind == "dxf" else None
+            if terminal_check:
+                from .terminal_check import preflight
+
+                with TemporaryDirectory(dir=dest) as scratch:
+                    candidate = Path(scratch) / "drawing.dxf"
+                    inverse = candidate.with_name("rollback.json")
+                    result = native_copy(
+                        material, candidate, operations, restore=restore, rollback=inverse
+                    )
+                    trial = preflight(
+                        material, candidate, plan, terminal_identity, result, native=kind == "dwg"
+                    )
+                    for file in (candidate, inverse):
+                        with file.open("rb") as src, (dest / file.name).open("xb") as out:
+                            shutil.copyfileobj(src, out)
+                    if digest(dest / inverse.name) != result["revision"]["rollback"]["sha256"]:
+                        raise ValueError("changed staged inverse")
+            else:
+                result = native_copy(
+                    material, target, operations, restore=restore, rollback=dest / "rollback.json"
+                )
             if not result["verified"] or result["sha256"] != digest(target):
                 raise ValueError("native roundtrip unverified")
         else:
@@ -387,6 +428,7 @@ def build(
             require_ctb=proof_monochrome,
             terminal_review=terminal_review or terminal_plan,
             terminal_plan=terminal_plan,
+            terminal_trial=trial,
         )
         results.append(item)
 
@@ -506,6 +548,8 @@ def main():
     parser.add_argument("--small-text-trial", action="store_true")
     parser.add_argument("--terminal-review", action="store_true")
     parser.add_argument("--terminal-plan", action="store_true")
+    parser.add_argument("--terminal-check", action="store_true")
+    parser.add_argument("--terminal-identity")
     parser.add_argument("--page", type=int)
     args = parser.parse_args()
     if (
@@ -550,6 +594,8 @@ def main():
             small_text_trial=args.small_text_trial,
             terminal_review=args.terminal_review,
             terminal_plan=args.terminal_plan,
+            terminal_check=args.terminal_check,
+            terminal_identity=args.terminal_identity,
             page=args.page,
             autocad=args.autocad,
             save_dwg=args.save_dwg,

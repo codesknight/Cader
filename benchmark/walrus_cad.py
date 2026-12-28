@@ -89,8 +89,11 @@ def symbol_geometry(block, symbol, variant, gate):
         elif obj.tag == "pin":
             x, y = point(obj)
             dx, dy = {0: (1, 0), 90: (0, 1), 180: (-1, 0), 270: (0, -1)}[angle(obj)]
-            length = {"short": 2.54, "middle": 5.08}[obj.attrib["length"]]
-            block.add_line((x, y), (x + dx * length, y + dy * length))
+            length = {"point": 0, "short": 2.54, "middle": 5.08}[obj.attrib["length"]]
+            if length:
+                block.add_line((x, y), (x + dx * length, y + dy * length))
+            else:
+                block.add_point((x, y))
             visible = obj.get("visible", "both")
             name = obj.attrib["name"]
             if visible in ("both", "pin"):

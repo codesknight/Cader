@@ -2280,3 +2280,19 @@ R 为本机 `.cader/runs/p365-20261228/`。Node 24.9.0、pnpm 11.28.5、uv 锁�
 - `pnpm cader drawing --input <已读回.dxf> --permissions workspace-write --terminal-plan` 产生 4 项候选、0 次改动。`node .cader/runs/p365-20261228/session.mjs session3` 用真实 DXF、交互会话和本机 Python，篡改编辑文件后拒绝，再规划、单独确认修复及撤销各四处，重复请求拒绝。零模型调用。另用 live-smoke 真实 DWG 规划 3 份历史对照，1 份按已核方案修复、复开、撤销再复开，2 份阻断。编辑摘要校验上线后在独立副本重新验证该正对照。见 R/qa/*38.log、plan41.log、plan43.log。
 - R/field/verify.py 重新绑定 16 个空项和三处路径，R/field/legacy.py 按摘要解析 11 DOC 的 47,454 个 UTF-16 单元与 7 XLS 的 33 张表、1,596 个字符串单元格。43 个目标电缆码和 6 个交集码均无命中。Drive 与邮件检索未取得签认。实际新增实测为 0。
 - 项目 Python 执行 R/report.py，重查候选及模拟指纹、实机输出、校样和回执。Node 执行 R/test.mjs，用隔离无头 Chrome 核对四表 21 行和 25 个本机链接。R/links.py 核对中英文手册各 77 个及研究文档 144 个相对链接和锚点，无失效。`node docs/development/atlas/build.mjs --verify` 核对 69 阶段、462 项指标，零缺失、零警告。
+
+### P3.66 · 2026-12-28 · [#32](https://github.com/codesknight/Cader/issues/32)
+
+[当日实施与限制](2026-12-28.md#p366-原生异常与端子自动复检) · [基准步骤](../../benchmark/README.md#p366--四向接点复杂设备与端子自动复检)。R 为本机 `.cader/runs/p366-20261228/`，H 为 R/holdout。使用 Node 24.9.0、pnpm 11.28.5 和 cader-mcp 锁定环境。
+
+- `pnpm typecheck`、`pnpm test` 2,437 项和 `pnpm smoke` 通过。另运行交互、端子和任务失败专项共 16 项。DSH 组件和确定性测试，未测付费模型与完整 app profile。
+- `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 487 文件、`uv run --project cader-mcp pytest -q cader-mcp/tests` 3,906 项和 `uv run --project cader-mcp cader-mcp smoke` 均通过。按 cader-mcp 配置另查 7 份 benchmark 脚本，Ruff 与格式通过。原生块、端子和四臂专项纳入 corpus 测试。见 R/qa/final-*.log。
+- 用项目 Python 执行 `benchmark/terminal_stem_cases.py` 重算 144 组夹具。R/semantics/inspect.py 及 extra/compare_replays.py 核对 74 组源与读回，另查 5 份受控对照。端子专项含净空和身份校验 87 项通过。用 `pnpm cader drawing` 分别执行 `--terminal-plan` 和附带 `--terminal-check` 的修复、撤销。另执行 `node .cader/runs/p366-20261228/session.mjs session3`，本机 DXF、真实交互路由，零模型调用。
+- 用 `pnpm live-smoke --engineering <隔离副本> --authorize-write` 及 `--terminal-review` 检查主图和归档备份，均按预期失败，未产生有效整库回执。R/native/anchor_check.py、backup_compare.py 和 independent_geometry.py 交叉复核。另有一次隔离的清理损失试验，未保存 DWG。用同一入口对历史正对照分别规划、修复并复检、独立读回、撤销并复检、再读回。首次撤销写后校验失败经对账确认后，在全新副本上五步均通过。最终净空检查加入后，使用 R/recheck.py 对两份保留实机读回离线重验通过，未重放旧请求。
+- 项目 Python 执行 `benchmark/eagle_four_arm.py <H/public> <新目录>`，复核首测、同题改进与隔离夹具。用 H/retained.py 重跑旧 1,551 组，H/labels.py 核对 54 对可解析原件和 442 组反例。3 例转换副本按基准调用 24 次真实 AutoCAD，另执行 `benchmark/eagle_acceptance.py <H> 6 7 8` 复核 12 份 PDF、连接、块、几何、文字、撤销和回执链。
+
+- 项目 Python 运行 R/report.py，Node 执行 R/test.mjs，隔离无头 Chrome 核对本机三表 8 行及 24 个文件链接。R/links.py 核对中英文手册各 77 项和研究文档 159 个相对链接及锚点。首次 `node docs/development/atlas/build.mjs --verify` 提示已存在下一轮原料而缺阶段综述，补充真实首测后重验 71 阶段、474 项指标，无缺失和警告。
+
+### P3.67 首测 · 2026-12-28 · [#32](https://github.com/codesknight/Cader/issues/32)
+
+使用本机项目 Python 执行私有目录 `.cader/runs/p367-20261228/holdout/` 下 freeze.py、evaluate.py 和 review.py，保留 11 对输入首次预测、板端核对、49 组单处三臂、12 组双处三臂及 1 处四臂结果。参见[首测记录](2026-12-28.md#p367-异源多分叉盲测)。未将揭盲后的子集枚举或离线对照当作自动修复。

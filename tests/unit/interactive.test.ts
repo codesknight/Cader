@@ -437,20 +437,26 @@ test('terminal copy and inverse require fresh confirmation, are session-only and
         terminal_review:{file:'terminal-review.json',sha256:source,status:'review',rows:1,contacts:6,
           schedule_entries:0,ground_bars:0,annotation_paths:0,candidates:1,unresolved:0,
           review_only:true,engineering_verified:false,write_authorized:false},
-        terminal_plan:{file:'terminal-plan.json',sha256:source,source_sha256:source,status:'ready_for_review',
+        terminal_plan:{file:'terminal-plan.json',sha256:source,source_sha256:source,status:'ready_for_review',identity_sha256:inverse,
           edits_file:'terminal-edits.json',edits_sha256:edits,write_authorized:false,engineering_verified:false}}}]};
     }
-    if(opts.edits===join(folder,'rollback.json')) {
+    assert.equal(opts.terminalCheck,true);
+    const restoring=opts.edits===join(folder,'rollback.json');
+    if(restoring) {
       undone++;
       assert.equal(opts.input,join(folder,'drawing.dxf'));
-      assert.deepEqual(opts.terminalApproval,{source:fixed,edits:inverse});
+      assert.deepEqual(opts.terminalApproval,{source:fixed,edits:inverse,identity:inverse});
     } else {
       applied++;
       assert.equal(opts.edits,join(folder,'terminal-edits.json'));
-      assert.deepEqual(opts.terminalApproval,{source,edits});
+      assert.deepEqual(opts.terminalApproval,{source,edits,identity:inverse});
     }
     if(fail)return {ok:false,runDirectory:f.root,error:'ENGINEERING_UNVERIFIED',retry:false};
-    return {ok:true,edits:1,runDirectory:f.root,sheets:[{...base,dxf_sha256:fixed,route}]};
+    return {ok:true,edits:1,runDirectory:f.root,sheets:[{...base,dxf_sha256:fixed,route:{...route,
+      terminal_check:{file:'terminal-check.json',sha256:source,identity_sha256:inverse,
+        status:restoring?'damage_reproduced':'leads_restored',candidates_before:restoring?0:1,
+        candidates_after:restoring?1:0,matched:1,unresolved:0,unchanged_entities:20,
+        engineering_verified:false,write_authorized:false}}}]};
   };
   const chat=await InteractiveSession.create(f.root,f.root,async()=>{throw Error('no model');},undefined,engineering);
   try{
@@ -468,7 +474,7 @@ test('terminal copy and inverse require fresh confirmation, are session-only and
     assert.ok((await chat.execute(apply,{confirm:async()=>{chat.state.permission='read-only';return true;}})).error);
     assert.equal(applied,0);
     await chat.execute('/permissions workspace-write');
-    assert.match((await chat.execute(apply,yes)).text,/--undo-terminal/);
+    assert.match((await chat.execute(apply,yes)).text,/复检候选 1 → 0，20 个非目标对象未变化[\s\S]+--undo-terminal/);
     assert.ok((await chat.execute(apply,yes)).error);
     assert.ok((await chat.execute(undo)).error);
     assert.ok((await chat.execute(undo+' extra')).error);

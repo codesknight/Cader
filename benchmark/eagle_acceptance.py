@@ -72,8 +72,10 @@ def _record(log, runs, source, edits, *, plot=False):
 
 
 def _reference(root, folder):
-    key = f"p365-{folder.name}"
-    require(key in eagle_projection.P365_EXAMPLES, "case not in pinned projections")
+    key = f"p366-{folder.name}"
+    if key not in eagle_projection.P366_EXAMPLES:
+        key = f"p365-{folder.name}"
+        require(key in eagle_projection.P365_EXAMPLES, "case not in pinned projections")
     damaged, clean, devices, pads, inverse, before, after = eagle_projection.replay(
         root / "public", key
     )
@@ -103,10 +105,19 @@ def _reference(root, folder):
     return clean, damaged, devices, pads, handles, plans
 
 
+def _runs(folder):
+    if (
+        f"p366-{folder.name}" in eagle_projection.P366_EXAMPLES
+        and folder.parents[1].name == "holdout"
+    ):
+        return folder.parents[3]
+    return folder.parents[2]
+
+
 def _saved(folder, tag, source, plan=None):
     request = _json(plan) if plan else None
     n = len(request["edits"]) if request else 0
-    run, record = _record(folder / f"{tag}.log", folder.parents[2], source, n)
+    run, record = _record(folder / f"{tag}.log", _runs(folder), source, n)
     saved = run / "sheet-1/dwg-save"
     doc, digest = eagle_projection.read_copy(saved)
     receipt = _json(saved / "receipt.json")
@@ -141,7 +152,7 @@ def _saved(folder, tag, source, plan=None):
 def _print(folder, tag, saved, doc):
     proof = _record(
         folder / f"proof{tag}.log",
-        folder.parents[2],
+        _runs(folder),
         saved / "result.dwg",
         0,
         plot=True,

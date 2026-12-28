@@ -5,6 +5,7 @@ from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from math import dist, isfinite
 
+from .terminal_contacts import StemContacts
 from .terminal_geometry import norm, visible
 
 _TAGS = {"DEVICE", "REF", "TAG1", "TAG2", "位号", "设备位号"}
@@ -138,7 +139,7 @@ def _devices(doc, targets):
             clue["occurrences"] = usage[clue["value"].upper()]
 
 
-def multi_stem_paths(doc, banks, lines, circles):
+def multi_stem_paths(doc, banks, lines, circles, *, contacts=None):
     multiple = [
         (marker, stems)
         for row in banks["rows"]
@@ -146,10 +147,19 @@ def multi_stem_paths(doc, banks, lines, circles):
         for marker, stems in zip(contact["circles"], contact["stems"], strict=True)
         if len(stems) > 1
     ]
-    if not multiple:
+    if not multiple and not banks["shared_transverse"]:
         return []
     marks = {c[3]: c for c in circles}
     segments = {s[4]: s for s in lines}
+    inspector = StemContacts(segments, marks)
+    if contacts is None:
+        contacts = []
+    for group in banks["shared_transverse"]:
+        for item in group["incidences"]:
+            path = dict(lines=[item["stem"]], stop="shared_bus")
+            contacts.extend(inspector.inspect(item["circle"], path))
+    if not multiple:
+        return []
     endpoints = defaultdict(list)
     for a, b, c, d, h, _ in lines:
         endpoints[a, b].append(h)
@@ -160,6 +170,7 @@ def multi_stem_paths(doc, banks, lines, circles):
         pos = marks[marker]
         paths = [_path(pos, h, segments, endpoints) for h in stems]
         for path in paths:
+            contacts.extend(inspector.inspect(marker, path))
             if path["stop"] == "end":
                 targets.append((path["tip"][0], min(1e-6, pos[2] * 1e-7), path))
         observations.append(

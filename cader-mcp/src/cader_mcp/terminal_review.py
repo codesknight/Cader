@@ -7,6 +7,7 @@ reference or a row of holes does not establish a physical connection.
 from .terminal_bank_routes import bank_routes
 from .terminal_banks import inspect_banks
 from .terminal_blind import MAX_CANDIDATES, diagnose_banks
+from .terminal_contacts import coincident_markers
 from .terminal_details import inspect_details
 from .terminal_geometry import editable_line, norm, primitives
 from .terminal_grid_axes import separate_grid_axes
@@ -55,10 +56,16 @@ def _observe(doc):
     banks = inspect_banks(doc, lines, circles, norm, incomplete=True)
     diagnosis = diagnose_banks(doc, lines, circles, banks)
     axes = separate_grid_axes(doc, banks, diagnosis, lines, circles)
-    stems = multi_stem_paths(doc, banks, lines, circles)
+    duplicates = coincident_markers(doc, banks, circles)
+    contacts = []
+    stems = multi_stem_paths(doc, banks, lines, circles, contacts=contacts)
     routes = bank_routes(doc, circles, banks)
     details = inspect_details(doc)
     questions = list(_questions(doc, banks, diagnosis, routes, details))
+    questions.extend(
+        dict(reason="coincident_marker", marker=pair["marker"], other=pair["other"])
+        for pair in duplicates
+    )
     candidates = []
     for item in diagnosis["proposals"]:
         # Allowlist evidence. Never export a proposed geometry or an edit plan.
@@ -78,6 +85,8 @@ def _observe(doc):
         rows=banks["rows"],
         grid_axes=axes,
         multi_stem_paths=stems,
+        coincident_markers=duplicates,
+        stem_contacts=contacts,
         shared_transverse=banks["shared_transverse"],
         tables=details["tables"],
         ground_bars=details["ground_bars"],
@@ -95,6 +104,8 @@ def review(doc, source_sha256, dxf_sha256, *, index_only=False):
             rows=[],
             grid_axes=[],
             multi_stem_paths=[],
+            coincident_markers=[],
+            stem_contacts=[],
             shared_transverse=[],
             tables=[],
             ground_bars=[],

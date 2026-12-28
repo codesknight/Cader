@@ -19,6 +19,8 @@ def expected_shape(obj):
     tag = obj.tag
     if tag == "pin":
         x, y = pair(obj)
+        if obj.get("length") == "point":
+            return "point", (x, y)
         length = {"short": 2.54, "middle": 5.08}[obj.attrib["length"]]
         dx, dy = {"R0": (1, 0), "R90": (0, 1), "R180": (-1, 0), "R270": (0, -1)}[
             obj.get("rot", "R0")
@@ -67,6 +69,8 @@ def observed_shape(entity):
         tuple(d.extrusion) == (0, 0, 1) and not d.invisible, "hidden or tilted symbol"
     )
     kind = entity.dxftype()
+    if kind == "POINT":
+        return "point", flat(d.location)
     if kind == "LINE":
         return ("line", flat(d.start), flat(d.end))
     if kind == "CIRCLE":

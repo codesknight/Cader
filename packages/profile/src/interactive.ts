@@ -51,7 +51,7 @@ export class InteractiveSession {
   private active = false;
   private terminalAction?: {
     undo:boolean; workspace:string; input:string; edits:string; count:number;
-    approval:{source:string; edits:string};
+    approval:{source:string; edits:string; identity:string};
   };
   execution: ExecutionSession;
   startupStatus = 'MCP 未配置；使用 /mcp use <配置>。';
@@ -286,10 +286,10 @@ export class InteractiveSession {
             if (terminalPlan && plan) {
               const folder=join(result.runDirectory,'sheet-1');
               lines.push('本机任务 '+join(folder,plan.file));
-              if (plan.status==='ready_for_review' && plan.edits_file && plan.edits_sha256 && canWrite()) {
+              if (plan.status==='ready_for_review' && plan.edits_file && plan.edits_sha256 && plan.identity_sha256 && canWrite()) {
                 const edits=join(folder,plan.edits_file);
                 this.terminalAction={undo:false,workspace,input,edits,count:review.candidates,
-                  approval:{source:plan.source_sha256,edits:plan.edits_sha256}};
+                  approval:{source:plan.source_sha256,edits:plan.edits_sha256,identity:plan.identity_sha256}};
                 lines.push('模拟和逆操作已通过。请对照独立资料核实接点、线芯和候选文件 '+edits,
                   '核实后可用 /drawing --apply-terminal-plan 单独确认，在新副本上执行。');
               } else {
@@ -391,10 +391,13 @@ export class InteractiveSession {
     try {
       const result=await this.engineeringRunner(this.configRoot,{
         input:task.input,edits:task.edits,workspace,authorizeWrite:true,
-        terminalApproval:task.approval,signal:callbacks.signal,
+        terminalApproval:task.approval,terminalCheck:true,signal:callbacks.signal,
       });
       await this.store.event(this.state,{kind:undo?'terminal-undo':'terminal-apply',ok:result.ok,run:basename(result.runDirectory)});
-      if (!result.ok || result.edits!==task.count || result.sheets.length!==1)
+      const check=result.ok?result.sheets[0]?.route.terminal_check:undefined;
+      if (!result.ok || result.edits!==task.count || result.sheets.length!==1 ||
+          check?.matched!==task.count || check.identity_sha256!==task.approval.identity ||
+          check.status!==(undo?'damage_reproduced':'leads_restored'))
         return {text:this.clean('副本结果未核实，先对账，未重试。记录位于 '+result.runDirectory),error:true};
       const sheet=result.sheets[0]!;
       const folder=join(result.runDirectory,sheet.directory);
@@ -407,9 +410,11 @@ export class InteractiveSession {
         const rollback=(native?audit.dwg_revision:audit.revision).rollback;
         this.terminalAction={undo:true,workspace,input:output,count:task.count,
           edits:join(folder,native?'dwg-save':'','rollback.json'),
-          approval:{source:sheet.dwg_sha256??sheet.dxf_sha256,edits:rollback.sha256}};
+          approval:{source:sheet.dwg_sha256??sheet.dxf_sha256,edits:rollback.sha256,identity:task.approval.identity}};
       }
-      return {text:this.clean('新副本已'+label+'并复读 '+task.count+' 处引线。请继续核对整图和电气逻辑。\n'+output+
+      return {text:this.clean('新副本已'+label+'并复读 '+task.count+' 处引线。'+
+        '复检候选 '+check.candidates_before+' → '+check.candidates_after+'，'+check.unchanged_entities+
+        ' 个非目标对象未变化。请继续核对整图和电气逻辑。\n'+output+'\n复检报告 '+join(folder,check.file)+
         (undo?'':'\n/drawing --undo-terminal 可单独确认生成撤销副本。'))};
     } catch (error) {
       return {text:(error as Error).message==='TERMINAL_PLAN_CHANGED'?

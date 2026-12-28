@@ -181,6 +181,7 @@ class NetEntries(set):
         self.single_mark = False
         self.four_pad_net = False
         self.foreign_marks = set()
+        self.supply_witnesses = set()
 
 
 def collect(schematic, devices, reference_pads, *, disagreements=None):
@@ -265,7 +266,10 @@ def collect(schematic, devices, reference_pads, *, disagreements=None):
                 entries.peers.update(peers[name])
                 entries.inline_peers.update(inline[name])
                 entries.local_pair = len(pins) == 2 and inventory[name] == pins.keys()
-                if entries.single_mark and len(pins) == 4 and not entries:
+                if entries.single_mark and (
+                    (len(pins) == 4 and not entries)
+                    or (len(pins) == 3 and len(entries.supplies) == 1)
+                ):
                     entries.four_pad_net = inventory[name] == pins.keys()
                     entries.foreign_marks = {
                         p
@@ -273,6 +277,10 @@ def collect(schematic, devices, reference_pads, *, disagreements=None):
                         if other is not entries
                         for p in other | dots
                     }
+                    if entries.supplies and at[next(iter(entries.supplies))] == 1:
+                        entries.supply_witnesses = supply_witnesses(
+                            name, segments, wires, at
+                        )
                 if (
                     entries.chain_clear
                     and len(entries.supplies) == 1
@@ -901,6 +909,82 @@ def supply_chain_end(wires, segment, found, spot):
     ]
 
 
+def supply_witnesses(net, segments, wires, at):
+    """Independent intact one-wire pad-to-supply paths outside the candidate."""
+    owners = set()
+    for name, idx, pads, entries, marks in segments:
+        if (
+            name != net
+            or len(idx) != 1
+            or len(pads) != 1
+            or len(entries.supplies) != 1
+            or entries.label_count
+            or marks
+        ):
+            continue
+        wire = wires[idx[0]]
+        if (
+            wire[0] != wire[1]
+            and set(wire) == set(pads.values()) | entries.supplies
+            and all(at[p] == 1 for p in wire)
+            and not any(contains(wire, p) for p in at if p not in wire)
+            and not any(intersects(wire, w) for j, w in enumerate(wires) if j != idx[0])
+            and not any(
+                contains(wire, p)
+                for _, _, _, other, dots in segments
+                if other is not entries
+                for p in other | dots
+            )
+        ):
+            owners.add(next(iter(pads))[0])
+    return owners
+
+
+def supply_cross(wires, segment, points, found, spot):
+    """A direct supply and three physical pins, at most one right-angle bend per pin."""
+    _, indices, pins, entries, _ = segment
+    owners = {pad[0] for pad in pins}
+    if (
+        len(pins) != 3
+        or len(entries.supplies) != 1
+        or entries.label_count
+        or not entries.supply_witnesses - owners
+        or len(entries.supply_witnesses | owners) < 3
+    ):
+        return False
+    parts = components(wires, indices)
+    if len(parts) != 4:
+        return False
+    ends, spans = set(), []
+    for i, side, axis, _ in found:
+        group = next(g for g in parts if i in g)
+        end = wires[i][1 - side]
+        spans.append((spot, end))
+        if len(group) == 2:
+            branch = wires[next(iter(group - {i}))]
+            if end in points or end not in branch:
+                return False
+            pin = branch[1 - branch.index(end)]
+            if pin not in pins.values() or pin[axis] != end[axis]:
+                return False
+            spans.append((end, pin))
+            end = pin
+        elif len(group) != 1:
+            return False
+        ends.add(end)
+    if len(ends) != 4 or ends != set(pins.values()) | entries.supplies:
+        return False
+    for span in spans:
+        if any(contains(span, p) for p in (points - {span[1]}) | entries.foreign_marks):
+            return False
+        if any(intersects(span, w) for i, w in enumerate(wires) if i not in indices):
+            return False
+    for a, b in combinations(spans, 2):
+        if intersects(a, b) and not set(a).intersection(b):
+            return False
+    return True
+
+
 def four_arm_contact(wires, segment, points, found, spot):
     """Only four direct device leads on an otherwise isolated EAGLE net."""
     _, indices, pins, entries, marks = segment
@@ -909,9 +993,17 @@ def four_arm_contact(wires, segment, points, found, spot):
         or not entries.verified
         or not entries.distinct_pins
         or not entries.single_mark
-        or not entries.four_pad_net
-        or entries
         or marks != {spot}
+        or len(found) != 4
+        or any(dest != spot for _, _, _, dest in found)
+        or len({i for i, _, _, _ in found}) != 4
+    ):
+        return False
+    if entries.supplies:
+        return supply_cross(wires, segment, points, found, spot)
+    if (
+        not entries.four_pad_net
+        or entries
         or len(indices) != 4
         or len({pad[0] for pad in pins}) != 4
         or {i for i, _, _, dest in found if dest == spot} != set(indices)

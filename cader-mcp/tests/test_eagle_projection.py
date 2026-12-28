@@ -116,6 +116,29 @@ def sample():
     return data, devices, {(k, "1"): "N" for k in devices}
 
 
+def test_point_pin_has_no_invented_lead_and_is_checked_as_a_point(projection, tmp_path):
+    raw, devices, pads = sample()
+    raw = raw.replace(b'length="short"', b'length="point"')
+    target = tmp_path / "pins.dxf"
+    handles = projection.cad.project(raw, devices, pads, target)
+    doc = ezdxf.readfile(target)
+    assert projection.verify_geometry(doc, raw, devices, pads, handles)["pins"] == 2
+    block = doc.blocks["SYMBOL_1"]
+    assert len(block.query("POINT")) == 1 and not block.query("LINE")
+    block.query("POINT").first.dxf.location = (1, 0, 0)
+    with pytest.raises(ValueError, match="symbol contour mismatch"):
+        projection.verify_geometry(doc, raw, devices, pads, handles)
+
+
+def test_distinct_natural_contact_snapshots_are_pinned(projection):
+    cases = projection.P366_EXAMPLES
+    assert len(cases) == len({v[2] for v in cases.values()}) == 3
+    assert len({v[0] for v in cases.values()}) == 2
+    for name, arms, digest in cases.values():
+        assert len(arms) == len({i for i, _ in arms}) == 4
+        assert name in projection.crosses.P366 and len(digest) == 64
+
+
 @pytest.mark.parametrize(
     "change", ["location", "mirror", "pin", "extra", "wire", "ref", "junction"]
 )

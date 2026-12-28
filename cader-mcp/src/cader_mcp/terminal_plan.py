@@ -1,5 +1,7 @@
 """Local terminal task planning. Produces no CAD output and grants no permission."""
 
+import hashlib
+import json
 from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -41,19 +43,12 @@ def _bar_at_tip(doc, proposal, line, tip, margin):
 
 def _check_spans(doc, proposals):
     """Reject crossings, uncorroborated tip contacts and interior taps."""
-    from ezdxf import bbox
+    from ezdxf.math import BoundingBox
 
     from .native_spans import _crosses
+    from .terminal_clearance import clearance_shapes
 
-    model = doc.modelspace()
-    lines = list(model.query("LINE"))
-    arcs = []
-    for poly in model.query("LWPOLYLINE POLYLINE"):
-        for part in poly.virtual_entities():
-            if part.dxftype() == "LINE":
-                lines.append(part)
-            else:
-                arcs.append(bbox.extents([part]))
+    lines, curves = clearance_shapes(doc)
     for proposal in proposals:
         change = proposal["edit"]
         h = change["handle"]
@@ -65,19 +60,19 @@ def _check_spans(doc, proposals):
         length = a.distance(b)
         margin = length * 1e-8
         left, right = a + axis * margin, b - axis * margin
-        span = bbox.extents([doc.entitydb[h]])
-        if any(span.has_overlap(arc) for arc in arcs):
-            raise ValueError("uncertain curved polyline clearance")
+        # The unchanged far endpoint may terminate on an existing device.
+        # Exempt only the diagnosed model-space marker, never a block occurrence.
+        span = BoundingBox([a, right])
+        span.grow(margin / 2)
+        if any(marker != proposal["marker"] and span.has_overlap(box) for marker, box in curves):
+            raise ValueError("uncertain terminal curve clearance")
         bars = 0
-        for line in lines:
-            if line.dxf.handle == h:
-                continue
-            c, d = line.dxf.start, line.dxf.end
-            if c.z or d.z:
+        for line, c, d in lines:
+            if line is not None and line.dxf.handle == h:
                 continue
             if _touches(a, c, d, margin):
                 bars += 1
-                if bars > 1 or not _bar_at_tip(doc, proposal, line, a, margin):
+                if line is None or bars > 1 or not _bar_at_tip(doc, proposal, line, a, margin):
                     raise ValueError("unconfirmed terminal tip contact")
             if _crosses(left, right, c, d):
                 raise ValueError("crossing on simulated lead")
@@ -87,7 +82,7 @@ def _check_spans(doc, proposals):
                 raise ValueError("interior contact on simulated lead")
 
 
-def simulate(dxf, source, *, scratch):
+def simulate(dxf, source, *, scratch, native_source=None):
     """Require an exact inverse, unchanged bystanders and unique restored contacts."""
     from .native_dwg_edit import _implicit_layer, _seal
     from .native_dxf import native_copy
@@ -122,7 +117,9 @@ def simulate(dxf, source, *, scratch):
         if not all((t["marker"], t["edit"]["handle"]) in pairs for t in diagnosis["proposals"]):
             raise ValueError("lost terminal correspondence")
     handles = {item["handle"] for item in commands}
-    synthetic = _implicit_layer(dxf)
+    # In a rollback trial the damaged DXF has already passed through the writer.
+    # Only the input DWG's actual export can establish whether Defpoints was absent.
+    synthetic = _implicit_layer(native_source if native_source is not None else dxf)
     before, untouched = _seal(doc, handles, synthetic)
     after, remaining_scope = _seal(reopened, handles, synthetic)
     if remaining_scope != untouched:
@@ -145,17 +142,29 @@ def simulate(dxf, source, *, scratch):
     )
 
 
-def plan(path, report, report_sha, *, warnings):
-    """Bind a checklist to this review. Export edits only after a full local dry run."""
-    from .engineering import digest, write
-
-    summary = report["summary"]
+def review_blockers(report, warnings):
+    """Shared safety boundary for planning and the two sides of a checked edit."""
     blockers = Counter(q["reason"] for q in report["unresolved"])
     for key in ("grid_axes", "multi_stem_paths", "shared_transverse"):
         if report[key]:
             blockers[key] = len(report[key])
     if warnings:
         blockers["drawing_warnings"] = len(warnings)
+    return blockers
+
+
+def candidate_identity(candidates):
+    """Stable across DWG exports. A different marker or endpoint changes this key."""
+    rows = sorted([v["line"], v["side"], v["marker"], v["fault"]] for v in candidates)
+    return hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode("ascii")).hexdigest()
+
+
+def plan(path, report, report_sha, *, warnings):
+    """Bind a checklist to this review. Export edits only after a full local dry run."""
+    from .engineering import digest, write
+
+    summary = report["summary"]
+    blockers = review_blockers(report, warnings)
     if summary["status"] != "review":
         blockers[summary["status"]] += 1
     source = report["source_sha256"]
@@ -187,6 +196,7 @@ def plan(path, report, report_sha, *, warnings):
             write(target, trial["plan"])
             details.update(
                 simulation=trial["native_scope"],
+                identity_sha256=candidate_identity(report["candidates"]),
                 edits_sha256=digest(target),
                 edits_file=target.name,
                 unchanged_sha256=trial["dxf_unchanged"],
@@ -214,5 +224,7 @@ def plan(path, report, report_sha, *, warnings):
         status=status,
         write_authorized=False,
         engineering_verified=False,
-        **{k: details[k] for k in ("edits_file", "edits_sha256") if k in details},
+        **{
+            k: details[k] for k in ("edits_file", "edits_sha256", "identity_sha256") if k in details
+        },
     )

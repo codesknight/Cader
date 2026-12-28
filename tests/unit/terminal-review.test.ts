@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { runEngineering } from '@cader/profile';
 
-const { checkTerminalReview, checkTerminalPlan } = await import(pathToFileURL(resolve('packages/profile/dist/engineering.js')).href);
+const { checkTerminalReview, checkTerminalPlan, checkTerminalCopy } = await import(pathToFileURL(resolve('packages/profile/dist/engineering.js')).href);
 
 test('terminal review requires copy permission and excludes every other engineering option',async()=>{
   const opts={input:'fixture.dxf',authorizeWrite:true,terminalReview:true};
@@ -63,12 +63,13 @@ test('terminal planning rejects unbound, unauthorized and stale handoffs before 
     const sum=(raw:string)=>createHash('sha256').update(raw).digest('hex');
     const source=sum('original'),dxf=sum('dxf');
     const review={unresolved:0,candidates:1,status:'review',sha256:sum('review')};
-    const evidence={grid_axes:[],multi_stem_paths:[],shared_transverse:[],candidates:[{line:'AA',side:'end'}]};
+    const evidence={grid_axes:[],multi_stem_paths:[],shared_transverse:[],candidates:[{line:'AA',side:'end',marker:'CD',fault:'gap'}]};
     const edits_file='terminal-edits.json';
     const content=JSON.stringify({sha256:source,edits:[{handle:'AA',expected:[[1,1,0],[1,4,0]],endpoint:{end:[1,5,0]}}]});
     const edits_sha256=sum(content);
     await writeFile(join(dir,edits_file),content);
     const summary={source_sha256:source,status:'ready_for_review',write_authorized:false,
+      identity_sha256:sum(JSON.stringify([['AA','end','CD','gap']])),
       engineering_verified:false,edits_file,edits_sha256};
     const simulation={scoped_entities:1,before:source,after:dxf,unchanged_sha256:source};
     const file='terminal-plan.json';
@@ -92,5 +93,45 @@ test('terminal planning rejects unbound, unauthorized and stale handoffs before 
     for (const binding of [{source,edits:edits_sha256},{source:dxf,edits:sum(content+' ')}])
       await assert.rejects(runEngineering(dir,{workspace:dir,input:'control.dxf',authorizeWrite:true,
         edits:edits_file,terminalApproval:binding}),/TERMINAL_PLAN_CHANGED/);
+  } finally {await rm(dir,{recursive:true,force:true});}
+});
+
+test('terminal postcheck requires the right edit direction, targets and native evidence',async()=>{
+  const parent=resolve('.cader/tests');
+  await mkdir(parent,{recursive:true});
+  const dir=await mkdtemp(join(parent,'terminal-check-'));
+  try {
+    const sum=(raw:string)=>createHash('sha256').update(raw).digest('hex');
+    const source=sum('original'), output=sum('result'), rollback=sum('rollback'), other=sum('other');
+    const targets=[{line:'A1',marker:'CD',side:'start',fault:'gap'}];
+    const identity=sum(JSON.stringify([['A1','start','CD','gap']]));
+    const summary={status:'leads_restored',identity_sha256:identity,candidates_before:1,candidates_after:0,
+      matched:1,unresolved:0,unchanged_entities:25,write_authorized:false,engineering_verified:false};
+    const plan={sha256:source,edits:[{handle:'A1',expected:[[0,3,0],[0,8,0]],endpoint:{start:[0,1,0]}}]};
+    const file='terminal-check.json';
+    await writeFile(join(dir,'model.json'),JSON.stringify({verification:{revision:{scoped_entities:1,
+      unchanged_entities:25,unchanged_sha256:other,rollback:{sha256:rollback}}}}));
+    async function validate(alter:object={},override:object={},req:object=plan) {
+      const meta={...summary,...override};
+      const raw=JSON.stringify({schema:'cader.terminal-check.v1',source_sha256:source,output_sha256:output,
+        input_dxf_sha256:source,readback_sha256:output,unchanged_sha256:other,rollback_sha256:rollback,
+        targets,summary:meta,signoff_verified:false,...alter});
+      await writeFile(join(dir,file),raw);
+      return checkTerminalCopy(dir,{...meta,file,sha256:sum(raw)},source,output,false,req,identity);
+    }
+    await validate();
+    for (const bad of [{signoff_verified:true},{input_dxf_sha256:other},{readback_sha256:other},
+        {source_sha256:output},{unchanged_sha256:rollback},{rollback_sha256:source},{targets:[]},
+        {targets:[{...targets[0],marker:'C1'}]},{targets:[{...targets[0],line:'B1'}]}])
+      await assert.rejects(validate(bad));
+    for (const bad of [{status:'damage_reproduced'},{matched:2},{unchanged_entities:0},{unresolved:1},
+        {engineering_verified:true},{write_authorized:true},{candidates_after:1},{identity_sha256:source}])
+      await assert.rejects(validate({},bad));
+    await assert.rejects(validate({},{},{...plan,restore:other}));
+    await validate({},{status:'damage_reproduced',candidates_before:0,candidates_after:1},{...plan,restore:other});
+    for (const patch of [{edits:undefined},{network:'file'},{terminalReview:true},{terminalPlan:true},
+        {proofWindow:'0,0,1,1'},{saveDwg:true},{repairMultiple:1},{input:'sample.pdf'}])
+      await assert.rejects(runEngineering(dir,{input:'a.dxf',edits:'edits.json',terminalCheck:true,
+        authorizeWrite:true,...patch}),/USAGE_ERROR/);
   } finally {await rm(dir,{recursive:true,force:true});}
 });

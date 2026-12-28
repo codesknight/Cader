@@ -655,3 +655,31 @@ uv run --project cader-mcp --locked --group corpus python benchmark/eagle_projec
 5. 执行 `uv run --project cader-mcp --locked --group corpus python benchmark/eagle_acceptance.py $r 1 2 3 5`。按回执链、器件和端点、全模型窗口、几何、PDF 文字与 SHX 批注定位及两档像素比对。干净版对修复版，受损版对撤销版，另查损伤差异是否可见。仅代表这些投影的检查范围。
 
 [通断复核](field_priority.py)调用 `prioritize(project, frozen, targets, offset=0)`，传入同版项目、冻结的通断登记表、同一分量的本地端子键、此前表的行数。输出按真实登记行号索引的条件分支、最小固定项目组合和逐项核查顺序。候选集合与仅判断两类路径是否并存的目标不同。所有分支等权，不能用次数估计现场通断概率。
+
+## P3.66 · 四向接点、复杂设备与端子自动复检
+
+[当日记录](../docs/development/2026-12-28.md#p366-原生异常与端子自动复检) · [复检命令](../docs/cli/README.zh-CN.md)。在本地私有目录保存经授权取得的公开项目版本、许可和输入摘要。各项目保留原名的 SCH、BRD 文件，按 `public/<仓库名>/<文件名>` 放置。固定文件摘要见 [eagle_four_arm.py](eagle_four_arm.py)。项目附带 CC BY-SA 3.0 许可，原图、派生布局和实机文件不纳入仓库。
+
+| 公开设计固定版本 | 文件对 |
+|---|---|
+| [Adafruit-BMP280-Breakout-PCB](https://github.com/adafruit/Adafruit-BMP280-Breakout-PCB/tree/1ba329baf692f9e681e0deb891c98ce6579a5c26) | 2 |
+| [Adafruit-BNO055-Breakout-PCB](https://github.com/adafruit/Adafruit-BNO055-Breakout-PCB/tree/64c5a387aa807edb01eff440d1cd07ce4b608642) | 2 |
+| [Adafruit-LIS3MDL-PCB](https://github.com/adafruit/Adafruit-LIS3MDL-PCB/tree/cdf0482ef9cf26c8840c9147bff7b56a6197d997) | 1 |
+| [Adafruit-LSM303AGR-PCB](https://github.com/adafruit/Adafruit-LSM303AGR-PCB/tree/3a099ee3de341bfaf089d7f314380e825b3ae35e) | 1 |
+| [Adafruit-LSM6DS33-LIS3MDL-PCB](https://github.com/adafruit/Adafruit-LSM6DS33-LIS3MDL-PCB/tree/4148a01a7d9c997654afe7815ee746f692f3a1d4) | 1 |
+| [Adafruit-LSM6DS3TR-C-LIS3MDL-PCB](https://github.com/adafruit/Adafruit-LSM6DS3TR-C-LIS3MDL-PCB/tree/bc2d3ee876a254d5ebc669bc4d0df78b11602a64) | 1 |
+| [Adafruit-LSM6DS3TR-C-PCB](https://github.com/adafruit/Adafruit-LSM6DS3TR-C-PCB/tree/9bf02b7214d35f2699bfd24737865511e4f9f114) | 1 |
+| [Adafruit-LSM6DSOX-PCB](https://github.com/adafruit/Adafruit-LSM6DSOX-PCB/tree/2f8372998857cde1470a07d5a6ed3c48e8dea019) | 2 |
+| [Adafruit-MPU6050-PCB](https://github.com/adafruit/Adafruit-MPU6050-PCB/tree/7158d89fb3f02c66a11a58ae016f29490d770d93) | 1 |
+
+```powershell
+$H = ".cader/runs/p366-local/holdout"
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_four_arm.py "$H/public" "$H/check"
+uv run --project cader-mcp --locked --group corpus python benchmark/terminal_stem_cases.py
+uv run --project cader-mcp --locked --group corpus python benchmark/eagle_projection.py "$H/public" p366-6 "$H/new/6"
+```
+
+1. 评分器在打开板图前先输出全部原理图预测。首次冻结 9 库 12 对，BMP280 有一份 SCH 与已用项目相同，整库 2 对另列，不替换。剩余 8 库 10 对的 9 对通过全图检查。旧算法可从 2aa8881 锁定的 `walrus_sheet.py` 重放。原始交叉点须已有明确接点、四条不同导线及四向正交端点。一次缩短四臂，受损图和器件、焊盘清单交给求解器，最大恢复距离 0.6。现有代码反映揭盲后的改进。原图精确恢复和逆操作另查。
+2. 补充试验只取每张合格图按名称排序后首个有四个独立所属设备的四焊盘网络，重排为独立十字布局。它保留真实网表，几何按夹具构造。不得将此列并入原图接点首测。端子排多引线的旋转、镜像、嵌套块和过路冲突由另一个夹具脚本单独测量。
+3. 原图接点的三组转换图用 `p366-6`、`p366-7`、`p366-8`。6 与 7/8 来自 BNO055 的两个版本。沿用 P3.65 的实机授权流程，每次以 `$H` 为批次目录，各自保留 8 份命令日志。先用 `--bind` 核对全图，复开后分别用 `--check` 与 `--version fixed` 或 `--version restored` 核对。三例窗口均为 `-10,-9,271,189`。离线执行 `uv run --project cader-mcp --locked --group corpus python benchmark/eagle_acceptance.py $H 6 7 8`。旧版图中的 point 引脚使用 POINT 实体核对引脚位置，不补画不存在的针脚线。
+4. 端子规划与四向原理图试验分开执行。用 `--terminal-check` 的受控副本复检重新评估修复前后和撤销后的故障集合、候选端点与非目标指纹。缺少外部签认、独立位号或芯线资料时不能据此推导实际接线。

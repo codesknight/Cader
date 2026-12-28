@@ -315,6 +315,8 @@ def _model_rows(path, survey):
 
 def _model_index(source, work, sha, console, incomplete):
     """Collect a second, strictly partial observation. Never import the broken DXF."""
+    from . import native_block_graph
+
     survey = _survey(work)
     native = work / "native.txt"
     survey_hash, incomplete_hash = digest(native), digest(incomplete)
@@ -322,8 +324,12 @@ def _model_index(source, work, sha, console, incomplete):
     if expected != sha:
         raise ValueError("different model source")
     _record(probe / "dispatch.json", dict(source=sha, operation="MODEL_OBSERVATIONS"))
+    commands = _model_commands(probe)
+    focus = native_block_graph.prefix(incomplete)
+    if focus:
+        commands.extend(native_block_graph.commands(probe, focus))
     try:
-        _command(console, probe, staged, _model_commands(probe))
+        _command(console, probe, staged, commands)
     finally:
         _unchanged(original, staged, sha)
         _unchanged(original, work / "source.dwg", sha)
@@ -353,6 +359,54 @@ def _model_index(source, work, sha, console, incomplete):
             complete_database=False,
         ),
     )
+    if focus:
+        try:
+            script = probe / "job.scr"
+            if not direct(script) or script.read_text("ascii").splitlines() != [
+                *commands,
+                "_.QUIT",
+                "_Y",
+            ]:
+                raise ValueError("unbound observation script")
+            graph = native_block_graph.observe(probe, focus, rows)
+        except (ValueError, IndexError, OSError) as exc:
+            _record(
+                probe / "block-observation-failure.json",
+                dict(
+                    source_sha256=sha,
+                    model_index_sha256=digest(probe / "index.json"),
+                    error=type(exc).__name__,
+                    block_evidence_verified=False,
+                    retry=False,
+                ),
+            )
+        else:
+            _record(
+                probe / "block-observations.json",
+                dict(
+                    schema="cader.block-observations.v1",
+                    source_sha256=sha,
+                    incomplete_dxf_sha256=incomplete_hash,
+                    evidence={
+                        name: digest(probe / name)
+                        for name in (
+                            "index.json",
+                            "focus.txt",
+                            "blocks.txt",
+                            "audit.txt",
+                            "console.log",
+                            "job.scr",
+                        )
+                    },
+                    scope="readable INSERT and DIMENSION references only",
+                    focus=focus,
+                    **graph,
+                    complete_database=False,
+                    write_authorized=False,
+                    engineering_verified=False,
+                    review_only=True,
+                ),
+            )
 
 
 def _unchanged(source, staged, sha):

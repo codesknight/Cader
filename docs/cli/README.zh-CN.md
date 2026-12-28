@@ -1,5 +1,27 @@
 # Cader CLI 使用手册
 
+## P3.66 (2026-12-28) · 修复与撤销后的端子复检
+
+在本次会话执行 `/drawing --apply-terminal-plan` 和 `/drawing --undo-terminal` 时，确认后自动复检。每次只创建一个工作副本，使用原生流程产生的复开读回，不调用在线模型。源图、编辑文件、端子标记、引线、端点侧和故障类型必须与已确认的规划一致。
+
+批处理用 `--terminal-check` 配合 `--edits`。例中 `$edits` 是已经核对的 `terminal-edits.json` 工作区路径，`$copy` 和 `$undo` 分别来自同一次成功修复的输出和对应 `rollback.json`。每一行均为单独授权的一次操作。
+
+```powershell
+pnpm cader drawing --input "sheet.dxf" --permissions workspace-write --edits "$edits" --terminal-check
+pnpm cader drawing --input "$copy" --permissions workspace-write --edits "$undo" --terminal-check
+pnpm live-smoke --engineering "sheet.dwg" --authorize-write --edits "$edits" --terminal-check
+```
+
+- 本选项只允许一份 DXF 或 DWG 和完整的端子端点计划，不能同时规划、诊断、指定网表、另存、打印或使用其他图纸模式。单独的 `--edits` 沿用原流程。
+- 在实机写入前，程序从受损状态重算全部 1 至 8 项候选，并核查禁写条件和模拟指纹。复读后检查接点对应、非目标对象及逆操作。撤销时还要重新识别原来那组故障。DXF 使用发布副本，DWG 使用新 DWG 的实际原生再导出。
+- 查看 `sheets[0].route.terminal_check` 和同一运行的 `sheet-1/terminal-check.json`。`leads_restored` 表示原有候选均已对应到引线且没有剩余候选。`damage_reproduced` 表示撤销恢复了原候选集合。核对 `matched`、`candidates_before`、`candidates_after` 和 `unchanged_entities`。真实线芯、打印结果与工程签认仍需单独核查。
+- 若报 `ENGINEERING_UNVERIFIED`，不要重复执行。检查 `failure.json`、`stderr.log` 及 `sheet-1/dwg-save` 内的派发、另存和读回凭证。最终复检失败时，原生副本可能已经生成。
+- 多引线报告中的 `coincident_markers` 和 `stem_contacts` 用于复核重合圆、线段内部接触等几何冲突。没有独立依据时，设备线索不证明真实接线。
+
+在端子规划和复检中，曲线包围范围或嵌套块与修复线段相交可能触发保守拒绝。
+
+如果单独运行 `--terminal-review` 时 DWG 导出在块定义中截断，请检查失败运行的 `dwg-read/model-only/`。条件满足时，`block-observations.json` 记录块引用和受影响的模型实例。探查失败可见 `block-observation-failure.json`。这些文件仅供定位，命令仍返回失败。不要将局部索引或自动清理后的图当作完整源图。
+
 ## P3.65 (2026-12-28) · 规划和复核端子修复
 
 交互终端输入 `规划端子修复 "图纸.dxf"`、`plan terminal repair "sheet.dxf"` 或 `/drawing --terminal-plan "图纸.dxf"`。规划完全在本机进行，不调用模型。与下方端子诊断使用相同的创建副本权限，须单独使用，不能加 `--explain` 或其他绘图模式。DXF 可离线运行，DWG 需要 Windows AutoCAD。

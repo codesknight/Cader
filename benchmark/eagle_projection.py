@@ -7,6 +7,7 @@ from itertools import combinations
 from math import isclose
 from pathlib import Path
 
+import eagle_four_arm as crosses
 import eagle_holdout as boards
 import ezdxf
 import walrus_cad as cad
@@ -60,6 +61,25 @@ P365_EXAMPLES = {
 }
 
 
+P366_EXAMPLES = {
+    "p366-6": (
+        "Adafruit-BNO055-Breakout-PCB/Adafruit BNO055 STEMMA QT",
+        [(20, 1), (21, 0), (23, 1), (25, 1)],
+        "b8648a6cea3a99553721eafe5f06124bc0a89d35993ad0b594e7cec1a47e64c0",
+    ),
+    "p366-7": (
+        "Adafruit-BNO055-Breakout-PCB/Adafruit BNO055",
+        [(15, 1), (16, 0), (18, 1), (20, 1)],
+        "03ef88f4e72ced3f175c582c6667ad99a3569e1952cccf8f453f4ea36a9f949d",
+    ),
+    "p366-8": (
+        "Adafruit-BNO055-Breakout-PCB/Adafruit BNO055",
+        [(72, 1), (73, 0), (74, 1), (75, 1)],
+        "acd45b82abde3ed30b30b2bda735f73a099e18b1854fc81ad5dbcc486573b392",
+    ),
+}
+
+
 def first_same_net(options):
     """First lexical net with two distinct wires, preserving XML order within it."""
     for _, group in sorted(options.items()):
@@ -70,6 +90,14 @@ def first_same_net(options):
 
 
 def replay(folder, key):
+    if key in P366_EXAMPLES:
+        name, arms, expected = P366_EXAMPLES[key]
+        _, source, devices, pads, _ = next(
+            boards.inputs(folder, {name: crosses.P366[name]})
+        )
+        trial = crosses.four_gap_trial(source, devices, pads, arms)
+        require(sha(trial[0]) == expected, "different four-arm snapshot")
+        return trial
     if key in P365_EXAMPLES:
         name, expected = P365_EXAMPLES[key]
         cases = {name: boards.P365[name]}
@@ -172,9 +200,13 @@ def verify_geometry(doc, schematic, devices, pads, handles):
         starts = [
             matrix.transform(line.dxf.start) for line in doc.blocks[block].query("LINE")
         ]
+        contacts = [
+            matrix.transform(pt.dxf.location) for pt in doc.blocks[block].query("POINT")
+        ]
         for pin in symbol.findall("pin"):
             position = (*map(float, sheet.transform(inst, sheet.xy(pin))), 0.0)
-            require(any(near(pt, position) for pt in starts), "pin position mismatch")
+            anchors = contacts if pin.get("length") == "point" else starts
+            require(any(near(pt, position) for pt in anchors), "pin position mismatch")
             checked += 1
     return dict(
         wires=len(wires),
@@ -233,11 +265,13 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
     if not check and not bind:
         output.mkdir(parents=True, exist_ok=False)
         title = "P3.65" if key in P365_EXAMPLES else key.upper() + " - REVIEW"
+        if key in P366_EXAMPLES:
+            title = "P3.66"
         handles = cad.project(damaged, devices, pads, source, drawing_name=title)
         counts = verify_geometry(
             ezdxf.readfile(source), damaged, devices, pads, handles
         )
-        if key in P365_EXAMPLES:
+        if key in P365_EXAMPLES or key in P366_EXAMPLES:
             clean = output / "clean.dxf"
             require(
                 cad.project(fixed, devices, pads, clean, drawing_name=title) == handles,
@@ -281,7 +315,7 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
-    parser.add_argument("key", choices=(*EXAMPLES, *P365_EXAMPLES))
+    parser.add_argument("key", choices=(*EXAMPLES, *P365_EXAMPLES, *P366_EXAMPLES))
     parser.add_argument("output", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--bind", type=Path)

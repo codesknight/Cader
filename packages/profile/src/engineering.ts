@@ -25,7 +25,8 @@ interface ImportOptions {
   smallTextTrial?: boolean;
   terminalReview?: boolean;
   terminalPlan?: boolean;
-  terminalApproval?: {source:string; edits:string};
+  terminalApproval?: {source:string; edits:string; identity?:string};
+  terminalCheck?: boolean;
   page?: number;
   signal?: AbortSignal;
 }
@@ -147,6 +148,7 @@ const terminalPlan = z.strictObject({
   file:z.literal('terminal-plan.json'), sha256:checksum, source_sha256:checksum,
   status:z.enum(['needs_evidence','ready_for_review']),
   edits_file:z.literal('terminal-edits.json').optional(), edits_sha256:checksum.optional(),
+  identity_sha256:checksum.optional(),
   write_authorized:z.literal(false), engineering_verified:z.literal(false),
 });
 
@@ -177,6 +179,29 @@ export async function checkTerminalReview(folder:string, value:unknown, source:s
   return detail;
 }
 
+const terminalCheck = z.strictObject({
+  file:z.literal('terminal-check.json'),sha256:checksum,
+  status:z.enum(['leads_restored','damage_reproduced']),identity_sha256:checksum,
+  candidates_before:count,candidates_after:count,matched:z.int().min(1).max(8),
+  unresolved:z.literal(0),unchanged_entities:count,
+  engineering_verified:z.literal(false),write_authorized:z.literal(false),
+});
+
+const terminalTarget=z.object({
+  line:z.string().regex(/^[a-f0-9]+$/i),side:z.enum(['start','end']),
+  marker:z.string().regex(/^[a-f0-9]+$/i),fault:z.enum(['gap','other_marker']),
+});
+
+function terminalIdentity(items:unknown) {
+  const entries = z.array(terminalTarget).min(1).max(8).parse(items);
+  if (new Set(entries.map(t=>t.line.toUpperCase())).size!==entries.length ||
+      new Set(entries.map(t=>t.marker.toUpperCase())).size!==entries.length) throw Error();
+  const rows=entries.map(t=>[t.line,t.side,t.marker,t.fault]);
+  // Handles are unique. Use code-unit ordering to agree with Python on all platforms.
+  rows.sort(([a],[b])=>a!<b!?-1:a!>b!?1:0);
+  return createHash('sha256').update(JSON.stringify(rows)).digest('hex');
+}
+
 interface Sheet {
   directory: string; dxf_sha256: string; model_sha256: string; dwg_sha256: string | null;
   network_passed: boolean | null;
@@ -184,6 +209,7 @@ interface Sheet {
     small_text_trial?: TextTrial;
     terminal_review?: z.infer<typeof terminalReview>;
     terminal_plan?: z.infer<typeof terminalPlan>;
+    terminal_check?: z.infer<typeof terminalCheck>;
     small_text?: z.infer<typeof smallTextReview>};
 }
 
@@ -227,16 +253,18 @@ export async function checkTerminalPlan(folder:string, value:unknown, source:str
       detail.dxf_sha256 !== dxf || detail.review_sha256 !== review.sha256 ||
       detail.write_authorized !== false || detail.engineering_verified !== false ||
       detail.signoff_verified !== false || detail.status !== info.status ||
+      detail.identity_sha256 !== info.identity_sha256 ||
       detail.edits_file !== info.edits_file || detail.edits_sha256 !== info.edits_sha256 ||
       !Array.isArray(detail.tasks) || !detail.tasks.length || Object.hasOwn(detail,'edits')) throw Error();
   const blocked = Object.keys(z.record(z.string(),z.int().positive()).parse(detail.blockers)).length;
   if (info.status === 'needs_evidence') {
-    if (!blocked || info.edits_file || info.edits_sha256 || detail.simulation) throw Error();
+    if (!blocked || info.edits_file || info.edits_sha256 || info.identity_sha256 || detail.simulation) throw Error();
     try { await lstat(join(folder,'terminal-edits.json')); }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw error; }
     throw Error();
   }
-  if (!info.edits_file || !info.edits_sha256 || blocked || review.status !== 'review' ||
+  if (info.identity_sha256!==terminalIdentity(evidence.candidates) ||
+      !info.edits_file || !info.edits_sha256 || blocked || review.status !== 'review' ||
       review.unresolved || review.candidates !== detail.simulation?.scoped_entities ||
       evidence.grid_axes?.length !== 0 || evidence.multi_stem_paths?.length !== 0 ||
       evidence.shared_transverse?.length !== 0 ||
@@ -252,6 +280,46 @@ export async function checkTerminalPlan(folder:string, value:unknown, source:str
       new Set(plan.edits.map(e=>e.handle.toUpperCase())).size !== plan.edits.length ||
       plan.edits.some((e,i)=>e.handle !== evidence.candidates[i].line ||
         Object.keys(e.endpoint)[0] !== evidence.candidates[i].side)) throw Error();
+}
+
+/** Validate the published copy and the final readback independently of the simulation. */
+export async function checkTerminalCopy(folder:string, value:unknown, source:string, output:string,
+    dwg:boolean, request:unknown, expected?:string) {
+  const plan=z.strictObject({
+    sha256:checksum,restore:checksum.optional(),edits:z.array(endpointEdit).min(1).max(8),
+  }).parse(request);
+  const {file,sha256,...summary}=terminalCheck.parse(value);
+  const undo=!!plan.restore;
+  const n=plan.edits.length;
+  if (plan.sha256!==source || summary.matched!==n ||
+      summary.candidates_before!==(undo?0:n) || summary.candidates_after!==(undo?n:0) ||
+      summary.status!==(undo?'damage_reproduced':'leads_restored') ||
+      (expected!==undefined && summary.identity_sha256!==expected)) throw Error();
+  const raw=await readFile(await localFile(join(folder,file),1<<20));
+  if (createHash('sha256').update(raw).digest('hex')!==sha256) throw Error();
+  const detail=z.strictObject({
+    schema:z.literal('cader.terminal-check.v1'),source_sha256:checksum,output_sha256:checksum,
+    input_dxf_sha256:checksum,readback_sha256:checksum,unchanged_sha256:checksum,
+    rollback_sha256:checksum,targets:z.array(terminalTarget.strict()).min(1).max(8),
+    summary:terminalCheck.omit({file:true,sha256:true}),signoff_verified:z.literal(false),
+  }).parse(JSON.parse(raw.toString('utf8')));
+  if (!isDeepStrictEqual(summary,detail.summary) || terminalIdentity(detail.targets)!==summary.identity_sha256 ||
+      detail.source_sha256!==source || detail.output_sha256!==output || detail.targets.length!==n ||
+      detail.targets.some((t,i)=>t.line!==plan.edits[i]!.handle || t.side!==Object.keys(plan.edits[i]!.endpoint)[0]))
+    throw Error();
+  const {verification}=JSON.parse(await readFile(await workspacePath(folder,'model.json'),'utf8'));
+  const revision=dwg?verification.dwg_revision:verification.revision;
+  if (revision.scoped_entities!==n || revision.unchanged_entities!==summary.unchanged_entities ||
+      revision.unchanged_sha256!==detail.unchanged_sha256 || revision.rollback.sha256!==detail.rollback_sha256)
+    throw Error();
+  if (dwg) {
+    for (const [dir,original,view] of [[resolve(folder,'..'),source,detail.input_dxf_sha256],
+      [join(folder,'dwg-save'),output,detail.readback_sha256]] as const) {
+      const receipt=JSON.parse(await readFile(await workspacePath(dir,'dwg-read/receipt.json'),'utf8'));
+      if (receipt.original_unchanged!==true || receipt.source!==original || receipt.dxf!==view ||
+          await hash(await workspacePath(dir,'dwg-read/database.dxf'))!==view) throw Error();
+    }
+  } else if (detail.input_dxf_sha256!==source || detail.readback_sha256!==output) throw Error();
 }
 
 /** Check the proposed endpoint against the gap budget, original fault and actual inverse. */
@@ -560,7 +628,9 @@ export async function runEngineering(root: string, opts: ImportOptions) {
   const repair = modes[0];
   const reviewing = !!(opts.terminalReview || opts.terminalPlan);
   if (opts.terminalPlan && opts.terminalReview) throw Error('USAGE_ERROR');
-  if (reviewing && (!['.dxf','.dwg'].includes(ext) || opts.edits !== undefined ||
+  if (opts.terminalCheck && (reviewing || !opts.edits)) throw Error('USAGE_ERROR');
+  if ((reviewing || opts.terminalCheck) && (!['.dxf','.dwg'].includes(ext) ||
+      (reviewing && opts.edits !== undefined) ||
       opts.network !== undefined || repair !== undefined || opts.page !== undefined ||
       opts.proofWindow !== undefined || opts.proofMonochrome || opts.saveDwg ||
       opts.smallText || opts.smallTextTrial)) throw Error('USAGE_ERROR');
@@ -591,12 +661,16 @@ export async function runEngineering(root: string, opts: ImportOptions) {
   // Compare the actual private snapshots, not the paths displayed before confirmation.
   if (opts.terminalApproval && (!plan || opts.terminalApproval.source !== digest ||
       opts.terminalApproval.edits !== planHash)) throw Error('TERMINAL_PLAN_CHANGED');
+  if (opts.terminalApproval && (!opts.terminalCheck ||
+      !checksum.safeParse(opts.terminalApproval.identity).success)) throw Error('TERMINAL_PLAN_CHANGED');
   const netPath = join(dir,'network.json');
   const netHash = net && await snapshot(net,netPath);
   const editing = !!plan || repair !== undefined;
   const args = [digest,'--authorize-write', ...(autocad ? ['--autocad'] : []),
     ...(opts.terminalReview ? ['--terminal-review'] : []),
     ...(opts.terminalPlan ? ['--terminal-plan'] : []),
+    ...(opts.terminalCheck ? ['--terminal-check'] : []),
+    ...(opts.terminalApproval ? ['--terminal-identity',opts.terminalApproval.identity!] : []),
     ...(opts.proofWindow !== undefined ? ['--proof-window='+opts.proofWindow] : []),
     ...(opts.proofMonochrome ? ['--proof-monochrome'] : []),
     ...(repair !== undefined ? ['--repair-'+kind,String(repair)] : []),
@@ -640,7 +714,8 @@ export async function runEngineering(root: string, opts: ImportOptions) {
       if (!!trial !== !!opts.smallTextTrial) throw Error();
       if (trial && review) await checkTextTrial(dir,trial,review.candidates);
       const folder = join(dir,sheet.directory);
-      if (reviewing !== Object.hasOwn(sheet.route,'terminal_review') ||
+      if (!!opts.terminalCheck !== Object.hasOwn(sheet.route,'terminal_check') ||
+          reviewing !== Object.hasOwn(sheet.route,'terminal_review') ||
           !!opts.terminalPlan !== Object.hasOwn(sheet.route,'terminal_plan')) throw Error();
       if (reviewing) {
         if (report.engineering_verified !== false || report.edits !== 0 ||
@@ -669,6 +744,13 @@ export async function runEngineering(root: string, opts: ImportOptions) {
           : await checkEndpointRepair(folder,report[kind+'_repair'],digest,netHash!,repair,kind);
         await checkEditPlans(folder, sheet.dxf_sha256, ext === '.dwg' ? sheet.dwg_sha256 : null,
           report.edits, request);
+        if (opts.terminalCheck) {
+          if (report.engineering_verified!==false || report.sheets.length!==1 || sheet.directory!=='sheet-1' ||
+              report.source.format!==ext.slice(1) || sheet.route.strategy!=='native' || sheet.route.review!==true)
+            throw Error();
+          await checkTerminalCopy(folder,sheet.route.terminal_check,digest,sheet.dwg_sha256??sheet.dxf_sha256,
+            ext==='.dwg',request,opts.terminalApproval?.identity);
+        }
       }
     }
     return {...report as {sheets: Sheet[]; edits: number},ok:true as const, runDirectory:dir};
