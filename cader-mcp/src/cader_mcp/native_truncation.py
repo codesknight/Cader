@@ -41,11 +41,12 @@ def _owner_kind(row):
     raise ValueError("unknown layout binding")
 
 
-def _locate(records, survey, core):
+def _locate(records, survey, core, capture=None):
     section = table = block = tail = None
     sections = 0
     owners, seen, layers, begun = {}, set(), set(), set()
     layout_core = {}
+    model_prefix = []
     for pending in records:
         # Keep the final record separate. It is not a readable reference.
         tags, tail = tail, pending
@@ -132,6 +133,14 @@ def _locate(records, survey, core):
                     return
             else:
                 layout_core[row[5]] = kind
+        if (
+            capture is not None
+            and section == "ENTITIES"
+            and row[330] in owners
+            and owners[row[330]][0] == "model_space"
+            and kind not in ("ATTRIB", "VERTEX", "SEQEND")
+        ):
+            model_prefix.append((row[5], kind if kind in core else "OTHER"))
     if section not in ("BLOCKS", "ENTITIES") or not tail:
         return
     # Match only the observed native format. In particular, group 66, extra
@@ -165,6 +174,9 @@ def _locate(records, survey, core):
         or (final[5] in survey and (section != "ENTITIES" or survey[final[5]] != "INSERT"))
     ):
         return
+    if capture is not None and section == "ENTITIES" and scope == "model_space":
+        # Keep the handle and prefix local to this invocation, never in the summary.
+        capture.update(insert=final[5], prefix=model_prefix)
     return dict(
         section=section,
         owner_kind=scope,
@@ -181,7 +193,7 @@ def _locate(records, survey, core):
     )
 
 
-def diagnose(path, survey, core):
+def diagnose(path, survey, core, capture=None):
     from ezdxf.lldxf.const import DXFError
 
     if path.stat().st_size > 64 << 20:
@@ -190,6 +202,6 @@ def diagnose(path, survey, core):
     if not data.endswith(_END):
         return None
     try:
-        return _locate(_rows(data), survey, core)
+        return _locate(_rows(data), survey, core, capture)
     except (DXFError, ValueError, IndexError, KeyError, TypeError, struct.error):
         return None

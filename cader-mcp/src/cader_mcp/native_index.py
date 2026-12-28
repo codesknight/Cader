@@ -39,9 +39,11 @@ def load_for_index(path):
     from ezdxf.filemanagement import dxf_file_info
     from ezdxf.lldxf.validator import is_binary_dxf_file
 
+    from .native_block_index import include_members
+
     path = Path(path)
     try:
-        return ezdxf.readfile(path), False
+        doc = ezdxf.readfile(path)
     except IndexError as exc:
         trace = exc.__traceback__
         while trace.tb_next:
@@ -54,4 +56,8 @@ def load_for_index(path):
             cleaned = _without_empty_project(stream.readlines())
         if cleaned is None:
             raise
-    return ezdxf.read(StringIO(cleaned)), True
+        doc = ezdxf.read(StringIO(cleaned))
+        if include_members(doc, path):
+            raise ValueError("cannot combine two index-only recoveries") from exc
+        return doc, True
+    return doc, include_members(doc, path)

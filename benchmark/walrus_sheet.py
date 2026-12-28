@@ -940,7 +940,7 @@ def supply_witnesses(net, segments, wires, at):
     return owners
 
 
-def supply_cross(wires, segment, points, found, spot):
+def supply_spans(wires, segment, points, found, spot):
     """A direct supply and three physical pins, at most one right-angle bend per pin."""
     _, indices, pins, entries, _ = segment
     owners = {pad[0] for pad in pins}
@@ -977,12 +977,21 @@ def supply_cross(wires, segment, points, found, spot):
     for span in spans:
         if any(contains(span, p) for p in (points - {span[1]}) | entries.foreign_marks):
             return False
-        if any(intersects(span, w) for i, w in enumerate(wires) if i not in indices):
-            return False
     for a, b in combinations(spans, 2):
         if intersects(a, b) and not set(a).intersection(b):
             return False
-    return True
+    return spans
+
+
+def supply_cross(wires, segment, points, found, spot):
+    """The ordinary repair path rejects every foreign intersection."""
+    spans = supply_spans(wires, segment, points, found, spot)
+    return bool(spans) and not any(
+        intersects(span, wire)
+        for span in spans
+        for i, wire in enumerate(wires)
+        if i not in segment[1]
+    )
 
 
 def four_arm_contact(wires, segment, points, found, spot):

@@ -6,6 +6,7 @@ contains before.dxf, clean.dxf, dwg-edits.json and eight successful CLI JSON log
 the referenced sibling run directories. When present, the projection's summary.json
 and wire-order.json are cross-checked against the pinned replay. P3.67 requires
 both files and an explicit --p367 because case numbers overlap P3.65.
+P3.69 derived four-arm controls (9, 10) require both files as well.
 
 No AutoCAD calls. Only aggregate observations are printed.
 """
@@ -74,12 +75,15 @@ def _record(log, runs, source, edits, *, plot=False):
 
 def _reference(root, folder, *, p367=False):
     key = f"p366-{folder.name}"
+    derived = f"p369-{folder.name}" in eagle_projection.P369_EXAMPLES
     if p367:
         key = f"p367-{folder.name}"
         require(
             key in eagle_projection.multi.P367_EXAMPLES,
             "case not in pinned projections",
         )
+    elif derived:
+        key = f"p369-{folder.name}"
     elif key not in eagle_projection.P366_EXAMPLES:
         key = f"p365-{folder.name}"
         require(key in eagle_projection.P365_EXAMPLES, "case not in pinned projections")
@@ -90,7 +94,7 @@ def _reference(root, folder, *, p367=False):
     doc = ezdxf.readfile(source)
     handles = [e.dxf.handle for e in doc.modelspace().query('LINE[layer=="WIRE"]')]
     summary, order = folder / "summary.json", folder / "wire-order.json"
-    if p367 or summary.exists() or order.exists():
+    if p367 or derived or summary.exists() or order.exists():
         require(summary.is_file() and order.is_file(), "incomplete projection metadata")
         expected = {
             "source": _digest(source),
@@ -114,12 +118,20 @@ def _reference(root, folder, *, p367=False):
             len(plans) == len({p["handle"] for p in plans}) == 6,
             "expected six independent leads",
         )
+    elif derived:
+        require(
+            len(plans) == len(handles) == len(set(handles)) == 4
+            and {p["handle"] for p in plans} == set(handles),
+            "expected four independent leads",
+        )
     return clean, damaged, devices, pads, handles, plans
 
 
 def _runs(folder, *, p367=False):
     if (
-        p367 or f"p366-{folder.name}" in eagle_projection.P366_EXAMPLES
+        p367
+        or f"p366-{folder.name}" in eagle_projection.P366_EXAMPLES
+        or f"p369-{folder.name}" in eagle_projection.P369_EXAMPLES
     ) and folder.parents[1].name == "holdout":
         return folder.parents[3]
     return folder.parents[2]

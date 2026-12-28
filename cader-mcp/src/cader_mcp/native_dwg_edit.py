@@ -7,6 +7,7 @@ from dataclasses import replace
 
 from . import native_dwg as dwg
 from . import native_revision
+from .native_block_index import require_writable
 from .native_dxf import _fingerprint
 
 
@@ -220,6 +221,8 @@ def save_revision(original, material, expected, audit, plan):
         raise ValueError("unbound native edit")
     old = dwg._database(material)
     doc = dwg._database(expected)
+    require_writable(old)
+    require_writable(doc)
     ops = plan["edits"]
     count, data = _commands(doc, ops)
     with staged.open("rb") as stream:

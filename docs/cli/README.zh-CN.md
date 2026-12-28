@@ -1,5 +1,17 @@
 # Cader CLI 使用手册
 
+## P3.69 (2026-12-28) · 空名块的只读索引
+
+普通导入、`--terminal-review` 和 `--terminal-plan` 会检查解析器可能跳过的空名块。交互示例为 `/drawing --terminal-plan "sheet.dxf"`。使用新的 DWG 工作副本时，在安装了 AutoCAD 的 Windows 上运行以下命令。
+
+```powershell
+pnpm live-smoke --engineering "sheet.dwg" --authorize-write --terminal-plan
+```
+
+- 当原始块表、首尾、对象标识、类型和归属均能核对时，系统可将单个未引用空名块的受支持成员纳入内存索引。原 DXF 逐字节保留。结果含 `sheets[0].route.block_index`，显示成员总数和各类型数量。该索引只读，`complete_database` 和 `write_authorized` 均为 `false`。
+- 可在本机查看模型空间的多引线核查任务。该图的端子规划停在 `needs_evidence`，不提供可执行编辑。编辑、另存 DWG、网络验收和整图校样均受阻。请用同版原图核对图块名称、定义和引用关系。不能唯一核实或含不支持结构时，保留导入失败。
+- 另有一类 DWG 的导出在实体段块引用处截断。单独运行 `--terminal-review` 后，失败目录下可能出现 `dwg-read/model-only/entity-identity.json`。它仅核对同一原生进程中的未读位置、截断尾对象和只读审计结果。审计错误总数、未读对象对数和已确认标识数应分开看。命令仍退出 1，不自动重试。
+
 ## P3.68 (2026-12-28) · 多引线核查任务与导出中断位置
 
 在会话中执行 `/drawing --terminal-plan "sheet.dxf"` 查看修复前需核查的事项。若使用 DWG 副本，请在安装了 AutoCAD 的 Windows 上执行以下命令。

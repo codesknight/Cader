@@ -1,5 +1,17 @@
 # Cader CLI User Guide
 
+## P3.69 (2026-12-28) · Read-only indexing of an unnamed block
+
+A normal import, `--terminal-review` or `--terminal-plan` checks for unnamed block contents omitted by the layout reader. Try `/drawing --terminal-plan "sheet.dxf"` in a session. For a new DWG working copy on Windows with AutoCAD, run the following command.
+
+```powershell
+pnpm live-smoke --engineering "sheet.dwg" --authorize-write --terminal-plan
+```
+
+- For a single unreferenced unnamed block, Cader can index supported members in memory after matching the raw table entry, boundaries, object identities, types and owners. The DXF stays byte-for-byte intact. `sheets[0].route.block_index` reports counts by type and in total. Both `complete_database` and `write_authorized` are `false`.
+- Model-space follow-up tasks remain available locally. Terminal planning stops at `needs_evidence` without executable edits. Editing, saving a DWG, network acceptance and proof plotting are blocked. Check the original definition and references against the same revision. Ambiguous or unsupported cases still fail import.
+- Some DWG exports end prematurely at a block reference in the entities section. A standalone `--terminal-review` may leave `dwg-read/model-only/entity-identity.json` in the failed run. It checks unreadable positions in the same native process, the interrupted reference and the read-only audit. Count audit errors, matched unreadable pairs and confirmed identifiers separately. Exit 1 and no automatic retry still apply.
+
 ## P3.68 (2026-12-28) · Follow up on multiple leads and interrupted DWG exports
 
 Use `/drawing --terminal-plan "sheet.dxf"` in a session to see what to verify before a repair. For a DWG copy on Windows with AutoCAD, run the following command.

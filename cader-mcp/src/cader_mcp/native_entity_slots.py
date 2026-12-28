@@ -15,9 +15,11 @@ _FAILURES = {
 _EXCLUDED = {"SUBENTITY", "OTHER_LAYOUT"}
 
 
-def commands(probe):
+def commands(probe, *, identity=False):
     # cid, cpoint and mf are the unchanged model probe's prelude. Each read
     # runs once. There is no handle or coordinate in an unreadable slot.
+    arg = " e" if identity else ""
+    remember = '(if (= v "ENTGET_NIL") (ni-keep key e)) ' if identity else ""
     return [
         f'(setq nsf (open "{(probe / "slots.txt").as_posix()}" "w"))',
         '(write-line (getvar "DWGNAME") nsf)',
@@ -41,8 +43,9 @@ def commands(probe):
         '"READ_ERROR") (T v)))',
         '(defun ns-emit (m i e / v key) (setq v (ns-result e m) key (strcat m ":" (itoa i) ":")) '
         '(if (listp v) (progn (write-line (strcat m ":" (car v)) mf) (setq v "OK")) '
-        "(ns-fail key v)) (write-line (strcat key v) nsf))",
-        '(defun ns-fail (key v) (if (not (member v \'("SUBENTITY" "OTHER_LAYOUT"))) '
+        f"(ns-fail key v{arg})) (write-line (strcat key v) nsf))",
+        f"(defun ns-fail (key v{arg}) {remember}"
+        '(if (not (member v \'("SUBENTITY" "OTHER_LAYOUT"))) '
         '(write-line (strcat "U:" key v) mf)))',
         '(defun ns-slot (s i) (ns-emit "S" i (vl-catch-all-apply \'ssname (list s (float i)))))',
         '(defun ns-select (s n / i) (setq i 0) (write-line (strcat "S:BEGIN:" (itoa n)) nsf) '

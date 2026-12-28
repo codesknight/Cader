@@ -138,8 +138,11 @@ def _stage(source, folder, extension, *, editing=False, plotting=False, model_on
 def _database(file):
     import ezdxf
 
+    from .native_block_index import include_members
+
     _check(file, ".dxf")
     doc = ezdxf.readfile(file)
+    include_members(doc, file)
     # Imported, embedded blocks can retain a former local filename in code 1.
     # Never resolve those strings. Reject flagged xrefs, URIs and UNC names.
     if (
@@ -171,8 +174,12 @@ def _rows(doc):
 
 
 def _inventory(doc):
+    from .native_block_index import summary
+
     counts = Counter(item.dxftype() for item in _rows(doc))
+    block_index = summary(doc)
     return dict(
+        **({"block_index": block_index} if block_index else {}),
         layouts=len(doc.layouts),
         block_records=len(doc.blocks),
         layers=len(doc.layers),
@@ -323,7 +330,7 @@ def _model_rows(path, survey):
 
 def _model_index(source, work, sha, console, incomplete, entity_break=None):
     """Collect a second, strictly partial observation. Never import the broken DXF."""
-    from . import native_block_graph, native_entity_slots
+    from . import native_block_graph, native_entity_identity, native_entity_slots
 
     native = work / "native.txt"
     survey_hash = native_failure_summary.checked_digest(native)
@@ -334,7 +341,7 @@ def _model_index(source, work, sha, console, incomplete, entity_break=None):
         raise ValueError("different model source")
     _record(probe / "dispatch.json", dict(source=sha, operation="MODEL_OBSERVATIONS"))
     if entity_break:
-        report, truncation_sha = entity_break
+        report, truncation_sha, capture = entity_break
         if (
             report["source_sha256"] != sha
             or report["incomplete_dxf_sha256"] != incomplete_hash
@@ -342,7 +349,12 @@ def _model_index(source, work, sha, console, incomplete, entity_break=None):
             or native_failure_summary.checked_digest(work / "truncation.json") != truncation_sha
         ):
             raise ValueError("changed layout interruption")
-        commands = [*_model_prelude(probe), *native_entity_slots.commands(probe)]
+        commands = _model_prelude(probe)
+        if capture:
+            commands.extend(native_entity_identity.prepare(probe, capture))
+        commands.extend(native_entity_slots.commands(probe, identity=bool(capture)))
+        if capture:
+            commands.extend(native_entity_identity.commands(probe))
         focus = None
     else:
         commands = _model_commands(probe)
@@ -360,8 +372,17 @@ def _model_index(source, work, sha, console, incomplete, entity_break=None):
         slots, parsed = native_entity_slots.inspect(
             probe, commands, _model_rows, survey, sha, truncation_sha
         )
-        _record(probe / "entity-slots.json", slots)
+        _, slot_hash = native_failure_summary.record(probe / "entity-slots.json", slots)
         if not parsed:
+            if capture and slots["status"] == "unreadable":
+                try:
+                    identity = native_entity_identity.inspect(probe, capture, slots, slot_hash)
+                    _record(probe / "entity-identity.json", identity)
+                except (OSError, ValueError) as exc:
+                    _record(
+                        probe / "entity-identity-failure.json",
+                        dict(source=sha, error=type(exc).__name__, retry=False),
+                    )
             raise ValueError("unreconciled native entity slots")
         selected, walked, rows = parsed
     else:
@@ -457,8 +478,9 @@ def _truncation(source, work, sha, target):
     native = work / "native.txt"
     survey_hash = native_failure_summary.checked_digest(native)
     incomplete_hash = native_failure_summary.checked_digest(target, 512 << 20)
+    capture = {}
     try:
-        location = diagnose(target, _survey(work), CORE)
+        location = diagnose(target, _survey(work), CORE, capture)
     except ValueError:
         location = None
     if (
@@ -488,7 +510,7 @@ def _truncation(source, work, sha, target):
         ),
     )
     if location and location["section"] == "ENTITIES":
-        return bound
+        return *bound, capture
 
 
 def extract(source: Path, folder: Path, *, terminal_review=False) -> Path:
@@ -575,6 +597,10 @@ def _fields(e):
 
 def _verify(before, after):
     """Compare every source graphical handle and the editable geometry at those handles."""
+    from .native_block_index import require_writable
+
+    require_writable(before)
+    require_writable(after)
     for table in ("layers", "styles", "blocks", "layouts"):
         old, new = (getattr(doc, table) for doc in [before, after])
         if any((e.name if table in ("blocks", "layouts") else e.dxf.name) not in new for e in old):
@@ -635,8 +661,11 @@ def _verify(before, after):
 
 def save_copy(source: Path, folder: Path) -> Path:
     """Save a checked local DXF as a new DWG and independently reopen that DWG."""
+    from .native_block_index import require_writable
+
     source, work, staged, sha = _stage(source, folder, ".dxf")
     doc = _database(staged)
+    require_writable(doc)
     target = work / "result.dwg"
     console = console_path()
     _record(work / "dispatch.json", dict(source=sha, target=target.name, operation="SAVEAS"))

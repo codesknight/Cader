@@ -723,3 +723,24 @@ $py = "cader-mcp/.venv/Scripts/python.exe"
 ```
 
 各变量对应本机各期运行目录。按损伤摘要与原首测逐一核对。统计范围分为候选补段、直接相接线段、后续分支、其余同网供电段。引脚和焊盘根据显式映射计数。P3.67 复测 61 组，57 组不适用、3 组拒绝、1 组可计数。另两批 5 组均可计数。区域计数不提供修复坐标或写入许可。跨网无点交叉、共享焊盘和引脚重合应分别复核。
+
+## P3.69 Watterott 四臂盲测与派生副本
+
+来源是 Watterott 的固定版本。各库 README 中保留其 CC BY-SA 4.0 来源和版权说明。以下括号内为纳入的版本对数，最后一库的 3 对候选超过原有单文件读取上限。
+
+[USB-Isolator (2)](https://github.com/watterott/USB-Isolator/blob/8d353ce07dfefb73923ab744cf303b34a125a7c8/README.md) · [CANdiy-Shield (5)](https://github.com/watterott/CANdiy-Shield/blob/dfb510d6aec1f4a90e8656ec233e026f06b97331/README.md) · [Robot-Controller (1)](https://github.com/watterott/Robot-Controller/blob/460be854119afed17f6c3ea328f8a8fef32ff0ab/README.md) · [Motor-Shield (2)](https://github.com/watterott/Motor-Shield/blob/db279e33ec104c8b6bcdb6788445ab3523a46458/README.md) · [SilentStepStick (24)](https://github.com/watterott/SilentStepStick/blob/098b7518b0de31e6a12fda78c68ae2666b81fbb6/README.md) · [Breadboard-Power-Supply (1)](https://github.com/watterott/Breadboard-Power-Supply/blob/9bf2ad40cb8f68afdb0eaab84b31b7382fc57361/README.md)
+
+[Level-Shifter (3)](https://github.com/watterott/Level-Shifter/blob/aa8dfeb2c28711c1f9270067298873cb375cc844/README.md) · [XBee-USB-Adapter (2)](https://github.com/watterott/XBee-USB-Adapter/blob/fe059d6e341861cc2cecceca60a8a3e9f526d19e/README.md) · [CP2102N-Breakout (2)](https://github.com/watterott/CP2102N-Breakout/blob/5ee5a8a3bf90f1b67c816f5c41f6d24b259d0ba0/README.md) · [ACS72X-Breakout (2)](https://github.com/watterott/ACS72X-Breakout/blob/24d2077f0662e291db3d725c7b8904a7de4526c6/README.md) · [RPi-UNO-HAT (2)](https://github.com/watterott/RPi-UNO-HAT/blob/799036381c560f4f66787d92a741a02741d2d863/README.md) · [RPi-FabScan-HAT (0)](https://github.com/watterott/RPi-FabScan-HAT/blob/a88d2a9cd92ab1b2e5ae5bd004b68311d860972b/README.md)
+
+[清单与摘要](eagle_p369.py)中的 REVISIONS 固定版本，P369 固定 46 对原理图和板图的 SHA-256。按各版本的 hardware 目录取原件，放在本机 `$H/public/<库名>/<文件名>.sch` 和同名 `.brd`。仓库只提供程序与清单。使用装有 corpus 依赖的项目解释器，输出目录须新建。
+
+```powershell
+$py = "cader-mcp/.venv/Scripts/python.exe"
+& $py -B benchmark/eagle_p369.py "$H/public" "$H/first"
+& $py -B benchmark/eagle_supply_review.py "$H" "$H/post.json"
+```
+
+1. 按原理图先保存预测，再同 PCB 核对。另从器件库、封装和焊盘的映射独立检查每个已连接引脚。两项同时满足的 27 对才进入四臂评测。原理图线形去除整体平移、端点方向和线序影响，按冻结顺序保留每种线形的首个版本。去重口径单列。
+2. 按既有算法在显式接点同时缩短四条引线。23 处天然接点首测全拒绝。另有 15 份使用真实器件及引脚分配的重排夹具完成恢复。受损图之外的干净参考和注入表只供独立评分。
+3. 事后实验仅接收受损原理图与板图。只研究有外部供电见证、三个独立器件以及既存异网交叉的场景。拒绝延长段碰线、近端或带标记交叉、同网或多线交点、异网无独立连接依据。重算整图连接与交叉集合，并做逆变换和逐字节评分。输出只含复验统计。TMC2100 两版能精确复原，原求解器仍拒绝。
+4. 仅将可投影的两份派生夹具用于新 CAD 工作图。对序号 9 和 10 分别执行 `& $py -B benchmark/eagle_projection.py "$H/public" "p369-$n" "$H/new/$n"`。按 P3.65 的实机步骤使用 `pnpm live-smoke --engineering`，每步明确 `--authorize-write`。受损图另存复开后追加 `--bind <dwg-save目录>` 绑定四条引线。修复、撤销、对照图分别用 `--check <dwg-save目录> --version fixed`、`restored`、`fixed`。四态分别使用 `--proof-window "20,0,240,170" --proof-monochrome`，再执行 `& $py -B benchmark/eagle_acceptance.py "$H" 9 10`。请勿将派生图与天然图合并计分。

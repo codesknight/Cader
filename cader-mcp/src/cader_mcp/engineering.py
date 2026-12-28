@@ -179,6 +179,7 @@ def page_model(
     terminal_trial=None,
 ):
     """Keep exact DXF bindings alongside the common query/edit index."""
+    from .native_block_index import summary as block_summary
     from .native_dxf import describe
     from .native_index import load_for_index
 
@@ -186,10 +187,15 @@ def page_model(
     if require_ctb and doc.header.get("$PSTYLEMODE") != 1:
         raise ValueError("monochrome proof requires CTB mode")
     data = describe(doc)
+    recovered = block_summary(doc) if read_only else None
     if read_only:
-        if save_dwg or audit["edits"]:
+        if save_dwg or audit["edits"] or (recovered and network):
             raise ValueError("index-only fallback")
-        route["warnings"].append("empty_orphan_project_index_only")
+        if recovered:
+            route["block_index"] = recovered
+            route["warnings"].append("unnamed_block_index_only")
+        else:
+            route["warnings"].append("empty_orphan_project_index_only")
     if read_only or terminal_review:
         for entity in data["entities"]:
             entity["editable"] = []
@@ -220,7 +226,11 @@ def page_model(
 
         if drawing_hash != audit["sha256"]:
             raise ValueError("changed terminal review snapshot")
-        observation = review(doc, source["sha256"], drawing_hash, index_only=read_only)
+        # The unreferenced definition has its original objects back in the
+        # index. Model-space observations are available, with planning blocked.
+        observation = review(
+            doc, source["sha256"], drawing_hash, index_only=read_only and not recovered
+        )
         target = folder / "terminal-review.json"
         write(target, observation)
         route["terminal_review"] = dict(
@@ -518,6 +528,8 @@ def build(
     if proof_window is not None:
         from .native_proof import plot_snapshot
 
+        if any("block_index" in item["route"] for item in results):
+            raise ValueError("index-only fallback")
         report["plot"] = plot_snapshot(source, folder, expected, proof_window, proof_monochrome)
     if proof is not None:
         if digest(network) != proof["network_sha256"]:

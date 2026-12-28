@@ -2325,3 +2325,17 @@ R 为本机 `.cader/runs/p365-20261228/`。Node 24.9.0、pnpm 11.28.5、uv 锁�
 
 - 最终 `pnpm typecheck`、`pnpm test` 2,445 项、`pnpm smoke` 通过。`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 498 文件、`uv run --project cader-mcp pytest -q cader-mcp/tests` 4,096 项、`uv run --project cader-mcp cader-mcp smoke` 通过。另用项目配置检查 benchmark/eagle_crossings.py，Ruff 和格式均通过。见 R/qa/final-*.log。
 - `python R/report.py` 复验本机 review.html 三张表 9 行、13 个证据链接。R/links.py 核对两份手册各 77 个、其他文档 175 个相对链接与锚点。第一次 `node docs/development/atlas/build.mjs --verify` 因新阶段标题层级误用三级，报告缺少综述。修正为二级后重验 72 阶段、483 项指标，零缺失零警告。见 R/qa/atlas.log 和 atlas2.log。
+
+## P3.69 只读补录与四臂复核
+
+[实施](2026-12-28.md#p369-空名块索引与四臂盲测) · [工作项 #32](https://github.com/codesknight/Cader/issues/32)。R 为本机 `.cader/runs/p369-20261228/`，H 为 R/holdout。Python 专项使用 cader-mcp 本地解释器。
+
+- `python -I R/blocks/verify.py index2` 复核 21 份空名块图，首尾、逐项原始身份、所属、顺序、非空名块及禁写检查通过。旧首轮仅 9 份通过，保留 index1。`python -I R/blocks/aggregate.py summary-recheck.json` 同口径另存复核。追加抽查 22/27 可用。空名块专项首轮 22 通过、2 失败，支持 HATCH 与 LWPOLYLINE 后关联 5 个文件 199 通过。后补排序键回归，和四臂及供电定向用例共 73 项通过。
+- 两份异常图、一个空名块样本分别使用 `pnpm live-smoke --engineering <新副本> --authorize-write`。前两份附加 `--terminal-review`，均退出 1。后一份用 `--terminal-plan`，退出 0 且只读。原生历史 7 文件 206 项通过。`python R/native/independent_identity.py` 独立复核原生比对及审计。`python R/native/offline_replay.py fixture1` 在禁止调用外部进程的情况下回放 2 份旧 BLOCKS 与 2 份本轮 ENTITIES 的失败，4/4 一致。隔离基础环境用已有 Python 3.11.15 运行 test_native_entity_identity、test_native_truncation、test_native_entity_slots，69 通过、24 跳过。
+- `node R/session.mjs session` 4 份 DXF 在交互宿主与 Python 路径下只读核查。空名块提示、12 对侧线和对照均通过。8 次应用和撤销请求均被阻断，未触发模型。`node --test dist/tests/unit/native-block-index.test.js dist/tests/unit/terminal-followup.test.js` 重新编译后 8 项通过。
+- [Watterott 基准](../../benchmark/README.md#p369-watterott-四臂盲测与派生副本)先在 H/registered.json 封存来源、规则和既有摘要，固定 46 对、92 个文件。初次执行见 H/first。`python -B benchmark/eagle_p369.py <H/public> <H/replay>` 复核 predictions、results、audit 三份输出逐字节相同。`python -B benchmark/eagle_supply_review.py <H> <H/post2.json>` 对全部 23 处复测，和 post1 相同。EAGLE 相关定向 216 项通过。基础环境禁止加载 corpus 时 16 项通过、2 项按需跳过。
+- 对两份派生图各运行 8 次 `pnpm live-smoke --engineering <私有输入> --authorize-write`。分别做受损另存、修复、撤销、干净另存及四态校样。每步检查摘要和复开，四态统一窗口 `20,0,240,170` 与单色打印。16 次均核对通过。`python -B benchmark/eagle_acceptance.py <H> 9 10` 验证整图覆盖、连接、文字位置和 72/144 dpi 差分。另用 H/offline/previous.py 重验历史 P3.65 四例、P3.66 三例、P3.67 两例，9/9 通过，无实机重放。连同原生组，本轮实机共 19 次，17 次成功、2 次原生失败。未调用付费模型或完整 DSH app profile。
+- `pnpm typecheck`、`pnpm test` 2,447 项、`pnpm smoke` 通过。`uv run --project cader-mcp ruff check cader-mcp` 首轮 B904，见 qa/final-ruff.log。`uv run --project cader-mcp ruff format --check cader-mcp` 504 文件、`uv run --project cader-mcp pytest -q cader-mcp/tests` 4,185 项、`uv run --project cader-mcp cader-mcp smoke` 通过。另按项目配置检查 6 个基准脚本，Ruff、格式通过。
+
+- 保留异常来源后重跑全部 Python 检查。Ruff 及格式 504 文件通过，pytest 4,185 项通过，Python smoke 和另 6 个基准脚本检查均通过，见 qa/verified-*.log。首轮 TypeScript 定向调用仅收集到原有 6 项，显式编译后完整运行 8 项，见 qa/target2-ts.log。
+- `python R/report.py` 重读实机证据、19 次调用中的审计、模型及校样，5 张表 10 行与 16 个本机链接通过核对。R/links.py 检查 7 份文档 337 个相对链接与锚点，均匹配。`node docs/development/atlas/build.mjs --verify` 验证 73 阶段、489 项指标，零缺失、零警告。

@@ -25,7 +25,7 @@ import { followupTasks } from './terminal-followup.js';
 import { vectorIntent,importReferenceImage, referencedPaths, referenceOutput, wantsRedraw } from './reference-input.js';
 
 export const SLASH_COMMANDS = [
-  ['/drawing', '解析本地图纸。--terminal-review [--explain] <DXF|DWG> 本机诊断端子。多引线可列出核查任务，导出截断时仅报告可核实的中断位置和局部计数。仅成功时 --explain 才将状态和计数送给模型解读（可能计费）。--terminal-plan <DXF|DWG> 规划，--apply-terminal-plan 或 --undo-terminal 分别确认新副本'],
+  ['/drawing', '解析本地图纸。--terminal-review [--explain] <DXF|DWG> 本机诊断端子。空名块补录仅供只读核查。多引线可列出核查任务，导出截断时仅报告可核实的中断位置和局部计数。仅成功时 --explain 才将状态和计数送给模型解读（可能计费）。--terminal-plan <DXF|DWG> 规划，--apply-terminal-plan 或 --undo-terminal 分别确认新副本'],
   ['/help', '命令与快捷键'], ['/open', '选择图片或DWG引用；CAD打开需后端能力'], ['/cd', '切换工作目录'],
   ['/status', '工作区与CAD状态'], ['/model', '查看或切换配置模型'], ['/mcp', 'list / use <配置> / tools / doctor / recover / barrier / resolve / off'],
   ['/skills', 'list / use <技能> / off'], ['/domain', '查看或切换专业'], ['/context', '上下文统计'],
@@ -290,6 +290,8 @@ export class InteractiveSession {
           }
           const lines=result.sheets.map(s=>s.directory+' · '+s.route.strategy+' · '+s.entities+
             ' 条实体记录，含 '+s.text_entities+' 条文字或属性'+(s.route.review?'，需人工复核':''));
+          const recovered=result.sheets[0]?.route.block_index;
+          if (recovered) lines.push('空名块的 '+recovered.members+' 条记录已纳入只读索引。请核对同版原图，不能据此编辑、另存或验收。');
           const review=result.sheets[0]?.route.terminal_review;
           let explanationFailed=false;
           if (review) {

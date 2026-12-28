@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { workspacePath } from '@cader/config';
 import { z } from 'zod';
 import { checkReviewBudget } from './agent-text-trial.js';
+import { validateBlockIndex, type BlockIndex } from './native-block-index.js';
 import { inspectNativeFailure, inspectNativeTruncation } from './native-failure.js';
 import { privateDirectory } from './session-store.js';
 import { checkTerminalFollowup, type TerminalFollowup } from './terminal-followup.js';
@@ -208,6 +209,8 @@ interface Sheet {
   directory: string; dxf_sha256: string; model_sha256: string; dwg_sha256: string | null;
   network_passed: boolean | null;
   entities: number; text_entities: number; route: {strategy: string; ocr: boolean; review: boolean;
+    warnings?: string[];
+    block_index?: BlockIndex;
     small_text_trial?: TextTrial;
     terminal_review?: z.infer<typeof terminalReview>;
     terminal_followup?: TerminalFollowup;
@@ -739,6 +742,23 @@ export async function runEngineering(root: string, opts: ImportOptions) {
       if (!!trial !== !!opts.smallTextTrial) throw Error();
       if (trial && review) await checkTextTrial(dir,trial,review.candidates);
       const folder = join(dir,sheet.directory);
+      if (Object.hasOwn(sheet.route,'block_index') || sheet.route.warnings?.includes('unnamed_block_index_only')) {
+        if (editing || net || opts.saveDwg || opts.proofWindow !== undefined || sheet.dwg_sha256 !== null ||
+            report.edits!==0 || report.engineering_verified!==false || report.sheets.length!==1 ||
+            sheet.directory!=='sheet-1' || !['.dwg','.dxf'].includes(ext) || report.source.format!==ext.slice(1) ||
+            (ext==='.dxf' && sheet.dxf_sha256!==digest) ||
+            (opts.terminalPlan && sheet.route.terminal_plan?.status!=='needs_evidence')) throw Error();
+        const raw=await readFile(await localFile(join(folder,'model.json'),128<<20));
+        if (createHash('sha256').update(raw).digest('hex')!==sheet.model_sha256) throw Error();
+        const info=validateBlockIndex(sheet.route.block_index,JSON.parse(raw.toString('utf8')),sheet.route,
+          digest,sheet.dxf_sha256,sheet.entities);
+        if (ext==='.dwg') {
+          const data=JSON.parse(await readFile(await localFile(join(dir,'dwg-read/receipt.json'),1<<20),'utf8'));
+          if (data.original_unchanged!==true || data.source!==digest || data.dxf!==sheet.dxf_sha256 ||
+              !isDeepStrictEqual(info,data.database?.block_index)) throw Error();
+        }
+        sheet.route.block_index=info;
+      }
       if ((!reviewing && Object.hasOwn(sheet.route,'terminal_followup')) ||
           !!opts.terminalCheck !== Object.hasOwn(sheet.route,'terminal_check') ||
           reviewing !== Object.hasOwn(sheet.route,'terminal_review') ||

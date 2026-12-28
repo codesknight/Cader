@@ -9,7 +9,9 @@ from pathlib import Path
 
 import eagle_four_arm as crosses
 import eagle_holdout as boards
+import eagle_lands as lands
 import eagle_multi as multi
+import eagle_p369 as watterott
 import ezdxf
 import walrus_cad as cad
 import walrus_sheet as sheet
@@ -81,6 +83,52 @@ P366_EXAMPLES = {
 }
 
 
+# Derived stars only. Both XML snapshots are pinned separately from the input pair.
+P369_EXAMPLES = {
+    "p369-9": (
+        "Level-Shifter/Level-Shifter-74244_v10",
+        "1c864293d705475223eb7188d1f470db5a94368f9e00924ae1c7d8f800c9563b",
+        "d7ae09959a36fdac74087314ce6fa04c9db3349d8c56cab6993584031027d7ad",
+    ),
+    "p369-10": (
+        "SilentStepStick/StepStick-Tester_v10",
+        "0dea2758dbdf9e11a5ded89f6ec6e58cbdb173245925d55234d873d650c98d65",
+        "e956794bd394e3a8398525edf47a89e9995549c44d44da1e79db26a95010094f",
+    ),
+}
+
+
+def _derived_star(folder, key):
+    name, damaged, clean = P369_EXAMPLES[key]
+    cases = {name: watterott.P369[name]}
+    _, source, board = next(boards._frozen_inputs(folder, cases))
+    lands.audit(source, board)
+    devices, pads, _ = boards._inventory(source, board)
+    require(
+        not any(
+            boards.compare_prediction(boards.predict(source), devices, pads).values()
+        ),
+        "reference disagreement",
+    )
+    proof = sheet.inspect_sheet(source, devices, pads)[0]
+    require(
+        not any(proof[k] for k in ("faults", "missing", "unexpected")),
+        "invalid original schematic",
+    )
+    sample = crosses.isolated_fixture(source, devices, pads)
+    require(sample and sha(sample[0]) == clean, "different derived schematic")
+    trial = crosses.four_gap_trial(*sample, [(i, 1) for i in range(4)])
+    bad, fixed, selected, netlist, edits, before, after = trial
+    require(
+        sha(bad) == damaged
+        and sha(fixed) == clean
+        and len(selected) == len(netlist) == len(edits) == 4
+        and len(before["missing"]) == after["matched_pairs"] == 6,
+        "different derived trial",
+    )
+    return trial
+
+
 def first_same_net(options):
     """First lexical net with two distinct wires, preserving XML order within it."""
     for _, group in sorted(options.items()):
@@ -91,6 +139,8 @@ def first_same_net(options):
 
 
 def replay(folder, key):
+    if key in P369_EXAMPLES:
+        return _derived_star(folder, key)
     if key in multi.P367_EXAMPLES:
         return multi.replay(folder, key)
     if key in P366_EXAMPLES:
@@ -327,11 +377,18 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
             title = "P3.66"
         if key in multi.P367_EXAMPLES:
             title = "P3.67"
+        if key in P369_EXAMPLES:
+            title = "P3.69"
         handles = cad.project(damaged, devices, pads, source, drawing_name=title)
         counts = verify_geometry(
             ezdxf.readfile(source), damaged, devices, pads, handles
         )
-        if key in P365_EXAMPLES or key in P366_EXAMPLES or key in multi.P367_EXAMPLES:
+        if (
+            key in P365_EXAMPLES
+            or key in P366_EXAMPLES
+            or key in multi.P367_EXAMPLES
+            or key in P369_EXAMPLES
+        ):
             clean = output / "clean.dxf"
             require(
                 cad.project(fixed, devices, pads, clean, drawing_name=title) == handles,
@@ -376,7 +433,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument(
-        "key", choices=(*EXAMPLES, *P365_EXAMPLES, *P366_EXAMPLES, *multi.P367_EXAMPLES)
+        "key",
+        choices=(
+            *EXAMPLES,
+            *P365_EXAMPLES,
+            *P366_EXAMPLES,
+            *multi.P367_EXAMPLES,
+            *P369_EXAMPLES,
+        ),
     )
     parser.add_argument("output", type=Path)
     mode = parser.add_mutually_exclusive_group()

@@ -143,7 +143,9 @@ def _save(doc, dest, source=None, edits=None, revision=None):
     from ezdxf.lldxf.const import DXFValueError
 
     from . import native_legacy
+    from .native_block_index import require_writable
 
+    require_writable(doc)
     dest = Path(dest)
     if dest.suffix.lower() != ".dxf":
         raise ValueError("expected DXF destination")
@@ -171,6 +173,7 @@ def _save(doc, dest, source=None, edits=None, revision=None):
         if previous and not fallback:
             _retain_block_flags(file, previous, doc)
         other = ezdxf.readfile(file)
+        require_writable(other)
         if fallback:
             native_legacy.check_targets(other, edits)
         if _fingerprint(other) != original:
@@ -214,12 +217,14 @@ def native_copy(
 ):
     import ezdxf
 
+    from .native_block_index import require_writable
     from .native_dim_arrows import restore_dim_arrows
 
     source = Path(source)
     if not source.is_file() or source.suffix.lower() != ".dxf":
         raise ValueError("expected DXF source")
     doc = ezdxf.readfile(source)
+    require_writable(doc)
     restore_dim_arrows(doc, source)
     revision = None
     if edits is not None:
