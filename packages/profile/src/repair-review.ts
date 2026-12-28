@@ -35,9 +35,24 @@ const printPaths=z.strictObject({
   before_strokes:count.positive(),fixed_strokes:count.positive(),
   stroke_grouping_changed:z.boolean(),review_only:z.literal(true),
 });
+// The two releases share all flag positions. Only the independently checked
+// per-release references justify comparing placement with signal membership.
+const releaseLinks=z.strictObject({
+  same_flag_locations:z.literal(16),paired_terminals:z.literal(19),changed_labels:z.literal(2),
+  changed_pad_signals:z.literal(11),old_pairs:z.literal(718),new_pairs:z.literal(693),
+  common_pairs:z.literal(626),substitution_lost:z.literal(2),substitution_extra:z.literal(2),
+  review_only:z.literal(true),
+});
+const lanFlags={missed:57,labelPairs:8,vertical:0,mirrored:1,glyphs:52,beforeStrokes:86};
+const flagCases=new Map([
+  [22,{wires:54,pairs:112,missed:21,labelPairs:13,vertical:3,mirrored:0,glyphs:112,beforeStrokes:46,fixedStrokes:44}],
+  [23,{...lanFlags,wires:136,pairs:718,fixedStrokes:84}],
+  [24,{...lanFlags,wires:137,pairs:693,fixedStrokes:85}],
+]);
 const receipt=z.strictObject({
   binding:stamp,
   observations:z.strictObject({
+    release_links:releaseLinks.optional(),
     publication:published.optional(),net_flags:netFlags.optional(),print_paths:printPaths.optional(),
     case:count.positive(),counts:states(board),covered:z.literal(true),repair_visible:z.literal(true),
     scoped_match:z.literal(true),pairs:z.strictObject({before_undo:proof,clean_fixed:proof}),
@@ -83,17 +98,21 @@ function compare(value:unknown,expected:z.infer<typeof stamp>,caseNumber:number)
     text.shx_annotations>=paper.upright_labels,
   );
   const labels=obs.net_flags,paths=obs.print_paths;
-  requireReview((caseNumber===22)===(paths!==undefined));
-  requireReview((caseNumber===22)===(labels!==undefined));
-  if (labels) requireReview(
-    labels.registered_wires===fixed.wires && fixed.wires===54 && fixed.pairs===112 && missed===21 &&
-    labels.label_pairs===13 && labels.matched_flags===labels.label_pairs*2 &&
-    labels.vertical_labels===3 && labels.mirrored_inputs===0 && labels.matched_glyphs===112 &&
-    text.shx_annotations>=labels.matched_flags && paths && paths.printed_wires===fixed.wires &&
-    paths.changed_endpoints===4 && paths.before_strokes===46 && paths.fixed_strokes===44 && paths.stroke_grouping_changed,
+  const ref=flagCases.get(caseNumber),links=obs.release_links;
+  requireReview((caseNumber===23 || caseNumber===24)===(links!==undefined));
+  if (!ref) requireReview(!labels && !paths);
+  else requireReview(
+    labels && paths && fixed.wires===ref.wires && fixed.pairs===ref.pairs && missed===ref.missed &&
+    labels.registered_wires===fixed.wires && labels.label_pairs===ref.labelPairs &&
+    labels.matched_flags===labels.label_pairs*2 && labels.vertical_labels===ref.vertical &&
+    labels.mirrored_inputs===ref.mirrored && labels.matched_glyphs===ref.glyphs &&
+    text.shx_annotations>=labels.matched_flags && paths.printed_wires===fixed.wires &&
+    paths.changed_endpoints===4 && paths.before_strokes===ref.beforeStrokes &&
+    paths.fixed_strokes===ref.fixedStrokes && paths.stroke_grouping_changed,
   );
   return {restored_pairs:missed,matched_pairs:fixed.pairs,checked_entities:entities,
     ...(labels && paths && {net_flags:labels,print_paths:paths}),
+    ...(links && {release_links:links}),
     ...(paper && {publication:paper}),
     before_fixed_changed_pixels:obs.before_fixed_changed_pixels};
 }
@@ -163,7 +182,8 @@ export async function runRepairReview(root:string,host:Host,factory:typeof creat
       isDeepStrictEqual(main.tools,[toolName]) && !invalid && dispatches===1 && successes===1 && result);
     requireReview(isDeepStrictEqual(stamp.parse(await host.snapshot(signal)),expected));
     allowed();
-    const next=result.publication?'review_published_labels':result.print_paths?'review_plot_strokes':'human_review';
+    const next=result.publication?'review_published_labels':result.release_links?'review_release_and_plot':
+      result.print_paths?'review_plot_strokes':'human_review';
     return {status:'scoped_match',next,...result,...flags} as const;
   } catch {
     return failed;

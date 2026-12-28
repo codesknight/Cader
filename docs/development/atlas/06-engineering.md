@@ -896,3 +896,19 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 原生嵌套块 | 36 个根，8 个嵌套 | 五组对照各 216 组控制点吻合 | 反链次序有差异，异常图仍未读全 |
 
 证据目录 `.cader/runs/p380-20261229/`。见 `branches/accept/views.json`、`holdout/flags.json`、`holdout/vectors.json`、`holdout/diagnostic.json`、`holdout/control.json`、`agent/final-22.json`、`semantics/python-span-results.json`、`native/instance_checks.json` 和 `native/current.json`。
+
+## P3.81 同位置网标与线端文字
+
+[实施](../2026-12-29.md#p381-同位置网标与线端文字) · [测试](../testing.md#p381-错版对照与线端复核) · [问题](../bugs.md#p381-错版误接和文字争用)
+
+| 指标 | 基线 | 结果 | 口径与限制 |
+|---|---|---|---|
+| 跨版网标 | 16 个位置相同 | 2 处信号名互换 | 沿用位置会漏 2 对、错加 2 对 |
+| 实机 23 号 | 661 对 | 修复 718 对，撤销 661 对 | 已揭盲 v10 |
+| 实机 24 号 | 636 对 | 修复 693 对，撤销 636 对 | 同项目 v12 |
+| 打印复检 | 每页 16 个网标 | 86 笔 322 点，八页拒绝 896 次错配 | 只能验证两端形状一致 |
+| 线端附近文字 | 25 处未见直线接续 | 8 处，7 个锚点 | 6 处重名，2 处共享，线号待核 |
+| 多段线 | 已核对 225 个实例 | 增加 220 个，3,300 个采样点 | 正常图族，保留 ASCII 偏差 |
+| 交叉与分叉 | 三版斜线 | 两种布局，另有两种次级分叉 | 重合标记未决，铜面未证 |
+
+私有证据在 `.cader/runs/p381-20261229/`，包括 `holdout/links.json`、`holdout/strokes.json`、`holdout/diagnostic.json`、`agent/ink-23.json`、`agent/ink-24.json`、`semantics/python-text-results.json`、`native/verification.json` 和 `branches/verified/branches.json`。

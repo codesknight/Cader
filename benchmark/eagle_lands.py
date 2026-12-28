@@ -54,6 +54,7 @@ def _layout(board):
     for (signal,), net in _named(board.findall("signals/signal")).items():
         for ref in net.findall("contactref"):
             part, pad = ref.attrib["element"], ref.attrib["pad"]
+            require(part in lands, "unknown PCB component")
             require(pad in lands[part], "no such copper pad")
             require((part, pad) not in actual, "repeated PCB contact")
             actual[part, pad] = signal
@@ -88,6 +89,7 @@ def _schematic(scheme, packages):
                 require(contact.get("direction") == "sup", "pin without mapping")
                 continue
             package = device.attrib["package"]
+            require(name in packages, "connected device missing on board")
             require(packages[name] == package, "package mismatch")
             lands = _package(library, package)
             targets = links[gate, pin].attrib["pad"].split()

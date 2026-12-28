@@ -16,12 +16,12 @@ const name='cader_recheck_repair';
 test('the branch command accepts only registered case numbers and fails closed without evidence',()=>{
   const cwd=mkdtempSync(join(tmpdir(),'cader-review-'));
   try {
-    for (const id of ['17','18','19','20','21','22','23','017']) {
+    for (const id of ['17','18','19','20','21','22','23','24','25','017']) {
       const run=spawnSync(process.execPath,[join(root,'benchmark/eagle_agent.mjs'),
-        id==='22'?'p380-20261229':id==='21'?'p379-20261229':id==='20'?'p378-20261229':id==='19'?'p377-20261229':'p375-20261229',id,'engineering-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+        id==='23'||id==='24'?'p381-20261229':id==='22'?'p380-20261229':id==='21'?'p379-20261229':id==='20'?'p378-20261229':id==='19'?'p377-20261229':'p375-20261229',id,'engineering-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
         expected.drawing_sha256],{cwd,encoding:'utf8',timeout:30000});
       assert.ifError(run.error);
-      if (id==='23' || id==='017') {
+      if (id==='25' || id==='017') {
         assert.equal(run.status,2);
         assert.match(run.stderr,/Usage:/);
         continue;
@@ -253,5 +253,56 @@ test('the paired net flags require all plotted wires and retain the stroke group
   }
   const {state,options}=host();
   Object.assign(state.input.observations,{net_flags:labels});
+  assert.equal((await runRepairReview(root,options,runner())).status,'unverified');
+});
+
+test('coincident net flags require the correct release, board counterexample and plot proof',async()=>{
+  const links={same_flag_locations:16,paired_terminals:19,changed_labels:2,changed_pad_signals:11,
+    old_pairs:718,new_pairs:693,common_pairs:626,substitution_lost:2,substitution_extra:2,review_only:true};
+  for(const id of [23,24]) {
+    const {options,state}=host();
+    const obs=state.input.observations;
+    options.caseNumber=obs.case=id;
+    const wires=id===23?136:137, pairs=id===23?718:693;
+    for(const item of Object.values(obs.counts)) {
+      item.wires=wires;
+      item.missed=item.missed?57:0;
+      item.pairs=pairs-item.missed;
+    }
+    for(const pair of Object.values(obs.pairs)) pair.checked=1216;
+    for(const item of Object.values(obs.text)) item.shx_annotations=269;
+    const print_paths={printed_wires:wires,changed_endpoints:4,before_strokes:86,fixed_strokes:id===23?84:85,
+      stroke_grouping_changed:true,review_only:true};
+    const net_flags={registered_wires:wires,label_pairs:8,matched_flags:16,vertical_labels:0,
+      mirrored_inputs:1,matched_glyphs:52,review_only:true};
+    const supplement={print_paths,net_flags,release_links:links};
+    Object.assign(obs,supplement);
+    const result=await runRepairReview(root,options,runner());
+    assert.equal(result.status,'scoped_match');
+    assert.equal(result.next,'review_release_and_plot');
+    assert.deepEqual(result.release_links,links);
+    assert.equal(result.matched_pairs,pairs);
+    assert.equal(result.restored_pairs,57);
+    assert.equal(result.write_authorized,false);
+    assert.equal(result.engineering_verified,false);
+    for (const change of [undefined,{changed_labels:0},{paired_terminals:18},{changed_pad_signals:2},
+      {common_pairs:693},{old_pairs:693,new_pairs:718},{substitution_lost:0},{substitution_extra:0},
+      {review_only:false},{text:'PRIVATE'}]) {
+      Object.assign(obs,{release_links:change && {...links,...change}});
+      const rejected=await runRepairReview(root,options,runner());
+      assert.equal(rejected.status,'unverified');
+      assert.ok(!('release_links' in rejected));
+    }
+    for(const change of [{net_flags:undefined},{print_paths:undefined},{net_flags:{...net_flags,mirrored_inputs:0}},
+      {print_paths:{...print_paths,fixed_strokes:id===23?85:84}}]) {
+      Object.assign(obs,supplement,change);
+      assert.equal((await runRepairReview(root,options,runner())).status,'unverified');
+    }
+    Object.assign(obs,supplement);
+    options.caseNumber=obs.case=id===23?24:23;
+    assert.equal((await runRepairReview(root,options,runner())).status,'unverified');
+  }
+  const {options,state}=host();
+  Object.assign(state.input.observations,{release_links:links});
   assert.equal((await runRepairReview(root,options,runner())).status,'unverified');
 });

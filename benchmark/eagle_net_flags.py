@@ -22,7 +22,21 @@ from walrus_sheet import require, sha
 WIFI = "WiFi-Bee/WiFi-Bee_v10"
 LAN = "LAN-Bee/LAN-Bee_v10"
 LAN12 = "LAN-Bee/LAN-Bee_v12"
-EXAMPLES = {"p380-22": WIFI}
+CASES = {
+    "22": ("p380-22", "P3.80", WIFI),
+    "23": ("p381-23", "P3.81 v10", LAN),
+    "24": ("p381-24", "P3.81 v12", LAN12),
+}
+EXAMPLES = {key: name for key, _, name in CASES.values()}
+TITLES = {key: title for key, title, _ in CASES.values()}
+
+
+def key_for(case):
+    """Only canonical identifiers may select a projection or a publication."""
+    entry = CASES.get(str(case))
+    return entry[0] if entry else None
+
+
 DAMAGE = {
     WIFI: "4a343d5077d9343aea10c47d900558e6ca2d67c1352f601e463fcf3ea98a8ea8",
     LAN: "c35668296a8cbc00359e8cd86ef0c1b56a98e48f3557a9fccdec2b5f1716f5d2",
@@ -364,8 +378,85 @@ def _check_annotations(rows, annotations, size):
         )
         used.add(hits[0][0])
 
+    return [annotations[i] for i in sorted(used)]
 
-def check_plot(schematic, proof, file):
+
+def _shape(view, box, taken):
+    # These horizontal labels use 0.48 pt monochrome SHX paths. Exclude the
+    # 5-sided border using the interior of each already bound annotation.
+    a, b, c, d = box
+    left, right = sorted((a, c))
+    selected = []
+    for i, item in enumerate(view.lines + view.curves + view.rects):
+        if not (
+            left <= item["x0"] <= item["x1"] <= right
+            and b + 0.75 <= item["y0"] <= item["y1"] <= d - 0.75
+        ):
+            continue
+        ops = item["path"]
+        require(
+            i not in taken
+            and item["linewidth"] == 0.48
+            and item["stroke"]
+            and not item["fill"]
+            and not item["dash"]
+            and item["stroking_color"] == (0, 0, 0)
+            and len(ops) >= 2
+            and ops[0][0] == "m"
+            and all(op[0] == "l" for op in ops[1:]),
+            "ambiguous flag strokes",
+        )
+        taken.add(i)
+        selected.append(tuple((x, view.height - y) for _, (x, y) in ops))
+    require(selected, "empty flag strokes")
+    points = [p for stroke in selected for p in stroke]
+    require(
+        all(left <= x <= right and b + 0.75 <= y <= d - 0.75 for x, y in points),
+        "outlying flag stroke",
+    )
+    x0, y0 = min(x for x, y in points), min(y for x, y in points)
+    require(
+        4.19 <= max(y for x, y in points) - y0 <= 4.33
+        and abs((b + d) / 2 - (y0 + 2.1)) <= 1,
+        "shifted flag strokes",
+    )
+    return tuple(map(len, selected)), tuple((x - x0, y - y0) for x, y in points)
+
+
+def _same_shape(a, b):
+    return a[0] == b[0] and all(
+        max(abs(x - u), abs(y - v)) <= 0.12 + 1e-8
+        for (x, y), (u, v) in zip(a[1], b[1], strict=True)
+    )
+
+
+def _release_strokes(view, records):
+    """Compare both ends after translation on the 0.12 pt plot grid.
+
+    This tests internal consistency, not font recognition. Two consistently
+    wrong copies still need the separate schematic, board and publication.
+    """
+    require(
+        len(records) == 16
+        and len(view.lines) + len(view.curves) + len(view.rects) <= 5000,
+        "unexpected release plot",
+    )
+    taken = set()
+    samples = [(word, _shape(view, box, taken)) for word, box in records]
+    require(
+        len(taken) == 86 and sum(len(shape[1]) for _, shape in samples) == 322,
+        "incomplete flag strokes",
+    )
+    for i, (word, shape) in enumerate(samples):
+        matches = [
+            other
+            for j, (other, peer) in enumerate(samples)
+            if j != i and _same_shape(shape, peer)
+        ]
+        require(matches == [word], "different or ambiguous flag strokes")
+
+
+def check_plot(schematic, proof, file, *, release=False):
     import pdfplumber
 
     require(proof["window"] == [-12, -12, 275, 192], "unexpected flag window")
@@ -377,7 +468,9 @@ def check_plot(schematic, proof, file):
             for a in view.annots
             if "SHX" in (a["title"] or "").upper() and a["contents"]
         ]
-        _check_annotations(flags(page), records, (view.width, view.height))
+        matched = _check_annotations(flags(page), records, (view.width, view.height))
+        if release:
+            _release_strokes(view, matched)
         import eagle_print_paths as paths
 
         return paths.strokes(view)

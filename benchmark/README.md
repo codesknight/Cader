@@ -824,3 +824,11 @@ node benchmark/eagle_agent.mjs <campaign> <case> <fixed-run-id> <fixed-dwg-sha25
 3. `python -B benchmark/eagle_projection.py H/public p380-22 H/new/22` 仅使用 WiFi-Bee 的受控缺口。按 [20 号副本流程](#p378-陌生工程与远端复核)将编号改为 22，四态均用原窗口。运行 `python -B benchmark/eagle_acceptance.py H 22` 对照复开几何、打印文字、矢量路径和 PDFium 像素。0.72 pt 单色路径在此案例中对应导线。先用未编辑线校准，逐一核对端点，检查差异是否只落在计划中的四个端点。路径合并会影响其他渲染器的像素输出。
 4. `node benchmark/eagle_agent.mjs <活动目录短名> 22 <修复运行短名> <修复件摘要>` 的只读复检绑定三份原始文件、受损输入、修复计划和回执。保留 review_plot_strokes。其他渲染器的局部差异需另行复核，不能据此报告整图签认。
 5. `python -B benchmark/native_block_instances.py <工程运行短名> <对照短名>` 沿用 [同源导出对照](#p379-出版校样与多线圆填充) 的私有目录。首项须为完成读取的原生回执。检查模型空间 INSERT 可达的块成员、变换、控制点和 331 反链。集合和顺序分列，文字只检查锚点。循环引用、缺字段、不支持的变换或不完整输入均不会得到完整通过。
+
+## P3.81 同位置网标的跨版核对
+
+1. 复用 [Watterott 原始配对和校样](#p380-网标方向与打印路径)。按原目录把 LAN-Bee_v10 和 LAN-Bee_v12 的 .sch、.brd、.pdf 放入 H/public/LAN-Bee。保留 Watterott 署名与 CC BY-SA 4.0 许可。运行 `python -B benchmark/eagle_release_links.py H/public`。分别核对原理图、板图与出版首页，再对照同坐标标注的局部导线树、关联引脚位置及焊盘。只在内存替换两端标签，计算会丢失和误加的配对数。两版的部件和封装有变更，不能把所有同名焊盘当作物理上同一个端子。
+2. 分别运行 `python -B benchmark/eagle_projection.py H/public p381-23 H/new/23`、`python -B benchmark/eagle_projection.py H/public p381-24 H/new/24`。按 [20 号副本流程](#p378-陌生工程与远端复核)分别生成两组四态 DWG 和同窗单色打印。运行 `python -B benchmark/eagle_acceptance.py H 23` 及对应的 24 号命令。除网标批注外还对照各对网标的描边路径。仅允许平移和一个打印网格间隔的坐标误差。两处同时误印相同字形仍可能通过这项相对检查。
+3. `node benchmark/eagle_agent.mjs <活动目录短名> 23 <修复运行短名> <修复件摘要>` 及对应的 24 号命令各绑定两版共六份资料和各自的四态回执。只读结果保留 review_release_and_plot，任何一版资料变更均需重新核验。
+4. `python -B benchmark/eagle_p381.py <P3.78 的 holdout> <P3.69 的 holdout> <P3.67 的 holdout> <新目录>` 对照斜向交叉、重复标记及次级分叉。输出 branches.json。孔壁假设和删除轨迹边仅用于比较端点图，不能代表制造后的导通状态。
+5. `python -B benchmark/native_polyline_instances.py <工程运行短名> <对照短名>` 沿用 [嵌套块对照](#p380-网标方向与打印路径)。在局部坐标分别计算开放双顶点轻量多段线的中心、左右半宽，再按每条插入路径变换。末点无出边，保留原字段并单独核对。采样无法证明整条描边或源库无损。

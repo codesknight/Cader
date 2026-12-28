@@ -272,7 +272,7 @@ def _visible_ref(space, rendered, x, y, height, rotation, label):
 
 def mic_title(key):
     if key in flags.EXAMPLES:
-        return "P3.80"
+        return flags.TITLES[key]
     if key in published.EXAMPLES:
         return "P3.79"
     if key in blind.EXAMPLES:
@@ -294,12 +294,13 @@ def _verify_mic_title(space, title):
     size, label = (1.778, "XBee") if title == "P3.77" else (2.032, "Mic")
     if title in ("P3.78", "P3.79"):
         label = "Wattuino"
-    if title == "P3.80":
+    if title in flags.TITLES.values():
         size, label = 1.27, "Bee"
     titles = [
         t.dxf
         for t in space.query("TEXT")
-        if t.dxf.text in ("P3.72", "P3.75", "P3.77", "P3.78", "P3.79", "P3.80")
+        if t.dxf.text
+        in ("P3.72", "P3.75", "P3.77", "P3.78", "P3.79", *flags.TITLES.values())
         or near(t.dxf.insert, (x, y, 0))
     ]
     require(
@@ -315,7 +316,7 @@ def verify_geometry(
     """Recompute expected records from XML, without trusting any sidecar counts."""
     scheme = sheet.ET.fromstring(schematic).find("drawing/schematic")
     page = scheme.find("sheets/sheet")
-    if title == "P3.80":
+    if title in flags.TITLES.values():
         supply.check_layers(doc)
         flags.check_flags(doc.modelspace(), page)
     elif supply_review:

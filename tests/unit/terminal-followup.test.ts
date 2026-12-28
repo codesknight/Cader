@@ -765,3 +765,58 @@ test('span observations reject false permissions, partial crossings and reused h
   other.opposite='CA';
   assert.deepEqual(checkTerminalFollowup(evidence,both),both);
 });
+
+function anchorSample() {
+  const {evidence,next,far,step}=farEndSample();
+  const near={scope:'group_text_anchor',text:'CA',anchor:'insert',line_direction:'up',rotation:0,
+    literal_occurrences:1,wire_number_verified:false,electrical_verified:false,write_authorized:false};
+  Object.assign(far,{nearby_text:near});
+  const tasks=[...next.tasks.slice(0,4),'check_group_text_anchors',...next.tasks.slice(4)];
+  const summary={...next,tasks,group_text_ends:1,group_text_anchors:1,group_repeated_text_ends:0,group_shared_text_ends:0};
+  return {evidence,step,near,summary,far};
+}
+
+test('text near a stopped lead triggers a count-only review without disclosing its identity',()=>{
+  const {evidence,near,summary,far}=anchorSample();
+  for (const [line_direction,rotation] of [['up',0],['right',90],['down',180],['left',270]]) {
+    Object.assign(near,{line_direction,rotation});
+    const result=checkTerminalFollowup(evidence,summary);
+    assert.deepEqual(result,summary);
+    assert.doesNotMatch(JSON.stringify(result),/CA|nearby_text|line_direction|literal_occurrences/);
+  }
+  for (const change of [{group_text_ends:2},{group_text_anchors:0},{group_shared_text_ends:undefined},
+    {group_repeated_text_ends:1},{tasks:farEndSample().next.tasks},{tasks:summary.tasks.toReversed()}])
+    assert.throws(()=>checkTerminalFollowup(evidence,{...summary,...change}));
+  Object.assign(far,{kind:'near',line_count:1});
+  assert.throws(()=>checkTerminalFollowup(evidence,{...summary,group_far_ends:{...summary.group_far_ends,no_line:0,near:1}}));
+});
+
+test('repeated literals and shared anchors count overlapping sets of ends with consistent metadata',()=>{
+  const {evidence,near,step,summary,far}=anchorSample();
+  near.literal_occurrences=2;
+  const other={...near,text:'ca',line_direction:'down'};
+  Object.assign(evidence.grouped_terminal_ends[1]!,{continuation:{...step,line:'B8',far_end:{...far,nearby_text:other}}});
+  const both={...summary,group_line_steps:2,group_text_ends:2,group_repeated_text_ends:2,group_shared_text_ends:2,
+    group_far_ends:{...summary.group_far_ends,no_line:2}};
+  assert.deepEqual(checkTerminalFollowup(evidence,both),both);
+  for (const change of [{literal_occurrences:3},{anchor:'align'},{rotation:180}]) {
+    Object.assign(other,change);
+    assert.throws(()=>checkTerminalFollowup(evidence,both));
+    Object.assign(other,near,{line_direction:'down'});
+  }
+  other.text='CB';
+  assert.throws(()=>checkTerminalFollowup(evidence,both));
+  const distinct={...both,group_text_anchors:2,group_shared_text_ends:0};
+  assert.deepEqual(checkTerminalFollowup(evidence,distinct),distinct);
+});
+
+test('a text anchor cannot reuse another role, invent content or imply a connection',()=>{
+  for (const change of [{scope:'group_line_step'},{text:'0CA'},{text:'B7'},{text:'F1'},{text:'D6'},{text:'F6'},
+    {value:'label'},{anchor:'unknown'},{rotation:90},{rotation:360},{line_direction:'left'},{line_direction:'none'},
+    {literal_occurrences:0},{literal_occurrences:1.5},{literal_occurrences:100001},{wire_number_verified:true},
+    {electrical_verified:true},{write_authorized:true}]) {
+    const {evidence,near,summary}=anchorSample();
+    Object.assign(near,change);
+    assert.throws(()=>checkTerminalFollowup(evidence,{...summary,group_repeated_text_ends:Number(near.literal_occurrences>1)}));
+  }
+});

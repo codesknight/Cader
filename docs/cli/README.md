@@ -1,5 +1,11 @@
 # Cader CLI User Guide
 
+## P3.81 (2026-12-29) · Check nearby text before assigning a wire number
+
+Use `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. For stopped leads with no further LINE contact, the reader checks the position and orientation of nearby TEXT. When evidence is available, `terminal_followup.group_text_ends` counts qualifying ends and `group_text_anchors` counts distinct TEXT entities. Among those ends, `group_repeated_text_ends` counts ones whose literal text occurs more than once in model space. `group_shared_text_ends` counts ends near a TEXT entity shared with another lead. An end may belong to both sets. The four fields are omitted when no observation qualifies.
+
+Follow `check_group_text_anchors` to compare placement and the wire schedule for that drawing revision. Private evidence is in `continuation.far_end.nearby_text`. Proximity cannot establish a wire number, continuity or core assignment. This task grants no edit permission.
+
 ## P3.80 (2026-12-29) · Review a change in line properties
 
 Use `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. For some ends counted in `group_far_ends.profile_change`, the line style and extended data on the two sides of a different middle segment match. The optional `terminal_followup.group_profile_spans` counts these observations. Its subset `group_transverse_spans` counts middle segments where two opposing perpendicular arms end at the same interior point. The latter can be zero. Both counts are omitted if no span qualifies.

@@ -336,6 +336,10 @@ export class InteractiveSession {
               if (next.group_profile_spans)
                 lines.push('有 '+next.group_profile_spans+' 处中段两侧的样式和扩展数据相同，其中 '+next.group_transverse_spans+
                   ' 处有一对横向线臂。请核对接点标记及线号表，不能据此认定导通。');
+              if (next.group_text_ends)
+                lines.push(next.group_text_ends+' 处引线末端附近有 '+next.group_text_anchors+' 个文字锚点，其中 '+
+                  next.group_repeated_text_ends+' 处的文字在图中重复，'+next.group_shared_text_ends+
+                  ' 处与其他末端共用锚点。两类可重叠。请核对同版线号表，不能据此认定线号或导通。');
               if (next.device_wire_links) {
                 lines.push('图内有 '+next.device_wire_links+' 条设备端子记录经线段指向线号标注。');
                 if (next.device_wire_contacts) lines.push('其中 '+next.device_wire_contacts+

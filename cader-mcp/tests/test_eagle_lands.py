@@ -54,6 +54,7 @@ def test_pin_mapping_is_independent_and_can_fan_out(api, monkeypatch):
         (1, b"</package>", b'<smd name="1"/></package>', "duplicate XML identity"),
         (1, b'signal name="N"', b'signal name="X"', "pin-to-signal mismatch"),
         (1, b'element="A"', b'element="B"', "repeated PCB contact"),
+        (1, b'element="A"', b'element="X"', "unknown PCB component"),
         (0, b'pinref part="B"', b'pinref part="A"', "duplicate pinref"),
         (0, b'package="K"', b'package="X"', "package mismatch"),
         (0, b'instance part="B"', b'instance part="BB"', "unplaced gate"),
@@ -234,3 +235,11 @@ def test_derived_controls_pin_both_states_and_require_four_leads(api, tmp_path, 
     (folder / "star.brd").write_bytes(board + b" ")
     with pytest.raises(ValueError, match="unfrozen input"):
         projection.replay(folder, key)
+
+
+def test_connected_component_missing_on_a_different_revision(api):
+    source, board = sample()
+    board = board.replace(b'element name="A"', b'element name="X"')
+    board = board.replace(b'element="A"', b'element="X"')
+    with pytest.raises(ValueError, match="connected device missing on board"):
+        api.audit(source, board)
