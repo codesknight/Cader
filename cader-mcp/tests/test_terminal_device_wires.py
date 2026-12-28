@@ -83,12 +83,14 @@ def test_exact_snapshot_attributes_and_pointer_are_read_only(tmp_path, binary):
         )
     tasks = multi_stem_followup(report)
     assert tasks["device_wire_links"] == 2 and tasks["repeated_wire_labels"] == 0
+    assert tasks["shared_wire_targets"] == 1 and tasks["shared_wire_links"] == 2
     assert tasks["markers"] == tasks["paths"] == 0
     assert (
         tasks["tasks"]
         == plan["tasks"]
         == [
             "check_device_register",
+            "trace_shared_wire_references",
             "verify_endpoints_and_cores",
             "repeat_diagnosis",
         ]
@@ -97,6 +99,25 @@ def test_exact_snapshot_attributes_and_pointer_are_read_only(tmp_path, binary):
     assert not plan["write_authorized"] and not (out / "terminal-edits.json").exists()
     assert engineering.digest(source) == sha == engineering.digest(out / "drawing.dxf")
     assert review_blockers({**report, "unresolved": []}, [])["device_wire_review"] == 1
+
+
+@pytest.mark.parametrize("same_pointer", [True, False])
+@pytest.mark.parametrize("same_text", [True, False])
+def test_shared_pointer_and_repeated_text_require_independent_checks(same_pointer, same_text):
+    doc, _, _, _, lines = _example()
+    second = doc.modelspace().add_blockref("LABEL", (20, 0))
+    attr = second.add_attrib("WIRENO", "72" if same_text else "73", (20, 0))
+    attr.dxf.owner = second.dxf.handle
+    if not same_pointer:
+        lines[1].set_xdata(APP, [(1002, "{"), (1005, second.dxf.handle), (1002, "}")])
+    followup = multi_stem_followup(_read(doc))
+    assert followup["device_wire_links"] == 2
+    assert followup["shared_wire_targets"] == int(same_pointer)
+    assert followup["shared_wire_links"] == (2 if same_pointer else 0)
+    assert followup["repeated_wire_labels"] == (2 if same_text else 0)
+    assert ("trace_shared_wire_references" in followup["tasks"]) is same_pointer
+    assert ("compare_wire_labels" in followup["tasks"]) is same_text
+    assert not followup["write_authorized"] and not followup["electrical_verified"]
 
 
 def test_repeated_label_is_counted_without_following_a_nearer_unlinked_copy():

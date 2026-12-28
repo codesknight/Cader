@@ -4,6 +4,8 @@ The status describes the local lead diagnosis only. A table, a reciprocal
 reference or a row of holes does not establish a physical connection.
 """
 
+from collections import Counter
+
 from .terminal_bank_routes import bank_routes
 from .terminal_banks import inspect_banks
 from .terminal_blind import MAX_CANDIDATES, diagnose_banks
@@ -107,6 +109,10 @@ def multi_stem_followup(report):
     """Local review tasks for withheld paths. Count paths, never infer a device count."""
     observations = report["multi_stem_paths"]
     links = report.get("device_wire_links", [])
+    # Shared INSERT references and repeated text have different denominators.
+    targets = Counter(item["wire_insert"].upper() for item in links)
+    shared = [count for count in targets.values() if count > 1]
+    repeated = sum(item["wire_occurrences"] > 1 for item in links)
     if not observations and not links:
         return None
     paths = [path for item in observations for path in item["paths"]]
@@ -123,6 +129,10 @@ def multi_stem_followup(report):
         tasks.append("compare_symbol_legend")
     if hints or incomplete or links:
         tasks.append("check_device_register")
+    if shared:
+        tasks.append("trace_shared_wire_references")
+    if repeated:
+        tasks.append("compare_wire_labels")
     tasks.extend(["verify_endpoints_and_cores", "repeat_diagnosis"])
     return dict(
         status="needs_evidence",
@@ -138,7 +148,9 @@ def multi_stem_followup(report):
         **(
             dict(
                 device_wire_links=len(links),
-                repeated_wire_labels=sum(item["wire_occurrences"] > 1 for item in links),
+                repeated_wire_labels=repeated,
+                shared_wire_targets=len(shared),
+                shared_wire_links=sum(shared),
             )
             if links
             else {}

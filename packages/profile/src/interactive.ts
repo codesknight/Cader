@@ -311,9 +311,14 @@ export class InteractiveSession {
               '本机报告 '+join(result.runDirectory,'sheet-1',review.file));
             const next=result.sheets[0]?.route.terminal_followup;
             if (next) {
-              if (next.device_wire_links) lines.push('图内有 '+next.device_wire_links+
-                ' 条设备端子经线段指向线号，其中 '+next.repeated_wire_labels+
-                ' 条对应的线号有重名。请按端子逐一核对，不能据此认定线芯归属。');
+              if (next.device_wire_links) {
+                lines.push('图内有 '+next.device_wire_links+' 条设备端子记录经线段指向线号标注。');
+                if (next.shared_wire_targets) lines.push(next.shared_wire_targets+' 个线号标注各被多条记录引用，共涉及 '+
+                  next.shared_wire_links+' 条记录。');
+                if (next.repeated_wire_labels) lines.push(next.repeated_wire_labels+
+                  ' 条记录对应的线号有重名。'+(next.shared_wire_targets?'两项统计可能覆盖相同记录。':''));
+                lines.push('请按端子逐一核对，不能据此认定线芯归属。');
+              }
               if (next.markers) lines.push('发现 '+next.markers+' 个多引线标记，共 '+next.paths+' 条路径，其中 '+next.stopped_paths+
                 ' 条在分支、接触或其他限制处停止。');
               if (next.lateral_pairs) lines.push('重复侧线 '+next.lateral_pairs+' 对，共 '+next.lateral_lines+

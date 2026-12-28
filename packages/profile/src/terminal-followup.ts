@@ -143,6 +143,8 @@ export const followupTasks={
   inspect_lead_contacts:'核对引线路径的交叉、分支或中断位置',
   compare_symbol_legend:'对照同版符号图例核实成对侧线',
   check_device_register:'对照设备清册和端子详图核实位号',
+  trace_shared_wire_references:'逐条核对指向同一线号标注的端子和线段',
+  compare_wire_labels:'按标注实例区分同名线号，核对各自的端子记录',
   verify_endpoints_and_cores:'以两端端子记录和实测通断表核对线芯',
   repeat_diagnosis:'补齐依据后重新诊断',
 };
@@ -213,6 +215,7 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>) {
     if (hit.other) lines.add(hit.other);
     if (hit.tapered_overlay) own(hit.tapered_overlay.polyline,'overlay');
   }
+  const targets=new Map<string,number>();
   let repeated=0;
   for (const link of links) {
     const key=link.insert+':'+link.locator_tag;
@@ -225,10 +228,13 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>) {
     own(link.line,'line');
     own(link.wire_insert,'wire:'+link.wire_attribute+':'+link.wire_occurrences,true);
     own(link.wire_attribute,'label:'+link.wire_insert,true);
+    targets.set(link.wire_insert,(targets.get(link.wire_insert)??0)+1);
     if (link.wire_occurrences>1) repeated++;
   }
   for (const line of lines) check(!roles.has(line) || roles.get(line)==='line');
-  return {device_wire_links:links.length,repeated_wire_labels:repeated};
+  const shared=[...targets.values()].filter(n=>n>1);
+  return {device_wire_links:links.length,repeated_wire_labels:repeated,
+    shared_wire_targets:shared.length,shared_wire_links:shared.reduce((total,n)=>total+n,0)};
 }
 
 // No label, path, handle, task text or command from a drawing enters the public result.
@@ -302,6 +308,8 @@ function derive(value:unknown) {
   if (stopped || conflicts) tasks.push('inspect_lead_contacts');
   if (pairs) tasks.push('compare_symbol_legend');
   if (hints || incomplete || wires.device_wire_links) tasks.push('check_device_register');
+  if (wires.shared_wire_targets) tasks.push('trace_shared_wire_references');
+  if (wires.repeated_wire_labels) tasks.push('compare_wire_labels');
   tasks.push('verify_endpoints_and_cores','repeat_diagnosis');
   return {status:'needs_evidence' as const,markers:markers.length,paths,stopped_paths:stopped,
     paths_with_device_clues:hints,incomplete_device_scans:incomplete,lateral_pairs:pairs,

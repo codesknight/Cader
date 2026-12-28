@@ -1,5 +1,13 @@
 # Cader CLI User Guide
 
+## P3.73 (2026-12-29) · Shared wire references and duplicate labels
+
+Run `/drawing --terminal-plan "sheet.dxf"`. For explicit links between device terminals and wire labels, `terminal_followup` distinguishes two checks.
+
+- `shared_wire_targets` counts label instances referenced by at least two terminal records. `shared_wire_links` counts the affected records. Trace each line and terminal to that instance.
+- `repeated_wire_labels` counts records whose label text appears more than once. Check the individual instances separately. The record counts can overlap, so do not add them.
+- Two records pointing to one label with unique text give 1, 2 and 0 respectively. Only the shared reference check is added in this example. Keep the checks for both endpoints and measured continuity. These observations grant no write permission.
+
 ## P3.72 (2026-12-28) · Device terminals and wire labels
 
 Run `/drawing --terminal-plan "sheet.dxf"` locally. An explicit reference from a terminal to a line and a wire label can produce a checklist even without multi-lead markers.

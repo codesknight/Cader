@@ -2377,3 +2377,14 @@ R 为本机 `.cader/runs/p365-20261228/`。Node 24.9.0、pnpm 11.28.5、uv 锁�
 - `node benchmark/eagle_agent.mjs p372-20261228 <编号> <修复运行目录短名> <修复DWG摘要>` 对 15、16 各运行一次。DSH 主 Agent 与确定性模型流各分派一次受限工具，均为 scoped_match，转人工复核，无写权限。未调用付费模型或完整 DSH app profile。`python -B R/report.py` 绑定 18 个独立运行目录，核对本机报告 4 表 8 行数据和 18 条本地链接。
 - `pnpm typecheck`、`pnpm smoke` 通过。`pnpm test` 首次 1 项因合成句柄冲突失败，修正后 2,460 项通过。`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 519 文件、`uv run --project cader-mcp cader-mcp smoke` 通过。`uv run --project cader-mcp pytest -q cader-mcp/tests` 和附加 `-rs` 的复测均为 4,530 通过、2 项 Windows 链接权限跳过。精简环境 4 文件首次收集失败，修复后 92 通过、9 跳过。7 个变更的基准脚本 Ruff 和格式复测均通过。日志见 qa/full-*、final-*、checked-*、lean2.log。
 - `node docs/development/atlas/build.mjs --verify` 校验 76 阶段、507 个指标、901 项证据，缺失和警告均为零。两本 CLI 手册各 78 个相对链接均可解析。
+
+## P3.73 标注引用与图内线号
+
+[实施](2026-12-29.md#p373-线号标注共用与重名) · [工作项 #32](https://github.com/codesknight/Cader/issues/32)。R 为本机 `.cader/runs/p373-20261229/`。所有专项均使用本机解释器，原始结果留在私有目录。
+
+- `python -B -m pytest -q cader-mcp/tests/test_terminal_device_wires.py -p no:cacheprovider --tb=short` 46 项通过，含共用与重名四种组合。`node --test dist/tests/unit/terminal-followup.test.js dist/tests/unit/terminal-review.test.js` 18 项通过。篡改汇总、任务或实例绑定均被拒绝。`node apps/cli/dist/index.js --help` 退出 0，含新增字段。
+- `node R/session.mjs trial1` 复读同源 ASCII、二进制 DXF。16 条链与 P3.72 原始报告逐字段一致。分别核对 10 个标注实例，引用次数分布均为 8 个单次及 2 个四次。共用与重名各涉及 8 条且完全重叠。计划均为 needs_evidence，编辑、模型调用为零，执行与撤销均被拒。见 trial1/summary.json。
+- `python -I -B R/native/coverage.py` 及 prior_filters.py 离线核对两版默认层 226 / 217 个可读块引用与既有 50 份去重运行脚本。共同候选块名 9 类，尚未测试原生按名筛选。R/semantics 下 zero.py、physical.py 核对两个仅注册应用名的真实负对照。另有 263 份候选筛查中 96 份全读、167 份仅查前缀，不能由前缀阴性推出全图阴性。
+- R/holdout 下 tree_verified.py 以已冻结的受损原理图和配套板图做揭盲后实验，6 份中 3 份恢复、3 份拒绝。恢复组保留原有 4 / 4 / 3 处交叉，按独立原件和逆修改核对。见 tree-verified.json。没有新增实机运行，未调用付费模型，未验证完整 DSH app profile。
+- `pnpm typecheck`、`pnpm test` 2,461 项、`pnpm smoke` 通过。`uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` 519 文件、`uv run --project cader-mcp pytest -q -rs cader-mcp/tests` 4,534 项通过，2 项 Windows 链接权限跳过，`uv run --project cader-mcp cader-mcp smoke` 通过。见 qa/full-*、final-*。
+- `node docs/development/atlas/build.mjs --verify` 通过，77 阶段、511 项指标、904 个证据路径，缺失和警告均为零。中英文手册各 78 个相对链接有效。
