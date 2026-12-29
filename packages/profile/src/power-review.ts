@@ -19,14 +19,47 @@ const siteControl={
   target_position_supported:true,loose_threshold_swaps_target:true,review_only:true,
   board_geometry_verified:false,physical_continuity_verified:false,pour_verified:false,write_authorized:false,
 } as const;
+// The same published sheet can be reviewed with or without the additional
+// site controls. The host must bind that choice before dispatch.
+const shield={
+  schematic_sha256:z.literal('a765c8f4d24beb2cbad12ba4a4b815a0153861e60cdec544e9139294537031f1'),
+  board_sha256:z.literal('c27a071f68e2ba8d0b25a218a98d475b20bc76cd47c24e563213413f844d8e2a'),
+  publication_sha256:z.literal('14c51fee7d65cccf97a7a70a80dc67ab565b2a3941819b5c4bd72cc75f2176c7'),
+};
+const aliasEdition={
+  schematic_sha256:'2ea2a08fd765075f5003c33a75bd2b41e8843855b2edd43e0a7d7b6492649110',
+  board_sha256:'2add0ca28950d72f27b56d1f2a5669498f76f8a3b40e21c4f6ae6af2311fd888',
+} as const;
+const aliasBinding=z.strictObject({
+  scope:z.literal('supply_alias'),
+  schematic_sha256:z.literal(aliasEdition.schematic_sha256),
+  board_sha256:z.literal(aliasEdition.board_sha256),
+});
+const aliasControl={
+  status:'counted',baseline:'wrong_supply',supply_references:117,conflicting_references:1,
+  same_symbol_controls:17,local_pads:5,remote_pads:6,default_pads:38,connected_devices:157,
+  connected_pins:559,multi_pad_pins:9,connected_pads:615,signals:139,terminal_pairs:21072,
+  default_missing_pairs:30,default_extra_pairs:190,merged_extra_pairs:418,isolated_missing_pairs:30,
+  indistinguishable_variants:4,review_only:true,write_authorized:false,repair_authorized:false,
+  engineering_verified:false,electrical_verified:false,alias_verified:false,baseline_admitted:false,
+} as const;
+const groundControl={
+  schematic_wires:204,registration_wires:90,matched_wires:171,unmatched_source_wires:33,
+  unmatched_printed_wires:33,unmatched_ground_wires:4,vertical_resistors:7,fixed_resistors:3,
+  shifted_sites:4,site_permutations:24,body_assignments:6,name_assignments:1,name_strokes:70,
+  value_strokes:24,ground_strokes:72,gray_close_pairs:0,overlap_control_mpt:2460,
+  conditional_ground_wires:4,conditional_opposite_wires:4,board_contactrefs:8,
+  conditional:true,wrong_name_rejected:true,half_turn_symmetric:true,printed_pin_order_verified:false,
+  whole_sheet_verified:false,physical_continuity_verified:false,pour_verified:false,
+  write_authorized:false,review_only:true,
+} as const;
 const pair=z.union([
   z.strictObject({schematic_sha256:digest,board_sha256:digest})
-    .refine(p=>p.schematic_sha256!==p.board_sha256),
-  z.strictObject({
-    schematic_sha256:z.literal('a765c8f4d24beb2cbad12ba4a4b815a0153861e60cdec544e9139294537031f1'),
-    board_sha256:z.literal('c27a071f68e2ba8d0b25a218a98d475b20bc76cd47c24e563213413f844d8e2a'),
-    publication_sha256:z.literal('14c51fee7d65cccf97a7a70a80dc67ab565b2a3941819b5c4bd72cc75f2176c7'),
-  }),
+    .refine(p=>p.schematic_sha256!==p.board_sha256 &&
+      p.schematic_sha256!==aliasEdition.schematic_sha256 && p.board_sha256!==aliasEdition.board_sha256),
+  z.strictObject(shield),
+  z.strictObject({...shield,scope:z.literal('ground_sites')}),
+  aliasBinding,
   z.strictObject({
     schematic_sha256:z.literal(mapEdition.schematic_sha256),
     board_sha256:z.literal(mapEdition.board_sha256),
@@ -62,7 +95,7 @@ const contact=z.discriminatedUnion('kind',[
       polygon:positive.optional()}),controls:z.array(control).max(1024),other_explicit_contacts:positive}),
 ]);
 const receipt=z.strictObject({
-  binding:pair,publication:published.optional(),observations:z.strictObject({
+  binding:pair,publication:published.optional(),ground_sites:z.unknown().optional(),observations:z.strictObject({
     status:z.literal('power_discrepancy'),
     mapping:z.strictObject({status:z.literal('refused'),reason:z.literal('pin-to-signal mismatch')}),
     counts:z.strictObject({
@@ -132,7 +165,11 @@ function pageReport(value:unknown,binding:z.infer<typeof pair>,ref:typeof multiS
 // Keep component, net and file identifiers on the host. Only publish observations
 // that can be reconciled against the complete set of differences.
 function summarize(value:unknown,expected:z.infer<typeof pair>) {
-  const {binding,publication,observations:{counts:c,details}}=receipt.parse(value);
+  const report=receipt.parse(value);
+  const {binding,publication,observations:{counts:c,details}}=report;
+  const ground='scope' in expected && expected.scope==='ground_sites';
+  check(Object.hasOwn(report,'ground_sites')===ground);
+  if (ground) check(isDeepStrictEqual(report.ground_sites,groundControl));
   check(isDeepStrictEqual(binding,expected));
   check(c.explicit_contacts===c.matched_contacts && c.board_only===details.length &&
     c.board_contacts===c.matched_contacts+c.board_only);
@@ -162,11 +199,12 @@ function summarize(value:unknown,expected:z.infer<typeof pair>) {
   if (shared) tasks.push('verify_shared_power_net');
   if (c.single_reference) tasks.push('check_single_contact_signals');
   if (publication) tasks.push('review_unmatched_publication_wires');
+  if (ground) tasks.push('compare_shifted_ground_sites','verify_printed_pin_order');
   tasks.push('compare_same_revision_records');
   return {status:'needs_evidence',mapping:'refused',next:tasks[0]!,review_tasks:tasks,
     explicit_contacts:c.explicit_contacts,board_contacts:c.board_contacts,
     single_reference:c.single_reference,shared_signal:shared,other_explicit_contacts:others,
-    ...(publication && {publication}),
+    ...(publication && {publication}),...(ground && {ground_sites:{...groundControl}}),
     physical_continuity_verified:false,pour_verified:false} as const;
 }
 
@@ -183,6 +221,13 @@ export async function runPowerReview(root:string,host:ReviewHost & {
     return actual;
   },(value,binding)=>{
     check(isDeepStrictEqual(pair.parse(host.currentPair),binding));
+    if ('scope' in binding && binding.scope==='supply_alias') {
+      check(isDeepStrictEqual(value,{binding,observations:aliasControl}));
+      const tasks=['check_supply_value_override','compare_explicit_pad_assignments',
+        'verify_published_supply_text','compare_same_revision_records'];
+      return {status:'needs_evidence',mapping:'refused',next:tasks[0]!,review_tasks:tasks,
+        supply_alias:{...aliasControl},physical_continuity_verified:false,pour_verified:false} as const;
+    }
     const ref=pageControl(binding);
     return ref?pageReport(value,binding,ref):summarize(value,binding);
   });

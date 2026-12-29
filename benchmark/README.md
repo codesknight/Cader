@@ -959,3 +959,28 @@ node benchmark/eagle_power_agent.mjs p392-20261229 a6f298cd626f58052b6dc2be218c2
 ```sh
 uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_pad_site.py cader-mcp/tests/test_eagle_power_review.py cader-mcp/tests/test_eagle_supply_masks.py
 ```
+
+## P3.93 异名供电与局部地线
+
+先从仓库根执行 `pnpm build` 和 `uv sync --project cader-mcp --locked --group corpus`。两种核查各用固定版次，按原文件字节计算 SHA-256。下列作者材料均按 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 发布，保留原作者署名。测试不需要下载图纸。
+
+| 核查 | 资料来源与文件 | 本机目录 |
+|---|---|---|
+| 供电值和库内引脚名 | [Particle Boron](https://github.com/particle-iot/boron/tree/bc0e56015aaea350d627b8f199ba69fc7943cad1/eagle/boron-v1.00) 的 `boron-v1.00.sch` 和 `boron-v1.00.brd` | `.cader/runs/p393-20261229/holdout/public/boron/` |
+| 四处地线位置 | [Watterott TOS100-Shield](https://github.com/watterott/TOS100-Shield/tree/84bd2d763405ca38a9785621f13cdd1a7c1f0a02/hardware) 的 `TOS100-Shield_v16.sch`、同名 `.brd` 和 `.pdf` | `.cader/runs/p393-20261229/holdout/public/TOS100-Shield/` |
+
+准备好对应的一行后，执行该行的命令。原理图、配板、出版图按此顺序传入摘要。
+
+```sh
+node benchmark/eagle_power_agent.mjs p393-20261229 2ea2a08fd765075f5003c33a75bd2b41e8843855b2edd43e0a7d7b6492649110 2add0ca28950d72f27b56d1f2a5669498f76f8a3b40e21c4f6ae6af2311fd888
+node benchmark/eagle_power_agent.mjs p393-20261229 a765c8f4d24beb2cbad12ba4a4b815a0153861e60cdec544e9139294537031f1 c27a071f68e2ba8d0b25a218a98d475b20bc76cd47c24e563213413f844d8e2a 14c51fee7d65cccf97a7a70a80dc67ab565b2a3941819b5c4bd72cc75f2176c7
+```
+
+- [供电核对](eagle_supply_alias.py)返回 `supply_alias`。默认名改归会漏 30 对、新增 190 对同网焊盘。整网合并会新增 418 对。孤立本段会漏 30 对。四种标注错误对照均能保留配板分组。因此先对照实例值和显式网络，再查同版作者出版文字与实测，不能自动合并别名。
+- [局部位置核对](eagle_ground_site.py)返回 `ground_sites`。保留 P3.90 的同版核查。在剩余四处位置用[器件名笔画](eagle_ground_glyphs.py)限制归属，再检验对应线段。原全页仍为 171/204。局部条件下各找回 4 段地线和对侧线，出版图中电阻翻转半周仍同形。请核对脚序和工程记录。原 P3.90 命令和目录保持独立。
+
+两路均在本地使用确定性 DSH 和只读工具。成功核查返回 `needs_evidence`、`mapping: refused`，没有写权限。资料不完整、版次错配或混用核查范围时不派发检查。用以下命令运行合成用例。
+
+```sh
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_ground_site.py cader-mcp/tests/test_eagle_power_review.py cader-mcp/tests/test_eagle_supply_alias.py cader-mcp/tests/test_terminal_group_north.py
+```

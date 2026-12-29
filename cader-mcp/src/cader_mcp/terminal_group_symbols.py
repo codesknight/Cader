@@ -9,6 +9,7 @@ from .terminal_geometry import visible
 from .terminal_group_arms import outside_segment, symbol_axes
 from .terminal_group_fills import _circles
 from .terminal_group_frames import frame_contacts
+from .terminal_group_north import observe_north
 from .terminal_group_obstacles import secondary_obstacles
 from .terminal_group_outer import observe_outer
 from .terminal_group_source import _HANDLE, SYMBOL_SIDE, group_records
@@ -220,7 +221,21 @@ def _observe(doc, path, sha, reserved, frames):
             circles,
             boxes,
         )
-        # A changed source invalidates both tiers, including completed pairs.
+        observe_north(
+            doc,
+            path,
+            observed,
+            accepted,
+            reserved | set(_handles(accepted)) | set(_handles(observed)),
+            fields,
+            members,
+            lines,
+            points,
+            profiles,
+            circles,
+            boxes,
+        )
+        # A changed source invalidates every tier, including completed pairs.
         _snapshot(doc, path, sha)
         frames.extend(observed)
     return accepted

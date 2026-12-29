@@ -22,10 +22,15 @@ _BLOCK_CLASSES = {
 }
 
 
-def _entity(row, obj):
+def _entity(row, obj, *, labelled=False):
     """Additional checks beyond the model/group and obstacle scans."""
     d = obj.dxf
     kind = obj.dxftype()
+    if labelled:
+        # The labelled group verifier has already compared the entire
+        # extension tail, including the point's literal side and device.
+        _require(kind in ("POINT", "INSERT"))
+        row = row[: next(i for i, (code, _) in enumerate(row) if code == 1001)]
     data = dict(row)
     _require(data.keys() <= _ALLOWED[kind])
     _require(int(_one(row, 62) if 62 in data else 256) == d.color)
@@ -37,8 +42,9 @@ def _entity(row, obj):
     classes = [value for code, value in row if code == 100]
     if kind == "POINT":
         _require(classes == ["AcDbEntity", "AcDbPoint"])
-        _require(_one(row, 1001) == SYMBOL_SIDE and _one(row, 1000) in ("Left", "Right"))
-        _require(row[-2:] == [(1001, SYMBOL_SIDE), (1000, _one(row, 1000))])
+        if not labelled:
+            _require(_one(row, 1001) == SYMBOL_SIDE and _one(row, 1000) in ("Left", "Right"))
+            _require(row[-2:] == [(1001, SYMBOL_SIDE), (1000, _one(row, 1000))])
     elif kind == "INSERT":
         _require(classes == ["AcDbEntity", "AcDbBlockReference"])
     elif kind == "LINE":

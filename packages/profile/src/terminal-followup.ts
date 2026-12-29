@@ -167,13 +167,21 @@ const symbolPair=z.strictObject({
   ends:z.tuple([symbolEnd,symbolEnd]),wire_number_verified:z.literal(false),
 });
 const frameArm=z.strictObject({line:pointerId,side});
+const northLabel=z.strictObject({
+  ...flags,scope:z.literal('frame_north_label'),wire_number_verified:z.literal(false),
+  group:pointerId,insert:pointerId,title:pointerId,block_line:pointerId,
+  upper:z.strictObject({point:pointerId,line:pointerId,side,block_side:z.literal('end')}),
+  // The lower lead is the parent north arm, observed from its opposite end.
+  lower:z.strictObject({point:pointerId,block_side:z.literal('start')}),
+});
 const outerJunction=z.strictObject({
   ...flags,scope:z.literal('frame_outer_junction'),wire_number_verified:z.literal(false),
   // The first base line belongs to the frame symbol. Each further triplet
   // starts with its second base segment and ends at a new base segment.
   steps:z.array(frameArm.extend({profile:z.enum(['base','alternate'])})).min(3).max(63)
     .refine(steps=>steps.length%3===0 && steps.every((s,i)=>s.profile===(i%3===1?'alternate':'base'))),
-  north:frameArm.extend({symbol_point:pointerId.optional()}),east:frameArm,west:frameArm,
+  north:frameArm.extend({symbol_point:pointerId.optional(),label_group:northLabel.optional()})
+    .refine(arm=>!(arm.symbol_point && arm.label_group)),east:frameArm,west:frameArm,
 });
 const frameSymbol=z.strictObject({
   group:pointerId,insert:pointerId,ends:z.tuple([symbolEnd,symbolEnd]),
@@ -307,6 +315,7 @@ export const followupTasks={
   check_group_symbol_pairs:'按图例核对每个块实例两侧的标记、块内线端和外部引线，再查设备及端子记录',
   check_group_frame_contacts:'对照图例逐项区分框边、引线和块内线端，查找缺失的设备编号，不按空白标题归并',
   check_frame_outer_junctions:'逐段核对框外引线的属性交替和四向线端，对照接点图例及已见端线，不能据此判定导通',
+  check_frame_north_labels:'对照设备台账核实北臂两侧点位、块内线端与同文标注，不能只凭文字相同认定设备归属',
   check_wire_contacts:'对照原图核查同一线号标注下的线段接触位置和接点符号',
   trace_shared_wire_references:'逐条核对指向同一线号标注的端子和线段',
   compare_wire_labels:'按标注实例区分同名线号，核对各自的端子记录',
@@ -401,6 +410,7 @@ type WireCounts={
   group_frame_outer_junctions?:number;
   group_frame_outer_steps?:number;
   group_frame_outer_reused?:number;
+  group_frame_north_labels?:number;
 };
 
 function repeatCounts(d:z.infer<typeof evidence>):WireCounts {
@@ -711,7 +721,15 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>):Wire
   // A definition line may occur in several inserts. Within a given
   // insert, two ends on one such line must use opposite endpoints.
   const symbolLeads=new Map<string,z.infer<typeof symbolEnd>>();
+  const axialDefinitions=new Set<string>(),otherDefinitions=new Set<string>();
   for (const pair of symbols) {
+    const [upper,lower]=pair.ends;
+    if (upper.block_line===lower.block_line && upper.block_side==='end' && lower.block_side==='start') {
+      axialDefinitions.add(upper.block_line);
+    } else {
+      otherDefinitions.add(upper.block_line);
+      otherDefinitions.add(lower.block_line);
+    }
     own(pair.group,'symbol_group');
     own(pair.insert,'symbol_insert');
     const endpoints=new Set<string>();
@@ -725,7 +743,7 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>):Wire
       endpoints.add(key);
     }
   }
-  let junctions=0,outerSteps=0;
+  let junctions=0,outerSteps=0,northLabels=0;
   const reused=new Set<string>();
   for (const frame of frames) {
     own(frame.group,'frame');
@@ -763,12 +781,26 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>):Wire
         check(peer && peer.line===north.line && peer.side!==north.side && !reused.has(north.line));
         reused.add(north.line);
       } else own(north.line,'frame_arm');
+      const label=north.label_group;
+      if (label) {
+        // Every observed instance sharing this definition line must use
+        // its two ends in the same order. Only the definition may repeat.
+        check(axialDefinitions.has(label.block_line) && !otherDefinitions.has(label.block_line));
+        own(label.group,'north_group');
+        own(label.insert,'north_insert');
+        own(label.title,'north_title');
+        own(label.upper.point,'north_point');
+        own(label.lower.point,'north_point');
+        own(label.upper.line,'north_lead');
+        northLabels++;
+      }
     }
   }
   if (junctions) {
     groups.group_frame_outer_junctions=junctions;
     groups.group_frame_outer_steps=outerSteps;
     groups.group_frame_outer_reused=reused.size;
+    if (northLabels) groups.group_frame_north_labels=northLabels;
   }
   for (const line of lines) {
     const role=roles.get(line);
@@ -879,6 +911,7 @@ function derive(value:unknown) {
   if (wires.group_symbol_pairs) tasks.push('check_group_symbol_pairs');
   if (wires.group_frame_contacts) tasks.push('check_group_frame_contacts');
   if (wires.group_frame_outer_junctions) tasks.push('check_frame_outer_junctions');
+  if (wires.group_frame_north_labels) tasks.push('check_frame_north_labels');
   if (wires.device_wire_contacts) tasks.push('check_wire_contacts');
   if (wires.shared_wire_targets) tasks.push('trace_shared_wire_references');
   if (wires.repeated_wire_labels) tasks.push('compare_wire_labels');

@@ -9,6 +9,7 @@ from eagle_power_contacts import inspect
 from eagle_recheck import _direct
 from walrus_sheet import require, sha
 
+POWER_DIFFERENCES = "p393-20261229"
 BOARD_MAP = "p392-20261229"
 MAP_NAME = "AsmallerClouds/uClouds_002"
 MULTI_SHEET = "p391-20261229"
@@ -30,6 +31,14 @@ def _registered(campaign):
         from eagle_blind import P378
 
         return P378
+    if campaign == POWER_DIFFERENCES:
+        import eagle_supply_alias as alias
+        from eagle_p383 import P383
+
+        return {
+            alias.NAME: (alias.SOURCE_SHA256, alias.BOARD_SHA256),
+            PUBLISHED_NAME: P383[PUBLISHED_NAME],
+        }
     if campaign in ("p383-20261229", PUBLISHED):
         from eagle_p383 import P383
 
@@ -53,6 +62,12 @@ def _read_files(root, campaign, source_hash, board_hash, publication_hash):
         if tuple(pair) == (source_hash, board_hash)
     ]
     require(len(matches) == 1, "unregistered pair")
+    ground_sites = campaign == POWER_DIFFERENCES and matches[0] == PUBLISHED_NAME
+    requires_pdf = campaign in (PUBLISHED, BOARD_MAP) or ground_sites
+    require(
+        requires_pdf == (publication_hash is not None),
+        "publication required exactly for registered print reviews",
+    )
     family, stem = matches[0].split("/")
     # Only the two registered SOM editions have space-separated filenames.
     token = r"[A-Za-z0-9][A-Za-z0-9_.-]*"
@@ -67,7 +82,7 @@ def _read_files(root, campaign, source_hash, board_hash, publication_hash):
         _direct(d, True)
     require(d.resolve() == d, "indirect directory")
     expected = [(stem + ".sch", source_hash), (stem + ".brd", board_hash)]
-    if campaign in (PUBLISHED, BOARD_MAP):
+    if requires_pdf:
         if campaign == BOARD_MAP:
             import eagle_pad_site as edition
 
@@ -82,8 +97,6 @@ def _read_files(root, campaign, source_hash, board_hash, publication_hash):
             "wrong publication",
         )
         expected.append((publication, publication_hash))
-    else:
-        require(publication_hash is None, "unexpected publication")
     inputs = []
     for filename, digest in expected:
         p = d / filename
@@ -110,16 +123,19 @@ def review(
     publication_hash: str | None = None,
 ):
     require(action in ("snapshot", "inspect"), "unknown command")
-    require(
-        (campaign in (PUBLISHED, BOARD_MAP)) == (publication_hash is not None),
-        "publication required only for P390 and P392",
-    )
     files = _read_files(root, campaign, source_hash, board_hash, publication_hash)
     binding = {"schematic_sha256": source_hash, "board_sha256": board_hash}
     if publication_hash is not None:
         binding["publication_sha256"] = publication_hash
+    if campaign == POWER_DIFFERENCES:
+        # The same three originals also serve a narrower, earlier review.
+        binding["scope"] = "ground_sites" if publication_hash else "supply_alias"
     if action == "snapshot":
         return binding
+    if binding.get("scope") == "supply_alias":
+        from eagle_supply_alias import inspect as inspect_alias
+
+        return {"binding": binding, "observations": inspect_alias(*files)}
     if campaign in (MULTI_SHEET, BOARD_MAP):
         from eagle_power_pages import inspect as inspect_pages
 
@@ -134,6 +150,10 @@ def review(
         from eagle_power_publication import inspect as inspect_publication
 
         result["publication"] = inspect_publication(*files)
+        if binding.get("scope") == "ground_sites":
+            from eagle_ground_site import inspect as inspect_ground
+
+            result["ground_sites"] = inspect_ground(*files)
     return result
 
 

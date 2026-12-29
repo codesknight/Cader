@@ -1,5 +1,16 @@
 # Cader CLI User Guide
 
+## P3.93 (2026-12-29) · Review device labels on north arms and power discrepancies
+
+Run `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"` in an interactive session. The optional `terminal_followup.group_frame_north_labels` counts groups at the far end of a north arm outside the frame. Both point markers, original fields, label, endpoints and an existing block definition must agree. Coverage is local. If the count is absent, check the original drawing. Use `check_frame_north_labels` to consult the equipment register. Identical text cannot establish equipment identity, cable core assignment or continuity.
+
+Follow the [file list and examples](../../benchmark/README.md#p393-异名供电与局部地线). From the repository root run `node benchmark/eagle_power_agent.mjs p393-20261229 <schematic-sha256> <board-sha256> [publication-sha256]`.
+
+- Boron requires exactly two files. Follow `check_supply_value_override` to compare the instance value with the default pin name and explicit net.
+- TOS100-Shield requires all three files. Check the shared supply first, then follow `compare_shifted_ground_sites` and `verify_printed_pin_order` to review local positions and pin order.
+
+Both reviews retain `needs_evidence` and provide no edit.
+
 ## P3.92 (2026-12-29) · Check four-arm junctions outside a frame and locate a single pad
 
 In an interactive session run `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. For each blank-title frame, the following counts appear only if every identified top-edge lead can be followed to a four-arm junction under the same rules.

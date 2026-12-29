@@ -2635,3 +2635,18 @@ R 表示本机 `.cader/runs/p392-20261229`，Python 使用项目解释器，Node
 6. **只读 Agent。** `python -I -B R/qa/agent.py` 复核 [三文件命令](../../benchmark/README.md#p392-位置图与供电分支) 与原两文件命令。各一次确定性流和派发，原两文件报告逐字节不变。三处摘要错误和错误阶段均未派发，缺件、多件和路径参数均退出 2。新增任务核对镜像和未见端点的地脚，未签认导通。无真实模型或完整应用实测。
 7. **块目标。** 用项目 Python `-I -B -` 复算上期 native-next/inline-check.txt 的健康对照。8 处已有记录对应 4 个 DWG、6 个不同 DXF 摘要。每份 17 个定义，136 次同库期望比较，2,176 个互换、1,088 个错角色及 408 个其他错误均拒绝。独立原始标签变异 96/96 拒绝。均为离线对照，未取得原生目标属性或重试故障源。
 8. **本机回归。** 首次 `pnpm typecheck` 暴露测试回调类型过窄，修正后通过。运行 `node --test dist/tests/unit/terminal-followup.test.js dist/tests/unit/power-review.test.js`，70 项通过。主机 `pnpm test` 2,532 项通过，`pnpm smoke`、`node apps/cli/dist/index.js --help` 通过。独立临时环境离线 `uv sync --project cader-mcp --locked` 和 `uv run --project cader-mcp --locked pytest -q cader-mcp/tests`，3,364 通过、738 跳过。完整环境以 `uv run --project cader-mcp` 依次执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（616 份）、`cader-mcp smoke` 和 `pytest -q -rs cader-mcp/tests`，8,571 项通过，2 项因 Windows 链接权限跳过。4 份基准 Python 单独 Ruff 及格式通过，说明中的三文件 corpus 测试共 92 项通过。
+
+## P3.93 北臂设备与供电差异
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · 2026-12-29 · [问题](bugs.md#p393-同文标注和电源差异) · [入口与资料准备](../../benchmark/README.md#p393-异名供电与局部地线)
+
+R 为本机 `.cader/runs/p393-20261229`，Python 命令使用项目解释器。Node 24.9.0、pnpm 11.28.5、uv 0.11.15。原始材料仅在本机留存。均为已揭盲工程的后续验证。
+
+1. **北臂。** 由上期独立原始标签核对从 13 个同结构组中筛出 11 个字段一致组、2 个复用目标定义组和 1 个精确对应北臂的组。先冻结结果，再检查 6 份同源导出和新实机回执。要求角度、比例、字段、标记、可见性、相反端及角色相符。碰到竞争或超过 64 个候选、200 万次比较预算则省略新增观察。专项 84 项通过，相关 22 份文件共 1,957 项通过。异源双编码对照保持 16 条显式链、8 处接触。
+2. **交互。** 执行 `node R/dual.mjs checked-dual` 和 `node R/dual.mjs verified-dual`，各两份 DXF 摘要、任务和报告核对通过。两批分别运行 `node R/mutations.mjs <批次名>`，每种编码 114 个角色参与检查，拒绝 2,403 次变异，重复运行不累加。四处交汇仍有 30 个续段、一处旧端线复用。新增一组，`check_frame_north_labels` 紧接 `check_frame_outer_junctions`。计划不生成编辑文件，应用和撤销均拒绝。
+3. **CAD。** 唯一一次 `pnpm live-smoke --engineering "R/semantics/group.dwg" --authorize-write --terminal-plan` 在新建健康隔离件上完成，原件和副本内容未变，`needs_evidence`，零编辑。以 `python -I -B` 依次运行 R/semantics 中的 inspect_group.py 和 verify.py，检查调度摘要、原生清单、导出、原始角色及 CLI。模型身份共 451 个，含 281 条线、74 个点、86 个文字、10 个块实例，组对象和共享定义线不重复计入。
+4. **供电。** `python -I -B R/trees/replay.py check` 查核 117 个供电引用与 17 个同构对照，含同库修订 4 个、另版 13 个。显式分网与 157 个器件、559 个引脚（9 个多焊盘）、615 个已接焊盘、139 个信号共 21,072 对同网关系吻合。本段 5 个、远端 6 个、默认名网络 38 个。改归缺 30 对、多 190 对，整网合并多 418 对，隔离缺 30 对。四种标注反例均不改变配板关系。专项 35 项通过。
+5. **出版图。** `python -I -B R/pages/verify.py` 排除目标 8 根印刷线后，用 115/196 条候选重新配准，仍有 90 个控制，变换不变。4 个位置有 24 种安排，器件体支持 6 种，70 笔名称唯一判位，另核 24 笔数值和 72 笔地符号。局部同色同宽灰线未见额外触交，外部 2.46 pt 重叠对照可检出。再核 8 段、16 个线端和 8 处板侧触点。不计入原 171/204。专项 32 项通过，五组 236 项通过，逆序互换端点不变，单比特替换拒绝。
+6. **Agent。** `python -I -B R/qa/agent.py` 分别以两文件和三文件触发确定性核查。另查 P3.90、P3.92，两个旧输出逐字节不变。四条命令各一次派发，均为 `needs_evidence`。五处错误摘要、缺图、多图和三个跨阶段输入共十组无派发，路径及参数数目错误三组退出 2。保留 `mapping: refused`。未运行真实模型和完整 DSH 应用。
+7. **原生指针。** `python -I -B R/native/roles.py check` 只读取既有记录。异常同族三版各有一个无布局、零反向引用的定义，均有两条标注样式的 342 引用。健康四族有两族出现同类结构。4 份样式对照的 28 组变异拒绝。扩展记录、扩展数据与样式不能给出 5 个异常目标。未派发异常 CAD。
+8. **本机回归。** `pnpm typecheck`、`pnpm test`（2,537 项）、`pnpm smoke` 和 `node apps/cli/dist/index.js --help` 通过。`node --test dist/tests/unit/terminal-followup.test.js dist/tests/unit/power-review.test.js` 75 项通过。独立临时环境离线 `uv sync --project cader-mcp --locked` 和 `uv run --project cader-mcp --locked pytest -q cader-mcp/tests`，3,437 通过、739 跳过。含 corpus 的环境以 `uv run --project cader-mcp` 依次执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（621 文件）、`cader-mcp smoke` 和 `pytest -q -rs cader-mcp/tests`，8,728 项通过、2 项 Windows 链接权限跳过。4 份 benchmark Python 文件另验 Ruff 和格式通过，基准说明四文件命令共 178 项通过。

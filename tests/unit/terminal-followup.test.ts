@@ -1393,3 +1393,62 @@ test('outer arms, step profiles and references cannot change roles or authorize 
   const row={contacts:[{circles:['D1'],stems:[['0c22']]}]};
   assert.throws(()=>checkTerminalFollowup({...source,rows:[row]},report));
 });
+
+function northLabelSample() {
+  const {symbols,source,report}=frameJunctions();
+  const label={
+    scope:'frame_north_label',group:'D01',insert:'D02',title:'D03',block_line:'ff0',
+    upper:{point:'D04',line:'D05',side:'end',block_side:'end'},
+    lower:{point:'D06',block_side:'start'},device_identity_verified:false,wire_number_verified:false,
+    electrical_verified:false,write_authorized:false,
+  };
+  const node=symbols[1]!.outer_junction;
+  Object.assign(node.north,{label_group:label});
+  const tasks=report.tasks.toSpliced(report.tasks.indexOf('check_frame_outer_junctions')+1,0,'check_frame_north_labels');
+  return {source,report:{...report,group_frame_north_labels:1,tasks},node,label,symbols};
+}
+
+test('north labels share a paired definition and retain the parent lead without disclosing identifiers',()=>{
+  const {source,report,label,symbols}=northLabelSample();
+  assert.deepEqual(checkTerminalFollowup(source,report),report);
+  assert.doesNotMatch(JSON.stringify(report),/D0[1-6]|block_line|title|label_group/);
+  for(const change of [{group_frame_north_labels:0},{group_frame_north_labels:undefined},
+    {group_frame_north_labels:2},{group_frame_outer_reused:2},
+    {tasks:report.tasks.filter(t=>t!=='check_frame_north_labels')},{tasks:report.tasks.toReversed()}])
+    assert.throws(()=>checkTerminalFollowup(source,{...report,...change}));
+  const other=symbols[0]!.outer_junction;
+  Object.assign(other.north,{label_group:{...label,
+    group:'E01',insert:'E02',title:'E03',upper:{point:'E04',line:'E05',side:'start',block_side:'end'},
+    lower:{point:'E06',block_side:'start'}}});
+  const two={...report,group_frame_north_labels:2};
+  assert.throws(()=>checkTerminalFollowup(source,two)); // Cannot use both reference forms.
+  Reflect.deleteProperty(other.north,'symbol_point');
+  other.north.line='C19';
+  assert.deepEqual(checkTerminalFollowup(source,{...two,group_frame_outer_reused:0}),
+    {...two,group_frame_outer_reused:0});
+});
+
+test('north label claims require one ordered two-ended definition and five new model identities',()=>{
+  const base=northLabelSample().label;
+  for (const change of [
+    {group:'810'},{title:'d01'},{insert:'D03'},{group:'D06'},{block_line:'FFF1'},{block_line:'FF1'},
+    {block_line:'0FF0'},{block_line:'712'},{text:'PRIVATE'},{scope:'group_symbol_pair'},
+    {electrical_verified:true},{device_identity_verified:true},{write_authorized:true},{wire_number_verified:true},
+    ...[{line:'712'},{line:'c29'},{line:'c27'},{point:'D06'},{point:'711'},{line:'D04'},
+      {side:'up'},{block_side:'start'},{text:'PRIVATE'}].map(edit=>({upper:{...base.upper,...edit}})),
+    ...[{point:'0D06'},{point:'D05'},{block_side:'end'},{line:'C29'},{side:'end'}].map(edit=>
+      ({lower:{...base.lower,...edit}})),
+  ]) {
+    const {source,report,label}=northLabelSample();
+    Object.assign(label,change);
+    assert.throws(()=>checkTerminalFollowup(source,report));
+  }
+  for(const change of ['wrong-order','no-dual-use','mixed'] as const) {
+    const {source,report}=northLabelSample();
+    for(const [i,pair] of source.group_symbol_pairs.entries()){
+      if(change==='wrong-order')pair.ends.reverse();
+      else if(change==='no-dual-use'||i===0)pair.ends[1]!.block_line='FF1';
+    }
+    assert.throws(()=>checkTerminalFollowup(source,report));
+  }
+});

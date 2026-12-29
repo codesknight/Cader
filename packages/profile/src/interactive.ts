@@ -370,6 +370,9 @@ export class InteractiveSession {
                 lines.push('沿框外引线续查 '+next.group_frame_outer_steps+' 条线段，遇到 '+
                   next.group_frame_outer_junctions+' 处四臂交汇。其中 '+next.group_frame_outer_reused+
                   ' 条北向线臂已在独立块实例的端线中计过。请核对接点图例，线端重合不能证明导通。');
+              if (next.group_frame_north_labels)
+                lines.push('其中 '+next.group_frame_north_labels+
+                  ' 处北臂的远端可核对两侧标记和同文设备标注。请对照设备台账，文字相同不能证明设备归属。');
               if (next.device_wire_links) {
                 lines.push('图内有 '+next.device_wire_links+' 条设备端子记录经线段指向线号标注。');
                 if (next.device_wire_contacts) lines.push('其中 '+next.device_wire_contacts+

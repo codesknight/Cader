@@ -1,5 +1,16 @@
 # Cader CLI 使用手册
 
+## P3.93 (2026-12-29) · 复核北臂设备标注和供电差异
+
+在交互模式运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。若框外四臂的北向引线接到一个有两侧点位的块实例，且原始字段、标注文字、端点和已有块定义均相符，`terminal_followup.group_frame_north_labels` 给出符合条件的组数。核查只覆盖指定端点附近。未出现该计数时仍须查原图。按 `check_frame_north_labels` 查设备台账，同文不能确认设备身份、线芯或导通。
+
+按[资料清单和示例](../../benchmark/README.md#p393-异名供电与局部地线)准备已登记版次，在仓库根目录运行 `node benchmark/eagle_power_agent.mjs p393-20261229 <原理图摘要> <配板摘要> [出版图摘要]`。
+
+- Boron 只用前两份资料。按 `check_supply_value_override` 核对实例值、库内默认名与显式网络。
+- TOS100-Shield 必须提供三份资料。先查共享供电网，再按 `compare_shifted_ground_sites` 和 `verify_printed_pin_order` 核对局部位置和脚序。
+
+两种核查都保留 `needs_evidence`，不自动写图。
+
 ## P3.92 (2026-12-29) · 核对框外四臂和单触点位置
 
 在交互模式执行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。对同一空白标题框，只有所有已识别的上边引线都能按相同规则追到四臂线端，才会显示以下计数。

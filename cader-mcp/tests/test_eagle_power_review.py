@@ -276,3 +276,99 @@ def test_map_binding_cannot_be_transferred_to_a_different_sheet_set(api, tmp_pat
         if name != api.MAP_NAME:
             with pytest.raises(ValueError, match="unregistered pair"):
                 api.review(tmp_path, "snapshot", api.BOARD_MAP, *pins, "0" * 64)
+
+
+@pytest.fixture
+def power_differences(api, tmp_path, monkeypatch):
+    import sys
+
+    import eagle_p383
+
+    alias_name = "sample/edition"
+
+    def sample(name, content):
+        stem = tmp_path / ".cader/runs" / api.POWER_DIFFERENCES / "holdout/public" / name
+        stem.parent.mkdir(parents=True)
+        files = []
+        for ext, raw in zip((".sch", ".brd", ".pdf")[: len(content)], content, strict=True):
+            f = stem.with_suffix(ext)
+            f.write_bytes(raw)
+            files.append(f)
+        return tuple(api.sha(raw) for raw in content), files
+
+    a, af = sample(alias_name, (b"instance", b"signals"))
+    g, gf = sample(api.PUBLISHED_NAME, (b"contacts", b"check", b"print"))
+    alias = SimpleNamespace(
+        NAME=alias_name, SOURCE_SHA256=a[0], BOARD_SHA256=a[1], inspect=lambda *b: ("alias", *b)
+    )
+    publication = SimpleNamespace(
+        SOURCE_SHA256=g[0],
+        BOARD_SHA256=g[1],
+        PDF_SHA256=g[2],
+        inspect=lambda *b: ("publication", *b),
+    )
+    monkeypatch.setitem(eagle_p383.P383, api.PUBLISHED_NAME, g[:2])
+    monkeypatch.setitem(sys.modules, "eagle_supply_alias", alias)
+    monkeypatch.setitem(sys.modules, "eagle_power_publication", publication)
+    monkeypatch.setitem(
+        sys.modules, "eagle_ground_site", SimpleNamespace(inspect=lambda *b: ("site", *b))
+    )
+    monkeypatch.setattr(api, "inspect", lambda *b: ("contacts", *b))
+    return a, g, af + gf
+
+
+def test_differences_scope_is_bound_by_edition_and_file_count(api, tmp_path, power_differences):
+    alias, ground, _ = power_differences
+
+    def read(action, hashes):
+        return api.review(tmp_path, action, api.POWER_DIFFERENCES, *hashes)
+
+    for hashes, scope in ((alias, "supply_alias"), (ground, "ground_sites")):
+        binding = read("snapshot", hashes)
+        assert binding == dict(
+            zip(
+                ("schematic_sha256", "board_sha256", "publication_sha256")[: len(hashes)],
+                hashes,
+                strict=True,
+            ),
+            scope=scope,
+        )
+        reply = read("inspect", hashes)
+        if hashes == alias:
+            assert reply == dict(binding=binding, observations=("alias", b"instance", b"signals"))
+        else:
+            assert reply == dict(
+                binding=binding,
+                observations=("contacts", b"contacts", b"check"),
+                publication=("publication", b"contacts", b"check", b"print"),
+                ground_sites=("site", b"contacts", b"check", b"print"),
+            )
+    for wrong in (
+        ground[:2],
+        (*alias, ground[2]),
+        (*ground[:2], "0" * 64),
+        (*ground[:2], "../fake.pdf"),
+        (alias[0], ground[1]),
+        (ground[0], alias[1], ground[2]),
+    ):
+        for action in ("snapshot", "inspect"):
+            with pytest.raises(ValueError):
+                read(action, wrong)
+    with pytest.raises(ValueError, match="unregistered pair"):
+        api.review(tmp_path, "inspect", api.PUBLISHED, *alias)
+    with pytest.raises(ValueError, match="publication"):
+        api.read_pair(tmp_path, api.POWER_DIFFERENCES, *ground[:2])
+
+
+@pytest.mark.parametrize("index", range(5))
+def test_differences_recheck_all_five_originals(api, tmp_path, power_differences, index):
+    a, g, files = power_differences
+    current = a if index < 2 else g
+    other = g if index < 2 else a
+    api.review(tmp_path, "snapshot", api.POWER_DIFFERENCES, *current)
+    files[index].write_bytes(b"changed")
+    with pytest.raises(ValueError, match="file changed"):
+        api.review(tmp_path, "inspect", api.POWER_DIFFERENCES, *current)
+    assert api.review(tmp_path, "inspect", api.POWER_DIFFERENCES, *other)["binding"] == api.review(
+        tmp_path, "snapshot", api.POWER_DIFFERENCES, *other
+    )

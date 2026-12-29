@@ -1079,3 +1079,18 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 健康块引用 | 4 份 DWG，8 处读取 | 每处 17 个同库定义对照，96 个内存变异拒绝 | 无直接原生 BTR 值，不计异常图解阻 |
 
 本机资料在 `.cader/runs/p392-20261229/`。框外核对见 semantics/preview.json、group-inspection.json、verify-4-1.json，交互变异见 qa/verified-dual-mutations.json。供电歧义和位置图见 trees/replay.json、pages/checked.json、agent/site.json 和 agent/without-map.json。健康对照见上期目录 p391-20261229/native-next/NOTES.md。所有后验观察沿用原始版次。
+
+## P3.93 北臂设备与供电差异
+
+[当日记录](../2026-12-29.md#p393-北臂设备与供电差异) · [测试](../testing.md#p393-北臂设备与供电差异) · [问题](../bugs.md#p393-同文标注和电源差异) · [版次和命令](../../../benchmark/README.md#p393-异名供电与局部地线)
+
+| 指标 | 核查输入 | 实际观察 | 限制 |
+|---|---|---|---|
+| 北臂同文组 | 既有 4 个交汇、30 个续段、1 条复用 | 新增 1 组 5 个模型实体，累计 451 | 旧成对符号 5 组不变，不能认定设备 |
+| CLI 和实机 | 同源双编码，新副本 AutoCAD 一次 | 各拒绝 2,403 份变异，零编辑 | 两次交互复核不累加，不代表新工程 |
+| 供电引用 | 117 个引用、17 个同构对照 | 1 处冲突，显式分网与 615 个焊盘相符 | 4 个标注反例不改变分组 |
+| 地线位置 | 7 个竖置电阻，3 个原位 | 余 4 个从 24 种减至 6 种，名称唯一匹配 | 8 段条件对应，原 171/204 不变 |
+| 只读 Agent | 两个新入口用法、两种旧版对照 | 各一次确定性派发，10 组错误输入零派发 | 另外 3 组参数错误，未用真实模型 |
+| 原生块角色 | 异常同族 3 版，健康 4 族 | 三版均有 2 条样式引用指向无反向记录的定义 | 五个实例未得直接目标，不能证明整库 |
+
+本机 `.cader/runs/p393-20261229/` 保存原始回执。北臂见 semantics/preview.json、group-inspection.json 和 verify-4-1.json，变异见 qa/verified-dual-mutations.json。异名与地线见 trees/verification.json、pages/checked.json、agent/alias.json 和 agent/ground.json。异常记录见 native/roles.json。后验核对未覆盖原先拒绝。

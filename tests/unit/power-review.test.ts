@@ -79,6 +79,7 @@ test('the shared power net takes priority without granting connectivity or editi
     assert.equal(result.next,result.review_tasks[0]);
     assert.equal(result.mapping,'refused');
     assert.deepEqual([state.calls,state.reads],[1,2]);
+    assert.ok('other_explicit_contacts' in result);
     assert.equal(result.other_explicit_contacts,kind==='single'?0:2);
     assert.deepEqual([result.physical_continuity_verified,result.pour_verified,result.engineering_verified,
       result.write_authorized,result.signoff_verified],[false,false,false,false,false]);
@@ -393,4 +394,108 @@ test('the paired review cannot lend evidence to a site review or accept unsuppor
   const plain=pageSample(2);
   Object.assign(plain.record,{pad_site:sample.receipt.pad_site});
   assert.equal((await runPowerReview(root,plain.host,runtime(plain.state))).status,'unverified');
+});
+
+function groundSiteSample() {
+  const {state,host,record,publication}=publishedSample();
+  const binding={...triple,scope:'ground_sites'} as const;
+  const ground_sites={
+    schematic_wires:204,registration_wires:90,matched_wires:171,unmatched_source_wires:33,
+    unmatched_printed_wires:33,unmatched_ground_wires:4,vertical_resistors:7,fixed_resistors:3,
+    shifted_sites:4,site_permutations:24,body_assignments:6,name_assignments:1,name_strokes:70,
+    value_strokes:24,ground_strokes:72,gray_close_pairs:0,overlap_control_mpt:2460,
+    conditional_ground_wires:4,conditional_opposite_wires:4,board_contactrefs:8,
+    conditional:true,wrong_name_rejected:true,half_turn_symmetric:true,printed_pin_order_verified:false,
+    whole_sheet_verified:false,physical_continuity_verified:false,pour_verified:false,
+    write_authorized:false,review_only:true,
+  };
+  const receipt={...record,binding:{...binding},publication,ground_sites};
+  return {state,receipt,host:{...host,currentPair:{...binding},
+    snapshot:async():Promise<unknown>=>{state.reads++;return {...binding};},
+    inspect:async()=>{state.calls++;return receipt;}}};
+}
+
+function supplyAliasSample() {
+  const {state,host}=sample();
+  const binding={scope:'supply_alias',
+    schematic_sha256:'2ea2a08fd765075f5003c33a75bd2b41e8843855b2edd43e0a7d7b6492649110',
+    board_sha256:'2add0ca28950d72f27b56d1f2a5669498f76f8a3b40e21c4f6ae6af2311fd888',
+  } as const;
+  const observations={
+    status:'counted',baseline:'wrong_supply',supply_references:117,conflicting_references:1,
+    same_symbol_controls:17,local_pads:5,remote_pads:6,default_pads:38,connected_devices:157,
+    connected_pins:559,multi_pad_pins:9,connected_pads:615,signals:139,terminal_pairs:21072,
+    default_missing_pairs:30,default_extra_pairs:190,merged_extra_pairs:418,isolated_missing_pairs:30,
+    indistinguishable_variants:4,review_only:true,write_authorized:false,repair_authorized:false,
+    engineering_verified:false,electrical_verified:false,alias_verified:false,baseline_admitted:false,
+  };
+  const receipt={binding:{...binding},observations};
+  return {state,receipt,host:{...host,currentPair:{...binding},
+    snapshot:async():Promise<unknown>=>{state.reads++;return {...binding};},
+    inspect:async()=>{state.calls++;return receipt;}}};
+}
+
+test('the publication review retains the original unpaired wires after a conditional site comparison',async()=>{
+  const {host,receipt,state}=groundSiteSample();
+  const result=await runPowerReview(root,host,runtime(state));
+  assert.ok(result.status==='needs_evidence' && 'ground_sites' in result);
+  assert.deepEqual(result.ground_sites,receipt.ground_sites);
+  assert.deepEqual(result.publication,receipt.publication);
+  assert.equal(result.next,'verify_shared_power_net');
+  assert.deepEqual(result.review_tasks,['verify_shared_power_net','check_single_contact_signals',
+    'review_unmatched_publication_wires','compare_shifted_ground_sites','verify_printed_pin_order',
+    'compare_same_revision_records']);
+  assert.deepEqual([state.calls,state.reads],[1,2]);
+  assert.doesNotMatch(state.output,/PRIVATE|[0-9a-f]{64}|binding|\.pdf|TOS100/);
+});
+
+test('supply alias evidence compares four explanations without changing the mapping refusal',async()=>{
+  const {host,state,receipt}=supplyAliasSample();
+  const result=await runPowerReview(root,host,runtime(state));
+  assert.ok(result.status==='needs_evidence' && 'supply_alias' in result);
+  assert.deepEqual(result.supply_alias,receipt.observations);
+  assert.equal(result.next,'check_supply_value_override');
+  assert.equal(result.mapping,'refused');
+  assert.deepEqual(result.review_tasks,['check_supply_value_override','compare_explicit_pad_assignments',
+    'verify_published_supply_text','compare_same_revision_records']);
+  assert.deepEqual([state.calls,state.reads,result.write_authorized],[1,2,false]);
+  assert.doesNotMatch(state.output,/PRIVATE|[0-9a-f]{64}|binding|\.brd|boron/);
+});
+
+test('each difference is bound to its own evidence, controls and scope before and after inspection',async()=>{
+  for (const make of [supplyAliasSample,groundSiteSample]) {
+    const item=make();
+    const fields='ground_sites' in item.receipt?item.receipt.ground_sites:item.receipt.observations;
+    for(const key of [...Object.keys(fields),'source']) {
+      const {host,receipt,state}=make();
+      Object.assign('ground_sites' in receipt?receipt.ground_sites:receipt.observations,
+        {[key]:key==='source'?'PRIVATE':-1});
+      assert.equal((await runPowerReview(root,host,runtime(state))).status,'unverified');
+      assert.equal(state.output,'');
+    }
+    for(const key of ['scope','board_sha256','schematic_sha256']) {
+      for(const target of ['request','response','final'] as const) {
+        const {host,receipt,state}=make();
+        if(target==='final')host.snapshot=async()=>{
+          const copy={...host.currentPair};
+          if(++state.reads===2)Reflect.deleteProperty(copy,key);
+          return copy;
+        };
+        else Reflect.deleteProperty(target==='request'?host.currentPair:receipt.binding,key);
+        assert.equal((await runPowerReview(root,host,runtime(state))).status,'unverified');
+        if(target==='request')assert.equal(state.calls,0);
+      }
+    }
+  }
+  const old=publishedSample();
+  Object.assign(old.record,{ground_sites:groundSiteSample().receipt.ground_sites});
+  assert.equal((await runPowerReview(root,old.host,runtime(old.state))).status,'unverified');
+  for (const key of ['ground_sites','publication','observations']) {
+    const {host,receipt,state}=groundSiteSample();
+    Reflect.deleteProperty(receipt,key);
+    assert.equal((await runPowerReview(root,host,runtime(state))).status,'unverified');
+  }
+  const stale=groundSiteSample();
+  stale.receipt.publication.matched_wires=175;
+  assert.equal((await runPowerReview(root,stale.host,runtime(stale.state))).status,'unverified');
 });
