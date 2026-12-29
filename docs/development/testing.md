@@ -2717,3 +2717,45 @@ R 为本机 `.cader/runs/p395-20261229`，H 为 R/holdout，D 为 H/new/34。Nod
 5. **原生导出。** `python -I -B R/native/verify.py check` 对账三版四次截断、四族八次完整导出。30 项摘要、属主、声明、标志、调序及提前终止反例拒绝。另四个有效的实例隐藏位变化均检出并保留默认计数。专项 39 项通过。未重放旧失败。
 6. **Agent。** 执行三个受影响入口的 `--help` 和手册两组示例。`node --test dist/tests/unit/power-review.test.js dist/tests/unit/repair-review.test.js` 48 项通过。`python -I -B R/qa/agent-final.py` 两份新观察分别一次确定性 DSH 流及一次派发，九个错绑定在派发前退出 1，六个参数错误退出 2，四份旧模式输出不变。`python -I -B R/qa/repair-series.py` 读取 9–35 号旧回执，27 件逐字节相同。`R/qa/preflight.py` 再对账。未接真实 CAD、付费模型或完整 DSH 应用。
 7. **回归。** 在允许测试硬链接与本机缓存的环境执行 `pnpm typecheck`、`pnpm test` 和 `pnpm smoke`，2,557 项通过。执行 `uv run --project cader-mcp` 下的 `ruff check cader-mcp`、`ruff format --check cader-mcp`、`cader-mcp smoke` 及 `pytest -q -rs cader-mcp/tests`，649 份文件格式通过，10,178 项通过，两项 Windows 文件及目录链接权限跳过。另以 `uv sync --project cader-mcp --locked` 配置独立临时基础环境，不含 corpus 时 4,328 项通过、1,191 项跳过。使用 `--locked --group corpus` 定向八个文件，582 项通过。四个改动的基准 Python 文件 Ruff 和格式检查通过。
+
+## P3.99 新工程首测与整板分层核对
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · 2026-12-29 · [首测结论](2026-12-29.md#p399-新工程首测与整板分层核对) · [公版复验](../../benchmark/README.md#p399-新工程首测与整板分层核对)
+
+### 登记、首测与独立重放
+
+使用 `.cader/runs/p399-20261229/` 私有目录，先按元数据登记，再以 [dba9706](https://github.com/codesknight/Cader/commit/dba970646567e270667d61527c5a6792440aa203) 为基线校准。前批 14 对预测和评分逐字节一致，历史 226 对共 450 个文件身份、204 个布局签名。14 个旧样本全部隔离，另测 9 组合成分组。首次预测阶段阻止打开板图，评分阶段才解释板图。下面记录已执行的一次性步骤，不在封存目录重复采集或评分。
+
+| 阶段 | 本地 Python 驱动及参数 | 对照 SHA-256 |
+|---|---|---|
+| 选择 | `prospects/register.py stage` | `1f229c4477e4ecbaebed376d1c9f65933326184375d20292faeca113cbe8960f` |
+| 登记 | `prospects/register.py check` 核对 | `471e69feb6cc77fa88cbdd07189dda20cf4952bfe28c6c81218f089909c9363f` |
+| 校准与封存 | `qa/transfer/run.py calibrate`、`seal` | `f0f615e11f7d822223efb22049b312dcc381b0f02582214de61e884c74a5ff60` |
+| 采集与接收 | `prospects/fetch.py --download-registered` 后执行 `receive <回执摘要>` | `41791fa6c19e458f187587212b2abfcb7bec9f146141a210a1c50ac251ab6f90` |
+| 原理图 | `predict` | `292bfcbee4334c03d55ac2725496085005441e1f57f7e39e4bf31c9cc6a5de9c` |
+| 配板与独立重放 | `score <预测摘要>`、`replay` | `05c868e83dbf3797397a407e20ad7ff25baef79976f63fc2738a69a49dfc5e28` |
+
+唯一主组样本含 115 个器件，111 个接线，305 个引脚、305 个板触点、75 个信号，单侧多出及网名冲突均为零。原图 164 段、325 线，共 1,948 对关系一致。原有四臂首测为 0/3，附加五法合计拒绝 15 次。第一、三处首测诊断分别缺 189、12 对，第二处未给计数。额外多接点试验共 22 项，与四臂重合 2 项，另有派生例一项，分开记录。
+
+### 揭盲后复核与反例
+
+- `python -I -S -B` 运行本批 `qa/post.py` 与 `qa/adversarial.py`。第三处从 1,936 恢复到 1,948 对，16 个子集逐对复算，仅掩码 15 完整。14 个非空局部修复均拒绝再次定位。11 条目标线逐一删除、换层、移端、复制，44 次触点清单不变但均拒绝。反向注入与损伤图完全一致。另两处只读对照仍拒绝。
+- `board/next/air.py` 分开核对端点、标称线宽和焊盘包络。删边后端点图丢失 5、8、9 对分别为 6、4、1 次。加入名义宽度及焊盘轮廓有 5 次仍保持几何连通。第二网的 19 层标记在另一段，未算作铜线。第一网另用 `branches/next/count.py` 对照 16 个子集和 15 种分组，本地各有二解，加入 18 个单线远端叶后均剩一解。未开放自动修复。
+- `board/verify.py` 对已揭晓旧板核对 5 个版本反例及 304 个结构反例。46 次等计数换层、6 次无端过孔移至异网、8 次有端过孔移位、115 次单线换层、58 个板接点和 71 个原理图引用变异均拒绝。逐层附加叶的判定独立复算。
+- `native/independent.py` 对 18 条合成预期先登记 152 个字段。双份同步删线、移端、改标签、变更隐藏归属、交换属性身份、改块身份均检出。188 次单键变异沿用旧摘要全部拒绝，换摘要后 126 次结构拒绝、62 次报告差异。事后连同预期一起重制及范围外共同遗漏仍可能完全吻合。
+- 首批预检误取第二处缺失数，改为验证首轮无数值且拒绝，揭盲后才取 42。隔离示例漏加 `cader-mcp/src` 后已补齐并实跑两对。新增公版模块和测试早期未用导入、行长及原生三项边界失败已修正。[问题记录](bugs.md#p399-重复接点与双份共同缺失)保留限制。首次档案验证漏收本阶段指标，已将表头改回解析器要求的「指标」。
+
+### 回归
+
+```powershell
+pnpm typecheck
+pnpm test
+pnpm smoke
+uv run --project cader-mcp ruff check cader-mcp
+uv run --project cader-mcp ruff format --check cader-mcp
+uv run --project cader-mcp cader-mcp smoke
+uv run --project cader-mcp pytest -q -rs cader-mcp/tests
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_six_tree.py cader-mcp/tests/test_eagle_layer_audit.py cader-mcp/tests/test_native_witness_fields.py cader-mcp/tests/test_eagle_five_tree.py cader-mcp/tests/test_eagle_island_review.py cader-mcp/tests/test_eagle_peer_routes.py cader-mcp/tests/test_native_member_order.py cader-mcp/tests/test_native_snapshot_coverage.py
+```
+
+TypeScript 类型检查通过，2,557 项测试通过。DSH 组件 smoke 与 Python smoke 通过。Ruff 检查和格式通过，另对四个新增 benchmark 模块执行两项 Ruff 检查。主环境 Python 测试 10,468 通过，2 项主机链接能力跳过。八文件 646 通过。独立临时环境 `uv sync --project cader-mcp --locked` 后执行 `uv run --project cader-mcp --locked pytest -q cader-mcp/tests`，不装 corpus 时 4,587 通过、1,222 跳过。新增六端组 94、分层组 86、原生组 110 均已纳入 corpus 工作流。无真实模型、真实 AutoCAD 或完整 DSH app profile 测试。

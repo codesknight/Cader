@@ -1111,3 +1111,38 @@ foreach ($name in $names) {
 - **走线分量。** `supply_islands.board` 按层和相同端点构图，只有显式过孔提供跨层边。供电侧 14 条边分别去除都会影响六端可达性。共享地侧的分量按焊盘、走线、过孔计为 (3,2,0)、(1,1,1) 及三组 (0,0,1)。原先从端点出发的检查仍会拒绝。两个矩形同时包住全部 58 个焊盘中心，这一条件不判定铜覆盖。三个附加信号在设计中共八对，其中六对有显式走线通路。一只通孔在上下层分别处于不同树，检查不补入假想镀孔边。
 - **焊盘共边。** `pad_touch` 先核对封装及引脚，依据三条独立信号的端点核对姿态，再比较 90 个顶层矩形焊盘的 4,005 对关系。仅一对共边，长 1,000 µm，重叠面积为零。其余配对的最小间隙为 300 µm。文件内 127 µm 仅用作比较值。结果不证明工艺符合性、设计意图或实物导通。
 - **Agent 读取时序。** `eagle_power_agent.mjs` 和 `eagle_agent.mjs` 都在运行前、工具交付观察前、运行时清理后复核绑定。只读派发仍为一次。第二次核对不符会阻止工具交付，清理期间的变更会阻止最终确认。返回 `unverified` 时不采纳中间观察。这里没有发起 CAD、修复或模型服务请求。
+
+## P3.99 新工程首测与整板分层核对
+
+本节为离线 Python 复验。只使用本机已有的公开版本，保持原始字节。未随代码分发设计文件或派生图。
+
+- 新工程由 OpenEVSE 发布，见 [OpenEVSE_PLUS v6.5.1](https://github.com/OpenEVSE/OpenEVSE_PLUS/tree/36abfe2cfb95c7b80b22b3f91f8e871537d80b83/OpenEVSE_PLUS_v6.5.1) 与[署名及许可说明](https://github.com/OpenEVSE/OpenEVSE_PLUS/blob/36abfe2cfb95c7b80b22b3f91f8e871537d80b83/README.md)。登记许可为 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)。按 `OpenEVSE_PLUS/OpenEVSE_PLUS_v6.5.1` 存放同名原理图和板图。上传、转换换行或另存均不属于本次复验。
+- 旧工程沿用 [P3.98 的 SparkFun 配对](#p398-双面轮廓与孤立过孔)。[逐层核对](eagle_layer_audit.py)将 58 个物理焊盘与 68 个面位置分开计数，逐网检查端点树和过孔。2,145 个等层数重分配中，137 个保持逐焊盘的接线次数，46 个还保持逐面过孔次数，但这 46 个都有多余悬空叶。不能据此判断覆铜或焊孔电镀。
+
+在仓库根目录执行以下命令。若只核对一对，可移除另一行元组。两个入口均在解析前核实本次原件摘要。
+
+```powershell
+$root = ".cader/runs/p399-20261229/prospects/inputs"
+$prior = ".cader/runs/p398-20261229/holdout/public"
+$python = "cader-mcp/.venv/Scripts/python.exe"
+@'
+from pathlib import Path
+import sys
+sys.path[:0] = ["benchmark", "cader-mcp/src"]
+import eagle_p399 as trial
+import eagle_layer_audit as layers
+for mod, folder, stem in [
+    (trial, sys.argv[1], trial.NAME),
+    (layers, sys.argv[2], "Gyro_Breakout-LPY503AL/SparkFun_Gyro_Breakout-LPY503AL"),
+]:
+    result = mod.inspect(*[(Path(folder) / (stem + suffix)).read_bytes()
+                           for suffix in [".sch", ".brd"]])
+    print(result)
+'@ | & $python -B -I -S - $root $prior
+```
+
+[复验器](eagle_p399.py)按原有四臂接点分别重建损伤，核对已登记的三份损伤摘要及旧方法拒绝，再判定回补及逆向操作是否与原文完全一致。该复验发生在揭盲后。原盲测预测与配板评分分开执行，结果见[测试记录](../docs/development/testing.md#p399-新工程首测与整板分层核对)。
+
+[六端定位器](eagle_six_tree.py)的 `inspect(damaged)` 只接收有缺口的原理图字节。`simulate(damaged, board)` 另取配板原件，返回内存候选、四项编辑和计数。要求单处故障、两个明确的次级三臂，物理脚分布为 3+1+1+1 或 2+2+1+1，16 种组合的逐对关系与端数预测相符。只有前一种分布在本次新工程上取得精确逆补。另一种有合成测试。
+
+[未布线检查](eagle_route_gap.py)允许单独描述另一网络上的一条 19 层标记。该网 16 个触点同属显式主树，另有一条无端子短线。标记和短线中心线在一只表贴焊盘内，短线名义外缘仍可超出焊盘。标记不作导线。返回的六端证据只适用于目标网，整板仍待核。全部入口均不生成 CAD 写入、投影或工程签认许可。
