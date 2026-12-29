@@ -161,7 +161,13 @@ const groupEnd=z.strictObject({
   terminal_text:pointerId,device_text:pointerId,stroke:pointerId,line:pointerId,side,
   wire_number_verified:z.literal(false),adjacent_coordinate:z.literal(true).optional(),
 });
+const symbolEnd=z.strictObject({point:pointerId,line:pointerId,side,block_line:pointerId,block_side:side});
+const symbolPair=z.strictObject({
+  ...flags,scope:z.literal('group_symbol_pair'),group:pointerId,insert:pointerId,
+  ends:z.tuple([symbolEnd,symbolEnd]),wire_number_verified:z.literal(false),
+});
 const evidence=z.object({
+  group_symbol_pairs:z.array(symbolPair).min(1).max(4096).optional(),
   group_point_conflicts:z.array(pointConflict).min(1).max(100000).optional(),
   group_text_repeats:z.array(groupRepeat).min(1).max(100000).optional(),
   grouped_terminal_ends:z.array(groupEnd).min(1).max(100000).optional(),
@@ -170,9 +176,11 @@ const evidence=z.object({
   rows:z.array(z.object({kind:z.string().optional(),contacts:z.array(z.object({circles:z.array(id),stems:z.array(z.array(id))}))})),
   unresolved:z.array(z.looseObject({reason:z.string(),marker:id.optional(),count:z.unknown().optional()})
     .refine(q=>{
-      if (q.reason==='device_evidence_unverified' || q.reason==='group_terminal_unverified')
+      if (q.reason==='device_evidence_unverified' || q.reason==='group_terminal_unverified' ||
+          q.reason==='group_symbol_unverified')
         return Object.keys(q).length===1;
-      return q.reason!=='group_terminal_review' || (Object.keys(q).length===2 && Object.hasOwn(q,'count'));
+      return (q.reason!=='group_terminal_review' && q.reason!=='group_symbol_review') ||
+        (Object.keys(q).length===2 && Object.hasOwn(q,'count'));
     })),
   multi_stem_paths:z.array(observation),
   stem_contacts:z.array(z.object({marker:id,line:id,other:id.optional(),relation:z.string(),
@@ -277,6 +285,7 @@ export const followupTasks={
   check_group_branch_legend:'在间隙对侧独立核对远端四臂和圆形填充的图例，不跨越间隙或推断电气连接',
   check_group_crossing_symbols:'对照四向交汇和三处次级交汇的图例与接点符号，未见同类填充不代表断路',
   compare_group_forward_fills:'对照同轴延续末端的三臂、四臂和圆形填充，按同版图例核对接点与端子记录',
+  check_group_symbol_pairs:'按图例核对每个块实例两侧的标记、块内线端和外部引线，再查设备及端子记录',
   check_wire_contacts:'对照原图核查同一线号标注下的线段接触位置和接点符号',
   trace_shared_wire_references:'逐条核对指向同一线号标注的端子和线段',
   compare_wire_labels:'按标注实例区分同名线号，核对各自的端子记录',
@@ -364,6 +373,8 @@ type WireCounts={
   group_forward_three_arms?:number;
   group_far_ends?:Record<z.infer<typeof farEnd>['kind'],number>;
   group_terminal_unverified?:true;
+  group_symbol_pairs?:number;
+  group_symbol_unverified?:true;
 };
 
 function repeatCounts(d:z.infer<typeof evidence>):WireCounts {
@@ -485,13 +496,23 @@ function checkGroupEnds(d:z.infer<typeof evidence>):WireCounts {
 
 function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>):WireCounts {
   const groups=checkGroupEnds(d);
+  const symbols=d.group_symbol_pairs??[];
+  const reviews=d.unresolved.filter(q=>q.reason==='group_symbol_review');
+  const unverified=d.unresolved.filter(q=>q.reason==='group_symbol_unverified');
+  if (symbols.length) {
+    check(!unverified.length && reviews.length===1 && reviews[0]!.count===symbols.length);
+    groups.group_symbol_pairs=symbols.length;
+  } else {
+    check(!reviews.length && unverified.length<=1);
+    if (unverified.length) groups.group_symbol_unverified=true;
+  }
   const links=d.device_wire_links??[];
   const questions=d.unresolved.filter(q=>q.reason==='device_wire_review');
   if (links.length) {
     check(questions.length===1 && questions[0]!.count===links.length && !questions[0]!.marker);
   } else {
     check(!questions.length && !d.device_wire_contacts);
-    if (!d.grouped_terminal_ends && !d.multi_stem_paths.some(obs=>obs.paths.some(p=>p.device_clues.length))) return groups;
+    if (!d.grouped_terminal_ends && !symbols.length && !d.multi_stem_paths.some(obs=>obs.paths.some(p=>p.device_clues.length))) return groups;
   }
   const taken=new Set<string>();
   const roles=new Map<string,string>();
@@ -650,6 +671,21 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>):Wire
       own(pos.line,'conflict_line');
     }
   }
+  // A definition line may occur in several inserts. Within a given
+  // insert, two ends on one such line must use opposite endpoints.
+  for (const pair of symbols) {
+    own(pair.group,'symbol_group');
+    own(pair.insert,'symbol_insert');
+    const endpoints=new Set<string>();
+    for (const end of pair.ends) {
+      own(end.point,'symbol_point');
+      own(end.line,'symbol_lead');
+      own(end.block_line,'symbol_definition_line',true);
+      const key=end.block_line+':'+end.block_side;
+      check(!endpoints.has(key));
+      endpoints.add(key);
+    }
+  }
   for (const line of lines) {
     const role=roles.get(line);
     check(!circles.has(line) && (!role || role==='line' || role.startsWith('outline:')));
@@ -690,8 +726,8 @@ function derive(value:unknown) {
       !d.multi_stem_paths.some(obs=>obs.paths.some(p=>p.device_clues.length)));
   }
   const wires=checkedDeviceWires(d,circles);
-  const checkSource=failures.length || wires.group_terminal_unverified;
-  if (!markers.length && !wires.device_wire_links && !wires.grouped_terminal_ends && !checkSource) return undefined;
+  const checkSource=failures.length || wires.group_terminal_unverified || wires.group_symbol_unverified;
+  if (!markers.length && !wires.device_wire_links && !wires.grouped_terminal_ends && !wires.group_symbol_pairs && !checkSource) return undefined;
   const contacts=new Map<string,string[]>();
   for (const hit of d.stem_contacts) {
     check(circles.has(hit.marker) && !circles.has(hit.line));
@@ -739,7 +775,8 @@ function derive(value:unknown) {
   if (checkSource) tasks.push('check_device_source');
   if (stopped || conflicts) tasks.push('inspect_lead_contacts');
   if (pairs) tasks.push('compare_symbol_legend');
-  if (hints || incomplete || wires.device_wire_links || wires.grouped_terminal_ends) tasks.push('check_device_register');
+  if (hints || incomplete || wires.device_wire_links || wires.grouped_terminal_ends || wires.group_symbol_pairs)
+    tasks.push('check_device_register');
   if (wires.grouped_terminal_ends) tasks.push('check_group_terminals');
   if (wires.group_line_steps) tasks.push('check_group_leads');
   if (wires.group_far_ends) tasks.push('check_group_far_ends');
@@ -753,6 +790,7 @@ function derive(value:unknown) {
   if (wires.group_separate_branches) tasks.push('check_group_branch_legend');
   if (wires.group_secondary_crossings) tasks.push('check_group_crossing_symbols');
   if (wires.group_forward_stops) tasks.push('compare_group_forward_fills');
+  if (wires.group_symbol_pairs) tasks.push('check_group_symbol_pairs');
   if (wires.device_wire_contacts) tasks.push('check_wire_contacts');
   if (wires.shared_wire_targets) tasks.push('trace_shared_wire_references');
   if (wires.repeated_wire_labels) tasks.push('compare_wire_labels');

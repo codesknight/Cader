@@ -16,6 +16,7 @@ _PRIMARY = {"LINE", "POINT", "TEXT", "HATCH"}
 class _Boxes:
     def __init__(self):
         self.bounds = []
+        self.identity = None
 
     @property
     def cost(self):
@@ -35,16 +36,17 @@ class _Boxes:
                 min(v.y for v in vertices),
                 max(v.x for v in vertices),
                 max(v.y for v in vertices),
+                self.identity,
             )
         )
 
-    def blocked(self, a, b, radius):
+    def blocked(self, a, b, radius, *, excluded=()):
         delta = radius + _TOL
         x, y = min(a.x, b.x) - delta, min(a.y, b.y) - delta
         u, v = max(a.x, b.x) + delta, max(a.y, b.y) + delta
         return any(
-            left <= u and bottom <= v and right >= x and top >= y
-            for left, bottom, right, top in self.bounds
+            left <= u and bottom <= v and right >= x and top >= y and key not in excluded
+            for left, bottom, right, top, key in self.bounds
         )
 
 
@@ -129,7 +131,7 @@ def secondary_obstacles(doc, path, members):
         value = (e, owner, section)
         _require(wanted.setdefault(h, value) == value)
 
-    def walk(items, transform, stack):
+    def walk(items, transform, stack, root=None):
         nonlocal budget
         for e in items:
             kind = e.dxftype()
@@ -142,6 +144,9 @@ def secondary_obstacles(doc, path, members):
             elif kind != "TEXT":
                 register(e, model, "ENTITIES")
             d = e.dxf
+            # A definition can occur several times. Exclusions apply only
+            # to one placement and one member, never to the definition alone.
+            boxes.identity = (root or d.handle, d.handle)
             _require(tuple(d.extrusion) == (0, 0, 1))
             if kind == "INSERT":
                 _require(not e.attribs and d.row_count == d.column_count == 1 and len(stack) < 8)
@@ -157,7 +162,7 @@ def secondary_obstacles(doc, path, members):
                 child = e.matrix44() @ transform
                 determinant = child.determinant()
                 _require(all(map(isfinite, child)) and isfinite(determinant) and determinant != 0)
-                walk(target, child, (*stack, owner))
+                walk(target, child, (*stack, owner), root or d.handle)
             elif kind == "TEXT":
                 # Compare both physical anchors. This makes no claim about
                 # glyph outlines in fonts that are not part of the drawing.

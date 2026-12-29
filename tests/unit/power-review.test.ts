@@ -148,11 +148,12 @@ test('the tool requires exactly one authorized dispatch and the same source pair
 test('offline entry point refuses arbitrary paths and absent pairs before opening a model stream',()=>{
   const cwd=mkdtempSync(join(tmpdir(),'cader-power-'));
   try {
-    for (const id of ['../p383-20261229','p383-20261229']) {
+    const invalid=['../p383-20261229','p369-20261229','p372-20261229','p378-20261228'];
+    for (const id of [...invalid,'p369-20261228','p372-20261228','p383-20261229']) {
       const run=spawnSync(process.execPath,[join(root,'benchmark/eagle_power_agent.mjs'),id,
         pair.schematic_sha256,pair.board_sha256],{cwd,encoding:'utf8',timeout:30000});
       assert.ifError(run.error);
-      if(id.startsWith('.'))assert.equal(run.status,2);
+      if(invalid.includes(id))assert.equal(run.status,2);
       else {
         assert.equal(run.status,1);
         const result=JSON.parse(run.stdout);

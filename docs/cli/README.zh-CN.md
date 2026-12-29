@@ -1,5 +1,11 @@
 # Cader CLI 使用手册
 
+## P3.89 (2026-12-29) · 核对块实例两侧的线端
+
+执行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。对于含一个简单块实例和两个侧标点的图组，Cader 逐点核对块内线端与外部引线。`terminal_followup.group_symbol_pairs` 按两侧都能核实的实例计数。同一实例内一根线的两个相反端点只计一组。私有报告按每条线的原始方向记录起点或终点。
+
+出现 `check_group_symbol_pairs` 时，请对照图例和设备记录核实符号。若出现 `group_symbol_unverified`，按 `check_device_source` 复核源图和组成员。即使没有端子行，这两种结果都会让计划保持 `needs_evidence`，不提供编辑。点位重合不能证明线号、线芯归属或导通。
+
 ## P3.88 (2026-12-29) · 核对同轴延续末端的交汇
 
 执行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"` 时，若三处次级交汇都能沿原方向再核实两条延长线段，`check_group_crossing_symbols` 后会出现 `compare_group_forward_fills`。请按图例对照末端的三臂、四臂及圆形填充。

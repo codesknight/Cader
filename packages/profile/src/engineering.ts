@@ -264,7 +264,8 @@ export async function checkTerminalPlan(folder:string, value:unknown, source:str
       detail.edits_file !== info.edits_file || detail.edits_sha256 !== info.edits_sha256 ||
       !Array.isArray(detail.tasks) || !detail.tasks.length || Object.hasOwn(detail,'edits')) throw Error();
   const blocked = Object.keys(z.record(z.string(),z.int().positive()).parse(detail.blockers)).length;
-  const checkGroups=evidence.grouped_terminal_ends!==undefined ||
+  const checkGroups=evidence.grouped_terminal_ends!==undefined || evidence.group_symbol_pairs!==undefined ||
+    followup?.group_symbol_pairs!==undefined || followup?.group_symbol_unverified!==undefined ||
     followup?.grouped_terminal_ends!==undefined || followup?.terminal_device_groups!==undefined ||
     followup?.group_terminal_unverified!==undefined || followup?.adjacent_group_ends!==undefined ||
     followup?.group_line_steps!==undefined || followup?.group_line_elbows!==undefined ||
@@ -282,7 +283,8 @@ export async function checkTerminalPlan(folder:string, value:unknown, source:str
     followup?.group_forward_stops!==undefined || followup?.group_forward_fills!==undefined ||
     followup?.group_forward_three_arms!==undefined ||
     (evidence.unresolved??[]).some((q:{reason:string})=>
-      q.reason==='group_terminal_review' || q.reason==='group_terminal_unverified');
+      q.reason==='group_terminal_review' || q.reason==='group_terminal_unverified' ||
+      q.reason==='group_symbol_review' || q.reason==='group_symbol_unverified');
   if (checkGroups || evidence.device_wire_contacts!==undefined || followup?.device_wire_contacts!==undefined) {
     if (!followup || info.status!=='needs_evidence') throw Error();
     checkTerminalFollowup(evidence,followup);
@@ -295,6 +297,8 @@ export async function checkTerminalPlan(folder:string, value:unknown, source:str
         !isDeepStrictEqual(detail.tasks,followup.tasks)) throw Error();
   }
   if (detail.blockers.device_wire_review!==(followup?.device_wire_links ? 1 : undefined) ||
+      detail.blockers.group_symbol_review!==(followup?.group_symbol_pairs ? 1 : undefined) ||
+      detail.blockers.group_symbol_unverified!==(followup?.group_symbol_unverified ? 1 : undefined) ||
       detail.blockers.group_terminal_review!==(followup?.grouped_terminal_ends ? 1 : undefined) ||
       detail.blockers.group_terminal_unverified!==(followup?.group_terminal_unverified ? 1 : undefined)) throw Error();
   const failures=(evidence.unresolved??[]).filter((q:{reason:string})=>

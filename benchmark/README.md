@@ -877,6 +877,12 @@ node benchmark/eagle_agent.mjs <campaign> <case> <fixed-run-id> <fixed-dwg-sha25
 ## P3.88 同轴延续与配板触点
 
 - 端子规划沿用 [P3.87](#p387-半周旋转属性与异常引用) 的原资料与只读边界。用 `/drawing --terminal-plan "sheet.dxf"` 核对 `separate_branch.secondary.forward`。三处次级交汇须分别有唯一向前臂及两条精确延续段，末端另有两臂或三臂。按图例核对圆形实填。原线间隙、未解释的线号和物理通断保持待核。
-- 已获授权的两批公开工程，按 P3.78、P3.83 的登记目录分别存放在 `.cader/runs/p378-20261229/holdout/public`、`.cader/runs/p383-20261229/holdout/public`。对应文件与摘要见 `eagle_blind.P378` 和 `eagle_p383.P383`。设置好本机 Python 项目环境并运行 `pnpm build` 后，用 `node benchmark/eagle_power_agent.mjs <活动目录短名> <原理图SHA256> <配板SHA256>` 检查一套已登记配对。活动目录短名仅支持上述两期。原始 XML 和摘要留在主机。
+- 已获授权的两批公开工程，按 P3.78、P3.83 的登记目录分别存放在 `.cader/runs/p378-20261229/holdout/public`、`.cader/runs/p383-20261229/holdout/public`。对应文件与摘要见 `eagle_blind.P378` 和 `eagle_p383.P383`。设置好本机 Python 项目环境并运行 `pnpm build` 后，用 `node benchmark/eagle_power_agent.mjs <活动目录短名> <原理图SHA256> <配板SHA256>` 检查一套已登记配对。P3.88 支持上述两期。新增批次见下节。原始 XML 和摘要留在主机。
 - `eagle_power_contacts.inspect` 在内存核对引脚、封装、焊盘和网名。额外触点须能单独追溯至 pwr 引脚。单触点信号不应另有走线或同名原理网。共享信号的其余触点须全部与原理图显式映射一致。其他差异保留拒绝。已揭盲的只读诊断不改变首测成绩。
 - 独立的确定性 DSH 组件只允许一次 `cader_review_power_contacts` 调用，无模型密钥、网络或 CAD 写入。仅当基线仍拒绝、差异可定位且前后两份文件摘要一致时，返回 `needs_evidence`，共享信号优先复查。其余情形返回 `unverified`。此专用入口不为匹配样本签认，也不判断敷铜或物理连接。
+
+## P3.89 块实例线端与跨版差异
+
+- 按[端子手册](../docs/cli/README.zh-CN.md#p389-2026-12-29--核对块实例两侧的线端)检查图组。仅处理有本地左右标记、正均匀比例、旋转角为 0° 或 270° 的简单平面实例。两侧需同时核实成员、插入变换、内外线端与外部线段属性。坐标按加载器双精度相等核对，邻近只用于排查竞争。缺证不修复。
+- 在[上一节](#p388-同轴延续与配板触点)的只读命令中也可使用 `p369-20261228` 和 `p372-20261228`。按 `benchmark/eagle_p369.py` 和 `benchmark/eagle_p372.py` 中登记的版本、许可和目录，在对应活动目录的 `holdout/public` 下存放获授权的文件。P3.69 登记 46 套，P3.72 排除原有两个复用族后允许 33 套。摘要顺序为原理图、配板。坐标最多九位小数，既有映射拒绝保留。禁止将跨版文件拼成一套。
+- 在两份同族、不同修订的完整失败回执上运行 `python -B benchmark/native_reverse_refs.py --role-changes <运行短名一> <运行短名二>`。分别核对共同模型句柄、反向引用及匿名表块的名称、成员和标签差异。结果只适用于两版均读出的部分，不补写未读目标，不重新启动 CAD。

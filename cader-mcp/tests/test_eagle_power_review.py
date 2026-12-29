@@ -88,3 +88,25 @@ def test_hard_link_rejected(tmp_path, api, pair, monkeypatch):
 def test_unknown_campaign_cannot_select_a_directory(api):
     with pytest.raises(ValueError):
         api._registered("../other")
+
+
+def test_historic_pairs_preserve_campaign_and_family_boundaries(api, tmp_path):
+    from eagle_p369 import P369
+    from eagle_p372 import EXCLUDED, P372
+
+    first, second = "p369-20261228", "p372-20261228"
+    assert api._registered(first) == P369 and len(P369) == 46
+    allowed = api._registered(second)
+    held = {k for k in P372 if k.split("/")[0] in EXCLUDED}
+    assert len(held) == 2 and len(allowed) == 33
+    assert allowed == {k: v for k, v in P372.items() if k not in held}
+    for k in held:
+        with pytest.raises(ValueError, match="unregistered pair"):
+            api.review(tmp_path, "snapshot", second, *P372[k])
+    a, b = next(iter(P369.values())), next(iter(allowed.values()))
+    for campaign, pair in ((first, b), (second, a), (first, (a[0], b[1]))):
+        with pytest.raises(ValueError, match="unregistered pair"):
+            api.review(tmp_path, "inspect", campaign, *pair)
+    for wrong_date in ("p369-20261229", "p372-20261229", "p383-20261228"):
+        with pytest.raises(ValueError, match="unknown campaign"):
+            api._registered(wrong_date)

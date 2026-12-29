@@ -21,7 +21,7 @@ _DECLARATION = re.compile(
     re.IGNORECASE,
 )
 _DTD = '<!DOCTYPE eagle SYSTEM "eagle.dtd">'
-_NUMBER = re.compile(r"[+-]?[0-9]{1,7}(?:\.[0-9]{1,8})?")
+_NUMBER = re.compile(r"[+-]?[0-9]{1,7}(?:\.[0-9]{1,9})?")
 _COPPER = {str(n) for n in range(1, 17)}
 
 
@@ -100,6 +100,12 @@ def _on(point, a, b):
     )
 
 
+def _straddles(a, b, c, d):
+    # Compare signs directly. A product of two determinants could need 68 digits.
+    left, right = _side(a, b, c), _side(a, b, d)
+    return left <= 0 <= right or right <= 0 <= left
+
+
 def _contours(signal):
     contours = {}
     for poly in signal.findall("polygon"):
@@ -128,10 +134,7 @@ def _contours(signal):
             if b == c:
                 require(not _on(a, c, d) and not _on(d, a, b), "folded contour")
                 continue
-            if (
-                _side(a, b, c) * _side(a, b, d) <= 0
-                and _side(c, d, a) * _side(c, d, b) <= 0
-            ):
+            if _straddles(a, b, c, d) and _straddles(c, d, a, b):
                 require(
                     any(
                         max(u, v) < min(x, y) or max(x, y) < min(u, v)
@@ -351,6 +354,8 @@ def _report(mapping, status="unsupported", counts=None, details=None):
 
 
 def _details(scheme, pcb, expected, actual, extras):
+    # At 10^-9 mm, placement and subtraction give differences below 4*10^16
+    # grid units. A determinant needs at most 34 significant decimal digits.
     with localcontext(Context(prec=40)):
         try:
             require(len(extras) <= 128, "too many differences")

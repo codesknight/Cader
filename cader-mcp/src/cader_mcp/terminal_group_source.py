@@ -11,6 +11,7 @@ DEVICE = "元件编号"
 TITLE = "元件编号文字"
 PORT = "元件端子号"
 SLOT = "位置"
+SYMBOL_SIDE = "端子左右"
 _APPS = {DEVICE, TITLE, PORT, SLOT}
 _HANDLE = re.compile(r"[1-9A-Fa-f][0-9A-Fa-f]{0,15}")
 _MAX_RECORDS = 300_000
@@ -29,17 +30,17 @@ def _owner(row, obj, expected):
     return reactors[0] if reactors else None
 
 
-def _fields(row, obj):
+def _fields(row, obj, apps):
     values = {}
     for i, (code, name) in enumerate(row):
-        if code != 1001 or name not in _APPS:
+        if code != 1001 or name not in apps:
             continue
         _require(name not in values and row[i + 1][0] == 1000)
         _require(i + 2 == len(row) or row[i + 2][0] == 1001)
         value = row[i + 1][1]
         _require(len(value) <= 64 and list(obj.get_xdata(name)) == [(1000, value)])
         values[name] = value
-    _require(values.keys() == {k for k in _APPS if obj.has_xdata(k)})
+    _require(values.keys() == {k for k in apps if obj.has_xdata(k)})
     return values
 
 
@@ -52,7 +53,7 @@ def _dictionary(row):
     return entries
 
 
-def _tables(doc, model):
+def _tables(doc, model, apps):
     wanted = {}
 
     def table(head, entries):
@@ -62,7 +63,7 @@ def _tables(doc, model):
             _require(e.dxf.owner == h and _key(e.dxf.handle) not in wanted)
             wanted[_key(e.dxf.handle)] = (e, h, "TABLES", h)
 
-    table(doc.appids.head, (doc.appids.get(k) for k in _APPS))
+    table(doc.appids.head, (doc.appids.get(k) for k in apps))
     record = doc.modelspace().block_record
     table(doc.block_records.head, [record])
     for boundary in (record.block, record.endblk):
@@ -94,9 +95,10 @@ def _registered_steps(doc, registrations, path, names=STEP_APPS):
     return True
 
 
-def group_records(doc, source_path, expected, *, profiles=None):
+def group_records(doc, source_path, expected, *, profiles=None, symbol_only=False):
     """Read every competing model LINE/POINT/TEXT, including hidden members."""
     path = _snapshot(doc, source_path, expected)
+    apps = {SYMBOL_SIDE} if symbol_only else _APPS
     model = {e.dxf.handle: e for e in doc.modelspace()}
     _require(len(model) == len(doc.modelspace()))
     owner = doc.modelspace().block_record_handle
@@ -115,7 +117,7 @@ def group_records(doc, source_path, expected, *, profiles=None):
         h for h, e in model.items() if e.dxftype() in ("LINE", "POINT", "TEXT")
     }
     _require(all(_HANDLE.fullmatch(h) for h in objects | expected_entities))
-    _scan(path, _tables(doc, model), {})
+    _scan(path, _tables(doc, model, apps), {})
     seen = set()
     registrations = set()
     step_apps = Counter()
@@ -140,7 +142,7 @@ def group_records(doc, source_path, expected, *, profiles=None):
         h = data.get(5)
         if kind == "APPID" and 2 in data:
             step_apps[data[2].casefold()] += 1
-        if kind == "APPID" and data.get(2) in _APPS:
+        if kind == "APPID" and data.get(2) in apps:
             name = _one(row, 2)
             _require(section == "TABLES" and name not in registrations)
             registrations.add(name)
@@ -174,11 +176,11 @@ def group_records(doc, source_path, expected, *, profiles=None):
         found.add(h)
         if kind in ("POINT", "LINE", "TEXT"):
             _geometry(row, obj, None, include_hidden=True)
-            fields[h] = _fields(row, obj)
+            fields[h] = _fields(row, obj, apps)
             if kind == "LINE" and profiles is not None and h not in members:
                 if profile := step_profile(row, obj):
                     profiles[h] = profile
-    _require(found == expected_entities | objects and registrations == _APPS)
+    _require(found == expected_entities | objects and registrations == apps)
     if profiles and not _registered_steps(doc, step_apps, path):
         profiles.clear()
     if profiles:

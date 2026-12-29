@@ -1017,3 +1017,29 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 同族不同修订 | 两版截断 | 三版共有 576 个健康模型引用，另见两个跨版角色冲突 | 5 个异常目标仍缺证 |
 
 本机 `.cader/runs/p388-20261229/` 留存 semantics/group-inspection.json、semantics/python-forward-results.json、branches/observations.json、native/peer-verification.json、native/prefix.json、agent/bound-power-8.json、agent/bound-check-32.json、qa/bound-check.log、qa/final-node-test.log 及 qa/final-python-pytest.log。
+
+## P3.89 块实例与跨版差异
+
+[当日记录](../2026-12-29.md#p389-块内外线端与跨版复核) · [测试](../testing.md#p389-块实例与历史配对复验) · [问题](../bugs.md#p389-实例复用与九位小数)
+
+| 指标 | 基线 | 已核实 | 保留条件 |
+|---|---|---|---|
+| 成对侧标 | 独立候选 11 组 | 5 组两侧内外线端均可逐项核对 | 4 组外线竞争、1 组方向或字段不符、1 组有间隙 |
+| 模型身份 | 355 个 | 新增 5 个块实例、10 个点及 10 条线，合计 380 个 | 定义内 3 条线分开计，未改图 |
+| 历史迁移主分母 | 70 族各一版，原定位 4 版 | 58 一致、5 版共 7 个单触点、7 不支持 | 排除重复与已隔离样本 |
+| 含其他版本 | 150 版，原定位 8 版 | 123 一致、10 版共 13 个单触点、17 不支持 | 10 版仅 6 族且均同一出品方 |
+| 只读 Agent | 新增 10 版，旧 9 版 | 18 版先查单触点，1 版先查共享网 | 确定性组件，不核定敷铜与导通 |
+| 异常图三对修订 | 共用健康模型引用 583、651、576 | 同标识异名表块 10、19、9 组，其中仅名称不同 9、16、7 组 | 未跨版补全 5 个未知目标 |
+
+本机 `.cader/runs/p389-20261229/` 留存 semantics/group-inspection.json、semantics/final-observations.json、branches/lock.json、branches/first.json、branches/final.json、native/replay.json、qa/bound.log、qa/check-repair.log、qa/final-node-test.log 及 qa/final-python-pytest.log。
+
+## P3.90 竞争线段与共享网
+
+[当日记录](../2026-12-29.md#p390-竞争线段与共享网) · [测试](../testing.md#p390-竞争线段与共享网) · 选材预研
+
+| 指标 | 基线 | 已核实 | 保留条件 |
+|---|---|---|---|
+| 历史配对库存 | 201 套、400 个不同文件摘要 | 248 处同名配对中 222 处为历史资料，26 处为夹具或合成件 | 限本机已盘点的阶段目录 |
+| 共享网资料 | 1 个待核地脚 | 登记树有同版出版页及图片 | 盘点时尚未取得，不能推断导通 |
+
+本机 `.cader/runs/p390-20261229/branches/` 留存 catalog.py、inventory.json 及 NOTES.md。

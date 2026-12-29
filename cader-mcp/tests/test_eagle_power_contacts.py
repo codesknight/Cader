@@ -2,7 +2,8 @@
 
 import importlib
 import json
-from decimal import localcontext
+import xml.etree.ElementTree as ET
+from decimal import Context, Decimal, Inexact, localcontext
 from pathlib import Path
 
 import pytest
@@ -302,3 +303,85 @@ def test_no_hidden_references_or_external_processing(api, bad):
     source = source.replace(b"</schematic>", bad + b"</schematic>")
     assert check(api, (source, board))["status"] == "unsupported"
     assert check(api, (source.decode().encode("utf-16"), board))["status"] == "unsupported"
+
+
+def _coordinate(n):
+    whole, fraction = divmod(abs(n), 10**9)
+    sign = "-" if n < 0 else ""
+    return f"{sign}{whole}.{fraction:09d}"
+
+
+@pytest.mark.parametrize("offset", [-1, 0, 1])
+def test_nearly_collinear_wire_at_power_anchor_uses_exact_integer_oracle(api, offset):
+    # The BIAS anchor is at (10, 10). Two products of about 33 digits cancel
+    # to one grid-area unit or exactly zero. Zero alone is a wire contact.
+    origin = 10 * 10**9
+    span = 9_999_980 * 10**9 - 3
+    x1, y1 = origin - span, origin - (span + 1)
+    x2, y2 = origin + span + offset, origin + (span + 1) + offset
+    determinant = (x2 - x1) * (origin - y1) - (y2 - y1) * (origin - x1)
+    assert determinant == offset and x1 < origin < x2 and y1 < origin < y2
+    edge = (
+        f'<wire x1="{_coordinate(x1)}" y1="{_coordinate(y1)}" '
+        f'x2="{_coordinate(x2)}" y2="{_coordinate(y2)}" layer="91"/>'
+    ).encode()
+    with localcontext() as context:
+        context.prec = 2
+        report = check(api, mutate(0, b"</segment>", edge + b"</segment>"))
+        assert context.prec == 2
+    assert report["mapping"]["status"] == "refused"
+    assert report["counts"]["shared_signal"] == 1
+    assert report["counts"]["single_reference"] == int(determinant != 0)
+    assert report["status"] == ("power_discrepancy" if offset else "other_discrepancy")
+
+
+@pytest.mark.parametrize(
+    ("trace", "accepted"),
+    [
+        (b'<via x="100.000000000" y="100"/>', False),
+        (b'<via x="100.000000001" y="100"/>', True),
+        (b'<via x="-9999999.999999999" y="+9999999.999999999"/>', True),
+        (b'<via x="100.0000000000" y="100"/>', False),
+        (b'<via x="100.0000000001" y="100"/>', False),
+        (b'<via x="10000000" y="100"/>', False),
+        (b'<via x="1e-9" y="100"/>', False),
+        (b'<via x=".000000001" y="100"/>', False),
+        (b'<via x="100.00000000&#x661;" y="100"/>', False),
+        (b'<wire x1="99.999999999" y1="100" x2="100.000000001" y2="100" layer="1"/>', False),
+        (b'<wire x1="100.000000000" y1="100" x2="100.5" y2="100" layer="1"/>', False),
+        (b'<wire x1="100.000000001" y1="100" x2="100.5" y2="100" layer="1"/>', True),
+    ],
+)
+def test_board_center_and_coordinate_limits_do_not_round_or_infer_clearance(api, trace, accepted):
+    report = check(
+        api, mutate(1, b"</signals>", b'<signal name="A">' + trace + b"</signal></signals>")
+    )
+    assert report["status"] == ("power_discrepancy" if accepted else "other_discrepancy")
+    assert report["mapping"]["status"] == "refused"
+    assert report["counts"]["single_reference"] == int(accepted)
+
+
+def test_one_grid_step_past_single_but_ending_at_neighbor_is_still_a_conflict(api):
+    edge = b'<wire x1="100.000000001" y1="100" x2="101" y2="100" layer="1"/>'
+    pair = mutate(1, b"</signals>", b'<signal name="A">' + edge + b"</signal></signals>")
+    report = check(api, pair)
+    assert report["status"] == "other_discrepancy"
+    assert report["counts"]["single_reference"] == 1
+    assert report["counts"]["shared_signal"] == 0
+    assert report["counts"]["other_board_only"] == 1
+
+
+def test_contour_at_grid_extremes_keeps_exact_signs_without_oversized_products(api):
+    high = 10**16 - 1
+    corners = [(-high, -high), (high, -high), (high, high), (-high, high)]
+    signal = ET.Element("signal")
+    poly = ET.SubElement(signal, "polygon", layer="16")
+    for x, y in corners:
+        ET.SubElement(poly, "vertex", x=_coordinate(x), y=_coordinate(y))
+    with localcontext(Context(prec=40)) as context:
+        context.traps[Inexact] = True
+        edges = api._contours(signal)["16"]
+        assert api._inside((Decimal(_coordinate(high - 1)), Decimal(0)), edges)
+        with pytest.raises(ValueError, match="center on boundary"):
+            api._inside((Decimal(_coordinate(high)), Decimal(0)), edges)
+        assert not api._inside((Decimal(-10000000), Decimal(0)), edges)

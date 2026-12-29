@@ -359,6 +359,10 @@ export class InteractiveSession {
               if (next.group_forward_stops)
                 lines.push('沿同轴方向续查 '+next.group_forward_stops+' 处交汇，其中 '+next.group_forward_three_arms+
                   ' 处为三臂，其余为四臂。共 '+next.group_forward_fills+' 处见同类圆形填充。请对照图例和端子记录，暂不判定通断。');
+              if (next.group_symbol_unverified)
+                lines.push('未能核实块两侧的点位与线段，请核对源图和图组记录。');
+              if (next.group_symbol_pairs)
+                lines.push('有 '+next.group_symbol_pairs+' 个块实例的两侧点位分别与块内线端和外部引线重合。请核对图例和设备记录，暂不判定导通。');
               if (next.device_wire_links) {
                 lines.push('图内有 '+next.device_wire_links+' 条设备端子记录经线段指向线号标注。');
                 if (next.device_wire_contacts) lines.push('其中 '+next.device_wire_contacts+

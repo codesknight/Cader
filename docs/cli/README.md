@@ -1,5 +1,11 @@
 # Cader CLI User Guide
 
+## P3.89 (2026-12-29) · Review both ends of a block
+
+Run `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. If a group contains a simple block and two side marks, Cader checks each mark against a line end inside that block instance and a separate lead outside it. `terminal_followup.group_symbol_pairs` counts complete instances. Two ends of a single line in one instance count as one pair. The private report keeps the original start and end labels for each line.
+
+Follow `check_group_symbol_pairs` to compare the symbol with the legend and device records. If `group_symbol_unverified` appears, use `check_device_source` to check the source and group membership. Both results keep the plan at `needs_evidence`, even without a terminal row. Neither establishes wire numbers, core assignments or continuity. No edits are offered.
+
 ## P3.88 (2026-12-29) · Compare the next junction along each axis
 
 With `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`, look for `compare_group_forward_fills` after `check_group_crossing_symbols`. It appears only when all three secondary intersections have a verified straight continuation through two further segments on each axis. Compare the resulting three-way and four-way junctions with the drawing legend.

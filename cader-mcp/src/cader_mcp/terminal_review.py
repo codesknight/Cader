@@ -17,6 +17,7 @@ from .terminal_geometry import editable_line, norm, primitives
 from .terminal_grid_axes import separate_grid_axes
 from .terminal_group_ports import grouped_terminal_ends
 from .terminal_group_steps import FAR_KINDS
+from .terminal_group_symbols import group_symbol_pairs
 from .terminal_stems import multi_stem_paths
 
 
@@ -104,7 +105,7 @@ def _observe(doc, source_path=None, dxf_sha256=None):
                 aligned=item.get("aligned", []),
             )
         )
-    return dict(
+    evidence = dict(
         status=diagnosis["status"],
         rows=banks["rows"],
         grid_axes=axes,
@@ -124,6 +125,15 @@ def _observe(doc, source_path=None, dxf_sha256=None):
         candidates=candidates,
         unresolved=questions,
     )
+    symbols, missing_symbols = group_symbol_pairs(doc, source_path, dxf_sha256, evidence)
+    if symbols or missing_symbols:
+        questions[:] = [q for q in questions if q["reason"] != "no_supported_terminal_evidence"]
+        if symbols:
+            evidence["group_symbol_pairs"] = symbols
+            questions.append(dict(reason="group_symbol_review", count=len(symbols)))
+        else:
+            questions.append(dict(reason="group_symbol_unverified"))
+    return evidence
 
 
 def multi_stem_followup(report):
@@ -132,6 +142,7 @@ def multi_stem_followup(report):
     links = report.get("device_wire_links", [])
     contacts = report.get("device_wire_contacts", [])
     grouped = report.get("grouped_terminal_ends", [])
+    symbols = report.get("group_symbol_pairs", [])
     repeats = report.get("group_text_repeats", [])
     point_conflicts = report.get("group_point_conflicts", [])
     traces = [row["other_trace"] for row in point_conflicts if "other_trace" in row]
@@ -169,11 +180,22 @@ def multi_stem_followup(report):
     missing_group = any(
         q["reason"] == "group_terminal_unverified" for q in report.get("unresolved", ())
     )
+    missing_symbols = any(
+        q["reason"] == "group_symbol_unverified" for q in report.get("unresolved", ())
+    )
     # Shared INSERT references and repeated text have different denominators.
     targets = Counter(item["wire_insert"].upper() for item in links)
     shared = [count for count in targets.values() if count > 1]
     repeated = sum(item["wire_occurrences"] > 1 for item in links)
-    if not (observations or links or unverified or grouped or missing_group):
+    if not (
+        observations
+        or links
+        or unverified
+        or grouped
+        or missing_group
+        or symbols
+        or missing_symbols
+    ):
         return None
     paths = [path for item in observations for path in item["paths"]]
     pairs = [item["lateral_pair"] for item in observations if "lateral_pair" in item]
@@ -182,12 +204,12 @@ def multi_stem_followup(report):
     incomplete = sum(bool(path.get("device_scan_incomplete")) for path in paths)
     conflicts = sum(pair["line_context"]["status"] == "review" for pair in pairs)
     overlays = sum("tapered_overlay" in hit for hit in report.get("stem_contacts", ()))
-    tasks = ["check_device_source"] if unverified or missing_group else []
+    tasks = ["check_device_source"] if unverified or missing_group or missing_symbols else []
     if stopped or conflicts:
         tasks.append("inspect_lead_contacts")
     if pairs:
         tasks.append("compare_symbol_legend")
-    if hints or incomplete or links or grouped:
+    if hints or incomplete or links or grouped or symbols:
         tasks.append("check_device_register")
     if grouped:
         tasks.append("check_group_terminals")
@@ -215,6 +237,8 @@ def multi_stem_followup(report):
         tasks.append("check_group_crossing_symbols")
     if forward_stops:
         tasks.append("compare_group_forward_fills")
+    if symbols:
+        tasks.append("check_group_symbol_pairs")
     if contacts:
         tasks.append("check_wire_contacts")
     if shared:
@@ -234,6 +258,8 @@ def multi_stem_followup(report):
         pairs_for_review=conflicts,
         **({"device_evidence_unverified": True} if unverified else {}),
         **({"group_terminal_unverified": True} if missing_group else {}),
+        **({"group_symbol_unverified": True} if missing_symbols else {}),
+        **({"group_symbol_pairs": len(symbols)} if symbols else {}),
         **({"adjacent_group_ends": adjacent} if adjacent else {}),
         **({"adjacent_group_steps": adjacent_steps} if adjacent_steps else {}),
         **({"group_far_ends": {k: far[k] for k in FAR_KINDS}} if far else {}),

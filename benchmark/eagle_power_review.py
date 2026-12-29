@@ -11,6 +11,15 @@ from walrus_sheet import require, sha
 
 
 def _registered(campaign):
+    if campaign == "p369-20261228":
+        from eagle_p369 import P369
+
+        return P369
+    if campaign == "p372-20261228":
+        from eagle_p372 import EXCLUDED, P372
+
+        # Preserve the original cross-family layout quarantine.
+        return {k: v for k, v in P372.items() if k.split("/")[0] not in EXCLUDED}
     if campaign == "p378-20261229":
         from eagle_blind import P378
 

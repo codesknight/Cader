@@ -536,6 +536,18 @@ test('group planning verifies the evidence even if an altered plan is correctly 
   }
   try {
     await inspect(evidence,blocked,next);
+    const symbols=groupedSymbols();
+    const pairReview={group_symbol_review:1},pairFailure={group_symbol_unverified:1};
+    await inspect(symbols.evidence,pairReview,symbols.summary);
+    await inspect(symbols.failed,pairFailure,symbols.pending);
+    await assert.rejects(inspect(symbols.failed,{}));
+    await assert.rejects(inspect(symbols.evidence,pairReview));
+    await assert.rejects(inspect({...symbols.evidence,unresolved:[]},{}));
+    for(const wrong of [{},pairFailure,blocked,{...pairReview,...pairFailure},{group_symbol_review:2}])
+      await assert.rejects(inspect(symbols.evidence,wrong,symbols.summary));
+    await assert.rejects(inspect(symbols.evidence,pairReview,{tasks:symbols.summary.tasks.slice(1)}));
+    symbols.evidence.group_symbol_pairs[0]!.ends[0]!.point='71B';
+    await assert.rejects(inspect(symbols.evidence,pairReview,symbols.summary));
     const extended=groupSteps();
     await inspect(extended.evidence,blocked,extended.summary);
     await assert.rejects(inspect(extended.evidence,blocked,next));
@@ -1164,4 +1176,72 @@ test('forward evidence requires all three corresponding arms, distinct lines and
   forward.stops.reverse();
   Object.assign(forward.stops[0]!,{hatch:'AB0'});
   assert.throws(()=>checkTerminalFollowup(value,summary));
+});
+
+function groupedSymbols() {
+  const {grouped_terminal_ends,terminal_device_groups,...base}=groupSample().next;
+  const pairs=['71','72'].map(prefix=>({
+    scope:'group_symbol_pair',group:prefix+'A',insert:prefix+'B',
+    wire_number_verified:false,electrical_verified:false,device_identity_verified:false,write_authorized:false,
+    ends:[
+      {point:prefix+'1',line:prefix+'2',side:'start',block_line:'FF0',block_side:'end'},
+      {point:prefix+'3',line:prefix+'4',side:'start',block_line:'ff0',block_side:'start'},
+    ],
+  }));
+  const evidence={multi_stem_paths:[],rows:[],group_symbol_pairs:pairs,
+    unresolved:[{reason:'group_symbol_review',count:2}]};
+  const summary={...base,group_symbol_pairs:2,tasks:['check_device_register','check_group_symbol_pairs',
+    'verify_endpoints_and_cores','repeat_diagnosis']};
+  const failed={rows:[],multi_stem_paths:[],unresolved:[{reason:'group_symbol_unverified'}]};
+  const pending={...base,group_symbol_unverified:true,
+    tasks:['check_device_source','verify_endpoints_and_cores','repeat_diagnosis']};
+  return {evidence,summary,failed,pending};
+}
+
+test('symbol observations count pairs without disclosing handles or authorizing a plan',()=>{
+  const {evidence,summary,failed,pending}=groupedSymbols();
+  assert.deepEqual(checkTerminalFollowup(evidence,summary),summary);
+  Object.assign(evidence.group_symbol_pairs[1]!.ends[1]!,{block_line:'FF1',block_side:'end'});
+  assert.deepEqual(checkTerminalFollowup(evidence,summary),summary);
+  assert.deepEqual(checkTerminalFollowup(failed,pending),pending);
+  const [q]=evidence.unresolved,[bad]=failed.unresolved;
+  for(const unresolved of [[],[q,q],[q,bad],[bad],[{...q,count:1}],[{...q,count:'2'}],[{...q,label:'hidden'}]])
+    assert.throws(()=>checkTerminalFollowup({...evidence,unresolved},summary));
+  for(const unresolved of [[bad,bad],[{...bad,count:1}],[q],[bad,q]])
+    assert.throws(()=>checkTerminalFollowup({...failed,unresolved},pending));
+  for(const change of [{group_symbol_pairs:1},{group_symbol_pairs:undefined},{group_symbol_unverified:true},
+    {tasks:summary.tasks.toReversed()},{tasks:summary.tasks.slice(1)},{write_authorized:true}])
+    assert.throws(()=>checkTerminalFollowup(evidence,{...summary,...change}));
+  assert.throws(()=>checkTerminalFollowup({...evidence,group_symbol_pairs:[]},summary));
+  assert.throws(()=>checkTerminalFollowup({...evidence,group_symbol_pairs:undefined},undefined));
+  assert.throws(()=>checkTerminalFollowup(failed,undefined));
+});
+
+test('symbol instances require two distinct model leads and exclusive endpoint identities',()=>{
+  for(const change of [{insert:'72b'},{insert:'71a'},{group:'72a'},{group:'FF0'},{insert:'071B'},
+    {scope:'group_xdata_terminal'},{wire_number_verified:true},{write_authorized:true},
+    {electrical_verified:true},{device_identity_verified:true},{text:'hidden'},{ends:[]}]) {
+    const {evidence,summary}=groupedSymbols();
+    Object.assign(evidence.group_symbol_pairs[0]!,change);
+    assert.throws(()=>checkTerminalFollowup(evidence,summary));
+  }
+  for(const change of [{block_side:'start'},{block_line:'721'},{line:'FF0'},{line:'714'},{line:'724'},
+    {point:'723'},{point:'712'},{block_line:'0711'},{block_side:'other'},{side:'top'},{label:'hidden'}]) {
+    const {evidence,summary}=groupedSymbols();
+    Object.assign(evidence.group_symbol_pairs[0]!.ends[0]!,change);
+    assert.throws(()=>checkTerminalFollowup(evidence,summary));
+  }
+  const {evidence,summary}=groupedSymbols();
+  const row={contacts:[{circles:['0711'],stems:[['D1']]}]};
+  assert.throws(()=>checkTerminalFollowup({...evidence,rows:[row]},summary));
+  assert.throws(()=>checkTerminalFollowup({...evidence,rows:[{contacts:[{circles:['D1'],stems:[['0ff0']]}]}]},summary));
+  const old=groupSample();
+  const joint={...evidence,...old.evidence,unresolved:[...old.evidence.unresolved,...evidence.unresolved]};
+  const next={...old.next,...summary,tasks:['check_device_register','check_group_terminals',...summary.tasks.slice(1)]};
+  assert.deepEqual(checkTerminalFollowup(joint,next),next);
+  for(const id of ['F1','f2','D3','d4','F5','f6']) {
+    const changed=structuredClone(joint);
+    changed.group_symbol_pairs[0]!.ends[0]!.block_line=id;
+    assert.throws(()=>checkTerminalFollowup(changed,next));
+  }
 });

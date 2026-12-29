@@ -2,10 +2,15 @@
 
 Only fixed files below the local run store are read. No DXF document is
 constructed, no command is dispatched, and no identifiers leave this process.
+
+--role-changes RUN RUN requires two distinct revisions with complete v7/v8
+readable-type evidence. Equal handles are comparison keys only. Anonymous
+table tags are decoded prefix observations, not source object identities.
 """
 
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -1015,11 +1020,22 @@ def _blkrefs(rows, raw, expected, observed, refs):
 
 
 def _read_blkrefs(
-    ev, rows, expected, refs, parent, *, other_types=False, extended=False
+    ev, rows, expected, refs, parent, *, other_types=False, extended=False, roles=None
 ):
     b = ev.second
-    require(not extended or other_types)
+    require(other_types or (not extended and roles is None))
     script = ev.read(b / "job.scr")
+    if roles is not None:
+        # Bind all v8 evidence when present. Never accept an incomplete v8
+        # receipt as an older read, or an extension beside a v7 script.
+        has_extension = script == blkrefs._script(
+            b, expected, other_types=True, extended=True
+        )
+        require(not extended or has_extension)
+        extended = has_extension
+        if not extended:
+            for path in (b / "extended.txt", b / "extended.json"):
+                require(not path.exists() and not path.is_symlink())
     require(
         len(script) <= blkrefs.MAX_SCRIPT
         and (
@@ -1056,10 +1072,13 @@ def _read_blkrefs(
             "result": result,
         },
     )
+    captured = {} if roles is not None else None
     if other_types:
-        summary["other_types"] = _read_other(ev, rows, observed, raw)
+        summary["other_types"] = _read_other(ev, rows, observed, raw, roles=captured)
     if extended:
         summary["extended_entget"] = _read_extended(ev, raw, expected)
+    if roles is not None:
+        roles.update(captured)
     return summary
 
 
@@ -1139,7 +1158,7 @@ def _other_prefix(rows):
     return records, links, verified, hatches
 
 
-def _other_profile(rows, observed, reverse, raw, audited):
+def _other_profile(rows, observed, reverse, raw, audited, *, roles=None):
     """Recompute every O field observable in this narrow historical profile.
 
     DXF order is an extra consistency check, not proof that a numeric class
@@ -1162,6 +1181,7 @@ def _other_profile(rows, observed, reverse, raw, audited):
     require(len(seen) >= 2)
     positives = set()
     negatives = set()
+    other_kinds = {}
     items = [line for line in raw if line.startswith("O:")]
     for (j, h), line in zip(index.items(), items, strict=True):
         if h in links:
@@ -1175,9 +1195,11 @@ def _other_profile(rows, observed, reverse, raw, audited):
             )
             require(line == f"O:{j}:ACAD_TABLE:{cls}:?:{cls}")
             positives.add(key)
+            other_kinds[h] = "ACAD_TABLE"
         else:
             require(line == f"O:{j}:HATCH:-:-:-" and h not in negatives)
             negatives.add(h)
+            other_kinds[h] = "HATCH"
     require(positives == tables and prefix <= audited <= negatives)
     count, n = len(positives), len(negatives)
     result = {
@@ -1193,6 +1215,20 @@ def _other_profile(rows, observed, reverse, raw, audited):
         "group2_unresolved": 0,
     }
     _same(parsed, result)
+    if roles is not None:
+        # Reuse only the exact O rows proven above, never a count or a class
+        # ordinal compared across processes. No audited unreadable row enters.
+        model = {}
+        for line in observed:
+            if line.startswith("S:"):
+                _, h, kind = line.split(":")
+                require(h not in model)
+                model[h] = other_kinds[h] if kind == "OTHER" else kind
+        roles.update(
+            model=model,
+            tables=tables,
+            links={h: records[int(i)][0] for h, i in links.items()},
+        )
     return result, {
         "observed": count + n,
         "acad_table": count,
@@ -1219,7 +1255,7 @@ def _hatch_ids(data):
     return Counter(h.upper() for h in hits)
 
 
-def _read_other(ev, rows, observed, reverse):
+def _read_other(ev, rows, observed, reverse, *, roles=None):
     b = ev.second
     first = _hatch_ids(ev.read(ev.first / "console.log"))
     second = _hatch_ids(ev.read(b / "console.log"))
@@ -1233,7 +1269,9 @@ def _read_other(ev, rows, observed, reverse):
         .split("\n")
     )
     require(raw.pop() == "")
-    result, summary = _other_profile(rows, observed, reverse, raw, set(first))
+    result, summary = _other_profile(
+        rows, observed, reverse, raw, set(first), roles=roles
+    )
     _same(
         ev.report(b / "other-types.json"),
         {
@@ -1320,6 +1358,222 @@ def _read_extended(ev, reverse, expected):
         "extended_nil": 5,
         "target_block_verified": False,
         "source_field_loss_verified": False,
+    }
+
+
+def _table_body(group, label):
+    """Keep ordered decoded tags. Mask the three checked label values only."""
+    record, begin, *members, end = group
+    require(_field(record, 2) == _field(begin, 2) == _field(begin, 3) == label)
+    require(_field(begin, 70) == 1 and end[0] == (0, "ENDBLK"))
+    require(Counter(r[0][1] for r in members) == Counter(LINE=9, MTEXT=5))
+    owner = _field(record, 5)
+    for row in group:
+        require(row is record or _field(row, 330) == owner)
+        require(all(math.isfinite(v) for _, v in row if isinstance(v, float)))
+    for row in members:
+        keys = (10, 20, 30)
+        if row[0][1] == "LINE":
+            keys += (11, 21, 31)
+        else:
+            _field(row, 1)
+            keys += (40,)
+        require(all(math.isfinite(_field(row, k)) for k in keys))
+
+    # Preserve field positions. Matching names alone never join two records.
+    return {
+        "record": [(k, None if k == 2 else v) for k, v in record],
+        "boundary": ([(k, None if k in (2, 3) else v) for k, v in begin], end),
+        "member_ids": [_field(row, 5) for row in members],
+        "members": members,
+    }
+
+
+def _role_inventory(rows, survey, refs, invalid, captured):
+    """Partition all verified 331 links. Never join a nested or paper control
+    to a readable model entity solely because it has the same identifier.
+    """
+    model, tables, links = (captured[k] for k in ("model", "tables", "links"))
+    require(
+        len(invalid) == 5
+        and invalid.isdisjoint(model)
+        and invalid.isdisjoint(links)
+        and invalid.isdisjoint(survey)
+    )
+    # _reverse already checked the unique, grouped 331s. The O evidence
+    # accounts for *every* OTHER in the verified S/E observation.
+    roles = {}
+    for h, kind in model.items():
+        if kind in dwg.CORE:
+            require(survey.get(h) == kind)
+        else:
+            require(kind in ("ACAD_TABLE", "HATCH") and h not in survey)
+        if kind == "INSERT":
+            roles[h] = "model_insert"
+        elif kind == "ACAD_TABLE":
+            require(links[h] in tables)
+            roles[h] = "acad_table"
+        else:
+            require(h not in links)
+    require({h: links[h] for h in model if model[h] == "INSERT"} == refs)
+    paper_ids = {h for h, k in survey.items() if k == "INSERT"} - refs.keys()
+    require(paper_ids.isdisjoint(model))
+    roles.update(dict.fromkeys(paper_ids, "paper_insert"))
+
+    names, spaces, groups, seen = {}, {}, {}, set()
+    active = None
+    # _locate already proves section, BLOCK/ENDBLK and entity boundaries.
+    # The final interrupted INSERT has an owner only. Never consume it here.
+    for row in rows[:-1]:
+        require(
+            not any(
+                v in invalid
+                for k, v in row
+                if k in (5, 105, 480, 481, 1005) or 320 <= k <= 369 or 390 <= k <= 399
+            )
+        )
+        kind = row[0][1]
+        if kind == "SECTION" or not any(k == 5 for k, _ in row):
+            continue
+        h = _field(row, 5)
+        require(h not in seen and h not in invalid)
+        seen.add(h)
+        if h in model:
+            require(kind == model[h] and spaces[_field(row, 330)] == "model_space")
+        if kind == "BLOCK_RECORD":
+            names[h] = _field(row, 2)
+            spaces[h] = truncation._owner_kind(dict(row))
+            if h in tables:
+                groups[h] = [row]
+        elif kind == "BLOCK" and _field(row, 330) in tables:
+            active = _field(row, 330)
+            require(len(groups[active]) == 1)
+            groups[active].append(row)
+        elif active is not None:
+            groups[active].append(row)
+            if kind == "ENDBLK":
+                active = None
+        elif kind == "INSERT":
+            space = spaces[_field(row, 330)]
+            require(names[links[h]] == _field(row, 2))
+            if space == "block_definition":
+                require(h not in survey and h not in model)
+                roles[h] = "nested_insert"
+            else:
+                require(
+                    roles[h]
+                    == ("model_insert" if space == "model_space" else "paper_insert")
+                )
+        if h in links:
+            # In this narrow profile the readable ACAD_TABLEs are all past
+            # the break. A complete table would require direct field checks.
+            require(kind == "INSERT")
+    require(active is None and roles.keys() == links.keys())
+    require(len(names) == len({n.casefold() for n in names.values()}))
+    require(tables == groups.keys())
+    require(all((r == "acad_table") == (links[h] in tables) for h, r in roles.items()))
+    bodies = {key: _table_body(group, names[key]) for key, group in groups.items()}
+    owners = {links[h]: h for h in roles if roles[h] == "acad_table"}
+    require(
+        owners.keys() == tables
+        and len(owners) == list(roles.values()).count("acad_table")
+    )
+    return {
+        "model": model,
+        "links": links,
+        "roles": roles,
+        "names": names,
+        "bodies": bodies,
+        "owners": owners,
+    }
+
+
+def _body_differences(left, right, keys):
+    # These are overlapping counts, not a tolerance test. A change anywhere
+    # in the member sequence, including an ID or owner, changes its tags.
+    result = {
+        "compared": len(keys),
+        "record_tags_differ_except_name": 0,
+        "boundary_tags_differ_except_name": 0,
+        "member_identifiers_or_order_differ": 0,
+        "member_tags_differ": 0,
+        "member_tags_equal": 0,
+        "all_tags_equal_except_names": 0,
+    }
+    for key in keys:
+        x, y = left[key], right[key]
+        result["record_tags_differ_except_name"] += x["record"] != y["record"]
+        result["boundary_tags_differ_except_name"] += x["boundary"] != y["boundary"]
+        result["member_identifiers_or_order_differ"] += (
+            x["member_ids"] != y["member_ids"]
+        )
+        result["member_tags_differ"] += x["members"] != y["members"]
+        result["member_tags_equal"] += x["members"] == y["members"]
+        result["all_tags_equal_except_names"] += x == y
+    return result
+
+
+def _anonymous_changes(a, b):
+    # Compare full bodies only for the same ACAD_TABLE member and the same
+    # unique record key. Count label collisions separately, never as matches.
+    x, y = a["owners"], b["owners"]
+    common = x.keys() & y.keys()
+    paired = {k for k in common if x[k] == y[k]}
+    renamed = {k for k in paired if a["names"][k] != b["names"][k]}
+    left = {a["names"][k]: k for k in x}
+    right = {b["names"][k]: k for k in y}
+    labels = left.keys() & right.keys()
+    return {
+        "shared_names": len(labels),
+        "same_name_different_record": sum(left[k] != right[k] for k in labels),
+        "same_name_different_referrer": sum(x[left[k]] != y[right[k]] for k in labels),
+        "shared_records": len(common),
+        "same_record_different_referrer": len(common - paired),
+        "same_record_and_referrer": len(paired),
+        "changed_name": _body_differences(a["bodies"], b["bodies"], renamed),
+        "unchanged_name": _body_differences(a["bodies"], b["bodies"], paired - renamed),
+    }
+
+
+def _role_changes(a, b):
+    x, y = a["model"], b["model"]
+    shared = x.keys() & y.keys()
+    mismatch = {h for h in shared if x[h] != y[h]}
+    links = a["links"].keys() & b["links"].keys()
+    same = {}
+    for role in ("model_insert", "paper_insert", "nested_insert", "acad_table"):
+        matching = {h for h in links if a["roles"][h] == b["roles"][h] == role}
+        stable = sum(a["links"][h] == b["links"][h] for h in matching)
+        same[role] = {
+            "shared": len(matching),
+            "same_record_identifier": stable,
+            "different_record_identifier": len(matching) - stable,
+        }
+    changed = {h for h in links if a["roles"][h] != b["roles"][h]}
+    across_types = sum("acad_table" in (a["roles"][h], b["roles"][h]) for h in changed)
+    require(len(links) == len(changed) + sum(v["shared"] for v in same.values()))
+    return {
+        "scope": "readable_model_and_complete_prefix_reverse_links",
+        "model": {
+            "shared_handles": len(shared),
+            "different_types": len(mismatch),
+            "different_types_involving_insert": sum(
+                "INSERT" in (x[h], y[h]) for h in mismatch
+            ),
+        },
+        "reverse_links": {
+            "shared_handles": len(links),
+            "different_types": across_types,
+            "insert_scope_changed": len(changed) - across_types,
+            "same_role": same,
+        },
+        "anonymous_tables": _anonymous_changes(a, b),
+        "comparison": "ordered_decoded_tags_no_tolerance",
+        "excluded_unreadable_per_revision": 5,
+        "source_identity_verified": False,
+        "target_block_verified": False,
+        "geometry_verified": False,
+        "review_only": True,
     }
 
 
@@ -1472,8 +1726,9 @@ def _study(
     with_blkrefs=False,
     other_types=False,
     extended=False,
+    role_changes=False,
 ):
-    other_types = other_types or extended
+    other_types = other_types or extended or role_changes
     with_blkrefs = with_blkrefs or other_types
     with_presence = with_presence or with_blkrefs
     fixed = fixed or other_types
@@ -1638,13 +1893,26 @@ def _study(
         presence_info, summary["group2_predicates"] = _read_presence(
             ev, rows, survey, refs, ids, lines, detail
         )
+    captured = {} if role_changes else None
     if with_blkrefs:
         require(summary["audited_without_reverse_link"] == len(ids))
         summary["native_reverse_controls"] = _read_blkrefs(
-            ev, rows, expected, refs, detail, other_types=other_types, extended=extended
+            ev,
+            rows,
+            expected,
+            refs,
+            detail,
+            other_types=other_types,
+            extended=extended,
+            roles=captured,
         )
+    private = {}
+    if role_changes:
+        private["roles"] = _role_inventory(rows, survey, refs, set(ids), captured)
+        private["evidence"] = ev
     ev.unchanged()
     return {
+        **private,
         "presence": presence_info,
         "paper": paper_info,
         "refined": refined,
@@ -1695,7 +1963,8 @@ def main(argv):
             single = _study(argv[1], extended=True)
             print(json.dumps(_extended_summary(single), indent=2))
             return 0
-        other_types = argv[:1] == ["--other-types"]
+        role_changes = argv[:1] == ["--role-changes"]
+        other_types = role_changes or argv[:1] == ["--other-types"]
         fixed = other_types or argv[:1] == ["--origin"]
         papers = other_types or argv[:1] == ["--paper-names"]
         with_blkrefs = other_types or argv[:1] == ["--blkrefs"]
@@ -1716,6 +1985,7 @@ def main(argv):
                 with_presence=with_presence,
                 with_blkrefs=with_blkrefs,
                 other_types=other_types,
+                **({"role_changes": True} if role_changes else {}),
             )
             for run in runs
         )
@@ -1737,6 +2007,16 @@ def main(argv):
             result["model_name_controls"] = _common_names(
                 a["all_names"], b["all_names"]
             )
+        if role_changes:
+            detail = _role_changes(a["roles"], b["roles"])
+            models = detail["reverse_links"]["same_role"]["model_insert"]
+            require(models["shared"] == result["shared_model_inserts"])
+            require(
+                models["same_record_identifier"] == result["same_record_identifiers"]
+            )
+            result["role_changes"] = detail
+            for evidence in (a["evidence"], b["evidence"]):
+                evidence.unchanged()
     # Third-party DXF decoding errors can embed private values and file paths.
     except Exception:  # noqa: BLE001
         print('{"status":"unverified"}')
