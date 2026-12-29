@@ -150,7 +150,7 @@ test('offline entry point refuses arbitrary paths and absent pairs before openin
   const cwd=mkdtempSync(join(tmpdir(),'cader-power-'));
   try {
     const invalid=['../p383-20261229','p369-20261229','p372-20261229','p378-20261228'];
-    for (const id of [...invalid,'p369-20261228','p372-20261228','p383-20261229']) {
+    for (const id of [...invalid,'p369-20261228','p372-20261228','p383-20261229','p397-20261229']) {
       const run=spawnSync(process.execPath,[join(root,'benchmark/eagle_power_agent.mjs'),id,
         pair.schematic_sha256,pair.board_sha256],{cwd,encoding:'utf8',timeout:30000});
       assert.ifError(run.error);
@@ -247,7 +247,7 @@ test('a publication cannot replace a missing control, claim full-sheet agreement
 
 test('a publication digest is required for the three-file campaign and refused elsewhere',()=>{
   const hashes=Object.values(triple);
-  for (const args of [['p383-20261229',...hashes],['p390-20261229',...hashes.slice(0,2)],
+  for (const args of [['p397-20261229',...hashes],['p383-20261229',...hashes],['p390-20261229',...hashes.slice(0,2)],
     ['p390-20261229',...hashes.slice(0,2),'../doc.pdf']]) {
     const run=spawnSync(process.execPath,[join(root,'benchmark/eagle_power_agent.mjs'),...args],
       {encoding:'utf8',timeout:30000});
@@ -582,4 +582,99 @@ test('the print edition cannot be downgraded, transferred to two files or suppli
   downgraded.host.snapshot=async()=>supplyAliasSample().host.currentPair;
   assert.equal((await runPowerReview(root,downgraded.host,runtime(downgraded.state))).status,'unverified');
   assert.equal(downgraded.state.calls,0);
+});
+
+function peerSample(){
+  const {host,state}=sample();
+  const binding={scope:'supply_peer',schematic_sha256:'9e594315870e1755e1015b7adcb21a3a8eb64f1cac91eed09087e23f54461d7b',
+    board_sha256:'62cf7bbb747ec8ddf0e51cee6b38c9bed7e8dd07b0756274c88e371646bab673'} as const;
+  const observations={
+    schematic:{
+      status:'bounded_candidate_only',free_tips:4,secondary_forks:2,local_pads:5,remote_pads:1,remote_edges:2,
+      missing_local:8,missing_including_remote:13,subsets:16,local_complete:2,all_complete:1,
+      partitions:15,local_partition_solutions:2,network_partition_solutions:1,
+      review_only:true,write_authorized:false,engineering_verified:false,
+      remote_crossings:1,crossing_pads:1,crossing_edges:2,crossing_supplies:1,crossing_unmarked:true,
+      crossing_same_device:true,crossing_signal_segments:22,crossing_signal_pads:33,
+      crossing_signal_other_crossings:7,isolation_verified:false,
+    },
+    inventory:{
+      status:'board_legends_only',board_elements:53,predicted_devices:51,board_only:2,legacy_omitted:1,
+      legacy_device_delta:1,placed_pads:171,connected_pads:155,connected_pins:155,signals:44,
+      polygons:1,vertices:33,wires:86,circles:38,dimensions:8,texts:3,legend_contacts:0,
+      review_only:true,write_authorized:false,engineering_verified:false,electrical_verified:false,
+    },
+    traces:{
+      supply_endpoints:6,supply_tracks:19,supply_vias:2,supply_cut_refusals:21,shared_tracks:29,shared_vias:18,
+      shared_endpoints:19,shared_no_endpoint:14,single_pad_trees:17,two_pad_trees:1,unassigned_envelope_touches:1,
+      foreign_zero_traces:1,supply_inside_chords:6,shared_inside_chords:33,opposite_endpoint:false,
+      supply_endpoint:true,physical_continuity_verified:false,pour_verified:false,review_only:true,write_authorized:false,
+    },
+    trial:{
+      prior_refused:true,crossing_unchanged:true,exact_inverse:true,matched_before:675,matched_after:688,
+      checked_masks:16,alternate_encodings:16,same_wire_count:1,exact_original:1,
+      repair_authorized:false,review_only:true,
+    },
+  };
+  const receipt={binding:{...binding},observations};
+  return {state,receipt,host:{...host,currentPair:{...binding},
+    snapshot:async():Promise<unknown>=>{state.reads++;return {...binding};},
+    inspect:async()=>{state.calls++;return receipt;}}};
+}
+
+test('the independent remote paths retain distinct evidence for the two terminals on one device',async()=>{
+  const {state,receipt,host}=peerSample();
+  const result=await runPowerReview(root,host,runtime(state));
+  assert.ok(result.status==='needs_evidence' && 'supply_peer' in result);
+  assert.deepEqual(result.supply_peer,receipt.observations);
+  assert.deepEqual(result.review_tasks,['review_unassigned_pad_touch','verify_shared_power_net',
+    'compare_remote_pin_endpoints','check_unmarked_supply_crossing','compare_supply_partitions',
+    'review_board_legends','compare_same_revision_records']);
+  assert.equal(result.next,'review_unassigned_pad_touch');
+  assert.deepEqual([state.calls,state.reads,result.mapping],[1,2,'refused']);
+  assert.deepEqual([result.physical_continuity_verified,result.pour_verified,result.engineering_verified,
+    result.signoff_verified,result.write_authorized],[false,false,false,false,false]);
+  assert.doesNotMatch(state.output,/binding|sha256|[0-9a-f]{64}|hothouse|PRIVATE/);
+  assert.deepEqual(result,JSON.parse(state.output));
+});
+
+test('peer counts cannot be swapped or upgraded to authorize connectivity',async()=>{
+  for(const part of ['schematic','traces','inventory','trial'] as const){
+    for(const key of [...Object.keys(peerSample().receipt.observations[part]),'unbound']){
+      const {state,receipt,host}=peerSample();
+      const item=receipt.observations[part];
+      const value=Reflect.get(item,key);
+      Reflect.set(item,key,typeof value==='boolean'?!value:-1);
+      const result=await runPowerReview(root,host,runtime(state));
+      assert.equal(result.status,'unverified',part+'.'+key);
+      assert.equal('supply_peer' in result,false);
+      assert.equal(state.output,'');
+    }
+  }
+});
+
+test('the registered peer cannot fall back to a general comparison or a different edition',async()=>{
+  for(const mode of ['scope','sch','brd','print','receipt','swap','baseline','changed-after']){
+    const {host,state,receipt}=peerSample();
+    const file=host.currentPair;
+    if(mode==='scope')Reflect.deleteProperty(file,'scope');
+    if(mode==='sch')Object.assign(file,{schematic_sha256:pair.schematic_sha256});
+    if(mode==='brd')Object.assign(file,{board_sha256:pair.board_sha256});
+    if(mode==='print')Object.assign(file,{publication_sha256:'3'.repeat(64)});
+    if(mode==='receipt')Reflect.deleteProperty(receipt.binding,'scope');
+    if(mode==='swap')Object.assign(receipt.observations.traces,{supply_endpoint:false,opposite_endpoint:true});
+    if(mode==='baseline')Object.assign(receipt,{observations:sample().record.observations});
+    if(mode==='changed-after')host.snapshot=async()=>++state.reads===1?{...file}:pair;
+    assert.equal((await runPowerReview(root,host,runtime(state))).status,'unverified');
+    if(['scope','sch','brd','print'].includes(mode))assert.equal(state.calls,0);
+  }
+  const {schematic_sha256:a,board_sha256:b}=peerSample().receipt.binding;
+  for(const [sch,brd] of [[a,b],[b,a],[pair.schematic_sha256,a],[b,pair.board_sha256]] as const){
+    const {host,record,state}=sample();
+    Object.assign(host.currentPair,{schematic_sha256:sch,board_sha256:brd});
+    host.snapshot=async()=>({...host.currentPair});
+    Object.assign(record.binding,host.currentPair);
+    assert.equal((await runPowerReview(root,host,runtime(state))).status,'unverified');
+    assert.equal(state.calls,0);
+  }
 });

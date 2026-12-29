@@ -9,6 +9,7 @@ from eagle_power_contacts import inspect
 from eagle_recheck import _direct
 from walrus_sheet import require, sha
 
+SUPPLY_PEER = "p397-20261229"
 SUPPLY_PRINT = "p394-20261229"
 POWER_DIFFERENCES = "p393-20261229"
 BOARD_MAP = "p392-20261229"
@@ -32,6 +33,10 @@ def _registered(campaign):
         from eagle_blind import P378
 
         return P378
+    if campaign == SUPPLY_PEER:
+        import eagle_peer_review as peer
+
+        return {peer.NAME: (peer.SOURCE_SHA256, peer.BOARD_SHA256)}
     if campaign == SUPPLY_PRINT:
         import eagle_supply_alias as alias
 
@@ -141,8 +146,14 @@ def review(
         binding["scope"] = "ground_sites" if publication_hash else "supply_alias"
     elif campaign == SUPPLY_PRINT:
         binding["scope"] = "supply_print"
+    elif campaign == SUPPLY_PEER:
+        binding["scope"] = "supply_peer"
     if action == "snapshot":
         return binding
+    if campaign == SUPPLY_PEER:
+        from eagle_peer_review import inspect as inspect_peer
+
+        return {"binding": binding, "observations": inspect_peer(*files)}
     if binding.get("scope") in ("supply_alias", "supply_print"):
         from eagle_supply_alias import inspect as inspect_alias
 
@@ -174,6 +185,16 @@ def review(
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--help"]:
+        print(
+            "Usage: python benchmark/eagle_power_review.py snapshot|inspect "
+            "<campaign> <schematic-sha256> <board-sha256> [publication-sha256]"
+        )
+        print(
+            "p397-20261229 requires the registered schematic and board only. "
+            "Review remote supply crossings without CAD, edits or sign-off."
+        )
+        raise SystemExit(0)
     try:
         print(json.dumps(review(Path.cwd(), *sys.argv[1:]), allow_nan=False))
     except (ImportError, OSError, ValueError, KeyError, TypeError):

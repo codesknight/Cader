@@ -1,5 +1,17 @@
 # Cader CLI User Guide
 
+## P3.97 (2026-12-29) · Review an unassigned pad and a remote crossing between nets
+
+Prepare the original Hothouse `.sch` and `.brd` using the [registered edition and example](../../benchmark/README.md#p397-远端异网交叉与板侧图例). From the repository root, run `node benchmark/eagle_power_agent.mjs --help`. This campaign takes exactly two SHA-256 digests in 64 lowercase hex digits each, schematic first and board second. Omit the damaged copy and any PDF.
+
+```text
+node benchmark/eagle_power_agent.mjs p397-20261229 <schematic-sha256> <board-sha256>
+```
+
+1. For `next=review_unassigned_pad_touch`, inspect `supply_peer.traces`. A rectangular pad has no pin mapping or signal assignment. Its bounding box touches that of a shared ground pad on the same component and layer. Compare the footprint with manufacturing records for this revision.
+2. Separately, check `supply_peer.schematic`. Two leads on different nets cross without a junction mark and run to distinct pins of one component. Only the supply pin has a corresponding trace endpoint on the board. The layer 16 check compares projected pad centers with the polygon formed by joining its vertices with straight chords. It cannot establish copper fill or continuity. Follow `review_tasks` to compare the arm groups, board legends and records for the same revision.
+3. Exit 0 still reports `needs_evidence` and `mapping=refused`. On exit 1 with `unverified`, check the revision, file locations and digests. Wrong argument counts, malformed digests or duplicate digests return exit 2. The deterministic DSH review runs without CAD or paid models and grants no repair or sign-off authority.
+
 ## P3.96 (2026-12-29) · Check label clearance and remote supply on switch 35
 
 From the repository root, run `node benchmark/eagle_agent.mjs --help`. Read-only review covers cases 9 through 35. Case 35 uses the same schematic and board as 34 with two labels repositioned. Use [the projections, plan and eight receipts for 35](../../benchmark/README.md#p396-五向开关净距与独立四臂诊断). Replace the placeholders with the last directory name of the repair run and the repaired DWG's SHA-256 digest in 64 lowercase hex digits, both from the repair receipt.

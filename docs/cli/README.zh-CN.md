@@ -1,5 +1,17 @@
 # Cader CLI 使用手册
 
+## P3.97 (2026-12-29) · 复核未关联焊盘与远端异网交叉
+
+按[固定版次与示例](../../benchmark/README.md#p397-远端异网交叉与板侧图例)准备 Hothouse 的原始 `.sch` 和 `.brd`。在仓库根目录运行 `node benchmark/eagle_power_agent.mjs --help`。本批次只接受两个文件摘要，按原理图、配板顺序传入各自的 64 位小写十六进制 SHA-256，不传受损件摘要或 PDF。
+
+```text
+node benchmark/eagle_power_agent.mjs p397-20261229 <原理图摘要> <配板摘要>
+```
+
+1. 先按 `next=review_unassigned_pad_touch` 核对 `supply_peer.traces`。一个没有引脚映射或信号归属的矩形焊盘与同一器件的共享地网焊盘在同层包络相切。请核对封装和同版工艺资料。
+2. 另查 `supply_peer.schematic`。原理图两条异网引线在远端交叉，交点无标记，两线分别连接同一器件的不同引脚。板上供电侧引脚有走线端点，地网侧没有。第 16 层只比较焊盘中心投影与顶点连弦围成的区域，无法判断实际铺铜或导通。按 `review_tasks` 继续核对分组、板侧图例和同版记录。
+3. 退出 0 时仍为 `needs_evidence`、`mapping=refused`。退出 1 且返回 `unverified` 时核对版次、路径和摘要。参数数量或摘要格式错误、摘要重复时退出 2。此命令通过确定性 DSH 只读复核，不调用 CAD 或付费模型，不授权修复或签认。
+
 ## P3.96 (2026-12-29) · 复核 35 号开关的文字净距和远端供电
 
 在仓库根目录运行 `node benchmark/eagle_agent.mjs --help`。只读复检支持 9 至 35 号。35 号使用与 34 号相同的原理图和配板，重新排布了两处文字。请使用 [35 号的投影、计划和八份回执](../../benchmark/README.md#p396-五向开关净距与独立四臂诊断)，从修复回执取运行目录末级名和修复 DWG 的 64 位小写十六进制 SHA-256，替换下列占位符。

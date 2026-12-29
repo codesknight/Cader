@@ -6,6 +6,7 @@ Only witness() uses a registered original and independent board, after reveal.
 """
 
 from collections import Counter
+from dataclasses import dataclass
 from itertools import combinations, product
 
 import eagle_branches as branches
@@ -101,26 +102,38 @@ def _center(snapshot, selected, raw):
     return center, tips, edits
 
 
-def _forest(snapshot, selected, owners, center=None, tips=frozenset()):
+def _tree(snapshot, selected, owners, center=None, tips=frozenset()):
     _, wires, segments, _ = snapshot
-    _, ids, pins, entries, _ = segment = segments[selected]
+    _, _, pins, entries, _ = segment = segments[selected]
     degree, groups = branches._forest(wires, segment, owners, center=center, tips=tips)
     require(
         {p for p, n in degree.items() if n == 1} == set(pins.values()) | entries | tips
         and len(groups) == (4 if tips else 1),
         "non-independent path",
     )
+    return groups
+
+
+def _contacts(snapshot, selected):
+    """Enumerate other segments touching the tree. Foreign annotations always fail."""
+    _, wires, segments, _ = snapshot
+    ids = segments[selected][1]
     for j, (_, others, _, links, marks) in enumerate(segments):
-        if j != selected:
-            require(
-                not any(
-                    sheet.intersects(wires[i], wires[k]) for i in ids for k in others
-                )
-                and not any(
-                    sheet.contains(wires[i], p) for i in ids for p in links | marks
-                ),
-                "foreign contact",
-            )
+        if j == selected:
+            continue
+        require(
+            not any(sheet.contains(wires[i], p) for i in ids for p in links | marks),
+            "foreign contact",
+        )
+        for i in ids:
+            for k in others:
+                if sheet.intersects(wires[i], wires[k]):
+                    yield i, k, j
+
+
+def _forest(snapshot, selected, owners, center=None, tips=frozenset()):
+    groups = _tree(snapshot, selected, owners, center, tips)
+    require(not any(_contacts(snapshot, selected)), "foreign contact")
     return groups
 
 
@@ -148,23 +161,7 @@ def _network(doc, page, devices, pads, snapshot, selected, center, tips, edits):
         and terminals == {k for k, v in pads.items() if v == name},
         "expected independent anchors",
     )
-    # A connect reference alone cannot establish a placed package pad.
-    shapes = tree._lands(doc, "parts/part", devices, terminals)
-    require(
-        all(
-            "x" in fields
-            and "y" in fields
-            and (
-                kind == "pad"
-                or (
-                    fields.get("layer") in ("1", "16")
-                    and all(sheet.D(fields[v]) > 0 for v in ("dx", "dy"))
-                )
-            )
-            for kind, fields in shapes.values()
-        ),
-        "unverified terminal geometry",
-    )
+    _check_lands(doc, devices, terminals)
     locations, _, supplies = sheet.ports(doc, page, devices)
     owners = Counter(locations.values())
     refs = [
@@ -183,7 +180,9 @@ def _network(doc, page, devices, pads, snapshot, selected, center, tips, edits):
         and entries.supplies | peer.supplies == ports,
         "supply identity",
     )
-    _forest(snapshot, remote, owners)
+    # Each entry point checks remote contacts separately. Neither accepts
+    # a crossing on the local tree, the four tips or their extensions.
+    _tree(snapshot, remote, owners)
     groups = _forest(snapshot, selected, owners, center, tips)
     assignment = {}
     shapes = []
@@ -200,7 +199,27 @@ def _network(doc, page, devices, pads, snapshot, selected, center, tips, edits):
         and assignment.keys() == terminals,
         "mixed branch roles",
     )
-    return remote, assignment
+    return remote, assignment, owners
+
+
+def _check_lands(doc, devices, terminals):
+    # A connect reference alone cannot establish a placed package pad.
+    shapes = tree._lands(doc, "parts/part", devices, terminals)
+    require(
+        all(
+            "x" in fields
+            and "y" in fields
+            and (
+                kind == "pad"
+                or (
+                    fields.get("layer") in ("1", "16")
+                    and all(sheet.D(fields[v]) > 0 for v in ("dx", "dy"))
+                )
+            )
+            for kind, fields in shapes.values()
+        ),
+        "unverified terminal geometry",
+    )
 
 
 def _measure(proof, assignment, local):
@@ -244,26 +263,47 @@ def _measure(proof, assignment, local):
     }, masks
 
 
-def _probe(data):
+@dataclass(frozen=True)
+class _Local:
+    doc: sheet.ET.Element
+    devices: dict
+    pads: dict
+    snapshot: tuple
+    selected: int
+    remote: int
+    assignment: dict
+    edits: dict
+    owners: Counter
+
+
+def _local(data):
     doc, page, nodes = _schematic(data)
     devices, pads = boards.predict(data)
     require(len(pads) <= 512, "terminal limit")
     snapshot = sheet.inspect_sheet(data, devices, pads)
-    proof, _, segments, _ = snapshot
+    proof = snapshot[0]
     require(
         len(proof["faults"]) == 1 and proof["missing"] and not proof["unexpected"],
         "wrong fault",
     )
     selected = proof["faults"][0]["segment"]
     center, tips, edits = _center(snapshot, selected, nodes[selected])
-    remote, assignment = _network(
+    remote, assignment, owners = _network(
         doc, page, devices, pads, snapshot, selected, center, tips, edits
     )
+    return _Local(
+        doc, devices, pads, snapshot, selected, remote, assignment, edits, owners
+    )
+
+
+def _report(state):
+    proof, _, segments, _ = state.snapshot
+    selected, remote = state.selected, state.remote
     local = segments[selected][2]
-    counts, masks = _measure(proof, assignment, local)
+    counts, masks = _measure(proof, state.assignment, local)
     report = {
         "status": "bounded_candidate_only",
-        "free_tips": len(tips),
+        "free_tips": len(state.edits),
         "secondary_forks": len(segments[selected][4]) - 1,
         "local_pads": len(local),
         "remote_pads": len(segments[remote][2]),
@@ -273,7 +313,13 @@ def _probe(data):
         "write_authorized": False,
         "engineering_verified": False,
     }
-    return report, selected, remote, edits, masks
+    return report, selected, remote, state.edits, masks
+
+
+def _probe(data):
+    state = _local(data)
+    require(not any(_contacts(state.snapshot, state.remote)), "foreign contact")
+    return _report(state)
 
 
 def inspect(damaged: bytes) -> dict:

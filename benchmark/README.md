@@ -1055,3 +1055,31 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 python -B -m pytest -q cader-mcp/tests/test_eagle_switch_layout.py cader-mcp/tests/test_eagle_switch_contacts.py cader-mcp/tests/test_eagle_supply_cross.py cader-mcp/tests/test_eagle_tee_acceptance.py
 node --test dist/tests/unit/repair-review.test.js
 ```
+
+## P3.97 远端异网交叉与板侧图例
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32)。本节复用[材料清单](#材料与许可)中 Cleveland Music Co. 的 [Hothouse 固定版本](https://github.com/clevelandmusicco/open-source-pedals/tree/d128145407931f273000ef2ec0bb7d3c7c7a1ada/hothouse/eagle)。这是揭盲后的跨工程对照，保留原有拒绝记录。仅在本机准备同版 `hothouse-no-branding.sch` 和 `hothouse-no-branding.brd` 两份原件，放在下例目录。保持原始字节，避免转换换行、使用链接或覆盖已有资料。
+
+在仓库根目录使用项目的锁定 Python 环境和已构建的 Node 包。PowerShell 示例按原理图、配板顺序计算两个不同的 64 位小写十六进制 SHA-256。请对照 [eagle_peer_review.py](eagle_peer_review.py) 的 `SOURCE_SHA256` 和 `BOARD_SHA256`，不传内存损伤摘要 `DAMAGE` 或出版图摘要。
+
+```powershell
+$dir = ".cader/runs/p397-20261229/holdout/public/open-source-pedals"
+$sch = (Get-FileHash -LiteralPath "$dir/hothouse-no-branding.sch" -Algorithm SHA256).Hash.ToLowerInvariant()
+$brd = (Get-FileHash -LiteralPath "$dir/hothouse-no-branding.brd" -Algorithm SHA256).Hash.ToLowerInvariant()
+python -B benchmark/eagle_power_review.py snapshot p397-20261229 $sch $brd
+python -B benchmark/eagle_power_review.py inspect p397-20261229 $sch $brd
+node benchmark/eagle_power_agent.mjs p397-20261229 $sch $brd
+```
+
+[Python 入口](eagle_power_review.py)的 `snapshot` 验证两个原件并返回含 `scope=supply_peer` 的绑定。`inspect` 另返回 `observations`，其四组结果对应 [只读 Agent](eagle_power_agent.mjs) 的 `supply_peer`。可分别用 `python -B benchmark/eagle_power_review.py --help` 和 `node benchmark/eagle_power_agent.mjs --help` 查参数。
+
+| 结果 | 复核内容 |
+| --- | --- |
+| `traces` | 首先执行 `review_unassigned_pad_touch`。一个无信号、无引脚映射的矩形焊盘与同器件共享地网焊盘的同层包络相切。此项独立于原理图两条引线交叉。用[板上走线](eagle_peer_routes.py)核查 6 个供电端、19 条走线和 2 个过孔。共享地网的 33 个焊盘中，19 个命中显式端点，14 个没有。 |
+| `schematic` | 复核[远端交叉](eagle_supply_peer.py)。两条异网引线各有一个供电口和一个物理端，分别接到同一器件的不同引脚。交点位于两线内部且无标记。供电侧引脚有板上走线端点，地网侧没有。地网共 22 段，其他段另有 7 处交叉。 |
+| `inventory` | [eagle_board_legend.inspect(schematic, board)](eagle_board_legend.py)核对 51 个器件和 53 个板侧元件。板侧独有的两包图例分别含第 21 层单多边形，以及第 47 至 49 层的 86 条线、38 个圆、8 个尺寸和 3 个文字。逐项查验专用库、封装、引用、层与几何，排除图例中的铜、孔、接点和未知子项。共核对 171 个放置焊盘，155 个显式关联 44 个信号。旧清单只排除一包，仍差一个元件。 |
+| `trial` | 在内存重建第六处四臂故障。只从受损原理图提出候选，再与原件和配板核对。匹配关系由 675/688 回到 688/688，原有交叉未改变。16 个端点子集与 15 种分组各有两个符合本地条件，计入远端后各剩一个。16 种等效表示中仅一种逐字节还原。 |
+
+第 16 层只用 12 个轮廓顶点的连弦围成多边形。6 个供电和 33 个地网焊盘中心的投影都在其内部。该对照未重建圆弧、实际铺铜或绝缘间距。另有一条零长走线位于两个目标信号以外，专用检查要求该点恰有两个同网、同层、同宽且方向相反的邻接线端。只在内存副本中处理这条记录，通用走线入口仍拒绝。
+
+Python 检查失败时退出 1 并提示 `unverified`。Node 参数不合法时退出 2，绑定或证据不符时退出 1。Node 退出 0 表示确定性 DSH 流已完成一次只读派发，并返回 `needs_evidence` 与 `mapping=refused`。按 `review_tasks` 核对焊盘相切、共享地网、远端引脚、无标记交叉、分组、图例和同版资料。本流程不调用 CAD 或付费模型，不授权写入，也未验证物理导通、绝缘、铺铜或工程签认。
