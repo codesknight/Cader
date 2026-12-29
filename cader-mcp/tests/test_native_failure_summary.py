@@ -43,8 +43,8 @@ def test_failed_review_summary_is_partial_and_bound(tmp_path, monkeypatch, mode)
     pytest.importorskip("ezdxf")
     from ezdxf.lldxf.const import DXFStructureError
 
-    from cader_mcp import native_block_graph as graph
     from cader_mcp import native_dwg as dwg
+    from cader_mcp import native_truncation as cut
 
     monkeypatch.chdir(tmp_path)
     run = Path(".cader/runs/example").resolve()
@@ -58,7 +58,14 @@ def test_failed_review_summary_is_partial_and_bound(tmp_path, monkeypatch, mode)
     focus = dict(
         records={"1": True, "2": True, "3": False, "4": False}, owner="3", block="33", insert="A"
     )
-    monkeypatch.setattr(graph, "prefix", lambda _: None if mode == "no_focus" else focus)
+
+    def diagnose(path, survey, core, capture):
+        if mode == "no_focus":
+            return None
+        capture.update(focus)
+        return {"section": "BLOCKS", "owner_kind": "block_definition"}
+
+    monkeypatch.setattr(cut, "diagnose", diagnose)
     monkeypatch.setattr(dwg, "console_path", lambda: Path("fake.exe"))
 
     def broken(_):

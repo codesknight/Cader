@@ -361,7 +361,7 @@ def _model_rows(path, survey):
     raise ValueError("incomplete model probe")
 
 
-def _model_index(source, work, sha, console, incomplete, entity_break=None):
+def _model_index(source, work, sha, console, incomplete, interruption=None):
     """Collect a second, strictly partial observation. Never import the broken DXF."""
     from . import native_block_graph, native_entity_identity, native_entity_slots
 
@@ -369,29 +369,42 @@ def _model_index(source, work, sha, console, incomplete, entity_break=None):
     survey_hash = native_failure_summary.checked_digest(native)
     incomplete_hash = digest(incomplete)
     survey = _survey(work)
-    original, probe, staged, expected = _stage(source, work, ".dwg", model_only=True)
-    if expected != sha:
-        raise ValueError("different model source")
-    _record(probe / "dispatch.json", dict(source=sha, operation="MODEL_OBSERVATIONS"))
-    if entity_break:
-        report, truncation_sha, capture = entity_break
+    focus = entity_break = None
+    if interruption:
+        report, truncation_sha, capture = interruption
         if (
             report["source_sha256"] != sha
             or report["incomplete_dxf_sha256"] != incomplete_hash
             or report["survey_sha256"] != survey_hash
             or native_failure_summary.checked_digest(work / "truncation.json") != truncation_sha
         ):
-            raise ValueError("changed layout interruption")
+            raise ValueError("changed native interruption")
+        location = report["location"]
+        if location["section"] == "ENTITIES":
+            entity_break = interruption
+        elif (
+            location["section"] == "BLOCKS"
+            and location["owner_kind"] == "block_definition"
+            and capture
+        ):
+            focus = capture
+        else:
+            raise ValueError("unbound native interruption")
+    original, probe, staged, expected = _stage(source, work, ".dwg", model_only=True)
+    if expected != sha:
+        raise ValueError("different model source")
+    _record(probe / "dispatch.json", dict(source=sha, operation="MODEL_OBSERVATIONS"))
+    if entity_break:
         commands = _model_prelude(probe)
         if capture:
             commands.extend(native_entity_identity.prepare(probe, capture))
         commands.extend(native_entity_slots.commands(probe, identity=bool(capture)))
         if capture:
             commands.extend(native_entity_identity.commands(probe))
-        focus = None
     else:
+        # An inconclusive prefix cannot supply block handles. Preserve the
+        # independent model observation without reinterpreting the DXF.
         commands = _model_commands(probe)
-        focus = native_block_graph.prefix(incomplete)
     if focus:
         commands.extend(native_block_graph.commands(probe, focus))
     try:
@@ -554,7 +567,7 @@ def _truncation(source, work, sha, target):
             plot_verified=False,
         ),
     )
-    if location and location["section"] == "ENTITIES":
+    if location and (location["section"] == "ENTITIES" or capture):
         return *bound, capture
 
 
@@ -575,11 +588,11 @@ def extract(source: Path, folder: Path, *, terminal_review=False) -> Path:
         # review only, retain a separate native observation without retrying
         # the export, writing a success receipt or authorizing another action.
         if terminal_review and "missing ENDSEC tag" in str(exc) and _missing_binary_end(target):
-            entity_break = None
+            interruption = None
             with suppress(ValueError, OSError):
-                entity_break = _truncation(source, work, sha, target)
+                interruption = _truncation(source, work, sha, target)
             try:
-                model, blocks = _model_index(source, work, sha, console, target, entity_break)
+                model, blocks = _model_index(source, work, sha, console, target, interruption)
                 summary = native_failure_summary.build(work, sha, model, blocks)
                 _unchanged(source, staged, sha)
                 _record(work / "model-only" / "summary.json", summary)

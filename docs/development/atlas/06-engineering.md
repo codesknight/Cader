@@ -1303,3 +1303,18 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 跨布局调查 | 274 份流，166 种不同内容，548 个布局 | 83,518 项直接成员与调查相符，125,358 项非直接成员未计入 | 纸空间正例来自合成件 |
 
 本机 `.cader/runs/p3106-20261230/` 保存 holdout/lock.json、holdout/damaged/observed.json、holdout/clean/observed.json、qa/paired.json、qa/controls.json、labels/controls.json、branches/probe2.jsonl、native/round2.log 及 qa/layout.json。
+
+## P3.107 六端树四端受控修复与撤销
+
+[实施](../2026-12-30.md#p3107-六端树四端受控修复与撤销) · [测试](../testing.md#p3107-六端树四端受控修复与撤销) · [问题](../bugs.md#p3107-错配撤销与截断块探查) · [命令](../../../benchmark/README.md#p3107-六端树四端受控修复与撤销)
+
+| 指标 | 证据 | 观察 | 限制 |
+|---|---|---|---|
+| 受控修改 | 新隔离 DWG，4 个端点各改一次 | 复开后 1,936 → 1,948，额外端对 0 | 已揭盲案例 |
+| 撤销 | 实际结果与专属逆计划再建隔离件 | 复开回到 1,936，缺失 12 对与受损件一致 | 保存版本已变化 |
+| 精确范围 | 每次 12 个坐标、48 个命令字段 | 2,537 个对象和 321 根导线保持 | 图形及登记字段 |
+| 整图对照 | 四次保存及两份输入重读 | 六份各 2,541 个对象，四个保存版本互异 | 打印另核 |
+| 重导出 | 27 组历史共 216 对，本期 5 对 | 162 对相同历史 DWG 中仅 67 对计时不同 | 仅适用本批采集条件 |
+| 截断块探查 | 18 个坏前缀、28 份历史回执 | 错误焦点由 18 降至 0，历史 532 行承诺保持 | 直接目标 0/5 |
+
+本机 `.cader/runs/p3107-20261230/` 保存 holdout/fixed/observed.json、holdout/undo/observed.json、qa/cycle.json、qa/controls.json、qa/layout.json、labels/controls.json、branches/real1.json 及 native/bound2.log。

@@ -4,9 +4,11 @@ import json
 from pathlib import Path
 
 import pytest
+from test_native_truncation_blocks import _block_prefix
 
 from cader_mcp import native_block_graph as graph
 from cader_mcp import native_dwg as dwg
+from cader_mcp import native_truncation as cut
 
 FOCUS = dict(
     records={"1": True, "2": True, "3": False, "4": False}, owner="3", block="33", insert="A"
@@ -89,18 +91,15 @@ def test_unconfirmed_or_changed_audit_is_rejected(console):
 
 
 def test_prefix_binds_only_to_a_known_unfinished_insert():
-    records = [
-        {0: "SECTION", 2: "TABLES"},
-        {0: "BLOCK_RECORD", 5: "3"},
-        {0: "ENDSEC"},
-        {0: "SECTION", 2: "BLOCKS"},
-        {0: "BLOCK", 5: "33", 330: "3"},
-        {0: "INSERT", 5: "A", 330: "3", 100: "AcDbBlockReference"},
-    ]
-    assert graph._focus(records)["insert"] == "A"
-    for change in ({2: "named"}, {330: "9"}, {5: 'A")'}, {5: "3"}, {0: "LINE"}):
-        assert graph._focus([*records[:-1], {**records[-1], **change}]) is None
-    assert graph._focus([*records, {0: "ENDBLK"}]) is None
+    rows = _block_prefix()
+    capture = {}
+    assert cut._locate(rows, {}, dwg.CORE, capture) and capture == FOCUS
+    for change in ((2, "named"), (330, "9"), (5, 'A")'), (5, "3"), (0, "LINE")):
+        trial = [change if pair[0] == change[0] else pair for pair in rows[-1]]
+        if change[0] == 2:
+            trial.append(change)
+        assert cut._locate([*rows[:-1], trial], {}, dwg.CORE) is None
+    assert cut._locate([*rows, [(0, "ENDBLK")]], {}, dwg.CORE) is None
 
 
 @pytest.mark.parametrize("mode", ["matched", "language", "changed_script"])
@@ -114,7 +113,11 @@ def test_failed_block_probe_cannot_discard_model_index(tmp_path, monkeypatch, mo
     (work / "native.txt").write_text("source.dwg\nC:INSERT\nD:TEXT\nEND\n")
     broken = work / "database.dxf"
     broken.write_bytes(b"incomplete")
-    monkeypatch.setattr(graph, "prefix", lambda _: FOCUS)
+
+    def diagnose(path, survey, core, capture):
+        return cut._locate(_block_prefix(), survey, core, capture)
+
+    monkeypatch.setattr(cut, "diagnose", diagnose)
 
     def simulate(console, folder, staged, lines):
         assert lines[lines.index("_.AUDIT") + 1] == "_No"
@@ -133,7 +136,9 @@ def test_failed_block_probe_cannot_discard_model_index(tmp_path, monkeypatch, mo
         (folder / "job.scr").write_text(command, encoding="ascii")
 
     monkeypatch.setattr(dwg, "_command", simulate)
-    dwg._model_index(source, work, dwg.digest(source), Path("fake.exe"), broken)
+    sha = dwg.digest(source)
+    interruption = dwg._truncation(source, work, sha, broken)
+    dwg._model_index(source, work, sha, Path("fake.exe"), broken, interruption)
     folder = work / "model-only"
     assert json.loads((folder / "index.json").read_bytes())["selection_count"] == 2
     assert not (work / "receipt.json").exists()

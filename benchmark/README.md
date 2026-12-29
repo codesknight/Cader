@@ -1306,3 +1306,20 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 
 - `eagle_sheet_support` 比较表头、样式、线型、图层、布局和块引用，`eagle_sheet_text` 比对文字的原始锚点、变换、同键重复项与字库校准。两图在这两个范围内相同。
 - 成对复核另查物理链、块内相邻浮点值、导线的精确坐标、独立端对和逐对象差异。在内存执行四个端点的正反操作，对照每步结果。输出只供复核，不返回写入计划，不能证明实机修复、纸面效果、完整数据库或物理导通。
+
+## P3.107 六端树四端受控修复与撤销
+
+[实施记录](../docs/development/2026-12-30.md#p3107-六端树四端受控修复与撤销) · [证据与限制](../docs/development/testing.md#p3107-六端树四端受控修复与撤销)
+
+以下专项在仓库根目录执行，使用离线合成件与模拟回执。
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_sheet_cycle.py cader-mcp/tests/test_eagle_sheet_revision.py cader-mcp/tests/test_eagle_sheet_reexport.py cader-mcp/tests/test_native_truncation_blocks.py cader-mcp/tests/test_native_block_graph.py cader-mcp/tests/test_native_failure_summary.py
+```
+
+复核已揭盲第三处的实机关联时，从可信记录装配 `eagle_sheet_cycle.inspect(source, board, damaged, clean, start=start, reference=reference, fixed=fixed, undo=undo, movement_digest=movement_digest, a=a, b=b, font=font, font_sha256=font_sha256)`。
+
+- 工程资料、原始投影、校准样件及字库沿用前一阶段的输入。`start` 和 `reference` 为受损与原版两个 `Export`。每个导出包含登记 DWG、二进制 DXF 及各自摘要、调查、派发和回执。宿主先验证来源、实际文件、时间顺序、独立运行目录、主清单和各级回执。摘要取自相应登记。
+- `fixed`、`undo` 是两个 `Edit`，各含本次输入重读及结果复开的 `Export`。另传完整原始计划字节及预登记摘要、原生回滚文件、命令载荷、暂存图、直接编辑派发及保存回执。`movement_digest` 对应绑定前的正向动作列表，不能用绑定后的列表或完整计划文件摘要替代。
+- `eagle_sheet_revision` 检查授权范围、坐标、命令及原生正反计划。`eagle_sheet_reexport` 分别核对同一 DWG 的两份导出、独立原版与修复件、受损件与撤销件，以及受损件到修复件的来源。联合核验还检查跨次版本、调查顺序、实际回滚文件和整图逐行结果。
+- 输出的 `observed_pairs` 按受损投影、修改前重读、修复复开、撤销前重读、撤销复开和独立原版排列。接口只读，不授予写入或工程签认权限。纸面、真实通断和未列入的数据库内容需独立复核。

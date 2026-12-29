@@ -6,7 +6,6 @@ identify the failing INSERT and ask AutoCAD about it on a fresh source copy.
 
 import math
 import re
-import struct
 from collections import Counter, defaultdict, deque
 
 from .sheet_font_inventory import direct
@@ -16,71 +15,6 @@ HANDLE = re.compile("[0-9A-F]{1,16}")
 
 class UnsupportedAudit(ValueError):
     """The native audit format or locale is not established."""
-
-
-def _records(data):
-    from ezdxf.lldxf.tagger import binary_tags_loader
-
-    record = {}
-    for code, value in binary_tags_loader(data):
-        if code == 0 and record:
-            yield record
-            record = {}
-        if code in (0, 2, 5, 100, 330, 340):
-            record[code] = value
-    if record:
-        yield record
-
-
-def prefix(path):
-    from ezdxf.lldxf.const import DXFError
-
-    if path.stat().st_size > 64 * 1024**2:
-        return
-    try:
-        return _focus(_records(path.read_bytes()))
-    except (DXFError, ValueError, IndexError, TypeError, struct.error):
-        # A different failure inside an untrusted prefix must not preclude
-        # the separate model-space observation.
-        return
-
-
-def _focus(records):
-    table = {}
-    section = None
-    begin = None
-    last = {}
-    for row in records:
-        kind = row.get(0)
-        if kind == "SECTION":
-            section = row.get(2)
-        elif kind == "ENDSEC":
-            section = None
-        if section == "TABLES" and kind == "BLOCK_RECORD":
-            key = row.get(5, "")
-            if key in table or not HANDLE.fullmatch(key):
-                return
-            table[key] = row.get(340, "0") != "0"
-        if section == "BLOCKS" and kind == "BLOCK":
-            begin = row
-        elif section == "BLOCKS" and kind == "ENDBLK":
-            begin = None
-        last = row
-    if (
-        section != "BLOCKS"
-        or not begin
-        or last.get(0) != "INSERT"
-        or last.get(100) != "AcDbBlockReference"
-        or 2 in last
-        or last.get(330) != begin.get(330)
-        or table.get(last.get(330)) is not False
-        or any(not HANDLE.fullmatch(tag.get(5, "")) for tag in (last, begin))
-        or last[5] == begin[5]
-        or last[5] in table
-        or begin[5] in table
-    ):
-        return
-    return dict(records=table, owner=last[330], block=begin[5], insert=last[5])
 
 
 def commands(folder, focus):

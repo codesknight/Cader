@@ -2927,3 +2927,26 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 **跨布局。** 调查更新后重读 274 份已登记调查及导出流，包括历史重复和本期两份，166 种不同字节内容。历史 272 份逐项核对原有顺序摘要。六档版本各含文本和二进制合成流。五类原先误收在 60 次试验中全部拒绝。另保留同型互换、坐标变更及原始属主被规范化后可通过的反例。
 
 **离线预检。** 两份原生读回逐行对比，内存正向和逆向操作均与各自独立对照一致。按相同阶段重存的临时序列化也通过，拒绝 8 组错误计划及 6 组错误绑定。未测试真实编辑、撤销、实际打印、模型调用或完整应用。
+
+## P3.107 六端树四端受控修复与撤销
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · Milestone 3 进行中 · [当日日志](2026-12-30.md#p3107-六端树四端受控修复与撤销) · [输入及约束](../../benchmark/README.md#p3107-六端树四端受控修复与撤销) · [排障](bugs.md#p3107-错配撤销与截断块探查)
+
+| 执行项 | 结果 |
+|---|---|
+| `pnpm typecheck`、`pnpm test`、`pnpm smoke` | 通过，2,565 项通过，DSH 组件夹具通过 |
+| `pnpm build`，`node apps/cli/dist/index.js` 分别加 `--help`、`help`、`exec --help` | 构建通过，三个帮助入口字节一致，含附加块探查条件 |
+| `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp cader-mcp smoke` | 通过，677 个文件已格式化，离线协议通过 |
+| `uv run --project cader-mcp pytest -q -rs -p no:cacheprovider cader-mcp/tests` | 11,752 通过，Windows 文件与目录符号链接各跳过 1 项 |
+| 临时基础环境 `uv sync --project cader-mcp --locked`、`uv run --project cader-mcp --locked pytest -q -p no:cacheprovider cader-mcp/tests` | 确认不含 corpus，5,044 通过、1,956 跳过 |
+| 基准与专项 | 三个新增基准模块 Ruff 和格式通过。下列六个文件 272 项通过，原生截断相关 13 个文件 624 项通过，有重叠 |
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_sheet_cycle.py cader-mcp/tests/test_eagle_sheet_revision.py cader-mcp/tests/test_eagle_sheet_reexport.py cader-mcp/tests/test_native_truncation_blocks.py cader-mcp/tests/test_native_block_graph.py cader-mcp/tests/test_native_failure_summary.py
+```
+
+**真实 CAD。** 在更新截断诊断之前，使用 `pnpm live-smoke --engineering <全新隔离副本.dwg> --authorize-write --edits <专属计划.json>` 共两次。首件从前期受损 DWG 取独立副本，4 个端点各改一次。两级读回与独立原版、正逆计划和实际命令均通过后，再复制已确认修复版，使用该次原生保存的回滚文件。两次均另存、复开、原输入不变、无重派。两阶段各有 2,541 个图形对象、724 项文字类对象，原生调查直接成员各 934 项。实际匹配端对依次为 1,936、1,936、1,948、1,948、1,936、1,948，顺序为受损、修改前、修复、撤销前、撤销、原版。
+
+**反例和重导出。** 四处错误旧值、四处目标偏移一个浮点步和 48 处单命令字段变异均拒绝。原始导出比较另拒绝 24 项反例。联合核验拒绝 40 项反例，涉及版本复用、错误调查顺序、计划与命令、阶段对调及错误暂存对照。历史 216 对与本期 5 对实流复核通过。跨次比较不要求整个 DXF 字节相同，每份仍单独绑定自己的摘要。278 次调查包括历史重复，170 种导出内容，556 个布局及 87,254 个直接核心成员，前期 274 次的顺序摘要与计数均保持。
+
+**截断验证。** 28 份历史流来自三个旧版本。核对 1,369 条块记录，672 个已完整读到的 INSERT 均有显式名称与对应声明。23,180 条反向引用中有 22,218 条与调查相交，类型冲突 0。中断项未在反向条目中出现。合成前缀与模拟派发另验调查、截断件或诊断回执变化时拒绝附加探查。此次没有重新打开异常 DWG，没有调用真实模型、完整应用或实机打印。

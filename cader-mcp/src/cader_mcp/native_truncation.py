@@ -124,12 +124,100 @@ def _drawing_owner(tags):
     return owner if _valid_handle(owner) else None
 
 
+def _block_table(rows):
+    """Bind a single block table. Only the full profile can supply a block focus."""
+    head = rows[0]
+    if len(head) == 2:
+        # Retain the abbreviated, marker-free location profile. Its records
+        # cannot establish physical table ownership for a block observation.
+        records, layouts = {}, {}
+        for tags in rows[1:]:
+            codes = tuple(k for k, _ in tags)
+            if codes not in ((0, 5, 2), (0, 5, 2, 340)):
+                if (
+                    codes[:4] != (0, 5, 2, 102)
+                    or tags[3][1] != "{BLKREFS"
+                    or len(tags) < 6
+                    or tags[-1] != (102, "}")
+                    or not all(c == 331 and _valid_handle(h) for c, h in tags[4:-1])
+                ):
+                    return
+            row = dict(tags)
+            scope = _owner_kind(row)
+            records[row[5]] = (row[2], scope)
+            if scope != "block_definition":
+                if row[340] in layouts:
+                    return
+                layouts[row[340]] = row[5]
+        links = None
+    else:
+        # The observed native count omits the two initial space records.
+        from .native_dimstyle import _records
+
+        if (
+            len(head) != 6
+            or head[2][0] != 5
+            or head[3:] != [(330, "0"), (100, "AcDbSymbolTable"), (70, len(rows) - 3)]
+        ):
+            return
+        records, layouts, links = _records({"BLOCK_RECORD": rows})
+    owners, names = {}, set()
+    for key, (name, scope) in records.items():
+        if not name.strip() or name != name.strip() or name.casefold() in names:
+            return
+        names.add(name.casefold())
+        owners[key] = (scope, name)
+    if not all(_valid_handle(h) for h in layouts):
+        return
+    return owners, layouts.keys(), links
+
+
+def _boundary(tags, name, full):
+    """Check the two name fields and the role of each block boundary."""
+    begin = tags[0][1] == "BLOCK"
+    classes = [v for k, v in tags if k == 100]
+    if full or classes:
+        expected = "AcDbBlockBegin" if begin else "AcDbBlockEnd"
+        if classes != ["AcDbEntity", expected]:
+            return False
+        start = tags.index((100, expected)) + 1
+        if begin and tags[start : start + 1] != [(2, name)]:
+            return False
+    fields = [p for p in tags if p[0] in (2, 3)]
+    if not begin:
+        return not fields
+    return fields == [(2, name), (3, name)] or (not classes and fields == [(2, name)])
+
+
+def _complete_reference(tags, owners, definitions, links):
+    # An INSERT owns its attributes, but its own 330 names its container.
+    # Verify the explicit forward name before considering a reverse entry.
+    names = [v for c, v in tags if c == 2]
+    if len(names) != 1 or names[0] not in definitions:
+        return False
+    if any(sum(c == code for c, _ in tags) != 1 for code in (10, 20)):
+        return False
+    if links is None:
+        return True
+    if [v for c, v in tags if c == 100] != ["AcDbEntity", "AcDbBlockReference"]:
+        return False
+    start = tags.index((100, "AcDbBlockReference")) + 1
+    if [c for c, _ in tags[start:] if c in (2, 10, 20)] != [2, 10, 20]:
+        return False
+    target = links.get(tags[1][1])
+    return owners.get(target) == ("block_definition", names[0])
+
+
 def _locate(records, survey, core, capture=None):
     section = table = block = tail = None
     parent = child = None
     child_count = 0
     sections = 0
     owners, seen, layers, begun = {}, set(), set(), set()
+    tables, block_rows = set(), []
+    layouts, definitions = set(), set()
+    block_id = links = None
+    block_tags = matched_links = 0
     layout_core = {}
     model_prefix = []
     for pending in records:
@@ -159,30 +247,50 @@ def _locate(records, survey, core, capture=None):
                 return
             section = None
             continue
-        # A duplicate ID must not disappear when projecting tags to a mapping.
-        # Other codes can legitimately repeat (e.g. 330 in reactor data).
-        if sum(code == 5 for code, _ in tags) > 1:
-            return
+        # DIMSTYLE identifies the record with 105. A group 5 there is not an ID.
+        identity = 105 if kind == "DIMSTYLE" else 5
         row = dict(tags)
-        if 5 in row:
-            if not HANDLE.fullmatch(row[5]) or row[5] in seen:
+        if identity in row:
+            key = row[identity]
+            if not _valid_handle(key) or key in seen or sum(k == identity for k, _ in tags) != 1:
                 return
-            seen.add(row[5])
+            seen.add(key)
+        elif kind == "DIMSTYLE":
+            return
         if section == "TABLES":
             if kind == "TABLE":
-                if table or row.get(2) not in _TABLES:
+                name = row.get(2)
+                if table or name not in _TABLES or name in tables:
                     return
-                table = row[2]
+                if tags[1] != (2, name) or sum(k == 2 for k, _ in tags) != 1:
+                    return
+                table = name
+                tables.add(name)
+                if name == "BLOCK_RECORD":
+                    block_rows.append(tags)
             elif kind == "ENDTAB":
                 if not table or len(tags) != 1:
                     return
+                if table == "BLOCK_RECORD":
+                    try:
+                        result = _block_table(block_rows)
+                    except (KeyError, IndexError, TypeError, ValueError):
+                        return
+                    if not result:
+                        return
+                    owners, layouts, links = result
+                    definitions = {
+                        name for scope, name in owners.values() if scope == "block_definition"
+                    }
+                    block_rows.clear()
                 table = None
             elif kind != table:
                 return
             elif kind == "BLOCK_RECORD":
-                if not row[2] or any(sum(code == k for code, _ in tags) > 1 for k in (2, 340)):
+                block_tags += len(tags)
+                if block_tags > 500000 or 5 not in row:
                     return
-                owners[row[5]] = (_owner_kind(row), row[2])
+                block_rows.append(tags)
             elif kind == "LAYER" and row[2]:
                 layers.add(row[2])
             continue
@@ -216,23 +324,28 @@ def _locate(records, survey, core, capture=None):
         if kind in ("ATTRIB", "VERTEX", "SEQEND") or owner not in owners:
             return
         if kind == "BLOCK":
-            if section != "BLOCKS" or block or owner in begun or owners[owner][1] != row.get(2):
+            if section != "BLOCKS" or block or owner in begun:
+                return
+            if not _boundary(tags, owners[owner][1], links is not None):
                 return
             block = owner
+            block_id = row[5]
             begun.add(block)
             continue
         if kind == "ENDBLK":
-            if not block or owner != block:
+            if not block or owner != block or not _boundary(tags, None, links is not None):
                 return
-            block = None
+            block = block_id = None
             continue
         scope = owners[owner][0]
         if section == "BLOCKS" and owner != block:
             return
         if section == "ENTITIES" and scope == "block_definition":
             return
-        if kind == "INSERT" and not (row.get(2) and {10, 20}.issubset(row)):
-            return
+        if kind == "INSERT":
+            if not _complete_reference(tags, owners, definitions, links):
+                return
+            matched_links += 1
         if kind == "POLYLINE" or flags == [1]:
             if flags == [0]:
                 return
@@ -258,9 +371,19 @@ def _locate(records, survey, core, capture=None):
         or not _valid_handle(final[5])
         or not _valid_handle(final[330])
         or final[5] in seen
+        or final[5] in layouts
+        or not layouts.isdisjoint(seen)
+        or not layouts.isdisjoint(survey)
         or final[8] not in layers
         or final[330] not in begun
         or sum(scope == "model_space" for scope, _ in owners.values()) != 1
+    ):
+        return
+    if links is not None and (
+        final[5] in links
+        or not layouts.isdisjoint(links)
+        or any(survey[h] != "INSERT" for h in links if h in survey)
+        or sum(h in seen for h in links) != matched_links
     ):
         return
     scope = owners[final[330]][0]
@@ -280,6 +403,13 @@ def _locate(records, survey, core, capture=None):
     if capture is not None and section == "ENTITIES" and scope == "model_space":
         # Keep the handle and prefix local to this invocation, never in the summary.
         capture.update(insert=final[5], prefix=model_prefix)
+    elif capture is not None and section == "BLOCKS" and links is not None:
+        capture.update(
+            records={h: kind != "block_definition" for h, (kind, _) in owners.items()},
+            owner=block,
+            block=block_id,
+            insert=final[5],
+        )
     return dict(
         section=section,
         owner_kind=scope,
