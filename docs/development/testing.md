@@ -2814,3 +2814,24 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 ```
 
 早期私有 DXF 探针曾误认为辅助函数保留 CLASS，改为独立核对 15 个原始行并确认返回空列表。初期脚本 lint 有 25 项问题，调整后九份脚本两项检查通过。真实模型、真实 CAD、完整 DSH app profile 均未运行，不改写旧实机结果。
+
+## P3.102 六端树四态复验与属性归属
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · [实施](2026-12-30.md#p3102-六端树四态复验与属性归属) · [复验命令](../../benchmark/README.md#p3102-六端树四态复验与属性归属) · [问题](bugs.md#p3102-端点绑定与复开归属) · 2026-12-30
+
+| 范围 | 实际命令或材料 | 结果 |
+|---|---|---|
+| 已揭盲图对 | 按基准页运行 `uv run --project cader-mcp --locked --group corpus python -I -B -`。另用 qa/verify.py 跟踪全部内存读取 | 原件及低精度上下文复跑一致，四态逐对象复核通过。23 次内存读回逐次核对 176 条链，首建两份各有 352 个字段被加载器规范化 |
+| 端组与显示 | 本机 branches/verify.py、display/verify.py | 16 个子集写前和复开缺对数一致，只有第 16 种为零。47 个端组反例及 76 次显示拒绝。显示与拓扑各自不能发现目标树外的轮廓改动 |
+| 计划与对象 | 本机 qa/mutate.py 初测及 qa/after.py 复验 | 60 次计划、24 次浮点末位、13 次换版、11 次绑定前控制、7 次越权、4 次批内陈旧、3 次错误损伤及 2 次跨层拒绝。个别控制有重叠，不累加为独立样本 |
+| 已有回执 | 本机 qa/archive.py 复核 9 至 35 号受损副本 | 27 件，114 个操作，新旧绑定一致，7 个操作使用原生读数。没有写入或重放任何实机命令 |
+| 合成二进制 | 本机 native/verify102.py 与 `uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_native_attribute_chain.py` | 11 项通过。22 对合成流中 21 对可比，缺子项的一对拒绝。两侧相反三循环有 3 个共同异常键，同错值为 0。旧原生读取均拒绝 |
+| Node | `pnpm typecheck`、`pnpm test`、`pnpm smoke` | 类型通过，2,561 通过，确定性组件 smoke 通过 |
+| Python | `uv run --project cader-mcp` 后接 `ruff check cader-mcp`、`ruff format --check cader-mcp`、`cader-mcp smoke`、`pytest -q -rs cader-mcp/tests` | 检查通过，663 份格式符合，协议三项通过，有 lifespan 前向引用警告。10,912 通过，Windows 文件及目录符号链接各跳过一项 |
+| 独立基础环境 | `uv sync --project cader-mcp --locked` 与 `uv run --project cader-mcp --locked pytest -q cader-mcp/tests` | 首轮缺 ezdxf 有 12 项错误。分离可选绘图和纯 XML 用例后，4,862 通过、1,299 跳过。未把缺库环境当作绘图实测 |
+
+四份新增测试文件另跑 174 项通过，含旧投影与分支回归的下列十份文件共 440 项通过。测试集有交叠。初次字体缓存出现 stringOffset 警告，复核没有改动系统字体。真实 CAD、真实模型与完整 DSH app profile 未运行。
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_six_replay.py cader-mcp/tests/test_eagle_six_topology.py cader-mcp/tests/test_eagle_six_display.py cader-mcp/tests/test_native_attribute_chain.py cader-mcp/tests/test_eagle_projection.py cader-mcp/tests/test_eagle_p375.py cader-mcp/tests/test_eagle_p377.py cader-mcp/tests/test_eagle_six_tree.py cader-mcp/tests/test_eagle_display_inventory.py cader-mcp/tests/test_eagle_branch_review.py
+```

@@ -4,7 +4,7 @@ import argparse
 import json
 from collections import Counter
 from itertools import combinations
-from math import isclose
+from math import isclose, isfinite
 from pathlib import Path
 
 import eagle_backpack as backpack
@@ -496,41 +496,75 @@ def verify_geometry(
             anchors = contacts if pin.get("length") == "point" else starts
             require(any(near(pt, position) for pt in anchors), "pin position mismatch")
             checked += 1
-    return dict(
-        wires=len(wires),
-        instances=len(refs),
-        pins=checked,
-        contours=contours,
-        junctions=len(dots),
-        pairs=proof["matched_pairs"],
-        missed=len(proof["missing"]),
-        extra=len(proof["unexpected"]),
+    return {
+        "wires": len(wires),
+        "instances": len(refs),
+        "pins": checked,
+        "contours": contours,
+        "junctions": len(dots),
+        "pairs": proof["matched_pairs"],
+        "missed": len(proof["missing"]),
+        "extra": len(proof["unexpected"]),
+    }
+
+
+def _plan_point(point):
+    return (
+        type(point) is list
+        and len(point) == 3
+        and all(
+            (type(v) is float and isfinite(v)) or (type(v) is int and abs(v) <= 2**53)
+            for v in point
+        )
+        and point[2] == 0
     )
 
 
 def bind_endpoints(doc, plans):
-    """Use the native copy's exact floats after verifying the source coordinates."""
+    """Check the original plan before reconciling native round-off."""
+    require(type(plans) is list and plans, "empty endpoint plan")
     bound = []
+    seen = set()
     for plan in plans:
-        entity = doc.entitydb[plan["handle"]]
         require(
-            entity.dxftype() == "LINE" and entity.dxf.layer == "WIRE", "unexpected wire"
+            type(plan) is dict
+            and plan.keys() == {"handle", "expected", "endpoint"}
+            and type(plan["handle"]) is str
+            and plan["handle"] not in seen
+            and type(plan["expected"]) is list
+            and len(plan["expected"]) == 2
+            and all(_plan_point(p) for p in plan["expected"])
+            and type(plan["endpoint"]) is dict
+            and len(plan["endpoint"]) == 1,
+            "invalid endpoint plan",
         )
+        side, goal = next(iter(plan["endpoint"].items()))
+        require(side in ("start", "end") and _plan_point(goal), "invalid endpoint")
+        handle = plan["handle"]
+        entity = doc.entitydb.get(handle)
+        require(
+            entity is not None
+            and entity.is_alive
+            and entity.dxf.handle == handle
+            and entity.dxf.owner == doc.modelspace().layout_key
+            and entity.dxftype() == "LINE"
+            and entity.dxf.layer == "WIRE",
+            "unexpected wire",
+        )
+        seen.add(handle)
         native = [list(entity.dxf.start), list(entity.dxf.end)]
         require(
             all(near(a, b) for a, b in zip(native, plan["expected"], strict=True)),
             "changed native endpoint",
         )
-        side, goal = next(iter(plan["endpoint"].items()))
         index = 0 if side == "start" else 1
         tip = plan["expected"][index]
         axes = [i for i in range(3) if goal[i] != tip[i]]
         require(axes in ([0], [1]), "expected one axis")
         target = native[index].copy()
         target[axes[0]] = goal[axes[0]]
-        bound.append(
-            dict(handle=plan["handle"], expected=native, endpoint={side: target})
-        )
+        require(target not in native, "unchanged or collapsed wire")
+        bound.append({"handle": handle, "expected": native, "endpoint": {side: target}})
     return bound
 
 
@@ -560,13 +594,13 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
 
     def metadata():
         return json.dumps(
-            dict(
-                source=sha(source.read_bytes()),
-                damaged=sha(damaged),
-                fixed=sha(fixed),
-                before=before,
-                after=after,
-            ),
+            {
+                "source": sha(source.read_bytes()),
+                "damaged": sha(damaged),
+                "fixed": sha(fixed),
+                "before": before,
+                "after": after,
+            },
             indent=2,
         )
 
@@ -686,7 +720,7 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
             elif experimental:
                 supply.check_plans(key, handles, plans)
             with (output / "dwg-edits.json").open("x", encoding="utf8") as out:
-                json.dump(dict(sha256=digest, edits=plans), out, indent=2)
+                json.dump({"sha256": digest, "edits": plans}, out, indent=2)
     print(key, version or ("bind" if bind else "project"), json.dumps(counts))
 
 

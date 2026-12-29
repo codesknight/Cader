@@ -1944,3 +1944,5 @@ Read `blockers` in priority order. `next=verify_duplicate_marker_identity` start
 | 3 | Check the six-terminal projection against records of the same revision. The exact inverse was tested in memory only. |
 
 Exit 0 grants neither repair nor projection. Exit 1 means `unverified`. Discard preliminary observations and check the pair, authorization and file stability. Invalid argument counts, malformed or identical digests exit 2. The run checks both files before starting, before releasing tool output and after cleanup. A replacement observed during a single read is rejected even when the new bytes match. These checks do not provide a continuous file lock.
+
+For trial 3, the [offline four-state comparison](../../benchmark/README.md#p3102-六端树四态复验与属性归属) checks repaired and restored endpoints against separate controls. It runs independently of the command above. Print appearance, native DWG behavior and physical continuity remain unverified.

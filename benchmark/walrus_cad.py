@@ -252,6 +252,32 @@ def project(
     flag_drawer=None,
     center_names=False,
 ):
+    doc, mapping = _build_drawing(
+        data,
+        devices,
+        pads,
+        drawing_name=drawing_name,
+        supply_review=supply_review,
+        upright_captions=upright_captions,
+        flag_drawer=flag_drawer,
+        center_names=center_names,
+    )
+    doc.saveas(path)
+    return mapping
+
+
+def _build_drawing(
+    data,
+    devices,
+    pads,
+    *,
+    drawing_name=PREFIX,
+    supply_review=False,
+    upright_captions=False,
+    flag_drawer=None,
+    center_names=False,
+):
+    """Construct a new isolated document without touching a path or a CAD host."""
     sch = ET.fromstring(data).find("drawing/schematic")
     wires, _, _ = collect(sch, devices, pads)
     page = sch.find("sheets/sheet")
@@ -410,8 +436,7 @@ def project(
             tuple(map(float, a)), tuple(map(float, b)), dxfattribs={"layer": "WIRE"}
         )
         mapping.append(e.dxf.handle)
-    doc.saveas(path)
-    return mapping
+    return doc, mapping
 
 
 def verify_copy(projection, saved, schematic, devices, pads):
@@ -488,7 +513,7 @@ def run(folder, trial, output, saved=None, check=None, version=None):
     dxf = output / "before.dxf"
     handles = project(damaged, devices, pads, dxf)
     plans = plans_for(damaged, devices, pads, edits, handles)
-    report = dict(sha256=sha(dxf.read_bytes()), edits=plans)
+    report = {"sha256": sha(dxf.read_bytes()), "edits": plans}
     (output / "edits.json").write_text(json.dumps(report, indent=2), encoding="utf8")
     (output / "wire-order.json").write_text(json.dumps(handles), encoding="utf8")
 
@@ -501,11 +526,11 @@ def plans_for(damaged, devices, pads, edits, handles):
         point = expected[int(key[1]) - 1].copy()
         point["xy".index(key[0])] = float(new)
         plans.append(
-            dict(
-                handle=handles[i],
-                expected=expected,
-                endpoint={"start" if key[1] == "1" else "end": point},
-            )
+            {
+                "handle": handles[i],
+                "expected": expected,
+                "endpoint": {"start" if key[1] == "1" else "end": point},
+            }
         )
     return plans
 

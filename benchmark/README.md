@@ -1197,3 +1197,33 @@ print(source.inspect(*read("p3100-20261229", trial.NAME, ("sch", "brd"))))
 [第二项](eagle_display_inventory.py)在 OpenEVSE 的 176 个放置实例上复核引脚声明、实例标注、偏移网标、笔宽及接点。唯一显式功能脚在试验树外。图层 93 源端不可见，不能单凭层开关认定最终印刷中没有引脚笔画。
 
 另查了 Chris Howell 同目录的 [OpenEVSE v6.5 单页](https://github.com/OpenEVSE/OpenEVSE_PLUS/blob/36abfe2cfb95c7b80b22b3f91f8e871537d80b83/OpenEVSE_PLUS_v6.5.1/OpenEVSE_v6.5.pdf)。题栏标注 `CC SA BY 4.0`，与仓库说明分列。该页展示板件照片与连接器引脚，无法核验 v6.5.1 的原理图笔画。该页不用于上述脚本，也不作版次、线芯或导通依据。
+
+## P3.102 六端树四态复验与属性归属
+
+沿用 [P3.99](#p399-新工程首测与整板分层核对) 的公开 OpenEVSE 原件与许可，按 [P3.100](#p3100-四臂分项诊断与只读规划) 放置图对。这个基准只测第三处既有故障。两份原件必须是登记字节，读入后只在内存写出、解析 DXF，返回汇总。在已准备好 corpus 依赖的仓库根目录执行以下命令。
+
+```powershell
+@'
+import json
+import sys
+from pathlib import Path
+sys.path[:0] = ["benchmark", "cader-mcp/src"]
+import eagle_p399 as edition
+import eagle_six_replay as replay
+
+base = Path(".cader/runs/p3100-20261229/holdout/public")
+def read(ext):
+    return (base / (edition.NAME + "." + ext)).read_bytes()
+
+print(json.dumps(replay.inspect(read("sch"), read("brd")), indent=2))
+'@ | uv run --project cader-mcp --locked --group corpus python -I -B -
+```
+
+[四态复验](eagle_six_replay.py)先核两份原件，按原顺序分别重建三处损伤。第三处的[定位器](eagle_six_tree.py)只看受损原理图，随后加入配板证据。另用原件评估精确补丁和逆向还原。前两处的供电证据和重合接点疑问不变。
+
+- `matched_pairs` 依次是受损、修复、撤销、独立洁净对照的同网端子对命中数，预期为 1,936、1,948、1,936、1,948。[端点核对](eagle_six_topology.py)从 10 条线、6 个触点与 3 个接点复算端组。按中央四线在源 XML 中的先后次序从低位编号，`subset_missing_pairs` 第一个元素对应全不补，最后一个对应全部补。只有最后一个元素为零。
+- [逐对象比较](eagle_six_delta.py)要求 2,541 项中恰有 4 个 LINE 各变一个平面坐标。属性的物理属主与逻辑归属分开核对。对重新解析的对象核对顺序、导出组值及选定表项。图层与[文字复核](eagle_six_display.py)按源实例检查 340 个模型文字、208 个块内文字和 176 个隐藏标识。两条同位置接点记录各保留自己的身份。
+- 导线端点绑定只收唯一模型导线、有限平面坐标、一个已知端名和单轴位移。存在多余字段、目标冲突或零长度结果时停止。历史实机对照允许源坐标与读数相差至多 1e-8 个图纸单位。此内存试验在绑定前后另核精确浮点值。
+- 功能脚的显示、实际线宽和印刷效果均待验证。此处按既有图层约定检查几何，未采用其他工程的圆圈半径。独立洁净态与受损态使用同一种构造器，仍须同版外部资料复核。正例不授予 DWG 输出、修复或工程签认。
+
+另有一项独立的[合成属性链检查](native_attribute_chain.py)。复测命令为 `uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_native_attribute_chain.py`。先在合成对象图中固定每个引用、子属性及终止记录的预期，再与两次 AC1032 二进制写出的组 330、链内归属、次序及显式锁位比较。组 280 缺失单列，不能补零。该基准不接收用户 DWG，不用作原生读取失败后的替代通道。
