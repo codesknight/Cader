@@ -150,3 +150,4 @@ export {runSheetOcr,parseOcrResponse,recognizeWindow} from './sheet-ocr.js';
 export { runEngineering } from './engineering.js';
 export { runRepairReview } from './repair-review.js';
 export { runPowerReview } from './power-review.js';
+export { runSheetReview } from './sheet-review.js';

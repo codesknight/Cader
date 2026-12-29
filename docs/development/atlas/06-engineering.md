@@ -1331,3 +1331,16 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 原生异常 | 28 份截断、46 份审计回显 | 已绑定回显的聚合不变，1,012 次故障注入均拒绝 | 直接块目标 0/5 |
 
 本机 `.cader/runs/p3108-20261230/` 保存 holdout/lock.json、四份 observed.json、qa/ink.json、qa/pop.json、qa/mutations-final.json、labels/halfstep.json、branches/mutations4.json 及 native/history_public2.log。
+
+## P3.109 六端树回执接入只读 Agent
+
+[实施](../2026-12-30.md#p3109-六端树回执接入只读-agent) · [测试](../testing.md#p3109-六端树回执接入只读-agent) · [问题](../bugs.md#p3109-阶段串用与错误计划) · [命令](../../../benchmark/README.md#p3109-六端树回执接入只读-agent)
+
+| 指标 | 证据 | 观察 | 限制 |
+|---|---|---|---|
+| Agent | 三次快照、一次工具派发 | 既有 204 份材料，8 次主运行及 2 次校准 | 确定性组件，不签认 |
+| 原生与校样 | 6 份原生导出、4 次打印重读、4 张 PDF | 修复回到 1,948 对，撤销回到 1,936 对 | 外部登记固定输入 |
+| 共享地网 | 仅受损图，先几何后语义 | 两处各一个交点，加入 18 或 1 个单线叶后各剩一种完整分组 | 旧案例，第二处标记身份仍有歧义 |
+| 变异 | 索引及原始文件逐一改一位，另测运行及字段错配 | 316 次拒绝 | 仅测试固定登记范围 |
+
+本机 `.cader/runs/p3109-20261230/` 保存 holdout/index.json、qa/binding.json、qa/joint.json、qa/agent-actual.log、qa/controls.json、branches/isolate3.json、labels/NOTES.md 和 native/NOTES.md。

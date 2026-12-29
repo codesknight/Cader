@@ -2984,3 +2984,28 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 - 早期导线合成期望误估为小于 0.09 pt，现精确复算为约 0.09561 pt，公版 0.12 pt 门槛未变。私有探索时的坐标变换、缩进、竖直半径除零及故障脚本同名变量问题均已修正，原日志保留。初次预检时专项格式日志尚未生成，随后补齐并重新核查。
 
 八份文档相对链接检查无失配。首次执行 `node docs/development/atlas/build.mjs --verify` 提示本阶段缺少证据目录，已补入本机索引并重新核对。
+
+## P3.109 六端树回执接入只读 Agent
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · Milestone 3 进行中 · [当日日志](2026-12-30.md#p3109-六端树回执接入只读-agent) · [输入及约束](../../benchmark/README.md#p3109-六端树回执接入只读-agent) · [排障](bugs.md#p3109-阶段串用与错误计划)
+
+| 执行项 | 结果 |
+|---|---|
+| `pnpm typecheck`、`pnpm test`、`pnpm smoke`、`pnpm build` | 通过，2,572 项通过，DSH 组件夹具通过 |
+| `node --test --test-concurrency=3 dist/tests/unit/sheet-review.test.js dist/tests/unit/power-review.test.js dist/tests/unit/repair-review.test.js` | 63 项通过，含新增 7 项 |
+| 三个原有帮助入口及 `node benchmark/eagle_sheet_agent.mjs --help`、Python 只读复核模块的 `--help` | 均通过。首次检查新帮助时 PowerShell 参数位置错误，已显式指定路径和搜索词复查 |
+| `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp cader-mcp smoke` | 通过，685 个文件已格式化，离线协议通过 |
+| `uv run --project cader-mcp pytest -q -rs -p no:cacheprovider cader-mcp/tests` | 12,142 通过，Windows 文件及目录符号链接各跳过 1 项 |
+| 临时基础环境 `uv sync --project cader-mcp --locked`、`uv run --project cader-mcp --locked pytest -q -p no:cacheprovider cader-mcp/tests` | 无 corpus，5,200 通过、2,190 跳过 |
+| 专项 | 五个基准模块的 Ruff 及格式通过。下列四个文件 238 项通过 |
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_ground_probe.py cader-mcp/tests/test_eagle_sheet_prints.py cader-mcp/tests/test_eagle_sheet_review.py cader-mcp/tests/test_eagle_sheet_cycle.py
+```
+
+**原始回执与确定性 Agent。** 运行 `node benchmark/eagle_sheet_agent.mjs p3109-20261230 <登记索引摘要> <修复件摘要>`。一次模型流、一次只读工具调用，退出码 0。204 份材料和上期完整比较结果一致。错索引、错修复件均在调用前拒绝，退出码 1。两个摘要相同、错误活动或缺参数均返回 2。另用完整本地资料及同一 DSH 组件，只在退出后改变宿主第三次快照的证据摘要，返回 `unverified`，未泄露临时计划或计数。没有调用付费模型、完整应用或新 CAD 作业。
+
+- 逐一改变索引及 204 个文件中的一位，另换 10 个运行归属，均在快照层拒绝。再绕过文件摘要层向内存对象注入 101 个角色、回执、打印、逆操作等冲突，全部拒绝。此处没有改动原始文件。
+- 打印联合检查另拒绝 34 个变体。每份 PDF 实有三处相同日期字节，首个强负控按两处统计而中止。改按实测后，若同时改四页 12 处日期和相应回执摘要，图形核对不能区分，原始独立登记拒绝 4/4。
+- 共享地网按受损图单独输入隔离进程，21 次输入的两轮结果一致。初期禁止文件读取也阻止标准库编解码器首次加载，改在隔离前初始化后保留禁读。另做 1,026 次逐针位移除，定位不变。仅用 325 条导线的私有消融共 32 次，覆盖三处损伤的八种组合及四个变换。原始相交候选为 2 至 4 处，排除延伸遇到第三条线后位置和四端均符合事后对照。公版仍只接受唯一候选，未扩展到多点修复。
+- 原始排障保留。首次比较误把打印清单与命令行窗口数字当作同一 JSON 类型，随后又使用了上阶段候选登记的字段名。已按本期原始锁与实际派发逐项复核。未将暂存 DXF 的逆操作当作 DWG 的撤销回执。

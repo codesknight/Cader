@@ -35,9 +35,18 @@ const reviews={
     instruction:'按已绑定范围只读复核当前原理图与配板的电源触点或分支差异。仅调用 cader_review_power_contacts，参数为空对象。列出待查资料，不判定导通，不写入或签认。',
     error:'POWER_REVIEW_UNVERIFIED',
   },
+  sheet:{
+    toolName:'cader_review_sheet_cycle',
+    description:'Review one bound six-terminal drawing, its rollback and four print proofs. Read-only.',
+    instruction:'只读复核已绑定六端树的改前、对照、改后、撤销及其校样。仅调用 cader_review_sheet_cycle，参数为空对象。共享地网、实物通断及线芯仍待核实，不得写入或签认。',
+    error:'SHEET_REVIEW_UNVERIFIED',
+  },
 };
 function requireReview(ok:unknown):asserts ok {
   if (!ok) throw Error('REVIEW_UNVERIFIED');
+}
+function emptyArguments(value:unknown) {
+  return isDeepStrictEqual(value,{}) && Reflect.ownKeys(value as object).length===0;
 }
 
 /** One tool, one turn, and a stable binding before and after the comparison.
@@ -53,6 +62,7 @@ export async function runEvidenceReview<Binding, Result extends {status:string}>
   let runtime:Awaited<ReturnType<typeof createLiveRuntime>>|undefined;
   let result:Result|undefined;
   let completed:{expected:Binding;result:Result}|undefined;
+  let sheetCall:string|undefined;
   let claimed=false,invalid=false,dispatches=0,successes=0;
   try {
     allowed();
@@ -71,6 +81,7 @@ export async function runEvidenceReview<Binding, Result extends {status:string}>
         try {
           allowed();
           requireReview(!claimed && !invalid && !exec.signal?.aborted && z.strictObject({}).safeParse(args).success);
+          if (kind==='sheet') requireReview(dispatches===1 && sheetCall && exec.callId===sheetCall && emptyArguments(args));
           claimed=true;
           const observed=await host.inspect(exec.signal??signal);
           allowed();
@@ -93,6 +104,15 @@ export async function runEvidenceReview<Binding, Result extends {status:string}>
     runtime=await factory({...config,root,runDirectory:dir,workspaceRoot:dir,permissionMode:'read-only',
       executionTools:[tool],toolAvailable:name=>name===toolName && !claimed && !invalid,
       onEvent:e=>{
+        // For the sheet protocol tie the two runtime events to the actual
+        // execution. One success count alone can be from another call.
+        if (kind==='sheet' && (e.type==='tool.dispatch'||e.type==='tool.result')) {
+          if (!emptyArguments(e.arguments)) invalid=true;
+          if (e.type==='tool.dispatch') {
+            if (dispatches || claimed || typeof e.callId!=='string' || !e.callId) invalid=true;
+            else sheetCall=e.callId;
+          } else if (!result || e.callId!==sheetCall || e.isError!==false || successes) invalid=true;
+        }
         if (e.type==='tool.dispatch') dispatches++;
         if (e.type==='tool.result' && e.tool===toolName && e.isError===false) successes++;
         if ((e.type==='tool.dispatch'||e.type==='tool.result') && (e.tool!==toolName || e.isError===true))

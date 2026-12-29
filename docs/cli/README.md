@@ -1975,3 +1975,17 @@ node benchmark/eagle_agent.mjs p396-20261229 35 <fixed-run-id> <fixed-dwg-sha256
 The inspection checks two source projections and ten binary DXF reads from the existing runs. It verifies which INSERT owns each attribute and sequence terminator before the drawing reader can change those relationships. Each attribute must match its original identity, text, tag, height and position. The ten reads cover four saves, two edit inputs and four print inputs. They require no additional CAD calls.
 
 If the Agent returns `unverified`, discard its provisional findings. Check the two source files, all original readbacks and their receipts together. Opening and saving a DXF can overwrite the ownership evidence. Keep the original bytes and avoid replaying any operation. A `scoped_match` grants no write authority or engineering sign-off.
+
+## P3.109 · Recheck a saved six-terminal repair
+
+Use the [registered evidence set](../../benchmark/README.md#p3109-六端树回执接入只读-agent) in its original workspace. Supply the externally recorded index and repaired DWG hashes as two distinct 64-character lowercase hex strings. Keep their order. The index hash covers the actual bytes of the registration file.
+
+```powershell
+node benchmark/eagle_sheet_agent.mjs p3109-20261230 <index-sha256> <fixed-dwg-sha256>
+```
+
+The deterministic DSH and Cordis review checks the original inputs, two independent saves, the actual repair, its undo and four single-page proofs. Two earlier calibration runs support the review. The command invokes one read-only tool and makes no CAD or provider calls.
+
+- Exit 0 returns `needs_evidence`. Read `sheet_cycle.observed_pairs` in the order damaged, pre-repair read, reopened repair, pre-undo read, reopened undo and independent original. The four pixel counts cover two full-page renders followed by two local crops. `isolated_arms` covers only the crops.
+- Review the two shared-ground branches, physical continuity and conductor assignments in `review_tasks`. The output grants no editing or sign-off rights.
+- Exit 1 means the comparison was unverified. Discard temporary results and check the original registration and dependencies. A late change invalidates the plan even after a tool succeeds. Exit 2 means the arguments were rejected. Use `--help` for syntax. Never replace a missing receipt by recalculating an expected hash from the material under review.

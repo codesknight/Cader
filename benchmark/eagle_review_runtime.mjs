@@ -5,20 +5,50 @@ import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { createLiveRuntime } from '@cader/dsh-adapter';
 
+const reviews=new Map([
+  ['repair',['cader_recheck_repair','eagle_recheck']],
+  ['power',['cader_review_power_contacts','eagle_power_review']],
+  ['sheet',['cader_review_sheet_cycle','eagle_sheet_review']],
+]);
+
+export function sheetReviewArgs(args) {
+  return args.length===3 && args[0]==='p3109-20261230' && args[1]!==args[2] &&
+    args.slice(1).every(value=>typeof value==='string' && /^[a-f0-9]{64}$/.test(value));
+}
+
+// The sheet reader emits one sorted compact ASCII object. Re-encode to
+// catch duplicate keys (including nested ones) before TS sees the result.
+export function parseSheetResponse(stdout) {
+  const keys=new Set();
+  const normalized=JSON.parse(stdout,(key,value)=>{
+    keys.add(key);
+    // The sole float is a distance in [0,0.12]. Python writes 0.0 and
+    // uses exponents below 1e-4, with at least two exponent digits.
+    if (key==='max_error_pt' && typeof value==='number' && value>=0 && value<1e-4) {
+      return JSON.rawJSON(value===0?'0.0':value.toExponential().replace(/e-(\d)$/,'e-0$1'));
+    }
+    return value;
+  });
+  const line=JSON.stringify(normalized,[...keys].sort());
+  if (stdout!==line+'\n' && stdout!==line+'\r\n') throw Error('Invalid sheet review response');
+  return JSON.parse(stdout);
+}
+
 export function localReview(kind,args) {
-  const repair=kind==='repair';
-  if (!repair && kind!=='power') throw Error('Unknown review');
-  const name=repair?'cader_recheck_repair':'cader_review_power_contacts';
-  const moduleName=repair?'eagle_recheck':'eagle_power_review';
+  if (!reviews.has(kind)) throw Error('Unknown review');
+  const [name,moduleName]=reviews.get(kind);
+  const inputs=[...args];
+  if (kind==='sheet' && !sheetReviewArgs(inputs)) throw Error('Invalid sheet binding');
   const python=resolve('cader-mcp/.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python');
   const execute=promisify(execFile);
   const env=Object.fromEntries(['SystemRoot','PATH','TEMP','TMP','HOME','USERPROFILE'].flatMap(name=>
     process.env[name] ? [[name,process.env[name]]] : []));
   const load="import sys,runpy;sys.path.insert(0,'benchmark');runpy.run_module('"+moduleName+"',run_name='__main__')";
   async function read(action,signal) {
-    const {stdout}=await execute(python,['-I','-B','-c',load,action,...args],
+    if (action!=='snapshot' && action!=='inspect') throw Error('Unknown review action');
+    const {stdout}=await execute(python,['-I','-B','-c',load,action,...inputs],
       {signal,env,windowsHide:true,maxBuffer:1<<18,timeout:90000});
-    return JSON.parse(stdout);
+    return kind==='sheet'?parseSheetResponse(stdout):JSON.parse(stdout);
   }
 
   let streams=0,dispatches=0;

@@ -241,7 +241,7 @@ def _action(stage, source, goal, undo, moves, proposal, digest):
     return changed
 
 
-def _cycle(
+def _verified_cycle(
     source, board, damaged, clean, start, reference, fixed, undo, digest, calibration
 ):
     _bind(start, reference, fixed, undo)
@@ -306,7 +306,7 @@ def _cycle(
         "printed_appearance_verified": False,
         "physical_continuity_verified": False,
         "engineering_verified": False,
-    }
+    }, moves
 
 
 def inspect(
@@ -328,7 +328,7 @@ def inspect(
     """Check only the registered third trial, its control and two independent saves."""
     try:
         with pair.replay.trial.tree._validation():
-            return _cycle(
+            result, _ = _verified_cycle(
                 source,
                 board,
                 damaged,
@@ -340,5 +340,6 @@ def inspect(
                 movement_digest,
                 {"a": a, "b": b, "font": font, "font_sha256": font_sha256},
             )
+            return result
     except Exception:  # noqa: BLE001 - keep local evidence out of diagnostics
         raise ValueError("unverified six-terminal revision cycle") from None

@@ -1339,3 +1339,19 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 - 每个参数为 `eagle_sheet_wires.Proof(native, pdf, native_sha256, pdf_sha256)`。前两项是同次独立运行的原生二进制 DXF 和 PDF 字节。摘要从预先核对的回执读取。宿主先按上阶段的来源关系验证四份 DWG、时间顺序、窗口、驱动命令、原生重读、调查和独立目录。交换外观一致的校样再重算摘要会失去来源约束。
 - `moves` 为独立源资料重建的四个正向动作的有序元组。字体字节及摘要与上阶段一致。`eagle_sheet_wires` 检查方向和笔组，`eagle_sheet_labels` 匹配整页文字及控制线，`eagle_sheet_marks` 核对圆、弧、三角面和点路径。纸面误差限仅适用于此打印配置。线和实心面顶点按 0.12 pt 核对，圆心 0.18 pt、半径 0.07 pt，弧控制点 0.24 pt。
 - `raster` 的前两项覆盖 72 和 144 dpi 整页，后两项是接点周围 32 pt 见方的 1,152 和 2,304 dpi 局部。`exclusive_pixels_per_arm` 仅在局部计算，顺序同 `moves`。零表示该分辨率未取得完整内点。接口仅返回汇总，不落盘图像。核验失败时保留原始运行记录，不能据此重放或授权 CAD 写入。
+
+## P3.109 六端树回执接入只读 Agent
+
+[实施](../docs/development/2026-12-30.md#p3109-六端树回执接入只读-agent) · [测试](../docs/development/testing.md#p3109-六端树回执接入只读-agent) · [只读使用说明](../docs/cli/README.zh-CN.md#p3109--复核已保存的六端树修复)
+
+在仓库根目录运行以下离线测试。测试不需要真实图纸、模型或 CAD。
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_ground_probe.py cader-mcp/tests/test_eagle_sheet_prints.py cader-mcp/tests/test_eagle_sheet_review.py cader-mcp/tests/test_eagle_sheet_cycle.py
+```
+
+**已登记工作区。** 需要现有 Node 构建产物及 `cader-mcp/.venv` 的锁定 corpus 依赖。索引为 `.cader/runs/p3109-20261230/holdout/index.json`。离线保管人须先独立核实全部来源和实机回执，固定索引字节及修复后 DWG 两个摘要。不要从待核文件自动生成信任依据。
+
+- 索引为 `cader.sheet-cycle.v1`，只含 `schema`、`fixed_dwg_sha256` 和 `files`。后者按相对运行目录的路径映射到 SHA-256，含原理图、同版配板、本地 TXT 字库、两份校准样件、原始投影、实际回滚材料、四态打印输入和读回。读取器按登记角色确定路径，索引不能新增目标。每份材料先固定字节，再用同一份内容重算。
+- `eagle_sheet_review.review(action, campaign, index_sha256, fixed_dwg_sha256)` 接受 `snapshot` 或 `inspect`，活动固定为 `p3109-20261230`。前者返回三个摘要，后者从原始材料重建修改、逆操作、端对和整页校样。完整材料及摘要由本机保管，仓库内的离线测试不能替代真实记录。
+- `eagle_ground_probe.inspect(damaged)` 独立接收一份受损原理图的字节，先从导线和实例端点搜索四臂交点，再用供电符号、接点及远端单线叶核查。只返回候选计数和限制。多个交点、笔宽侵入、供电证据不足等情况拒绝。此探查与第三处的只读回执复核分开运行。
