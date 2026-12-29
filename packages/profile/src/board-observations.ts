@@ -46,10 +46,19 @@ const islandEdition={
   schematic_sha256:'cd91f7c73091537c021224ae7881ab877059897201d2a442b594361c2159b148',
   board_sha256:'092791a556fce67c5b92dbf981b82b2ae9cc7737012d89fcd86856bc9c0ee65b',
 } as const;
-const reserved=new Set<string>([...Object.values(peerEdition),...Object.values(islandEdition)]);
+const branchEdition={
+  schematic_sha256:'3a659bcf83c7a3dbab167e72f4094b0d8989312ec46dc337731f007b2e31838e',
+  board_sha256:'b06c6150d21e6bee11904e26b96b6a4dd697570094a4edeee246a736d4272f11',
+} as const;
+const reserved=new Set<string>([peerEdition,islandEdition,branchEdition].flatMap(pair=>Object.values(pair)));
 export function reservedBoardDigest(key:string){return reserved.has(key);}
 
 export const boardBinding=z.discriminatedUnion('scope',[
+  z.strictObject({
+    scope:z.literal('branch_diagnosis'),
+    schematic_sha256:z.literal(branchEdition.schematic_sha256),
+    board_sha256:z.literal(branchEdition.board_sha256),
+  }),
   z.strictObject({...peerFiles,scope:z.literal('supply_peer')}),
   z.strictObject({...peerFiles,scope:z.literal('pad_touch')}),
   z.strictObject({
@@ -85,6 +94,48 @@ const touch={
   write_authorized:false,physical_continuity_verified:false,drc_verified:false,engineering_verified:false,
 } as const;
 
+// The three independent interventions share one pair, never a combined fault.
+// Separate partial electrical evidence from an actual byte-exact inverse.
+const observationOnly={
+  review_only:true,write_authorized:false,engineering_verified:false,physical_continuity_verified:false,
+} as const;
+const branchControls={
+  transfer:{
+    ...observationOnly,status:'post_reveal_only',connected_devices:111,connected_pads:305,signals:75,
+    natural:3,baseline_refused:3,prior_method_refusals:15,supply_missing_pairs:189,duplicate_missing_pairs:42,
+    duplicate_center_records:2,unrouted_on_duplicate_net:1,exact_inverses:1,still_refused:2,
+    projection_authorized:false,
+    six_terminal:{
+      ...observationOnly,status:'candidate',arm_sizes:[1,1,1,3],secondary_junctions:2,
+      missing_pairs:12,matched_before:1936,matched_after:1948,subsets_tested:16,complete_masks:[15],
+      route:{
+        terminals:6,trace_edges:11,edge_cuts:11,unmodeled_polygons:4,
+        other_signals:{
+          unrouted:1,foreign_contacts:16,separate_stub_edges:1,centres_inside_one_pad:true,
+          board_complete:false,physical_continuity_verified:false,
+        },
+      },
+      projection_authorized:false,electrical_verified:false,repair_authorized:false,
+    },
+  },
+  ground:{
+    ...observationOnly,local_pads:4,remote_pads:46,supply_segments:32,single_wire_leaves:18,leaf_devices:17,
+    missing_local:5,missing_network:189,missing_with_leaves:77,missing_leaves_if_supply_omitted:72,
+    subsets:16,local_complete:2,with_leaves_complete:1,partitions:15,local_partition_solutions:2,
+    leaf_partition_solutions:1,matched_lands:22,board_contacts:50,board_tracks:0,board_vias:32,
+    board_polygons:2,pour_verified:false,
+  },
+  duplicate:{
+    ...observationOnly,status:'double_supply_observed',arms:4,local_pads:3,remote_leaf_pads:1,signal_pads:16,
+    single_sites:83,center_records:2,records_preserved:true,subsets:16,partitions:15,object_assignments:16,
+    missing_pairs:42,three_arm_missing:39,local_subset_solutions:2,local_partition_solutions:2,
+    local_object_solutions:4,leaf_subset_solutions:1,leaf_partition_solutions:1,leaf_object_solutions:2,
+    leaf_runner_up:3,signal_subset_solutions:1,signal_partition_solutions:1,signal_object_solutions:2,
+    signal_runner_up:15,unrouted:1,other_segment:true,separate_stub_edges:1,centres_inside_one_pad:true,
+    board_complete:false,object_identity_verified:false,
+  },
+} as const;
+
 export function boardReport(value:unknown,binding:z.infer<typeof boardBinding>){
   // Require the full independent control, including all negative attestations.
   // Never forward raw values, identifiers, coordinates or host-supplied tasks.
@@ -94,6 +145,22 @@ export function boardReport(value:unknown,binding:z.infer<typeof boardBinding>){
     return {status:'needs_evidence',mapping:'refused',next:tasks[0],review_tasks:tasks} as const;
   }
   switch(binding.scope){
+    case 'branch_diagnosis': {
+      // Object identity takes priority over topology. No local count can
+      // establish which of the two identical XML records an editor targets.
+      if(!isDeepStrictEqual(value,{binding,observations:branchControls}))throw Error('POWER_REVIEW_UNVERIFIED');
+      const blockers=[
+        {trial:2,reason:'ambiguous_marker',tasks:['verify_duplicate_marker_identity','review_unrouted_stub']},
+        {trial:1,reason:'no_explicit_ground_tracks',tasks:['check_remote_supply_anchors','verify_actual_pour']},
+        {trial:3,reason:'memory_only',tasks:['check_six_terminal_projection','compare_same_revision_records']},
+      ] as const;
+      return {
+        status:'needs_evidence',mapping:'matched',next:blockers[0].tasks[0],
+        review_tasks:blockers.flatMap(row=>[...row.tasks]),blockers,
+        branch_diagnosis:structuredClone(branchControls),...limits,board_complete:false,
+        repair_authorized:false,projection_authorized:false,
+      } as const;
+    }
     case 'supply_islands':
       return {...plan(islands,['review_via_only_components','compare_missing_ground_endpoints',
         'verify_split_layer_pad','verify_actual_pour','check_unmarked_supply_crossing',

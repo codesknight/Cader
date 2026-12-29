@@ -444,3 +444,20 @@ def test_post_reveal_grading_needs_an_independent_inverse(api, monkeypatch, faul
         board = b""
     with pytest.raises(ValueError):
         grader._grade(damaged, board, source, injection)
+
+
+@pytest.mark.parametrize("split", [True, False])
+@pytest.mark.parametrize("reverse", [True, False])
+def test_rebuild_checks_injection_bytes_and_count(api, monkeypatch, split, reverse):
+    review = importlib.import_module("eagle_branch_review")
+    damaged, _, source = example(split=split, reverse=reverse)
+    correct = api.sheet.sha(damaged)
+    for controls in [(), ("1" * 64,), (correct, correct)]:
+        monkeypatch.setattr(review.trial, "DAMAGE", controls)
+        with pytest.raises(ValueError):
+            review._rebuild(source)
+    monkeypatch.setattr(review.trial, "DAMAGE", (correct,))
+    assert review._rebuild(source) == [damaged]
+    monkeypatch.setattr(review.branches, "_inverse", lambda changes: {})
+    with pytest.raises(ValueError):
+        review._rebuild(source)

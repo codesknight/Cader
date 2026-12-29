@@ -240,7 +240,8 @@ export async function runPowerReview(root:string,host:ReviewHost & {
   },(value,binding)=>{
     check(isDeepStrictEqual(pair.parse(host.currentPair),binding));
     if ('scope' in binding && (binding.scope==='supply_peer' ||
-      binding.scope==='supply_islands' || binding.scope==='pad_touch')) return boardReport(value,binding);
+      binding.scope==='supply_islands' || binding.scope==='pad_touch' ||
+      binding.scope==='branch_diagnosis')) return boardReport(value,binding);
     if ('scope' in binding && (binding.scope==='supply_alias' || binding.scope==='supply_print')) {
       const printed=binding.scope==='supply_print';
       check(isDeepStrictEqual(value,{binding,observations:aliasControl,

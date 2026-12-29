@@ -793,3 +793,124 @@ test('late scope changes and revocation at disposal withhold the final review',a
     assert.equal(state.reads,change==='final'?3:2);
   }
 });
+
+function fourArmSample(){
+  const {state,controller}=sample();
+  const binding={scope:'branch_diagnosis',
+    schematic_sha256:'3a659bcf83c7a3dbab167e72f4094b0d8989312ec46dc337731f007b2e31838e',
+    board_sha256:'b06c6150d21e6bee11904e26b96b6a4dd697570094a4edeee246a736d4272f11',
+  } as const;
+  const limits={physical_continuity_verified:false,write_authorized:false,engineering_verified:false,
+    review_only:true};
+  const other={unrouted:1,separate_stub_edges:1,centres_inside_one_pad:true,board_complete:false,
+    physical_continuity_verified:false};
+  const observations={
+    ground:{...limits,local_pads:4,remote_pads:46,supply_segments:32,single_wire_leaves:18,leaf_devices:17,
+      missing_local:5,missing_network:189,missing_with_leaves:77,missing_leaves_if_supply_omitted:72,
+      subsets:16,local_complete:2,with_leaves_complete:1,partitions:15,local_partition_solutions:2,
+      leaf_partition_solutions:1,matched_lands:22,board_contacts:50,board_tracks:0,board_vias:32,board_polygons:2,
+      pour_verified:false},
+    duplicate:{...limits,...other,other_segment:true,object_identity_verified:false,
+      status:'double_supply_observed',arms:4,local_pads:3,remote_leaf_pads:1,signal_pads:16,single_sites:83,
+      center_records:2,records_preserved:true,subsets:16,partitions:15,object_assignments:16,missing_pairs:42,
+      three_arm_missing:39,local_subset_solutions:2,local_partition_solutions:2,local_object_solutions:4,
+      leaf_subset_solutions:1,leaf_partition_solutions:1,leaf_object_solutions:2,leaf_runner_up:3,
+      signal_subset_solutions:1,signal_partition_solutions:1,signal_object_solutions:2,signal_runner_up:15},
+    transfer:{...limits,status:'post_reveal_only',connected_devices:111,connected_pads:305,signals:75,
+      natural:3,baseline_refused:3,prior_method_refusals:15,supply_missing_pairs:189,duplicate_missing_pairs:42,
+      duplicate_center_records:2,unrouted_on_duplicate_net:1,exact_inverses:1,still_refused:2,
+      projection_authorized:false,six_terminal:{...limits,status:'candidate',arm_sizes:[1,1,1,3],
+        secondary_junctions:2,missing_pairs:12,matched_before:1936,matched_after:1948,subsets_tested:16,
+        complete_masks:[15],projection_authorized:false,electrical_verified:false,repair_authorized:false,
+        route:{terminals:6,trace_edges:11,edge_cuts:11,other_signals:{...other,foreign_contacts:16},
+          unmodeled_polygons:4}}},
+  };
+  const receipt={binding:{...binding},observations};
+  const host={currentPair:{...binding},authorized:()=>state.allowed,signal:controller.signal,
+    snapshot:async()=>{state.reads++;return {...binding};},
+    inspect:async()=>{state.calls++;return receipt;}};
+  return {host,state,controller,receipt};
+}
+
+test('matched project inventory still requires three separate reviews before any editing',async()=>{
+  const {host,state,receipt}=fourArmSample();
+  const result=await runPowerReview(root,host,runtime(state));
+  assert.ok(result.status==='needs_evidence' && 'branch_diagnosis' in result);
+  assert.deepEqual([state.calls,state.reads,result.mapping],[1,3,'matched']);
+  assert.equal(result.next,'verify_duplicate_marker_identity');
+  assert.deepEqual(result.review_tasks,['verify_duplicate_marker_identity','review_unrouted_stub',
+    'check_remote_supply_anchors','verify_actual_pour','check_six_terminal_projection','compare_same_revision_records']);
+  assert.deepEqual(result.blockers.map(v=>[v.trial,v.reason]),
+    [[2,'ambiguous_marker'],[1,'no_explicit_ground_tracks'],[3,'memory_only']]);
+  assert.deepEqual([result.repair_authorized,result.projection_authorized,result.board_complete,
+    result.write_authorized,result.signoff_verified,result.pour_verified,result.engineering_verified,
+    result.physical_continuity_verified],Array(8).fill(false));
+  assert.deepEqual(result.branch_diagnosis,receipt.observations);
+  assert.deepEqual(JSON.parse(state.output),result);
+  assert.doesNotMatch(state.output,/binding|sha256|[0-9a-f]{64}|PRIVATE|\.brd|\.sch/);
+  receipt.observations.transfer.six_terminal.arm_sizes.pop();
+  assert.deepEqual(result.branch_diagnosis.transfer.six_terminal.arm_sizes,[1,1,1,3]);
+});
+
+test('branch digests cannot be used without their campaign or with any other input',async()=>{
+  for(const fault of ['scope','pair','alias','mixed','flip','other','wrong','pdf','revoked','abort']){
+    const {host,state,controller}=fourArmSample();
+    const {schematic_sha256:a,board_sha256:b}=host.currentPair;
+    const unscoped=['scope','pair','alias','mixed','flip','other'].includes(fault);
+    if(unscoped) Reflect.deleteProperty(host.currentPair,'scope');
+    if(fault==='pair')Reflect.set(host.currentPair,'schematic_sha256',pair.schematic_sha256);
+    if(fault==='alias')Reflect.set(host.currentPair,'board_sha256',pair.board_sha256);
+    if(fault==='mixed')Object.assign(host.currentPair,{schematic_sha256:b,board_sha256:pair.board_sha256});
+    if(fault==='other')Object.assign(host.currentPair,{schematic_sha256:pair.schematic_sha256,board_sha256:a});
+    if(fault==='flip')Object.assign(host.currentPair,{schematic_sha256:b,board_sha256:a});
+    if(fault==='wrong')Reflect.set(host.currentPair,'scope','supply_islands');
+    if(fault==='pdf')Reflect.set(host.currentPair,'publication_sha256','8'.repeat(64));
+    if(fault==='revoked')state.allowed=false;
+    if(fault==='abort')controller.abort();
+    assert.equal((await runPowerReview(root,host,runtime(state))).status,'unverified',fault);
+    assert.deepEqual([state.reads,state.calls,state.output],[0,0,'']);
+  }
+});
+
+test('four-arm review rejects receipt substitution, cancellation and late binding drift',async()=>{
+  for(const fault of ['initial','second','final','receipt','host','extra','late','timeout','generic','metadata']){
+    const {host,state,receipt,controller}=fourArmSample();
+    const selected={...host.currentPair};
+    host.snapshot=async()=>{
+      const changed=++state.reads===['','initial','second','final'].indexOf(fault);
+      if(fault==='timeout' && state.reads===2)controller.abort(new Error('PRIVATE'));
+      return changed?Object.assign({},selected,{board_sha256:'f'.repeat(64)}):{...selected};
+    };
+    if(fault==='receipt')Reflect.set(receipt.binding,'scope','pad_touch');
+    if(fault==='extra')Reflect.set(receipt,'next','edit');
+    if(fault==='metadata')Reflect.set(receipt.observations.ground,'private_path','PRIVATE');
+    if(fault==='generic')Reflect.set(receipt,'observations',sample().record.observations);
+    if(fault==='host')host.inspect=async()=>{
+      state.calls++;
+      Reflect.set(host.currentPair,'scope','supply_peer');
+      return receipt;
+    };
+    const result=await runPowerReview(root,host,runtime(state,fault==='late'?'revoke-on-dispose':'ok'));
+    assert.equal(result.status,'unverified',fault);
+    assert.equal('blockers' in result,false);
+    assert.equal('branch_diagnosis' in result,false);
+    assert.equal(state.calls,fault==='initial'?0:1,fault);
+    if(fault!=='final' && fault!=='late')assert.equal(state.output,'',fault);
+  }
+});
+
+test('every count, relationship and negative attestation is bound in all three trials',async()=>{
+  function paths(obj:object):string[][]{
+    return Object.entries(obj).flatMap(([k,v])=>
+      v && typeof v==='object'?paths(v).map(p=>[k,...p]):[[k]]);
+  }
+  for(const path of paths(fourArmSample().receipt.observations)){
+    const {host,state,receipt}=fourArmSample();
+    const row=path.slice(0,-1).reduce<object>((p,k)=>Reflect.get(p,k),receipt.observations);
+    const key=path.at(-1)!;
+    const old=Reflect.get(row,key);
+    Reflect.set(row,key,typeof old==='boolean'?!old:typeof old==='number'?old+1:'PRIVATE');
+    assert.equal((await runPowerReview(root,host,runtime(state))).status,'unverified',path.join('.'));
+    assert.equal(state.output,'');
+  }
+});

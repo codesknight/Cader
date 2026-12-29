@@ -1,6 +1,7 @@
 """Bind a read-only comparison to the originals in a registered cohort."""
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -9,6 +10,7 @@ from eagle_power_contacts import inspect
 from eagle_recheck import _direct
 from walrus_sheet import require, sha
 
+BRANCHES = "p3100-20261229"
 BOARD_PATHS = "p398-20261229"
 SUPPLY_PEER = "p397-20261229"
 SUPPLY_PRINT = "p394-20261229"
@@ -21,6 +23,10 @@ PUBLISHED_NAME = "TOS100-Shield/TOS100-Shield_v16"
 
 
 def _registered(campaign):
+    if campaign == BRANCHES:
+        import eagle_p399 as trial
+
+        return {trial.NAME: (trial.SOURCE_SHA256, trial.BOARD_SHA256)}
     if campaign == "p369-20261228":
         from eagle_p369 import P369
 
@@ -66,6 +72,16 @@ def _registered(campaign):
 
         return {MAP_NAME: P391[MAP_NAME]} if campaign == BOARD_MAP else P391
     raise ValueError("unknown campaign")
+
+
+def _same_file(first, later):
+    require(
+        os.path.samestat(first, later)
+        and first.st_mtime_ns == later.st_mtime_ns
+        and first.st_size == later.st_size
+        and first.st_nlink == later.st_nlink == 1,
+        "changed evidence",
+    )
 
 
 def _read_files(root, campaign, source_hash, board_hash, publication_hash):
@@ -118,15 +134,24 @@ def _read_files(root, campaign, source_hash, board_hash, publication_hash):
         )
         expected.append((publication, publication_hash))
     inputs = []
+    # Bind the set before opening the first file. Detect replacement of an
+    # earlier member while a later member is still being read, even if the
+    # replacement has the same contents.
+    originals = {d / name: _direct(d / name, False) for name, _ in expected}
     for filename, digest in expected:
         p = d / filename
-        size = _direct(p, False).st_size
-        require(0 < size <= 3 * 1024**2, "file size")
+        before = originals[p]
+        require(0 < before.st_size <= 3 * 1024**2, "file size")
+        _same_file(before, _direct(p, False))
         with p.open("rb") as stream:
-            raw = stream.read(size + 1)
-        require(len(raw) == size and sha(raw) == digest, "file changed")
-        _direct(p, False)
+            _same_file(before, os.fstat(stream.fileno()))
+            raw = stream.read(before.st_size + 1)
+            _same_file(before, os.fstat(stream.fileno()))
+        require(len(raw) == before.st_size and sha(raw) == digest, "file changed")
         inputs.append(raw)
+    for p, before in originals.items():
+        _same_file(before, _direct(p, False))
+    require(d.resolve() == d, "indirect directory")
     return inputs
 
 
@@ -161,8 +186,14 @@ def review(
         binding["scope"] = (
             "supply_islands" if source_hash == islands.SOURCE_SHA256 else "pad_touch"
         )
+    elif campaign == BRANCHES:
+        binding["scope"] = "branch_diagnosis"
     if action == "snapshot":
         return binding
+    if campaign == BRANCHES:
+        from eagle_branch_review import inspect as inspect_branches
+
+        return {"binding": binding, "observations": inspect_branches(*files)}
     if campaign == BOARD_PATHS:
         if binding["scope"] == "supply_islands":
             from eagle_island_review import inspect as review_board
@@ -218,6 +249,10 @@ if __name__ == "__main__":
             "p398-20261229 takes one registered schematic and board pair. "
             "Examine via-only components or unassigned pad edges. No publication, "
             "connectivity decision or write."
+        )
+        print(
+            "p3100-20261229 rechecks three separate four-arm trials after reveal. "
+            "Registered schematic and board only. No repair or electrical approval."
         )
         raise SystemExit(0)
     try:

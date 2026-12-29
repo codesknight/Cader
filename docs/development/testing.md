@@ -2759,3 +2759,32 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 ```
 
 TypeScript 类型检查通过，2,557 项测试通过。DSH 组件 smoke 与 Python smoke 通过。Ruff 检查和格式通过，另对四个新增 benchmark 模块执行两项 Ruff 检查。主环境 Python 测试 10,468 通过，2 项主机链接能力跳过。八文件 646 通过。独立临时环境 `uv sync --project cader-mcp --locked` 后执行 `uv run --project cader-mcp --locked pytest -q cader-mcp/tests`，不装 corpus 时 4,587 通过、1,222 跳过。新增六端组 94、分层组 86、原生组 110 均已纳入 corpus 工作流。无真实模型、真实 AutoCAD 或完整 DSH app profile 测试。
+
+## P3.100 四臂分项诊断与只读规划
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · 2026-12-29 至 30 · [命令示例](../../benchmark/README.md#p3100-四臂分项诊断与只读规划) · [问题](bugs.md#p3100-同位对象与整图显示漏项)
+
+### 证据分层
+
+- 旧版本登记、首测及重放均只读。以 P3.99 原件建立两份独立非链接副本。使用 `cader-mcp/.venv/Scripts/python.exe -I -B` 依次核对本机 `.cader/runs/p3100-20261229/` 中的 `qa/stage.py`、`qa/agent.py` 和 `qa/preflight.py`。未重新采集或覆盖上期盲测。首测四臂 0/3，揭盲后可精确逆补 1/3。
+- `branches/verify.py` 对照第一处 16 个子集和 15 种分组。每个子集核对断开对身份。18 条单线远端叶逐一可区分本地二解。42 个触点清点不变的变异都被拒绝。独立移除一只无端过孔后只读观察如实计为 31，外层原件绑定与预期 32 会拒绝换件。
+- `duplicate/verify.py` 用 64 个四顶点简单图得到 15 个不同分组。各子集原始 85 个接点记录按字节和次序保持。局部、加单线远端叶、全网三种口径下，零缺失的几何组合数为 2、1、1，分开标记对象后为 4、2、2。146 个拒绝对照含 14 个局部回接、21 个记录与分隔变异、21 个原理图引用、16 个板引用、52 条换层及其他边界。
+- Python 两种专项合成各为 40、112 项。联测新入口和六端组 138 项，三个旧入口文件 201 项。检查相同内容换件、错误句柄、读取后件时前件被改写等。P3.100 新增测试共 196 项。资料换件、模拟授权撤销、超时信号、清理阶段变更及输出污染均保留拒绝。[排障](bugs.md#p3100-同位对象与整图显示漏项)保留早期失败。
+- 实跑 `python benchmark/eagle_power_review.py --help`、`node benchmark/eagle_power_agent.mjs --help` 与手册的 snapshot、inspect 和 Agent 命令。确定性 DSH 组件接收一次工具请求，六项任务按 2、1、3 三处排序。历史六种输出逐字节相同，11 组跨版或摘要错误均零派发，7 组用法错误均返回 2。三次核对绑定，不开放写入。与现场证据及真实模型能力分开。
+- 私有 `next/` 八份报告重算一致。四态内存端子对为 1,936、1,948、1,936、1,948，34 个编辑约束反例均拒绝。15 个外观反例中，原通用几何及字段检查共同漏掉 6 个，附加独立显示检查拒绝全部。另组控制删除 dot、改变三类线宽或改变标题参数，5 次仍各有 2,538 项相同。两组口径不合并，无真实 AutoCAD 或整图验收结论。
+
+### 仓库回归
+
+```powershell
+pnpm typecheck
+node --test dist/tests/unit/power-review.test.js dist/tests/unit/repair-review.test.js
+pnpm test
+pnpm smoke
+uv run --project cader-mcp ruff check cader-mcp
+uv run --project cader-mcp ruff format --check cader-mcp
+uv run --project cader-mcp cader-mcp smoke
+uv run --project cader-mcp pytest -q -rs cader-mcp/tests
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_branch_review.py cader-mcp/tests/test_eagle_double_supply.py cader-mcp/tests/test_eagle_ground_leaves.py cader-mcp/tests/test_eagle_six_tree.py cader-mcp/tests/test_eagle_island_review.py cader-mcp/tests/test_eagle_power_review.py cader-mcp/tests/test_eagle_supply_pair.py cader-mcp/tests/test_eagle_layer_audit.py
+```
+
+TypeScript 类型检查通过。定向 Node 52 通过，全量 2,561 通过，DSH 组件 smoke 通过。Python Ruff 与 657 文件格式核对、协议 smoke 通过，额外四个 benchmark 模块的两项 Ruff 检查亦通过。Python 主环境 10,664 通过、2 项主机链接能力跳过。八文件 corpus 582 通过。在独立临时目录执行 `uv sync --project cader-mcp --locked` 和 `uv run --project cader-mcp --locked pytest -q cader-mcp/tests`，无 corpus 环境 4,783 通过、1,222 跳过。未运行付费模型、实机或完整 DSH app profile。

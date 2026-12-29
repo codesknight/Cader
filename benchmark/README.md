@@ -1146,3 +1146,26 @@ for mod, folder, stem in [
 [六端定位器](eagle_six_tree.py)的 `inspect(damaged)` 只接收有缺口的原理图字节。`simulate(damaged, board)` 另取配板原件，返回内存候选、四项编辑和计数。要求单处故障、两个明确的次级三臂，物理脚分布为 3+1+1+1 或 2+2+1+1，16 种组合的逐对关系与端数预测相符。只有前一种分布在本次新工程上取得精确逆补。另一种有合成测试。
 
 [未布线检查](eagle_route_gap.py)允许单独描述另一网络上的一条 19 层标记。该网 16 个触点同属显式主树，另有一条无端子短线。标记和短线中心线在一只表贴焊盘内，短线名义外缘仍可超出焊盘。标记不作导线。返回的六端证据只适用于目标网，整板仍待核。全部入口均不生成 CAD 写入、投影或工程签认许可。
+
+## P3.100 四臂分项诊断与只读规划
+
+沿用 [OpenEVSE 的登记版本、署名及许可](#p399-新工程首测与整板分层核对)。本轮只复验已揭盲样本。将同版两个文件的独立副本置于 `.cader/runs/p3100-20261229/holdout/public/OpenEVSE_PLUS/`。文件名保留 `OpenEVSE_PLUS_v6.5.1.sch` 和 `OpenEVSE_PLUS_v6.5.1.brd`，不转换行尾、不用链接。安装项目依赖并执行 `pnpm build` 后，在仓库根目录运行以下命令。
+
+```powershell
+$root = ".cader/runs/p3100-20261229/holdout/public"
+$stem = "$root/OpenEVSE_PLUS/OpenEVSE_PLUS_v6.5.1"
+$sch = (Get-FileHash -LiteralPath "$stem.sch" -Algorithm SHA256).Hash.ToLowerInvariant()
+$brd = (Get-FileHash -LiteralPath "$stem.brd" -Algorithm SHA256).Hash.ToLowerInvariant()
+$python = "cader-mcp/.venv/Scripts/python.exe"
+& $python -B benchmark/eagle_power_review.py snapshot p3100-20261229 $sch $brd
+& $python -B benchmark/eagle_power_review.py inspect p3100-20261229 $sch $brd
+node benchmark/eagle_power_agent.mjs p3100-20261229 $sch $brd
+```
+
+[只读复验](eagle_branch_review.py)先用 [P3.99 评分器](eagle_p399.py)复核原件和三个既有损伤摘要，再仅据原理图重建三次注入。以下两项观察单独接收受损原理图及配板，均不返回编辑。受损样本的对象身份及位置不会交给 Agent。
+
+- [第一处](eagle_ground_leaves.py)四个本地脚分为 2、1、1，第四臂只有供电符号。局部缺 5 对关系，另缺 4×46 对远端关系。18 条单线叶来自 17 个器件，与本地合计 22 个焊盘可复核封装。其余 13 段 28 脚只计声明成员。18 叶加本地共缺 77 对，仅接回三条物理臂后仍缺 72 对。该网未列显式走线，保留铺铜与导通疑问。
+- [第二处](eagle_double_supply.py)保留两条相同的接点记录。只看三个本地脚有两种接回组合，加上一个严格远端叶后，16 个子集和 15 种端组各剩一解。分开考虑两个对象时，16 种归属中仍有两解。全网缺 42 对，仅接回物理臂仍缺 39 对。唯一一条 19 层标记在同网另一段，不作导线。
+- 第三处沿用 [六端树](eagle_six_tree.py) 的内存对照。三个试验各自由洁净原件构造，不能累加缺失数。Agent 以同一条未布线记录校验第二、三处的观察，仍不认定整板完整。
+
+两次读取若发现版本变更或记录不全，优先核对两份独立副本及授权。命令输出、六项任务及退出码见[中文手册](../docs/cli/README.zh-CN.md#p3100--复核三处四臂试验)。

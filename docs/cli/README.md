@@ -1924,3 +1924,23 @@ node benchmark/eagle_power_agent.mjs p398-20261229 <schematic-sha256> <board-sha
 - For Hothouse, open `pad_touch` and start at `next=confirm_unassigned_pad_intent`. Check why a pad with no pin mapping or signal shares a 1 mm edge with another pad. Use `p397-20261229` and that campaign's originals for the earlier four-arm review.
 - Exit 0 still means `needs_evidence` and `mapping=refused`. For exit 1 with `unverified`, check paths, revision, digests and authorization. Invalid argument counts, malformed digests and duplicate digests return exit 2. This review grants no electrical, manufacturing or engineering approval. It runs without CAD or paid models.
 - The power and repair review agents now check the binding before the run, before returning tool output and after runtime cleanup. Each dispatches once. If the final result is `unverified`, discard preliminary observations.
+
+## P3.100 · Review three four-arm fault trials
+
+Use the registered [OpenEVSE pair and local setup](../../benchmark/README.md#p3100-四臂分项诊断与只读规划). Pass the schematic digest first and the board digest second, each as 64 lowercase hexadecimal digits. Omit the PDF.
+
+```text
+node benchmark/eagle_power_agent.mjs p3100-20261229 <schematic-sha256> <board-sha256>
+```
+
+The deterministic Agent makes one read-only comparison. `mapping=matched` covers the 305 contacts on the intact pair. `status=needs_evidence` still applies. The three gaps were introduced separately in memory. `branch_diagnosis.transfer` retains the three initial refusals and the single exact inverse found after reveal. No original design files, CAD sessions or model services are changed by this command.
+
+Read `blockers` in priority order. `next=verify_duplicate_marker_identity` starts the six checks in `review_tasks`.
+
+| Trial | Evidence to check |
+|---|---|
+| 2 | Identify the two coincident markers in the source editor. Both object assignments fit. Check the unrouted stub on a separate segment of this signal. |
+| 1 | Verify the remote supply anchors and actual copper fill. The single-wire leaves distinguish two local alternatives. No explicit track establishes a ground path here. |
+| 3 | Check the six-terminal projection against records of the same revision. The exact inverse was tested in memory only. |
+
+Exit 0 grants neither repair nor projection. Exit 1 means `unverified`. Discard preliminary observations and check the pair, authorization and file stability. Invalid argument counts, malformed or identical digests exit 2. The run checks both files before starting, before releasing tool output and after cleanup. A replacement observed during a single read is rejected even when the new bytes match. These checks do not provide a continuous file lock.
