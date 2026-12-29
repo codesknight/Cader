@@ -66,7 +66,12 @@ def command(dxf):
             assert "_.DXFOUT" in lines
             shutil.copyfile(dxf, folder / "database.dxf")
             m = bridge._database(dxf)
-            rows = [f"{e.dxf.handle}:{e.dxftype()}" for e in m.modelspace()]
+            rows = [
+                f"{e.dxf.handle}:{e.dxftype()}"
+                for layout in m.layouts
+                for e in layout
+                if e.dxftype() in bridge.CORE
+            ]
             (folder / "native.txt").write_text("\n".join(["source.dwg", *rows, "END", ""]))
         else:
             assert "_.SAVEAS" in str(lines)
@@ -83,7 +88,7 @@ def test_private_snapshot_and_reopen(workspace, monkeypatch):
     target = bridge.extract(origin, parent)
     data = json.loads((target.parent / "receipt.json").read_bytes())
     assert data["source"] == prior == bridge.digest(origin)
-    assert data["native_top_level"] == {"LINE": 1, "TEXT": 1, "INSERT": 1}
+    assert data["native_top_level"] == {"LINE": 1, "TEXT": 1, "INSERT": 1, "MTEXT": 1}
     assert data["database"]["types"]["MTEXT"] == 1
     assert data["database"]["labels"] == 4
     assert data["database"]["layouts"] == 2
@@ -145,7 +150,9 @@ def test_only_explicitly_identified_ttf_may_omit_filename(workspace):
         bridge._verify(before, after)
 
 
-@pytest.mark.parametrize("mode", ["wrong", "missing", "short", "repeat", "trailing", "mutate"])
+@pytest.mark.parametrize(
+    "mode", ["wrong", "missing", "short", "paper", "repeat", "trailing", "mutate"]
+)
 def test_invalid_survey_or_mutation(workspace, monkeypatch, mode):
     origin, parent, dxf = workspace
 
@@ -159,6 +166,8 @@ def test_invalid_survey_or_mutation(workspace, monkeypatch, mode):
             rows.pop()
         elif mode == "short":
             rows.pop(1)
+        elif mode == "paper":
+            rows.remove(next(row for row in rows if row.endswith(":MTEXT")))
         elif mode == "repeat":
             rows.insert(1, rows[1])
         elif mode == "trailing":

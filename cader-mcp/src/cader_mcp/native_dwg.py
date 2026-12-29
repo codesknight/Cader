@@ -258,12 +258,43 @@ def _survey(work):
 
 
 def _native_check(work, doc):
+    # ssget _X records handles and types across layouts, without order or layout IDs.
+    # Ownership here is checked within the loaded document only.
     handles = _survey(work)
-    for handle, kind in handles.items():
-        if not (e := doc.entitydb.get(handle)) or e.dxftype() != kind:
-            raise ValueError("native handle mismatch")
-    if any(e.dxftype() in CORE and e.dxf.handle not in handles for e in doc.modelspace()):
-        raise ValueError("incomplete model-space survey")
+    owners = set()
+    seen = set()
+    for layout in doc.layouts:
+        if not layout.is_alive:
+            raise ValueError("invalid native layout")
+        owner = layout.layout_key
+        if (
+            not isinstance(owner, str)
+            or not re.fullmatch("[1-9A-F][0-9A-F]{0,15}", owner)
+            or owner in owners
+            or not layout.block_record.is_any_layout
+            or doc.entitydb.get(owner) is not layout.block_record
+        ):
+            raise ValueError("invalid native layout")
+        owners.add(owner)
+        for entity in layout:
+            kind = entity.dxftype()
+            if kind not in CORE:
+                continue
+            # Linked attributes are never independent layout roots.
+            if not entity.is_alive or kind == "ATTRIB":
+                raise ValueError("invalid native layout member")
+            handle = entity.dxf.handle
+            if (
+                entity.dxf.owner != owner
+                or handle in seen
+                or handles.get(handle) != kind
+                or handle.startswith("0")
+                or doc.entitydb.get(handle) is not entity
+            ):
+                raise ValueError("native handle mismatch")
+            seen.add(handle)
+    if seen != handles.keys():
+        raise ValueError("native layout survey mismatch")
     return dict(sorted(Counter(handles.values()).items()))
 
 

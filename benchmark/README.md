@@ -1291,3 +1291,18 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 ```powershell
 uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_native_text.py cader-mcp/tests/test_eagle_panel_text.py cader-mcp/tests/test_native_truncation.py cader-mcp/tests/test_native_truncation_owner.py
 ```
+
+## P3.106 六端树整图原生往返
+
+[实施记录](../docs/development/2026-12-30.md#p3106-六端树整图原生往返) · [证据与限制](../docs/development/testing.md#p3106-六端树整图原生往返)
+
+在仓库根目录运行以下离线专项。测试使用合成材料，不需要真实工程文件或 CAD。
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_sheet_pair.py cader-mcp/tests/test_eagle_sheet_support.py cader-mcp/tests/test_eagle_sheet_text.py cader-mcp/tests/test_native_layout_survey.py cader-mcp/tests/test_native_dwg.py
+```
+
+对已揭盲第三处的实流复核使用 `eagle_sheet_pair.inspect(source, board, damaged, clean, a=a, b=b, font=font, font_sha256=font_sha256)`。前两项是已登记的独立工程资料字节。四个 `eagle_panel_text.Panel` 分别持有受损件、原版、标定 A 和 B 的输入、原生二进制读回、各自预登记的摘要与文字角色。字库内容和摘要来自受信本机记录。宿主先核对每份的来源、阶段、未改动的首次序列化、保存及复开回执。不要将待验字节自行算出的摘要当作预登记值。
+
+- `eagle_sheet_support` 比较表头、样式、线型、图层、布局和块引用，`eagle_sheet_text` 比对文字的原始锚点、变换、同键重复项与字库校准。两图在这两个范围内相同。
+- 成对复核另查物理链、块内相邻浮点值、导线的精确坐标、独立端对和逐对象差异。在内存执行四个端点的正反操作，对照每步结果。输出只供复核，不返回写入计划，不能证明实机修复、纸面效果、完整数据库或物理导通。

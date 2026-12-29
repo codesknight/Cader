@@ -241,6 +241,7 @@ pnpm live-smoke --engineering "sheet.dwg" --authorize-write --terminal-plan
 - 本机 `terminal-review.json` 的 `lateral_pair.line_context` 仅检查圆周及圆内、直径与竖向路径附近的可见平面 LINE。出现 `review` 时需复核相关事件。即使显示 `observed` 或该项缺省，也不能认定周围无干涉。使用 `--explain` 时核查清单仍保留在本机。
 - 单独执行 DWG `--terminal-review` 失败后，即使模型枚举未核实，也可能通过 `native_truncation` 定位到 BLOCKS 或 ENTITIES 内的 INSERT。导出中缺少块名和插入点，无法断定原图丢失字段。抽查计数涵盖各布局中的指定对象类型。详见当次 `dwg-read/truncation.json` 和可选的 `dwg-read/model-only/entity-slots.json`。两路枚举的不可读数不能相加或视为损坏对象数。命令仍退出 1，不自动重试或修复。
 - 如果截断点之前的记录无法确定实体的物理属主，或连续子项链不完整，Cader 会省略 `native_truncation`。组 330 还可能指向反应器或带计数的 HATCH 边界来源。请保留本次导出和回执供复核。定位缺省时，块目标仍待核验。
+- 完整 DWG 读回时，Cader 会双向核对原生调查的核心实体类型与句柄，范围包括模型空间和所有图纸布局的直接成员，也包括非活动布局。漏报成员、将块内对象列为顶层等情况均不能通过。附属属性单独核对。两侧清单都为空，只能说明没有观察到直接核心实体。调查不含布局编号或几何，不能据此识别两个同型对象互换布局。保存结果不明时请保留本次运行记录先对账。
 
 ## P3.67 (2026-12-28) · DWG 读取失败时的局部诊断
 

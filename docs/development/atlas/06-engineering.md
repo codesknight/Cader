@@ -1288,3 +1288,18 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 整图预演 | 2,541 个对象，四端 16 个子集，32 个范围内变异 | 仅完整集消除缺失端对，逐对象核对拒绝 32 项变异 | 内存复核，实机整图验收待做 |
 
 本机 `.cader/runs/p3105-20261230/` 保存 holdout/lock.json、holdout/A/observed.json、holdout/B/observed.json、qa/metric.json、labels/residual.json、branches/freeze3.json、native/after3.log 和 qa/preflight.py。
+
+## P3.106 六端树整图原生往返
+
+[实施](../2026-12-30.md#p3106-六端树整图原生往返) · [测试](../testing.md#p3106-六端树整图原生往返) · [问题](../bugs.md#p3106-原生差异与跨布局漏报) · [命令](../../../benchmark/README.md#p3106-六端树整图原生往返)
+
+| 指标 | 证据 | 观察 | 限制 |
+|---|---|---|---|
+| 实机读回 | 两个全新整图投影，各零编辑往返一次 | 每份 934 个模型直接成员、176 个隐藏属性、1,431 个块内对象 | 同一已揭盲工程 |
+| 四端差异 | 原生对照、独立端对和内存正反操作 | 1,936 → 1,948 → 1,936，原版 1,948 | 尚未实机修复 |
+| 块内几何 | 94 条直线、6 个实心面、6 条多段线 | 118 项相邻浮点数转换位置一致 | 325 根导线不允许此偏差 |
+| 文字 | 每份 548 项文字，132 项非左对齐 | 102 键、30 次额外出现，组内 72 对比较 | 实际字体与纸面待核 |
+| 支持记录 | 四对登记流，每对 40 项范围内变异 | 拒绝 160 项，整图成对检查另拒绝 17 项 | 不能靠支持记录辨别两份整图 |
+| 跨布局调查 | 274 份流，166 种不同内容，548 个布局 | 83,518 项直接成员与调查相符，125,358 项非直接成员未计入 | 纸空间正例来自合成件 |
+
+本机 `.cader/runs/p3106-20261230/` 保存 holdout/lock.json、holdout/damaged/observed.json、holdout/clean/observed.json、qa/paired.json、qa/controls.json、labels/controls.json、branches/probe2.jsonl、native/round2.log 及 qa/layout.json。

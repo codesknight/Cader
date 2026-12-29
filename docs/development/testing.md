@@ -2902,3 +2902,28 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 **离线交叉核对。** 75 种右对齐、25 种双向居中、2 种基线居中。分别注入 0.01、0.000001 和 −0.000001 mm 的双侧共同偏移。重算摘要后九组仍通过互校，固定字库对照拒绝了全部 18 个单件。48 对旧回执另测 1,568 项有水平位移的文字，成功识别 30 号换成另一已知步幅的反例。
 
 **前缀与整图。** 28 份历史截断为三个旧版本的重复失败。26 个误定位反例均拒绝。另核 20,160 个控制组排列、256 个关联填充条件、5,040 个链顺序及 1,536 个属主分配。整图内存预演覆盖 16 个端点子集、32 项范围内变异、1 项范围外显示格式变异及 6 次解析前属主替换。未进行真实主图写入、打印、物理通断验证、真实模型或完整应用测试。
+
+## P3.106 六端树整图原生往返
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · Milestone 3 进行中 · [当日日志](2026-12-30.md#p3106-六端树整图原生往返) · [输入及约束](../../benchmark/README.md#p3106-六端树整图原生往返) · [排障](bugs.md#p3106-原生差异与跨布局漏报)
+
+| 执行项 | 结果 |
+|---|---|
+| `pnpm typecheck`、`pnpm test`、`pnpm smoke` | 通过，2,565 项通过，DSH 组件夹具通过 |
+| `pnpm build`，`node apps/cli/dist/index.js` 分别加 `--help`、`help`、`exec --help` | 构建通过，三个帮助入口均包含全布局调查说明 |
+| `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp cader-mcp smoke` | 通过，673 个文件已格式化，离线协议通过 |
+| `uv run --project cader-mcp pytest -q -rs -p no:cacheprovider cader-mcp/tests` | 11,520 通过，Windows 文件与目录符号链接各跳过 1 项 |
+| 独立临时环境 `uv sync --project cader-mcp --locked`、`uv run --project cader-mcp --locked pytest -q -p no:cacheprovider cader-mcp/tests` | 确认不含 corpus，5,011 通过、1,757 跳过 |
+| 基准与专项 | 三个新增基准模块 Ruff 和格式通过，下列五文件 282 项通过，原生读取扩展专项 290 项通过，有重叠 |
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_sheet_pair.py cader-mcp/tests/test_eagle_sheet_support.py cader-mcp/tests/test_eagle_sheet_text.py cader-mcp/tests/test_native_layout_survey.py cader-mcp/tests/test_native_dwg.py
+```
+
+**实机。** 调查代码更新前，使用 `pnpm live-smoke --engineering <首次序列化的隔离投影> --authorize-write --save-dwg` 各一次。首次派发前离线检查因类顺序差异停止，复核后才执行。两件均原件不变、零编辑、保存并复开。两级回执和 176 条原始属性链分别复查。每件 325 根导线、176 个实例、368 个引脚、1,223 个轮廓及 85 个接点标记。离线重复验证用既有回执，未重派。
+
+**文字与支持记录。** 每件 416 个左对齐文字，228 个冗余次点省略。132 次非左对齐位移相对 A、B 的最大差分别为 4.27 × 10⁻¹⁴、5.69 × 10⁻¹⁴ mm 以内。30 项重复文字变异和 7 项其他文字变异均拒绝。支持记录另查四对原始流，拒绝 160 项范围内变异和 8 个错误摘要。成对整图复核拒绝 17 项反例，包括调换原生来源后重新计算摘要、调整单个浮点位及替换属性属主。
+
+**跨布局。** 调查更新后重读 274 份已登记调查及导出流，包括历史重复和本期两份，166 种不同字节内容。历史 272 份逐项核对原有顺序摘要。六档版本各含文本和二进制合成流。五类原先误收在 60 次试验中全部拒绝。另保留同型互换、坐标变更及原始属主被规范化后可通过的反例。
+
+**离线预检。** 两份原生读回逐行对比，内存正向和逆向操作均与各自独立对照一致。按相同阶段重存的临时序列化也通过，拒绝 8 组错误计划及 6 组错误绑定。未测试真实编辑、撤销、实际打印、模型调用或完整应用。
