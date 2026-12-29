@@ -2,6 +2,7 @@
 
 import importlib
 from copy import deepcopy
+from hashlib import sha256
 from io import BytesIO, StringIO
 from math import inf, nextafter
 from pathlib import Path
@@ -325,3 +326,99 @@ def test_reject_incomplete_streams_and_nonfinite_values(api, pair):
         (a, bytearray(b)),
     ):
         _decline(api, source, native)
+
+
+@pytest.fixture(scope="module")
+def advance(api):
+    # api supplies the optional dependency guard and the benchmark search path.
+    return importlib.import_module("eagle_text_advance")
+
+
+def _font(*, width=6, omit=0, repeat=0, y=0, cap=6, fail_subshape=False):
+    # Synthetic move-only unifont. It contains no copied font or glyph outlines.
+    body = b"Fixture\0" + bytes((cap, 2, 2, 0, 0, 0))
+    records = []
+    for code in range(32, 127):
+        if code == omit:
+            continue
+        step = 4 if code == ord("K") else width
+        # Lift the pen, make a relative move and stop.
+        data = bytes((0, 2, 8, step, y, 0))
+        if code == 65 and fail_subshape:
+            data = bytes((0, 7, 250, 0, 0))
+        records.append(pack("<HH", 32 if code == repeat else code, len(data)) + data)
+    return (
+        b"AutoCAD-86 unifont 1.0\r\n\x1a"
+        + pack("<HHH", 1 + len(records), 0, len(body))
+        + body
+        + b"".join(records)
+    )
+
+
+def _measure(advance, pair, font, **updates):
+    source, native = _bytes(*pair)
+    options = {
+        "source_sha256": sha256(source).hexdigest(),
+        "native_sha256": sha256(native).hexdigest(),
+        "font": font,
+        "font_sha256": sha256(font).hexdigest(),
+    }
+    return advance.inspect(source, native, **(options | updates))
+
+
+def test_font_advance_adds_independent_horizontal_check(advance, pair):
+    assert _measure(advance, pair, _font()) == {
+        "text_records": 6,
+        "checked_displacements": 3,
+        "without_horizontal_shift": 3,
+        "host_font_verified": False,
+        "glyph_width_verified": False,
+        "write_authorized": False,
+        "engineering_verified": False,
+    }
+
+
+@pytest.mark.parametrize(
+    "caption,code,point", [("AB", 10, 9.46), ("CD", 20, 19.46), ("K", 10, 10.27)]
+)
+def test_registered_step_for_different_literal_is_rejected(
+    advance, api, pair, caption, code, point
+):
+    original = api.inspect(*_bytes(*pair))
+    _set(_text(pair[1], caption), code, point)
+    assert api.inspect(*_bytes(*pair)) == original
+    with pytest.raises(ValueError, match="^unverified TEXT advance$"):
+        _measure(advance, pair, _font())
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"omit": 65},
+        {"repeat": 126},
+        {"cap": 7},
+        {"width": 5},
+        {"width": 0},
+        {"y": 1},
+        {"fail_subshape": True},
+    ],
+)
+def test_no_substitute_or_font_fit(advance, pair, change):
+    with pytest.raises(ValueError, match="^unverified TEXT advance$") as caught:
+        _measure(advance, pair, _font(**change))
+    assert caught.value.__suppress_context__
+
+
+@pytest.mark.parametrize("name", ["font_sha256", "native_sha256", "source_sha256"])
+def test_all_three_inputs_are_bound(advance, pair, name):
+    with pytest.raises(ValueError, match="^unverified TEXT advance$"):
+        _measure(advance, pair, _font(), **{name: "0" * 64})
+
+
+def test_invalid_font_framing_and_wrong_role_scope(advance, pair):
+    font = _font()
+    for data in (font + b"\0", font[:-1], b"", b"X" + font[1:], bytearray(font)):
+        with pytest.raises(ValueError, match="^unverified TEXT advance$"):
+            _measure(advance, pair, data)
+    with pytest.raises(ValueError, match="^unverified TEXT advance$"):
+        _measure(advance, pair, font, roles={})

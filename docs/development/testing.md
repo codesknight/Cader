@@ -2879,3 +2879,26 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 - **确定性 Agent。** 逐案执行 `node benchmark/eagle_agent.mjs <批次> <编号> <修复运行短名> <修复件摘要>`。9 至 35 号均为一次流、一次只读派发，27 条输出与原记录逐字节相符。另核两份帮助与 35 号文档命令。
 - **文字位置。** 24 案 48 对首次读回，10,066 项有效锚点。1,490 项允许多种步幅。十项越界变异拒绝，替换为另一已见步幅仍不可分。新工程只做内存校准对照，每份 119 个 TEXT 和 6 个隐藏属性。36 项定向变异和 125 次单项缺失均拒绝，双侧相同偏差未检出。
 - **合成字高。** 15 对中 9 对位置相符可比较、6 对缺项或错位拒绝。原生旧入口 15 对均拒绝。没有执行新的实机调用、真实模型、完整应用或物理通断验证。
+
+## P3.105 六端树双样件原生读回
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · Milestone 3 进行中 · [当日日志](2026-12-30.md#p3105-六端树双样件原生读回) · [输入及约束](../../benchmark/README.md#p3105-六端树双样件原生读回) · [排障](bugs.md#p3105-共同位移偏差与截断前缀属主)
+
+| 执行项 | 结果 |
+|---|---|
+| `pnpm typecheck`、`pnpm test`、`pnpm smoke` | 首轮和更新帮助后均通过，最后一轮 2,565 项通过，DSH 组件夹具通过 |
+| `pnpm build`，`node apps/cli/dist/index.js` 分别加 `--help`、`help`、`exec --help` | 构建通过，三个入口均含截断定位限制，帮助字节一致 |
+| `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp cader-mcp smoke` | 通过，格式覆盖 669 个文件，离线协议通过 |
+| `uv run --project cader-mcp pytest -q -rs -p no:cacheprovider cader-mcp/tests` | 11,289 通过，Windows 文件与目录符号链接各跳过 1 项 |
+| 临时基础环境 `uv sync --project cader-mcp --locked`、`uv run --project cader-mcp --locked pytest -q -p no:cacheprovider cader-mcp/tests` | 确认不含 corpus，4,986 通过、1,552 跳过 |
+| 基准脚本与专项 | 两个新基准模块 Ruff 及格式通过。下列四个文件 281 项通过，截断相关九文件 467 项通过，重叠项不累加 |
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_native_text.py cader-mcp/tests/test_eagle_panel_text.py cader-mcp/tests/test_native_truncation.py cader-mcp/tests/test_native_truncation_owner.py
+```
+
+**真实 CAD。** 两份全新隔离 DXF 使用 `pnpm live-smoke --engineering <已登记的独立样件> --authorize-write --save-dwg` 各执行一次。A、B 的输入及语义在派发前同时固定。A 的二进制读回通过物理链、原件及两级回执复核，冻结其观测后才派发 B。两次均为 0 编辑、原件不变。每件 95 个顶层对象，计入块内对象与隐藏属性后每件 137 个。首轮 A 离线探针因字高浮点值精确比较失败，后续全部使用已有回执，未重派。两份位移按 10 与 11 的原生差值及直角换轴比较。102 键全部通过内部 10⁻¹² mm 比较，公版成对比较上限 10⁻⁹ mm。
+
+**离线交叉核对。** 75 种右对齐、25 种双向居中、2 种基线居中。分别注入 0.01、0.000001 和 −0.000001 mm 的双侧共同偏移。重算摘要后九组仍通过互校，固定字库对照拒绝了全部 18 个单件。48 对旧回执另测 1,568 项有水平位移的文字，成功识别 30 号换成另一已知步幅的反例。
+
+**前缀与整图。** 28 份历史截断为三个旧版本的重复失败。26 个误定位反例均拒绝。另核 20,160 个控制组排列、256 个关联填充条件、5,040 个链顺序及 1,536 个属主分配。整图内存预演覆盖 16 个端点子集、32 项范围内变异、1 项范围外显示格式变异及 6 次解析前属主替换。未进行真实主图写入、打印、物理通断验证、真实模型或完整应用测试。

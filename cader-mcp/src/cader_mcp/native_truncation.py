@@ -9,6 +9,7 @@ _SECTIONS = ("HEADER", "CLASSES", "TABLES", "BLOCKS", "ENTITIES")
 _TABLES = {"VPORT", "LTYPE", "LAYER", "STYLE", "VIEW", "UCS", "APPID", "DIMSTYLE", "BLOCK_RECORD"}
 _END = b"\x64\x00AcDbBlockReference\x00"
 _TAIL = (0, 5, 330, 100, 8, 100)
+_GROUPS = {"{ACAD_REACTORS": 330, "{ACAD_XDICTIONARY": 360}
 
 
 def _rows(data):
@@ -41,8 +42,92 @@ def _owner_kind(row):
     raise ValueError("unknown layout binding")
 
 
+def _valid_handle(value):
+    return isinstance(value, str) and not value.startswith("0") and bool(HANDLE.fullmatch(value))
+
+
+def _hatch_sources(tags, marker):
+    """Recognize counted associative boundary references in the observed HATCH profile."""
+    subclasses = [i for i in range(marker + 1, len(tags)) if tags[i][0] == 100]
+    if len(subclasses) != 1 or tags[subclasses[0]] != (100, "AcDbHatch"):
+        return False
+    if any(c in (71, 75, 91, 92, 97, 330) for c, _ in tags[marker + 1 : subclasses[0]]):
+        return False
+    start = subclasses[0] + 1
+    loops = [i for i in range(start, len(tags)) if tags[i][0] == 92]
+    stops = [i for i in range(start, len(tags)) if tags[i][0] == 75]
+    if not loops or len(stops) != 1 or loops[-1] >= stops[0]:
+        return False
+    if [p for p in tags[start:] if p[0] in (71, 91)] != [(71, 1), (91, len(loops))]:
+        return False
+    if tags[loops[0] - 1][0] != 91 or any(
+        c in (97, 330) for c, _ in tags[start : loops[0]] + tags[stops[0] :]
+    ):
+        return False
+    for a, b in zip(loops, loops[1:] + stops, strict=True):
+        # Multiple 97s can include spline fit-point counts. Do not guess
+        # which one starts a source list in an unsupported boundary shape.
+        positions = [i for i in range(a + 1, b) if tags[i][0] == 97]
+        if len(positions) != 1:
+            return False
+        i = positions[0]
+        if tags[i][1] != b - i - 1 or any(c == 330 for c, _ in tags[a + 1 : i]):
+            return False
+        if not all(c == 330 and _valid_handle(v) for c, v in tags[i + 1 : b]):
+            return False
+    return any(c == 330 for c, _ in tags[start:])
+
+
+def _drawing_owner(tags):
+    """Read the single physical owner before AcDbEntity without flattening 330s."""
+    if len(tags) < 3 or tags[1][0] != 5:
+        return None
+    hatch = tags[0] == (0, "HATCH")
+    associated = hatch and any(c in (71, 97) and v != 0 for c, v in tags)
+    marker = next((i for i, (c, _) in enumerate(tags) if c == 100), None)
+    if marker is None:
+        # Marker-free records can only carry one ungrouped owner.
+        if associated or tags[2][0] != 330 or any(c in (102, 330) for c, _ in tags[3:]):
+            return None
+        owner = tags[2][1]
+    else:
+        if (
+            marker < 3
+            or tags[marker] != (100, "AcDbEntity")
+            or tags[marker - 1][0] != 330
+            or tags.count((100, "AcDbEntity")) != 1
+        ):
+            return None
+        owner = tags[marker - 1][1]
+        i, groups = 2, set()
+        while i < marker - 1:
+            c, name = tags[i]
+            if c != 102 or name not in _GROUPS or name in groups:
+                return None
+            groups.add(name)
+            j = i + 1
+            while j < marker - 1 and tags[j][0] == _GROUPS[name]:
+                if not _valid_handle(tags[j][1]):
+                    return None
+                j += 1
+            if j == i + 1 or j >= marker - 1 or tags[j] != (102, "}"):
+                return None
+            if name == "{ACAD_XDICTIONARY" and j != i + 2:
+                return None
+            i = j + 1
+        body = tags[marker + 1 :]
+        if any(c == 102 for c, _ in body):
+            return None
+        if associated or any(c == 330 for c, _ in body):
+            if not hatch or not _hatch_sources(tags, marker):
+                return None
+    return owner if _valid_handle(owner) else None
+
+
 def _locate(records, survey, core, capture=None):
     section = table = block = tail = None
+    parent = child = None
+    child_count = 0
     sections = 0
     owners, seen, layers, begun = {}, set(), set(), set()
     layout_core = {}
@@ -70,7 +155,7 @@ def _locate(records, survey, core, capture=None):
         if not section or kind == "EOF":
             return
         if kind == "ENDSEC":
-            if block or table or len(tags) != 1:
+            if block or table or parent or len(tags) != 1:
                 return
             section = None
             continue
@@ -108,40 +193,57 @@ def _locate(records, survey, core, capture=None):
         if (
             kind in ("TABLE", "ENDTAB", "CLASS")
             or kind in _TABLES
-            or 5 not in row
+            or not _valid_handle(row.get(5))
             or 330 not in row
         ):
             return
-        if kind == "BLOCK":
-            if section != "BLOCKS" or block or row[330] in begun or owners[row[330]][1] != row[2]:
+        owner = _drawing_owner(tags)
+        flags = [v for c, v in tags if c == 66]
+        if flags and (kind not in ("INSERT", "POLYLINE") or flags not in ([0], [1])):
+            return
+        if parent:
+            # Only adjacent subentities with the actual parent as owner
+            # belong to this sequence. Never publish them as layout roots.
+            if owner != parent or kind not in (child, "SEQEND"):
                 return
-            block = row[330]
+            if kind == "SEQEND":
+                if not child_count:
+                    return
+                parent = child = None
+            else:
+                child_count += 1
+            continue
+        if kind in ("ATTRIB", "VERTEX", "SEQEND") or owner not in owners:
+            return
+        if kind == "BLOCK":
+            if section != "BLOCKS" or block or owner in begun or owners[owner][1] != row.get(2):
+                return
+            block = owner
             begun.add(block)
-        elif kind == "ENDBLK":
-            if not block or row[330] != block:
+            continue
+        if kind == "ENDBLK":
+            if not block or owner != block:
                 return
             block = None
-        elif section == "BLOCKS" and not block:
+            continue
+        scope = owners[owner][0]
+        if section == "BLOCKS" and owner != block:
             return
-        elif kind == "INSERT" and not (row.get(2) and {10, 20}.issubset(row)):
+        if section == "ENTITIES" and scope == "block_definition":
             return
-        elif kind in core and row.get(330) in owners:
-            if block and row[330] != block:
+        if kind == "INSERT" and not (row.get(2) and {10, 20}.issubset(row)):
+            return
+        if kind == "POLYLINE" or flags == [1]:
+            if flags == [0]:
                 return
-            if owners[row[330]][0] == "block_definition":
-                if not block:
-                    return
-            else:
-                layout_core[row[5]] = kind
-        if (
-            capture is not None
-            and section == "ENTITIES"
-            and row[330] in owners
-            and owners[row[330]][0] == "model_space"
-            and kind not in ("ATTRIB", "VERTEX", "SEQEND")
-        ):
+            parent = row[5]
+            child = "VERTEX" if kind == "POLYLINE" else "ATTRIB"
+            child_count = 0
+        if kind in core and scope != "block_definition":
+            layout_core[row[5]] = kind
+        if capture is not None and section == "ENTITIES" and scope == "model_space":
             model_prefix.append((row[5], kind if kind in core else "OTHER"))
-    if section not in ("BLOCKS", "ENTITIES") or not tail:
+    if section not in ("BLOCKS", "ENTITIES") or not tail or parent:
         return
     # Match only the observed native format. In particular, group 66, extra
     # subclass markers, or any token after the marker change the diagnosis.
@@ -153,7 +255,8 @@ def _locate(records, survey, core, capture=None):
         final[0] != "INSERT"
         or tail[3][1] != "AcDbEntity"
         or tail[-1][1] != "AcDbBlockReference"
-        or not HANDLE.fullmatch(final[5])
+        or not _valid_handle(final[5])
+        or not _valid_handle(final[330])
         or final[5] in seen
         or final[8] not in layers
         or final[330] not in begun

@@ -1277,3 +1277,17 @@ node benchmark/eagle_agent.mjs $campaign 35 $run $sha
 ```powershell
 uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_native_chain.py cader-mcp/tests/test_eagle_native_text.py cader-mcp/tests/test_native_attribute_height.py
 ```
+
+## P3.105 六端树双样件原生读回
+
+[双样件核对](eagle_panel_text.py)用于六端树的单独校准件与预留的第二份样件。每份包括 119 条可见文字、6 个隐藏属性、6 个块参照与 6 条短方向线。两份同时冻结首次写出的 ASCII DXF 和每个文字句柄的语义。复开后另存 DXF 会改变原始属主组码。请保留初次写出的文件、源摘要、各自的原生保存与复开回执以及二进制读回。
+
+- 对各自经过宿主核对的记录，分别构造 `Panel(source, native, source_sha256, native_sha256, roles)`。两个文件参数均为字节。`roles` 是源端已登记的文字句柄到语义的字典。先执行 `inspect(**vars(a))`，冻结观测，再读第二份。最后执行 `compare(a, b)`。光凭字符串长度不能替代精确键。左对齐只核对角色、原文、有效锚点和次点处理。
+- [字体步幅对照](eagle_text_advance.py)另以 `inspect(**vars(a), font=font, font_sha256=pin)` 核单件，对第二件也要独立执行。仅限已登记宿主提供的可信本地 TXT 单线字体字节和事先核好的摘要。9 至 32 号历史记录用相同关键字，不传 `roles`。禁止将图纸附带的未知字库交给此离线检查。合成测试自建简化字体。
+- 按水平对齐、宽度因子、角度和镜像还原首点位移。在这批字高为六个字体单位的样本中，用每个字符的笔尖前进量之和减去两个单位，再按字高缩放。这是观察得到的修正量，不能外推到其他字体。没有横向位移的记录单列。输出不包含文字、字库和位移向量，也不给出字体实际加载、印刷或修复许可结论。
+
+[异常读取](../cader-mcp/src/cader_mcp/native_truncation.py)另行核对导出前缀。只有能区分实体属主、反应器与关联 HATCH 边界来源，并且子项链完整时，才允许提供截断位置。下列测试均离线运行，覆盖两类检查。
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_native_text.py cader-mcp/tests/test_eagle_panel_text.py cader-mcp/tests/test_native_truncation.py cader-mcp/tests/test_native_truncation_owner.py
+```
