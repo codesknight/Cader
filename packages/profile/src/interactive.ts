@@ -354,6 +354,8 @@ export class InteractiveSession {
                 lines.push('另一侧有 '+next.group_conflict_traces+' 条引线经过 '+next.group_conflict_spans+' 处属性变化，追踪止于垂线前的间隙。请核对原图和两端线号。');
               if (next.group_separate_branches)
                 lines.push('间隙对侧独立追踪 '+next.group_separate_lines+' 条线段，发现 '+next.group_separate_branches+' 处四臂与圆形填充同心。请核对图例，暂不认定导通。');
+              if (next.group_secondary_crossings)
+                lines.push('沿其余三臂再核对 '+next.group_secondary_lines+' 条线段，发现 '+next.group_secondary_crossings+' 处次级四向交汇，未见同类圆形填充。请核对接点符号，暂不判定通断。');
               if (next.device_wire_links) {
                 lines.push('图内有 '+next.device_wire_links+' 条设备端子记录经线段指向线号标注。');
                 if (next.device_wire_contacts) lines.push('其中 '+next.device_wire_contacts+

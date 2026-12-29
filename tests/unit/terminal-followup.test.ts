@@ -1061,3 +1061,53 @@ test('a branch cannot bridge the gap, disclose data or reuse any prior drawing r
     assert.throws(()=>checkTerminalFollowup(value,{...updated,group_separate_lines:1+branch.lines.length}));
   }
 });
+
+function secondarySample(sizes=[5,2,2]) {
+  const {value,branch,updated}=branchSample(12);
+  const crossings=branch.other_arms.map((arm,i)=>({
+    arm,lines:Array.from({length:sizes[i]!},(_,j)=>'EC'+i+(100+j)),
+    other_arms:['ED'+i+'A','ED'+i+'B','ED'+i+'C'],
+  }));
+  const secondary={scope:'group_secondary_crossings',crossings,same_fill_observed:false,
+    gap_crossed:false,wire_number_verified:false,electrical_verified:false,write_authorized:false};
+  Object.assign(branch,{secondary});
+  const counts={...updated,group_secondary_crossings:3,group_secondary_lines:sizes.reduce((a,b)=>a+b,0),
+    tasks:updated.tasks.flatMap(t=>t==='check_group_branch_legend'?[t,'check_group_crossing_symbols']:[t])};
+  return {value,secondary,counts};
+}
+
+test('secondary crossings count new approach lines and require complete three-way evidence',()=>{
+  for (const sizes of [[2,2,2],[5,2,2],[23,23,23]]) {
+    const {value,counts}=secondarySample(sizes);
+    assert.deepEqual(checkTerminalFollowup(value,counts),counts);
+    for(const change of [{group_secondary_crossings:undefined},{group_secondary_lines:undefined},
+      {group_secondary_crossings:2},{group_secondary_lines:counts.group_secondary_lines+3},
+      {tasks:counts.tasks.filter(t=>t!=='check_group_crossing_symbols')}])
+      assert.throws(()=>checkTerminalFollowup(value,{...counts,...change}));
+  }
+  for (const n of [0,1,3,4,24,26]) {
+    const {value,counts}=secondarySample([2,n,2]);
+    assert.throws(()=>checkTerminalFollowup(value,counts));
+  }
+});
+
+test('secondary traces preserve arm order, unique ownership and the original review boundary',()=>{
+  for(const change of [{scope:'other'},{same_fill_observed:true},{gap_crossed:true},
+    {wire_number_verified:true},{electrical_verified:true},{write_authorized:true},{text:'PRIVATE'},
+    {crossings:[]},{same_fill_observed:undefined}]) {
+    const {value,secondary,counts}=secondarySample();
+    Object.assign(secondary,change);
+    assert.throws(()=>checkTerminalFollowup(value,counts));
+  }
+  for(const change of [{arm:'D2A'},{arm:'ED0B'},{other_arms:['EF','ED']},{text:'PRIVATE'},
+    ...['601','D2D','D2B','D1100','EC0100','EC2100','ED2A','ED0A','EC1100']
+      .flatMap(id=>[{lines:['EC1100',id]},{other_arms:['ED1B',id,'ED1C']}]),
+    {lines:['EC1100','ED1B']},{other_arms:['ED1B','ED1B','ED1C']}]) {
+    const {value,secondary,counts}=secondarySample();
+    Object.assign(secondary.crossings[1]!,change);
+    assert.throws(()=>checkTerminalFollowup(value,counts));
+  }
+  const {value,secondary,counts}=secondarySample();
+  secondary.crossings.reverse();
+  assert.throws(()=>checkTerminalFollowup(value,counts));
+});

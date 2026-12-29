@@ -987,3 +987,18 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 异常目标 | 每版 5 个未读 | 仍无直接证据 | 导入仍失败 |
 
 本机 `.cader/runs/p386-20261229/` 留存 holdout/confirm-31.json、holdout/diagnostic.json、agent/confirm-31.json、branches/native-faults.json、branches/print-faults.json、semantics/group-inspection.json、semantics/python-branch-results.json、native/frozen-final.json、native/independent.json、qa/full-test.log 及 qa/final-pytest.log。
+
+## P3.87 次级交汇与版间差分
+
+[当日记录](../2026-12-29.md#p387-次级交汇与旋转属性) · [测试](../testing.md#p387-次级交汇与版间差分) · [问题](../bugs.md#p387-填充差异与扩展读取)
+
+| 指标 | 基线 | 已核实 | 保留条件 |
+|---|---|---|---|
+| 独立分支 | 323 个身份 | 另 9 段及 9 臂，合计 341 个身份 | 三处未见同类填充，通断仍待核 |
+| 12 条显式属性 | 估算插点 | 42 字形，62 笔，30 个字间隙 | 八处电源留白减至最小 2.64 pt |
+| 二极管名净距 | 0.12、0.24 pt | 3.694、3.581 pt | 只限同版，未扩大盲测范围 |
+| 电阻文字 | 两个器件共四条 | 4 和 5 对相交，合计 9 对 | 同版已有冲突，主 Agent 首项复查 |
+| 四态复开 | 受损 979 对 | 修复 985 对，撤销 979 对 | 跨版仅 12 条文字和版号不同 |
+| 原生扩展读取 | 健康对照 2 项 | 目标 5 项均 nil | 单份新件，整库仍未通过 |
+
+本机 `.cader/runs/p387-20261229/` 留存 holdout/rechecked-32.json、holdout/diagnostic.json、holdout/edition-delta.json、agent/rechecked-32.json、branches/entity-rejections.json、branches/print-rejections.json、semantics/group-inspection.json、semantics/python-secondary-results.json、native/final.json、native/independent.json、qa/resistor-full-test.log 及 qa/resistor-final-pytest.log。

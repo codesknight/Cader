@@ -73,6 +73,27 @@ const connectorRevision=foldedArms.extend({
     max_wire_error_pt:z.literal(0.06106),
   }),
 });
+const alignedConnectors=connectorRevision.extend({
+  resistor_contacts:z.strictObject({
+    references:z.literal(2),labels:z.literal(4),affected_labels:z.literal(2),
+    name_crossings:z.literal(4),value_crossings:z.literal(5),crossing_segment_pairs:z.literal(9),
+    touching_segment_pairs:z.literal(0),review_required:z.literal(true),
+  }),
+  halfturn_source:z.strictObject({
+    attributes:z.literal(12),supply_values:z.literal(8),diode_pairs:z.literal(2),distinct_glyphs:z.literal(42),
+    max_anchor_error_mm:z.literal(0.017851),registered_wires:z.literal(101),max_wire_error_pt:z.literal(0.06106),
+  }),
+  halfturn_print:z.strictObject({
+    attributes:z.literal(12),glyphs:z.literal(42),strokes:z.literal(62),letter_gaps:z.literal(30),
+    min_letter_gap_pt:z.literal(1.56),max_letter_gap_pt:z.literal(1.68),max_anchor_error_pt:z.literal(0.351),
+    diode_clearance_pt:z.tuple([z.literal(3.694),z.literal(3.581)]),
+    diode_wire_clearance_pt:z.tuple([z.literal(8.64),z.literal(8.52)]),
+    name_value_clearance_pt:z.tuple([z.literal(2.88),z.literal(2.88)]),
+    supply_clearance_pt:z.tuple([z.literal(2.64),z.literal(2.64),z.literal(2.64),z.literal(2.64),
+      z.literal(2.64),z.literal(2.76),z.literal(2.64),z.literal(2.64)]),
+    min_clearance_pt:z.literal(2.64),crossing_segment_pairs:z.literal(0),touching_segment_pairs:z.literal(0),
+  }),
+});
 const supplySpacing=z.strictObject({
   affected_prints:z.literal(4),width_pt:z.literal(8),height_pt:z.literal(12),review_only:z.literal(true),
 });
@@ -94,7 +115,7 @@ const receipt=z.strictObject({
   binding:stamp,
   observations:z.strictObject({
     folded_arms:foldedArms.optional(),
-    connector_revision:connectorRevision.optional(),
+    connector_revision:z.union([connectorRevision,alignedConnectors]).optional(),
     release_links:releaseLinks.optional(),offset_links:offsetLinks.optional(),supply_arms:supplyArms.optional(),
     supply_spacing:supplySpacing.optional(),centered_captions:centeredCaptions.optional(),
     publication:published.optional(),net_flags:netFlags.optional(),print_paths:printPaths.optional(),
@@ -161,7 +182,9 @@ function compare(value:unknown,expected:z.infer<typeof stamp>,caseNumber:number)
   const folded=obs.folded_arms;
   requireReview((caseNumber===30)===(folded!==undefined));
   const connectors=obs.connector_revision;
-  requireReview((caseNumber===31)===(connectors!==undefined));
+  requireReview((caseNumber===31 || caseNumber===32)===(connectors!==undefined));
+  const rotated=connectors && 'halfturn_source' in connectors;
+  requireReview((caseNumber===32)===!!rotated);
   if (folded || connectors) requireReview(
     !labels && paths && fixed.wires===101 && fixed.instances===72 && fixed.pins===119 &&
     fixed.contours===423 && fixed.junctions===21 && fixed.pairs===985 && missed===6 &&
@@ -190,8 +213,10 @@ function compare(value:unknown,expected:z.infer<typeof stamp>,caseNumber:number)
     ...(labels && paths && {net_flags:labels,print_paths:paths}),
     ...(links && {release_links:links}),
     ...(connectors && paths && {connector_revision:connectors,print_paths:paths,
-      review_tasks:['check_bottom_stub','check_folded_arms','compare_mixed_labels',
-        'verify_compact_pad_map','verify_connector_values','review_plot_strokes'] as const}),
+      review_tasks:[...(rotated?['review_resistor_contacts'] as const:[]),
+        'check_bottom_stub','check_folded_arms','compare_mixed_labels',
+        'verify_compact_pad_map','verify_connector_values',
+        ...(rotated?['review_halfturn_clearance'] as const:[]),'review_plot_strokes'] as const}),
     ...(folded && paths && {folded_arms:folded,print_paths:paths,
       review_tasks:['check_folded_arms','check_bottom_stub','compare_mixed_labels',
         'review_shield_caption','verify_device_values','review_plot_strokes'] as const}),
@@ -271,7 +296,8 @@ export async function runRepairReview(root:string,host:Host,factory:typeof creat
       isDeepStrictEqual(main.tools,[toolName]) && !invalid && dispatches===1 && successes===1 && result);
     requireReview(isDeepStrictEqual(stamp.parse(await host.snapshot(signal)),expected));
     allowed();
-    const next=result.connector_revision?'check_bottom_stub':
+    const next=result.connector_revision && 'resistor_contacts' in result.connector_revision?
+      'review_resistor_contacts':result.connector_revision?'check_bottom_stub':
       result.folded_arms?'review_shield_caption':
       result.centered_captions?'review_resistor_contacts':result.supply_arms?'review_supply_arms':
       result.offset_links?'review_offset_labels':result.publication?'review_published_labels':

@@ -227,7 +227,7 @@ def _parse(lines, observed, reverse):
     )
 
 
-def seal(probe, sealed, evidence, expected, reverse):
+def seal(probe, sealed, evidence, expected, reverse, *, extended=False):
     """Optional observation after successful identity and reverse-link seals."""
     try:
         parent, parent_sha = sealed
@@ -241,7 +241,7 @@ def seal(probe, sealed, evidence, expected, reverse):
         )
         script_sha, script = names._payload(probe / "job.scr", blkrefs.MAX_SCRIPT)
         _require(
-            script == blkrefs._script(probe, expected, other_types=True)
+            script == blkrefs._script(probe, expected, other_types=True, extended=extended)
             and script_sha == evidence["job.scr"] == parent["script_sha256"]
         )
         prior, rows = names._lines(probe / "blkrefs.txt", blkrefs.MAX_BYTES)
@@ -260,7 +260,7 @@ def seal(probe, sealed, evidence, expected, reverse):
         result = _parse(lines, observed, rows)
         hashes = {**evidence, "blkrefs.json": sha, "other-types.txt": raw}
         _require(all(checked_digest(probe / k) == v for k, v in hashes.items()))
-        record(
+        report = record(
             probe / "other-types.json",
             {
                 **parent,
@@ -271,5 +271,9 @@ def seal(probe, sealed, evidence, expected, reverse):
                 "result": result,
             },
         )
+        if extended and result["status"] == "done" and parent["target_count"] == 5:
+            from . import native_extended_entget
+
+            native_extended_entget.seal(probe, report, hashes, expected, reverse)
     except (OSError, ValueError, IndexError, TypeError, KeyError):
         return

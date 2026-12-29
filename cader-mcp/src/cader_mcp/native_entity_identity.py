@@ -56,6 +56,7 @@ def commands(
     presence=False,
     blkrefs=False,
     other_types=False,
+    extended=False,
 ):
     properties = (
         native_reference_properties.commands(probe, controls) if crosscheck and controls else []
@@ -63,6 +64,9 @@ def commands(
     with_origin = origin and bands and model_names and names and selection and properties
     if paper_names and with_origin:
         from . import native_paper_names
+    use_extended = extended and other_types and blkrefs and presence and paper_names and with_origin
+    if use_extended:
+        from . import native_extended_entget
 
     return [
         "(defun ni-id (e / p n) (foreach p ni-ids (if (equal e (cadr p)) (setq n (car p)))) "
@@ -108,6 +112,7 @@ def commands(
             if other_types and blkrefs and presence and paper_names and with_origin
             else []
         ),
+        *(native_extended_entget.commands(probe) if use_extended else []),
         # Close the identity evidence before running AUDIT. Never depend on
         # entity names after AUDIT or save its in-memory changes.
         f'(setq nia (open "{(probe / "identity-audit.txt").as_posix()}" "w"))',

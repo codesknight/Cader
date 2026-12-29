@@ -1,5 +1,11 @@
 # Cader CLI 使用手册
 
+## P3.87 (2026-12-29) · 对照相邻交汇的接点符号
+
+在 `/drawing --terminal-plan "sheet.dxf"` 和 `/drawing --terminal-review "sheet.dxf"` 中，`check_group_crossing_symbols` 提醒核对一处带圆形填充的四向交汇及其三臂各自到达的下一处交汇。三条路径须全部通过几何核验。后续交汇未见同类圆形填充，请对照图例和端子记录判断。
+
+`terminal_followup.group_secondary_crossings` 统计次级交汇数。`group_secondary_lines` 只合计原三臂与次级交汇之间新增的线段，不含原三臂和各终点的其余三臂。私有报告 `separate_branch.secondary.crossings` 按原三臂顺序排列。原间隙仍待核，缺少同类填充不能证明断路，也不授权改图。
+
 ## P3.86 (2026-12-29) · 单独核对间隙另一侧的分支
 
 运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。看到 `check_group_branch_legend` 时，按图例核实四向交汇中心的实心圆形填充。原引线仍止于间隙。另一条路径从对侧垂线开始，独立追踪端点精确重合的线段。

@@ -20,6 +20,10 @@ from walrus_sheet import require, sha
 
 KEY = "p386-31"
 TITLE = "P3.86"
+TURN_KEY = "p387-32"
+TURN_TITLE = "P3.87"
+EDITIONS = {KEY: TITLE, TURN_KEY: TURN_TITLE}
+CASES = {key.split("-")[1]: key for key in EDITIONS}
 HEIGHT = 1.778 * 0.82
 USB = "USB-MICROB-2"
 ISP = "ISP-SMD"
@@ -211,19 +215,25 @@ def update(space, inputs):
     )
 
 
-def _draw(space, page, *, scheme, prior):
+def _draw(space, page, *, scheme, prior, halfturn):
     import eagle_compact as compact
 
     prior(space, page)
     update(space, fields(scheme))
     compact.draw(space, scheme)
+    if halfturn:
+        import eagle_halfturn
+
+        eagle_halfturn.update(space, scheme)
 
 
-def settings(raw):
+def settings(raw, *, halfturn=False):
     require(sha(raw) in (robo.PAIR[0], labels.DC), "unknown connector edition")
     scheme = sheet.ET.fromstring(raw).find("drawing/schematic")
     options = labels.settings(raw)
-    options["flag_drawer"] = partial(_draw, scheme=scheme, prior=options["flag_drawer"])
+    options["flag_drawer"] = partial(
+        _draw, scheme=scheme, prior=options["flag_drawer"], halfturn=halfturn
+    )
     return options
 
 
@@ -240,7 +250,7 @@ def validate(space, inputs, *, native):
     return center.dxf.handle
 
 
-def check(doc, raw, devices, pads, handles, *, native):
+def check(doc, raw, devices, pads, handles, *, native, halfturn=False):
     import eagle_compact as compact
 
     require(sha(raw) in (robo.PAIR[0], labels.DC), "unknown connector state")
@@ -259,13 +269,34 @@ def check(doc, raw, devices, pads, handles, *, native):
         extra is not doc.entitydb[key] and extra.dxf.text == USB, "wrong isolated value"
     )
     view.modelspace().delete_entity(extra)
+    if halfturn:
+        import eagle_halfturn
+
+        corrected = eagle_halfturn.validate(space, scheme, native=native)
+        require(
+            len(set(corrected)) == len(corrected) == 12, "incomplete R180 inventory"
+        )
+        # The older baseline reader does not recognize right-aligned REF.
+        # Normalize just the checked subset in its private view.
+        for handle in corrected:
+            item = view.entitydb[handle]
+            require(
+                item is not doc.entitydb[handle] and item.dxf.halign == 2,
+                "unexpected R180 alignment",
+            )
+            item.dxf.halign = 0
+            item.dxf.discard("align_point")
     return folded.check(view, raw, devices, pads, handles, native=native)
 
 
-def evidence(folder, trial):
+def evidence(folder, trial, *, halfturn=False):
     inspection = folded.evidence(folder, trial)
     source = witness(folder)
     inspection.update(source)
     # The plotter separately binds the seven-character run to each sheet.
     inspection["plotted_shield_characters"] = source["pads"]["shield_glyphs"]
+    if halfturn:
+        import eagle_halfturn
+
+        inspection["halfturn_source"] = eagle_halfturn.witness(folder)
     return inspection

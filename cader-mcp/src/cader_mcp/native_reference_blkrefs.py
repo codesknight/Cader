@@ -200,7 +200,7 @@ def _parse(lines, expected):
     return dict(**result, control_count=len(groups), block_records=len(sizes), links=links)
 
 
-def _script(probe, expected, *, other_types=False):
+def _script(probe, expected, *, other_types=False, extended=False):
     from . import native_dwg as dwg
     from . import native_entity_identity as identity
     from . import native_entity_slots as slots
@@ -224,6 +224,7 @@ def _script(probe, expected, *, other_types=False):
             presence=True,
             blkrefs=True,
             other_types=other_types,
+            extended=extended,
         ),
         "_.QUIT",
         "_Y",
@@ -232,7 +233,7 @@ def _script(probe, expected, *, other_types=False):
     return os.linesep.join(lines).encode("ascii")
 
 
-def seal(probe, bound, pairs, count, *, other_types=False):
+def seal(probe, bound, pairs, count, *, other_types=False, extended=False):
     """Bind the optional experiment only to a complete, current verification."""
     try:
         (parent, selection_sha), hashes = bound
@@ -247,7 +248,7 @@ def seal(probe, bound, pairs, count, *, other_types=False):
         )
         script_sha, script = names._payload(probe / "job.scr", MAX_SCRIPT)
         _require(
-            script == _script(probe, expected, other_types=other_types)
+            script == _script(probe, expected, other_types=other_types, extended=extended)
             and script_sha == parent["script_sha256"] == hashes["job.scr"]
         )
         selected, rows = names._lines(probe / "selection.txt", selection.MAX_BYTES)
@@ -293,6 +294,9 @@ def seal(probe, bound, pairs, count, *, other_types=False):
         if other_types and observation["status"] == "done":
             from . import native_other_types
 
-            native_other_types.seal(probe, sealed, evidence, expected, lines)
+            if extended:
+                native_other_types.seal(probe, sealed, evidence, expected, lines, extended=True)
+            else:
+                native_other_types.seal(probe, sealed, evidence, expected, lines)
     except (OSError, ValueError, IndexError, TypeError, KeyError):
         return

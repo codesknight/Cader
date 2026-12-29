@@ -1059,13 +1059,23 @@ def _other_evidence(root, version=7):
     b = ev.second
     b.mkdir()
     expected = [("C", "1")] * 2 + [("C", "0")] * 4 + [("T", "0"), ("T", "1")]
+    if version == 8:
+        expected.extend(("T", str(i)) for i in range(2, 5))
+        observed.extend(f"U:S:{i + 6}:ENTGET_NIL" for i in range(2, 5))
+        reverse[-3:-3] = [f"T:{i}:-" for i in range(2, 5)]
+    target_count = sum(phase == "T" for phase, value in expected)
     for folder in (ev.first, b):
         (folder / "console.log").write_text(
             "start _.AUDIT _No " + "AcDbHatch(44)\n" * 4 + "_.QUIT", "utf-16le"
         )
     (root / "source.dwg").write_bytes(b"AC1021")
-    record(b / "entity-identity.json", dict(audit=dict(errors=4, invalid_reference_ids=2)))
-    (b / "job.scr").write_bytes(study.blkrefs._script(b, expected, other_types=version == 7))
+    record(
+        b / "entity-identity.json",
+        dict(audit=dict(errors=2 + target_count, invalid_reference_ids=target_count)),
+    )
+    (b / "job.scr").write_bytes(
+        study.blkrefs._script(b, expected, other_types=version >= 7, extended=version == 8)
+    )
     for name, lines in (("observations", observed), ("blkrefs", reverse), ("other-types", raw)):
         (b / (name + ".txt")).write_text("\n".join(lines) + "\n", "ascii")
     _, sel = record(b / "selection.json", {"fixture": True})
@@ -1074,7 +1084,7 @@ def _other_evidence(root, version=7):
         source_sha256=checked_digest(root / "source.dwg"),
         verification_sha256=verified,
         script_sha256=checked_digest(b / "job.scr"),
-        target_count=2,
+        target_count=target_count,
         btr_validity_verified=False,
         geometry_verified=False,
         complete_database=False,
@@ -1098,7 +1108,7 @@ def _other_evidence(root, version=7):
             result=study.blkrefs._parse(reverse, expected),
         ),
     )
-    record(
+    prior, digest = record(
         b / "other-types.json",
         {
             **report,
@@ -1109,6 +1119,20 @@ def _other_evidence(root, version=7):
             "result": study.other._parse(raw, observed, reverse),
         },
     )
+    if version == 8:
+        lines = [*reverse[:2], *(f"T:{i}:NIL" for i in range(5)), *reverse[-3:]]
+        (b / "extended.txt").write_text("\n".join(lines) + "\n", "ascii")
+        record(
+            b / "extended.json",
+            {
+                **prior,
+                "schema": "cader.native-extended-entget.v1",
+                "scope": "existing_unreadable_identity_only",
+                "other_types_sha256": digest,
+                "raw_sha256": checked_digest(b / "extended.txt"),
+                "result": study.ext._parse(lines, reverse, expected),
+            },
+        )
     return ev, rows, expected, {"40": "3", "41": "4"}, base
 
 
@@ -1202,3 +1226,149 @@ def test_other_types_mode_binds_every_previous_stage(monkeypatch, capsys):
         )
     ]
     assert json.loads(capsys.readouterr().out) == {"status": "unverified"}
+
+
+def test_v8_historical_lower_level_modes_omit_extension(tmp_path):
+    args = _other_evidence(tmp_path, 8)
+    assert "extended_entget" not in study._read_blkrefs(*args, other_types=True)
+    assert "extended_entget" not in study._read_blkrefs(*args)
+    result = study._read_blkrefs(*args, other_types=True, extended=True)
+    assert result["extended_entget"] == dict(
+        healthy_insert_controls=2,
+        extended_attempts=5,
+        extended_nil=5,
+        target_block_verified=False,
+        source_field_loss_verified=False,
+    )
+    with pytest.raises(ValueError):
+        study._read_blkrefs(*args, extended=True)
+
+
+@pytest.mark.parametrize("version", [6, 7])
+def test_v8_never_adopts_a_prior_command(tmp_path, version):
+    with pytest.raises(ValueError):
+        study._read_blkrefs(*_other_evidence(tmp_path, version), other_types=True, extended=True)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "scope",
+        "schema",
+        "parent",
+        "other",
+        "hash",
+        "identity",
+        "control",
+        "count",
+        "nil",
+        "extra",
+        "approval",
+        "sampled",
+        "prefix",
+        "forged_positive",
+        "forged_error",
+        "controls_swapped",
+        "extra_bytes",
+        "same_size",
+        "duplicate",
+        "oversize",
+    ],
+)
+def test_v8_refuses_unbound_claims_and_forged_discoveries(tmp_path, failure):
+    args = _other_evidence(tmp_path, 8)
+    b = args[0].second
+    path = b / "extended.json"
+    data = json.loads(path.read_bytes())
+    raw = b / "extended.txt"
+    if failure == "scope":
+        data["scope"] = "source"
+    elif failure == "schema":
+        data["schema"] = "old"
+    elif failure == "parent":
+        data["other_types_sha256"] = "0" * 64
+    elif failure == "other":
+        (b / "other-types.txt").write_bytes(b"x")
+    elif failure == "hash":
+        data["raw_sha256"] = "b" * 64
+    elif failure == "identity":
+        data["verification_sha256"] = "c" * 64
+    elif failure == "control":
+        data["result"]["controls_verified"] = 1
+    elif failure == "count":
+        data["target_count"] = 4
+    elif failure == "nil":
+        data["result"]["outcomes"]["nil"] = 4
+    elif failure == "extra":
+        data["read_object"] = "private"
+    elif failure == "approval":
+        data["write_authorized"] = True
+    elif failure == "sampled":
+        data["result"]["attempted"] = 1
+    elif failure == "prefix":
+        file = b / "job.scr"
+        file.write_bytes(b"(princ)\n" + file.read_bytes())
+    elif failure.startswith("forged_"):
+        state = "PRESENT" if failure == "forged_positive" else "ERROR"
+        raw.write_bytes(raw.read_bytes().replace(b"T:0:NIL", f"T:0:{state}".encode()))
+        data["result"]["outcomes"]["nil"] = 4
+        data["result"]["outcomes"][state.lower()] = 1
+        data["raw_sha256"] = checked_digest(raw)
+    elif failure == "controls_swapped":
+        raw.write_bytes(raw.read_bytes().replace(b"P:0:1:", b"P:1:0:"))
+        data["raw_sha256"] = checked_digest(raw)
+    elif failure == "extra_bytes":
+        raw.write_bytes(raw.read_bytes() + b"\n")
+        data["raw_sha256"] = checked_digest(raw)
+    elif failure == "same_size":
+        raw.write_bytes(raw.read_bytes().replace(b"T:2:NIL", b"T:1:NIL"))
+        data["raw_sha256"] = checked_digest(raw)
+    elif failure == "duplicate":
+        path.write_bytes(path.read_bytes() + b"\n")
+    elif failure == "oversize":
+        raw.write_bytes(b"x" * (study.ext.MAX_BYTES + 1))
+        data["raw_sha256"] = checked_digest(raw)
+    if failure != "duplicate":
+        path.write_text(json.dumps(data, indent=2), "utf8")
+    with pytest.raises(ValueError):
+        study._read_blkrefs(*args, other_types=True, extended=True)
+
+
+def test_extended_mode_accepts_only_one_run_and_exports_only_counts(tmp_path, monkeypatch, capsys):
+    args = _other_evidence(tmp_path, 8)
+    result = study._read_blkrefs(*args, other_types=True, extended=True)
+    calls = []
+
+    def fake(run, **flags):
+        calls.append((run, flags))
+        return {
+            "family": "private",
+            "summary": {
+                "audited_references": 5,
+                "audited_without_reverse_link": 5,
+                "native_reverse_controls": result,
+                "sensitive": "private",
+            },
+        }
+
+    monkeypatch.setattr(study, "_study", fake)
+    for argv in (["--extended"], ["--extended", "older", "second"]):
+        assert study.main(argv) == 1
+        assert json.loads(capsys.readouterr().out) == {"status": "unverified"}
+    assert study.main(["--extended", "current"]) == 0
+    assert calls == [("current", {"extended": True})]
+    raw = capsys.readouterr().out
+    assert "private" not in raw and "current" not in raw and "T:0" not in raw
+    info = json.loads(raw)
+    assert info["run_count"] == 1 and info["extended_nil"] == 5 and info["review_only"]
+    assert not any(
+        info[k]
+        for k in (
+            "write_authorized",
+            "retry",
+            "source_btr_state_verified",
+            "ok",
+            "complete_database",
+            "engineering_verified",
+        )
+    )

@@ -1,5 +1,11 @@
 # Cader CLI User Guide
 
+## P3.87 (2026-12-29) · Compare symbols at successive intersections
+
+In `/drawing --terminal-plan "sheet.dxf"` and `/drawing --terminal-review "sheet.dxf"`, `check_group_crossing_symbols` asks you to compare a filled four-way intersection with further intersections reached along its three outgoing arms. All three paths must pass the geometric checks. No matching circular fill was observed at the later intersections. Check the drawing legend and terminal records before interpreting them.
+
+`terminal_followup.group_secondary_crossings` counts the later intersections. `group_secondary_lines` totals only the new segments between them and the original arms. It excludes those arms and the three additional arms at each destination. The private `separate_branch.secondary.crossings` list follows the parent arm order. The original gap remains open for review. Missing fill alone cannot establish an open circuit or authorize an edit.
+
 ## P3.86 (2026-12-29) · Review a separate branch across a gap
 
 With `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`, look for `check_group_branch_legend`. This task compares a circular solid fill at a four-way intersection with the drawing legend. The near lead still stops at the gap. A second trace starts on the opposite line and follows exact endpoints independently.

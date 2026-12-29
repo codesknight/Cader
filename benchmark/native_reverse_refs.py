@@ -1,4 +1,4 @@
-"""Offline comparison of two failed AC1021 runs with confirmed model selections.
+"""Offline comparison of failed AC1021 runs with confirmed model selections.
 
 Only fixed files below the local run store are read. No DXF document is
 constructed, no command is dispatched, and no identifiers leave this process.
@@ -16,6 +16,7 @@ from uuid import UUID
 from cader_mcp import native_dwg as dwg
 from cader_mcp import native_entity_identity as identity
 from cader_mcp import native_entity_slots as slots
+from cader_mcp import native_extended_entget as ext
 from cader_mcp import native_identity_check as checks
 from cader_mcp import native_model_names as model_names
 from cader_mcp import native_other_types as other
@@ -1013,14 +1014,21 @@ def _blkrefs(rows, raw, expected, observed, refs):
     }
 
 
-def _read_blkrefs(ev, rows, expected, refs, parent, *, other_types=False):
+def _read_blkrefs(
+    ev, rows, expected, refs, parent, *, other_types=False, extended=False
+):
     b = ev.second
+    require(not extended or other_types)
     script = ev.read(b / "job.scr")
     require(
         len(script) <= blkrefs.MAX_SCRIPT
         and (
             (not other_types and script == blkrefs._script(b, expected))
-            or script == blkrefs._script(b, expected, other_types=True)
+            or (
+                not extended
+                and script == blkrefs._script(b, expected, other_types=True)
+            )
+            or script == blkrefs._script(b, expected, other_types=True, extended=True)
         )
     )
     raw = (
@@ -1050,6 +1058,8 @@ def _read_blkrefs(ev, rows, expected, refs, parent, *, other_types=False):
     )
     if other_types:
         summary["other_types"] = _read_other(ev, rows, observed, raw)
+    if extended:
+        summary["extended_entget"] = _read_extended(ev, raw, expected)
     return summary
 
 
@@ -1253,6 +1263,93 @@ def _read_other(ev, rows, observed, reverse):
     return summary
 
 
+def _read_extended(ev, reverse, expected):
+    """Accept only this observed all-nil outcome, never a new positive claim."""
+    b = ev.second
+    parent = ev.report(b / "other-types.json")
+    require(parent["target_count"] == 5 and parent["result"]["status"] == "done")
+    data = ev.read(b / "extended.txt", ext.MAX_BYTES)
+    raw = data.decode("ascii").replace("\r\n", "\n").split("\n")
+    require(raw.pop() == "")
+    parsed = ext._parse(raw, reverse, expected)
+    # Reconstruct the two controls from the sealed normal INSERT classes.
+    controls = [s.split(":")[1:] for s in reverse if s.startswith("C:")]
+    a, cls = controls[0]
+    second = next(k for k, v in controls if v != cls)
+    keys = [value for phase, value in expected if phase == "T"]
+    require(len(keys) == 5 and set(keys) == set("01234"))
+    require(
+        raw
+        == [
+            reverse[0],
+            f"P:{a}:{second}:PASS:PASS",
+            *(f"T:{i}:NIL" for i in range(5)),
+            "DONE",
+            reverse[0],
+            "END",
+        ]
+    )
+    result = {
+        "status": "done",
+        "controls_verified": True,
+        "attempted": 5,
+        "outcomes": {
+            "nil": 5,
+            "error": 0,
+            "invalid": 0,
+            "no_name": 0,
+            "empty": 0,
+            "present": 0,
+        },
+    }
+    _same(parsed, result)
+    _same(
+        ev.report(b / "extended.json"),
+        {
+            **parent,
+            "schema": "cader.native-extended-entget.v1",
+            "scope": "existing_unreadable_identity_only",
+            "other_types_sha256": ev.bind(b / "other-types.json"),
+            "raw_sha256": ev.bind(b / "extended.txt", ext.MAX_BYTES),
+            "result": result,
+        },
+    )
+    return {
+        "healthy_insert_controls": 2,
+        "extended_attempts": 5,
+        "extended_nil": 5,
+        "target_block_verified": False,
+        "source_field_loss_verified": False,
+    }
+
+
+def _extended_summary(single):
+    # Unlike the cross-revision modes this experiment needs only one run.
+    # Do not serialize the internal family IDs, selections or token maps.
+    profile = single["summary"]
+    controls = profile["native_reverse_controls"]
+    require(
+        profile["audited_references"]
+        == profile["audited_without_reverse_link"]
+        == controls["unmatched_audit_tokens"]
+        == 5
+    )
+    return {
+        "schema": "cader.extended-entget-observation.v1",
+        "run_count": 1,
+        "matching_model_controls": controls["matching_model_controls"],
+        "other_controls": controls["other_types"]["observed"],
+        **controls["extended_entget"],
+        "complete_database": False,
+        "engineering_verified": False,
+        "source_btr_state_verified": False,
+        "write_authorized": False,
+        "ok": False,
+        "retry": False,
+        "review_only": True,
+    }
+
+
 def _common_presence(a, b):
     ga, ma = a
     gb, mb = b
@@ -1333,7 +1430,7 @@ def _scan(
         if with_names
         else 0
     )
-    variants = range(minimum, 8) if extra else (0,)
+    variants = range(minimum, 9) if extra else (0,)
     require(
         any(
             script[len(prefix) :]
@@ -1351,6 +1448,7 @@ def _scan(
                     presence=version >= 5,
                     blkrefs=version >= 6,
                     other_types=version >= 7,
+                    extended=version >= 8,
                 ),
                 "_.QUIT",
                 "_Y",
@@ -1373,7 +1471,9 @@ def _study(
     with_presence=False,
     with_blkrefs=False,
     other_types=False,
+    extended=False,
 ):
+    other_types = other_types or extended
     with_blkrefs = with_blkrefs or other_types
     with_presence = with_presence or with_blkrefs
     fixed = fixed or other_types
@@ -1541,7 +1641,7 @@ def _study(
     if with_blkrefs:
         require(summary["audited_without_reverse_link"] == len(ids))
         summary["native_reverse_controls"] = _read_blkrefs(
-            ev, rows, expected, refs, detail, other_types=other_types
+            ev, rows, expected, refs, detail, other_types=other_types, extended=extended
         )
     ev.unchanged()
     return {
@@ -1590,6 +1690,11 @@ def _compare(a, b):
 
 def main(argv):
     try:
+        if argv[:1] == ["--extended"]:
+            require(len(argv) == 2)
+            single = _study(argv[1], extended=True)
+            print(json.dumps(_extended_summary(single), indent=2))
+            return 0
         other_types = argv[:1] == ["--other-types"]
         fixed = other_types or argv[:1] == ["--origin"]
         papers = other_types or argv[:1] == ["--paper-names"]

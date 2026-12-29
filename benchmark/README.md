@@ -867,3 +867,9 @@ node benchmark/eagle_agent.mjs <campaign> <case> <fixed-run-id> <fixed-dwg-sha25
 1. 复用 [30 号的公开三件套](#p385-单标记折臂与原生反链)。在独立活动目录运行 `python -B benchmark/eagle_projection.py H/public p386-31 H/new/31`。31 号仅适用已揭盲的单标记投影。按同版的器件库、板上封装与出版页确定 USB 和 ISP 名称、器件值及对齐方式。只压缩有版面证据的六处多焊盘标注，保留底层映射及隐藏属性。
 2. 按 [四态绑定流程](#p378-陌生工程与远端复核) 分别保存受损件、执行绑定的四端修复、按修复回执撤销、另存洁净对照，并在相同窗口打印四态。运行 `python -B benchmark/eagle_acceptance.py H 31` 及 `node benchmark/eagle_agent.mjs <活动目录短名> 31 <修复运行短名> <修复件摘要>`。原生插点偏移和非导线、批注摘要取自首份受损读回与校样，仅检查版式复现。出版页及配板单独核对。check_bottom_stub 要求复核底层短尾。未授权将此规则直接用于其他图。
 3. `python -B benchmark/native_reverse_refs.py --other-types <第一份运行短名> <第二份运行短名>` 在本地两份独立 AC1021 失败回执上复核新增类型、组 2、反向成员和匿名块内容。只接受本轮含新增段的完整脚本和已知观察范围。新目标、可解析的组 342、未知实体组合或混杂的运行记录均需重新核查。旧 --blkrefs 可复验本轮及上轮的反链部分。上述离线复验不触发 CAD。
+
+## P3.87 半周旋转属性与异常引用
+
+1. 复用 [31 号公开版本和设备核对流程](#p386-连接器文字与原生类型)。用 `python -B benchmark/eagle_projection.py H/public p387-32 H/new/32` 生成独立受损件和洁净对照。12 条显式 R180 属性由出版页配准确认右端和基线。排除重名说明、竖排电源与仅实例旋转的电阻。仅此锁定版本使用该规则。
+2. 完成 [四态绑定流程](#p378-陌生工程与远端复核) 后运行 `python -B benchmark/eagle_acceptance.py H 32` 与 `node benchmark/eagle_agent.mjs <活动目录短名> 32 <修复运行短名> <修复件摘要>`。四张打印件均核对字形路径、器件及导线间距，首张受损校样只提供版式复现基准。主 Agent 优先提示 review_resistor_contacts，核对 R9 名称和 R10 阻值的穿线。另保留 check_bottom_stub 和 review_halfturn_clearance 核对底层短尾及移位后的留白。31 号和 32 号回执不能互换。
+3. `python -B benchmark/native_reverse_refs.py --extended <运行短名>` 只接受一份含本轮扩展检查的失败回执。两个已知可读 INSERT 校准后才对已绑定的五个目标各做一次扩展读取。仅汇总枚举，无原始扩展文字。离线复验成功只表示观察记录一致，ok、retry、写入和整库均为否。出现其他结果须独立复核。原 --other-types 可对照不同版本的 v7 和 v8 回执。

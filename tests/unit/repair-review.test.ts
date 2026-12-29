@@ -16,12 +16,12 @@ const name='cader_recheck_repair';
 test('the branch command accepts only registered case numbers and fails closed without evidence',()=>{
   const cwd=mkdtempSync(join(tmpdir(),'cader-review-'));
   try {
-    for (const id of ['17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','017']) {
+    for (const id of ['17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','017']) {
       const run=spawnSync(process.execPath,[join(root,'benchmark/eagle_agent.mjs'),
-        id==='31'?'p386-20261229':id==='30'?'p385-20261229':id==='28'||id==='29'?'p384-20261229':id==='26'||id==='27'?'p383-20261229':id==='25'?'p382-20261229':id==='23'||id==='24'?'p381-20261229':id==='22'?'p380-20261229':id==='21'?'p379-20261229':id==='20'?'p378-20261229':id==='19'?'p377-20261229':'p375-20261229',id,'engineering-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+        id==='32'?'p387-20261229':id==='31'?'p386-20261229':id==='30'?'p385-20261229':id==='28'||id==='29'?'p384-20261229':id==='26'||id==='27'?'p383-20261229':id==='25'?'p382-20261229':id==='23'||id==='24'?'p381-20261229':id==='22'?'p380-20261229':id==='21'?'p379-20261229':id==='20'?'p378-20261229':id==='19'?'p377-20261229':'p375-20261229',id,'engineering-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
         expected.drawing_sha256],{cwd,encoding:'utf8',timeout:30000});
       assert.ifError(run.error);
-      if (id==='32' || id==='017') {
+      if (id==='33' || id==='017') {
         assert.equal(run.status,2);
         assert.match(run.stderr,/Usage:/);
         continue;
@@ -463,7 +463,7 @@ test('the folded contact keeps the board stub and expanded shield caption under 
   assert.equal((await runRepairReview(root,options,runner())).status,'unverified');
 });
 
-test('verified compact pads retire the shield discrepancy but leave the board stub open',async()=>{
+function connectorHost() {
   const {options,state}=host();
   const obs=state.input.observations;
   options.caseNumber=obs.case=31;
@@ -481,6 +481,11 @@ test('verified compact pads retire the shield discrepancy but leave the board st
     pads:{pad_glyphs:33,compact_labels:6,short_pads:9,max_short_error_mm:0.026925,middle_error_mm:0.005646,
       shield_glyphs:7,board_contacts:22,hidden_multi_pads:16,registered_wires:101,max_wire_error_pt:0.06106}};
   Object.assign(obs,{print_paths,connector_revision});
+  return {options,state,obs,connector_revision,print_paths};
+}
+
+test('verified compact pads retire the shield discrepancy but leave the board stub open',async()=>{
+  const {options,state,obs,connector_revision,print_paths}=connectorHost();
   const result=await runRepairReview(root,options,runner());
   assert.equal(result.status,'scoped_match');
   assert.equal(result.next,'check_bottom_stub');
@@ -508,5 +513,49 @@ test('verified compact pads retire the shield discrepancy but leave the board st
     assert.ok(!('review_tasks' in rejected));
   }
   options.caseNumber=obs.case=30;
+  assert.equal((await runRepairReview(root,options,runner())).status,'unverified');
+});
+
+test('the R180 revision requires independent source and print controls with the same binding',async()=>{
+  const {options,state,obs,connector_revision}=connectorHost();
+  const halfturn_source={attributes:12,supply_values:8,diode_pairs:2,distinct_glyphs:42,
+    max_anchor_error_mm:0.017851,registered_wires:101,max_wire_error_pt:0.06106};
+  const halfturn_print={attributes:12,glyphs:42,strokes:62,letter_gaps:30,
+    min_letter_gap_pt:1.56,max_letter_gap_pt:1.68,max_anchor_error_pt:0.351,
+    diode_clearance_pt:[3.694,3.581],diode_wire_clearance_pt:[8.64,8.52],name_value_clearance_pt:[2.88,2.88],
+    supply_clearance_pt:[2.64,2.64,2.64,2.64,2.64,2.76,2.64,2.64],min_clearance_pt:2.64,
+    crossing_segment_pairs:0,touching_segment_pairs:0};
+  const resistor_contacts={references:2,labels:4,affected_labels:2,name_crossings:4,value_crossings:5,
+    crossing_segment_pairs:9,touching_segment_pairs:0,review_required:true};
+  const revision={...connector_revision,halfturn_source,halfturn_print,resistor_contacts};
+  Object.assign(obs,{connector_revision:revision});
+  options.caseNumber=obs.case=32;
+  const result=await runRepairReview(root,options,runner());
+  assert.equal(result.status,'scoped_match');
+  assert.equal(result.next,'review_resistor_contacts');
+  assert.deepEqual(result.connector_revision,revision);
+  assert.deepEqual(result.review_tasks,['review_resistor_contacts','check_bottom_stub','check_folded_arms','compare_mixed_labels',
+    'verify_compact_pad_map','verify_connector_values','review_halfturn_clearance','review_plot_strokes']);
+  assert.equal(result.write_authorized,false);
+  assert.equal(result.engineering_verified,false);
+  for (const change of [{halfturn_source:undefined},{halfturn_print:undefined},{resistor_contacts:undefined},
+    ...[{review_required:false},{affected_labels:0},{name_crossings:5,value_crossings:4},
+      {crossing_segment_pairs:0},{touching_segment_pairs:1},{write_authorized:true}]
+      .map(v=>({resistor_contacts:{...resistor_contacts,...v}})),
+    {halfturn_source:undefined,halfturn_print:undefined},{tail_used:true},{verified_prints:3},
+    ...[...Object.keys(halfturn_source).map(k=>({[k]:-1})),{electrical_verified:true}]
+      .map(v=>({halfturn_source:{...halfturn_source,...v}})),
+    ...[...Object.keys(halfturn_print).map(k=>({[k]:-1})),{write_authorized:true},
+      {diode_clearance_pt:[3.581,3.694]},{supply_clearance_pt:Array(8).fill(2.64)},
+      {touching_segment_pairs:1},{crossing_segment_pairs:1}].map(v=>({halfturn_print:{...halfturn_print,...v}}))]){
+    const {options:check,state:local}=host();
+    check.caseNumber=32;
+    const observations={...obs,connector_revision:{...revision,...change}};
+    local.input={...state.input,observations};
+    const rejected=await runRepairReview(root,check,runner());
+    assert.equal(rejected.status,'unverified');
+    assert.ok(!('review_tasks' in rejected));
+  }
+  options.caseNumber=obs.case=31;
   assert.equal((await runRepairReview(root,options,runner())).status,'unverified');
 });
