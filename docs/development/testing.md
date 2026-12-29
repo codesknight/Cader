@@ -2950,3 +2950,37 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 **反例和重导出。** 四处错误旧值、四处目标偏移一个浮点步和 48 处单命令字段变异均拒绝。原始导出比较另拒绝 24 项反例。联合核验拒绝 40 项反例，涉及版本复用、错误调查顺序、计划与命令、阶段对调及错误暂存对照。历史 216 对与本期 5 对实流复核通过。跨次比较不要求整个 DXF 字节相同，每份仍单独绑定自己的摘要。278 次调查包括历史重复，170 种导出内容，556 个布局及 87,254 个直接核心成员，前期 274 次的顺序摘要与计数均保持。
 
 **截断验证。** 28 份历史流来自三个旧版本。核对 1,369 条块记录，672 个已完整读到的 INSERT 均有显式名称与对应声明。23,180 条反向引用中有 22,218 条与调查相交，类型冲突 0。中断项未在反向条目中出现。合成前缀与模拟派发另验调查、截断件或诊断回执变化时拒绝附加探查。此次没有重新打开异常 DWG，没有调用真实模型、完整应用或实机打印。
+
+## P3.108 六端树四态整页校样
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · Milestone 3 进行中 · [当日日志](2026-12-30.md#p3108-六端树四态整页校样) · [输入及约束](../../benchmark/README.md#p3108-六端树四态整页校样) · [排障](bugs.md#p3108-纸面误判与审计错配)
+
+| 执行项 | 结果 |
+|---|---|
+| `pnpm typecheck`、`pnpm test`、`pnpm smoke` | 通过，2,565 项通过，DSH 组件夹具通过 |
+| `pnpm build`，`node apps/cli/dist/index.js` 分别加 `--help`、`help`、`exec --help` | 通过，三处字节一致，含完整审计回显条件 |
+| `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp cader-mcp smoke` | 通过，682 个文件已格式化，离线协议通过 |
+| `uv run --project cader-mcp pytest -q -rs -p no:cacheprovider cader-mcp/tests` | 11,964 通过，Windows 文件及目录符号链接各跳过 1 项 |
+| 临时基础环境 `uv sync --project cader-mcp --locked`、`uv run --project cader-mcp --locked pytest -q -p no:cacheprovider cader-mcp/tests` | 无 corpus，5,086 通过、2,126 跳过 |
+| 基准与专项 | 四个新增基准模块 Ruff 及格式通过。下列五个文件 212 项通过。原生相关九个文件 463 项通过，有重叠 |
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_sheet_ink.py cader-mcp/tests/test_eagle_sheet_labels.py cader-mcp/tests/test_eagle_sheet_marks.py cader-mcp/tests/test_eagle_sheet_wires.py cader-mcp/tests/test_native_audit_binding.py
+```
+
+**真实 CAD。** 在更新审计解析之前，针对已登记的受损、独立原版、修复和撤销四种 DWG，各自复制为全新隔离输入，分别执行一次 `pnpm live-smoke --engineering <隔离件> --authorize-write --proof-window "<登记窗口>" --proof-monochrome`。四次均为零编辑，已独立核对回执、调查、整图、完整窗口和来源。未派发新的异常件探查，未调用付费模型或完整 DSH 应用。
+
+| 灰度栅格 | PDFium 差异像素 | Poppler 差异像素 | PDFium 每臂独占内点 |
+|---|---:|---:|---|
+| 72 dpi 整页 | 6 | 4 | 未计算 |
+| 144 dpi 整页 | 18 | 11 | 未计算 |
+| 1,152 dpi 局部 | 532 | 468 | 0、10、76、80 |
+| 2,304 dpi 局部 | 1,950 | 1,844 | 42、63、365、376 |
+
+- 两个渲染器分别核对四态，受损与撤销、独立原版与修复均逐像素相同。跨组无减墨、无区域外变化。不同渲染器的抗锯齿结果不能直接互比。
+- 单页最大导线端点误差 0.08059 pt 以内。另用独立几何与 PDF 路径复算，1,141 个控制段误差低于 0.07585 pt，10,673 个字形线段低于 0.09905 pt。逐页各换一段文字、一段组件线或对调两个注释框均被拒绝。30 项重复位移漏改及另选的 30 例单格移位全部拒绝。
+- 导线分层负例有 6,969 次拒绝断言，含 45 次公开接口调用。标记、栅格和来源另有 243 次检查，含 175 项逐个控制点扰动、12 次互换 PDF 和 8 次跨状态更新摘要。刻意交换四张同外观对照并重算摘要，图形比较仍成立，宿主对照预登记回执后四份全部拒绝。
+- 旧审计解析复现 18 个合成误接收和 1,012 次回显变异。新解析均拒绝，46 份实际回显结果保持。24 份带审计的截断只有末项自身标识匹配，另 4 份缺回执。结果仅供复核。
+- 早期导线合成期望误估为小于 0.09 pt，现精确复算为约 0.09561 pt，公版 0.12 pt 门槛未变。私有探索时的坐标变换、缩进、竖直半径除零及故障脚本同名变量问题均已修正，原日志保留。初次预检时专项格式日志尚未生成，随后补齐并重新核查。
+
+八份文档相对链接检查无失配。首次执行 `node docs/development/atlas/build.mjs --verify` 提示本阶段缺少证据目录，已补入本机索引并重新核对。

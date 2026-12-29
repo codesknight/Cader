@@ -1318,3 +1318,16 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 截断块探查 | 18 个坏前缀、28 份历史回执 | 错误焦点由 18 降至 0，历史 532 行承诺保持 | 直接目标 0/5 |
 
 本机 `.cader/runs/p3107-20261230/` 保存 holdout/fixed/observed.json、holdout/undo/observed.json、qa/cycle.json、qa/controls.json、qa/layout.json、labels/controls.json、branches/real1.json 及 native/bound2.log。
+
+## P3.108 六端树四态整页校样
+
+[实施](../2026-12-30.md#p3108-六端树四态整页校样) · [测试](../testing.md#p3108-六端树四态整页校样) · [问题](../bugs.md#p3108-纸面误判与审计错配) · [命令](../../../benchmark/README.md#p3108-六端树四态整页校样)
+
+| 指标 | 证据 | 观察 | 限制 |
+|---|---|---|---|
+| 四态同窗 | 四个独立输入与实机回执 | 受损与撤销各 1,936 对，独立原版与修复各 1,948 对 | 已揭盲，零编辑 |
+| 端点和文字 | 每页 325 根线、548 项文字、175 个其余标记 | 四端延伸、两臂合笔，文字及标记逐项核对 | 不识别实物线芯 |
+| 整页及局部 | PDFium 与 Poppler | 两组分别逐像素相同，跨组差异仅在四端附近 | 完整四臂内点见证仅在高分辨率局部取得 |
+| 原生异常 | 28 份截断、46 份审计回显 | 已绑定回显的聚合不变，1,012 次故障注入均拒绝 | 直接块目标 0/5 |
+
+本机 `.cader/runs/p3108-20261230/` 保存 holdout/lock.json、四份 observed.json、qa/ink.json、qa/pop.json、qa/mutations-final.json、labels/halfstep.json、branches/mutations4.json 及 native/history_public2.log。

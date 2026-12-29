@@ -1323,3 +1323,19 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 - `fixed`、`undo` 是两个 `Edit`，各含本次输入重读及结果复开的 `Export`。另传完整原始计划字节及预登记摘要、原生回滚文件、命令载荷、暂存图、直接编辑派发及保存回执。`movement_digest` 对应绑定前的正向动作列表，不能用绑定后的列表或完整计划文件摘要替代。
 - `eagle_sheet_revision` 检查授权范围、坐标、命令及原生正反计划。`eagle_sheet_reexport` 分别核对同一 DWG 的两份导出、独立原版与修复件、受损件与撤销件，以及受损件到修复件的来源。联合核验还检查跨次版本、调查顺序、实际回滚文件和整图逐行结果。
 - 输出的 `observed_pairs` 按受损投影、修改前重读、修复复开、撤销前重读、撤销复开和独立原版排列。接口只读，不授予写入或工程签认权限。纸面、真实通断和未列入的数据库内容需独立复核。
+
+## P3.108 六端树四态整页校样
+
+[实施记录](../docs/development/2026-12-30.md#p3108-六端树四态整页校样) · [证据与限制](../docs/development/testing.md#p3108-六端树四态整页校样)
+
+以下命令只运行合成数据和离线测试。无需 CAD、模型或实际图纸。
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_sheet_ink.py cader-mcp/tests/test_eagle_sheet_labels.py cader-mcp/tests/test_eagle_sheet_marks.py cader-mcp/tests/test_eagle_sheet_wires.py cader-mcp/tests/test_native_audit_binding.py
+```
+
+四态实机复核使用 `eagle_sheet_ink.inspect(damaged, clean, fixed, undo, moves=moves, font=font, font_sha256=font_sha256)`。此处只接受已登记的六端树、固定窗口、单页单色 A3 和所观察的原生导出及打印格式。
+
+- 每个参数为 `eagle_sheet_wires.Proof(native, pdf, native_sha256, pdf_sha256)`。前两项是同次独立运行的原生二进制 DXF 和 PDF 字节。摘要从预先核对的回执读取。宿主先按上阶段的来源关系验证四份 DWG、时间顺序、窗口、驱动命令、原生重读、调查和独立目录。交换外观一致的校样再重算摘要会失去来源约束。
+- `moves` 为独立源资料重建的四个正向动作的有序元组。字体字节及摘要与上阶段一致。`eagle_sheet_wires` 检查方向和笔组，`eagle_sheet_labels` 匹配整页文字及控制线，`eagle_sheet_marks` 核对圆、弧、三角面和点路径。纸面误差限仅适用于此打印配置。线和实心面顶点按 0.12 pt 核对，圆心 0.18 pt、半径 0.07 pt，弧控制点 0.24 pt。
+- `raster` 的前两项覆盖 72 和 144 dpi 整页，后两项是接点周围 32 pt 见方的 1,152 和 2,304 dpi 局部。`exclusive_pixels_per_arm` 仅在局部计算，顺序同 `moves`。零表示该分辨率未取得完整内点。接口仅返回汇总，不落盘图像。核验失败时保留原始运行记录，不能据此重放或授权 CAD 写入。

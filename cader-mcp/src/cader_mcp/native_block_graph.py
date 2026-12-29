@@ -199,6 +199,96 @@ def _inspect(lines, focus, model):
     )
 
 
+_AUDIT_MARKERS = re.compile(r"AcDb[A-Za-z0-9_]+[ \t]*\(|BTR Id invalid|未修复|已修复|共发现|已删除")
+
+
+def _audit_window(console, focus, initial):
+    # Bind one no-fix operation. The native command echo also identifies the
+    # probe that wrote the mode file. Never mix bare and echoed delimiters.
+    console = console.replace("\r\n", "\n")
+    start = re.search(r"(?m)^(命令: )?_\.AUDIT\n", console)
+    end = re.search(r"(?m)^(命令: )?_\.QUIT$", console)
+    if (
+        not start
+        or not end
+        or end.start() <= start.end()
+        or start[1] != end[1]
+        or console.count("_.AUDIT") != 1
+        or console.count("_.QUIT") != 1
+        or _AUDIT_MARKERS.search(console, 0, start.start())
+        or _AUDIT_MARKERS.search(console, end.end())
+    ):
+        raise ValueError("unbound audit interval")
+    body = console[start.end() : end.start()].strip("\n")
+    echoed = bool(start[1])
+    answer = "是否更正检测到的任何错误？[是(Y)/否(N)] <N>: _No" if echoed else "_No"
+    if (
+        "\x00" in body
+        or "\r" in body
+        or console.count("_No", start.end()) != 1
+        or console.find("_Yes", start.end()) >= 0
+        or "_." in body
+        or body.partition("\n")[0] != answer
+    ):
+        raise ValueError("unconfirmed no-fix audit")
+    if "共发现" not in body and "已删除" not in body:
+        raise UnsupportedAudit("unsupported native audit format")
+    if echoed:
+        mode, stream = ("cb", "cba") if "block" in focus else ("ni", "nia")
+        opening = console[: start.start()].rstrip("\n").rsplit("\n", 2)[-2:]
+        close = f'命令: (progn ({mode}-mode) (write-line "END" {stream}) (close {stream}) (princ))'
+        body, _, last = body.rpartition("\n")
+        if opening != [f"命令: ({mode}-mode)", f'"{initial}"'] or last != close:
+            raise ValueError("unbound audit mode commands")
+    elif "命令:" in console:
+        raise ValueError("mixed audit delimiters")
+    totals = re.search(
+        r"\n共发现 ([1-9][0-9]*) 个错误，已修复 0 个\n+已删除 0 个对象\Z", body.rstrip("\n")
+    )
+    if not totals or "命令:" in body:
+        raise ValueError("unconfirmed audit totals")
+    return iter(body[: totals.start()].split("\n")[1:]), int(totals[1]), echoed
+
+
+def _audit_references(rows, errors, echoed):
+    # Native progress can share a line with the next object. A diagnosis
+    # never transfers to a different object or to another class of object.
+    failed, roles = set(), {}
+    observed = 0
+    for row in rows:
+        if not _AUDIT_MARKERS.search(row):
+            continue
+        event = re.fullmatch(
+            r"(?:阶段 [12] 已核查 [1-9][0-9]* +个对象)?"
+            r"(AcDb[A-Za-z0-9_]+)\(([1-9A-Fa-f][0-9A-Fa-f]{0,15})\)(?: +(\S.*))?",
+            row,
+        )
+        if not event:
+            raise ValueError("ambiguous audit diagnosis")
+        kind, handle, message = event.groups()
+        key = handle.upper()
+        if roles.setdefault(key, kind) != kind:
+            raise ValueError("inconsistent audit object type")
+        if kind == "AcDbBlockReference":
+            if not echoed and message is None:
+                message = next(rows, "").lstrip(" ")
+            if message != "BTR Id invalid" or key in failed:
+                raise ValueError("unverified block diagnosis")
+            failed.add(key)
+        elif not message or _AUDIT_MARKERS.search(message):
+            raise ValueError("ambiguous audit diagnosis")
+        if echoed:
+            obj, _, status = next(rows, "").partition(" ")
+            if obj != f"{kind}({handle})" or status.lstrip(" ") != "未修复。":
+                raise ValueError("unbound audit status")
+        observed += 1
+    # Bare summaries can omit unrelated diagnostics. A full native echo
+    # must account for each reported error, including repeated hatches.
+    if observed > errors or (echoed and observed != errors):
+        raise ValueError("inconsistent audit totals")
+    return sorted(failed)
+
+
 def _audit(modes, console, focus):
     if len(modes) != 3 or modes[-1] != "END":
         raise ValueError("missing end of audit")
@@ -208,21 +298,12 @@ def _audit(modes, console, focus):
         if source.lower() != "source.dwg" or active != "4" or not modified.isdigit():
             raise ValueError("unbound audit")
         values.append(int(modified))
-    _, sep, tail = console.partition("_.AUDIT")
-    if not sep or "_.AUDIT" in tail or "_No" not in tail or "_Yes" in tail or "_.QUIT" not in tail:
-        raise ValueError("unconfirmed no-fix audit")
-    errors = re.findall(r"共发现\s*(\d+)\s*个错误，已修复\s*(\d+)\s*个", tail)
-    deleted = re.findall(r"已删除\s*(\d+)\s*个对象", tail)
-    if not errors and not deleted:
-        raise UnsupportedAudit("unsupported native audit format")
-    if len(errors) != 1 or errors[0][1] != "0" or deleted != ["0"]:
-        raise ValueError("unconfirmed audit counts")
-    ids = re.findall(r"AcDbBlockReference\(([0-9A-Fa-f]+)\)\s*BTR Id invalid", tail)
-    failed = sorted({h.upper() for h in ids})
-    if len(failed) != len(ids) or len(failed) > int(errors[0][0]) or focus["insert"] not in failed:
+    rows, errors, echoed = _audit_window(console, focus, modes[0])
+    failed = _audit_references(rows, errors, echoed)
+    if focus["insert"] not in failed:
         raise ValueError("audit does not confirm failed reference")
     return dict(
-        errors=int(errors[0][0]),
+        errors=errors,
         repaired=0,
         erased=0,
         invalid_block_references=failed,
