@@ -1,5 +1,14 @@
 # Cader CLI 使用手册
 
+## P3.92 (2026-12-29) · 核对框外四臂和单触点位置
+
+在交互模式执行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。对同一空白标题框，只有所有已识别的上边引线都能按相同规则追到四臂线端，才会显示以下计数。
+
+- `terminal_followup.group_frame_outer_junctions` 是核对到的四臂交汇数。`group_frame_outer_steps` 只统计首段之后的路径段。
+- `group_frame_outer_reused` 统计已在独立块实例上见过的北向端线。同一条线只计一次。按 `check_frame_outer_junctions` 核对交替属性、四个线端和接点图例。未显示这组计数时不能断定不存在交汇。检查止于该点，不推断远端或导通，不提供编辑。
+
+[完成同版资料准备](../../benchmark/README.md#p392-位置图与供电分支)后，在仓库根目录运行 `node benchmark/eagle_power_agent.mjs p392-20261229 <原理图摘要> <配板摘要> <位置图摘要>`。此入口只核对已登记的 uClouds 三份资料。先查板侧单触点，再按 `compare_pin_one_orientation` 核对 1 号脚与镜像，按 `check_unmatched_ground_pads` 查缺少同网端点的地脚。只读计划保持 `needs_evidence`。位置图不能证明实物导通，原两文件入口不变。
+
 ## P3.91 (2026-12-29) · 核对多页供电与双三臂修复
 
 以下为根目录的只读基准入口，需先按[样本说明](../../benchmark/README.md#p391-多页触点与双三臂复核)准备同版资料。两条命令均使用本地确定性模型。

@@ -210,3 +210,69 @@ def test_multi_sheet_host_keeps_exact_registered_spaces(api, tmp_path, monkeypat
         monkeypatch.setattr(eagle_power_pages, "P391", {bad: pair})
         with pytest.raises(ValueError):
             api.review(tmp_path, "snapshot", api.MULTI_SHEET, *pair)
+
+
+@pytest.fixture
+def mapped_site(api, tmp_path, monkeypatch):
+    import sys
+
+    import eagle_power_pages as pages
+
+    family, name = api.MAP_NAME.split("/")
+    base = tmp_path / ".cader" / "runs" / api.BOARD_MAP / "holdout" / "public" / family
+    base.mkdir(parents=True)
+    files = [base / filename for filename in (name + ".sch", name + ".brd", "uClouds_PCB_MAP.pdf")]
+    for file in files:
+        file.write_bytes(file.suffix.encode())
+    hashes = tuple(api.sha(file.read_bytes()) for file in files)
+    monkeypatch.setattr(pages, "P391", {api.MAP_NAME: hashes[:2]})
+    monkeypatch.setattr(pages, "inspect", lambda *data: data)
+    module = SimpleNamespace(
+        SOURCE_SHA256=hashes[0],
+        BOARD_SHA256=hashes[1],
+        PDF_SHA256=hashes[2],
+        inspect=lambda *data: data,
+    )
+    monkeypatch.setitem(sys.modules, "eagle_pad_site", module)
+    return (api.BOARD_MAP, *hashes), files
+
+
+def test_board_map_requires_exact_same_edition_and_original_page_report(api, tmp_path, mapped_site):
+    args, files = mapped_site
+    binding = api.review(tmp_path, "snapshot", *args)
+    assert binding == dict(
+        schematic_sha256=args[1], board_sha256=args[2], publication_sha256=args[3]
+    )
+    assert api.review(tmp_path, "inspect", *args) == {
+        "binding": binding,
+        "observations": (b".sch", b".brd"),
+        "pad_site": (b".sch", b".brd", b".pdf"),
+    }
+    for wrong in (args[:3], (*args[:3], "0" * 64), (api.MULTI_SHEET, *args[1:])):
+        with pytest.raises(ValueError, match="publication"):
+            api.review(tmp_path, "snapshot", *wrong)
+    with pytest.raises(ValueError, match="publication"):
+        api.read_pair(tmp_path, *args[:3])
+    # No fallback from the board map to a PDF named after the schematic.
+    files[2].rename(files[0].with_suffix(".pdf"))
+    with pytest.raises(FileNotFoundError):
+        api.review(tmp_path, "inspect", *args)
+
+
+@pytest.mark.parametrize("index", range(3))
+def test_each_site_input_is_reread_and_checked_on_execution(api, tmp_path, mapped_site, index):
+    args, files = mapped_site
+    api.review(tmp_path, "snapshot", *args)
+    files[index].write_bytes(b"substituted")
+    with pytest.raises(ValueError, match="file changed"):
+        api.review(tmp_path, "inspect", *args)
+
+
+def test_map_binding_cannot_be_transferred_to_a_different_sheet_set(api, tmp_path):
+    from eagle_power_pages import P391
+
+    assert api._registered(api.BOARD_MAP) == {api.MAP_NAME: P391[api.MAP_NAME]}
+    for name, pins in P391.items():
+        if name != api.MAP_NAME:
+            with pytest.raises(ValueError, match="unregistered pair"):
+                api.review(tmp_path, "snapshot", api.BOARD_MAP, *pins, "0" * 64)

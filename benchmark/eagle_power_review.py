@@ -9,6 +9,8 @@ from eagle_power_contacts import inspect
 from eagle_recheck import _direct
 from walrus_sheet import require, sha
 
+BOARD_MAP = "p392-20261229"
+MAP_NAME = "AsmallerClouds/uClouds_002"
 MULTI_SHEET = "p391-20261229"
 PUBLISHED = "p390-20261229"
 PUBLISHED_NAME = "TOS100-Shield/TOS100-Shield_v16"
@@ -34,10 +36,10 @@ def _registered(campaign):
         if campaign == PUBLISHED:
             return {PUBLISHED_NAME: P383[PUBLISHED_NAME]}
         return P383
-    if campaign == MULTI_SHEET:
+    if campaign in (MULTI_SHEET, BOARD_MAP):
         from eagle_power_pages import P391
 
-        return P391
+        return {MAP_NAME: P391[MAP_NAME]} if campaign == BOARD_MAP else P391
     raise ValueError("unknown campaign")
 
 
@@ -64,21 +66,27 @@ def _read_files(root, campaign, source_hash, board_hash, publication_hash):
         d /= component
         _direct(d, True)
     require(d.resolve() == d, "indirect directory")
-    expected = [(".sch", source_hash), (".brd", board_hash)]
-    if campaign == PUBLISHED:
-        from eagle_power_publication import BOARD_SHA256, PDF_SHA256, SOURCE_SHA256
+    expected = [(stem + ".sch", source_hash), (stem + ".brd", board_hash)]
+    if campaign in (PUBLISHED, BOARD_MAP):
+        if campaign == BOARD_MAP:
+            import eagle_pad_site as edition
 
+            publication = "uClouds_PCB_MAP.pdf"
+        else:
+            import eagle_power_publication as edition
+
+            publication = stem + ".pdf"
         require(
             (source_hash, board_hash, publication_hash)
-            == (SOURCE_SHA256, BOARD_SHA256, PDF_SHA256),
+            == (edition.SOURCE_SHA256, edition.BOARD_SHA256, edition.PDF_SHA256),
             "wrong publication",
         )
-        expected.append((".pdf", publication_hash))
+        expected.append((publication, publication_hash))
     else:
         require(publication_hash is None, "unexpected publication")
     inputs = []
-    for suffix, digest in expected:
-        p = d / (stem + suffix)
+    for filename, digest in expected:
+        p = d / filename
         size = _direct(p, False).st_size
         require(0 < size <= 3 * 1024**2, "file size")
         with p.open("rb") as stream:
@@ -103,8 +111,8 @@ def review(
 ):
     require(action in ("snapshot", "inspect"), "unknown command")
     require(
-        (campaign == PUBLISHED) == (publication_hash is not None),
-        "publication required only for P390",
+        (campaign in (PUBLISHED, BOARD_MAP)) == (publication_hash is not None),
+        "publication required only for P390 and P392",
     )
     files = _read_files(root, campaign, source_hash, board_hash, publication_hash)
     binding = {"schematic_sha256": source_hash, "board_sha256": board_hash}
@@ -112,10 +120,15 @@ def review(
         binding["publication_sha256"] = publication_hash
     if action == "snapshot":
         return binding
-    if campaign == MULTI_SHEET:
+    if campaign in (MULTI_SHEET, BOARD_MAP):
         from eagle_power_pages import inspect as inspect_pages
 
-        return {"binding": binding, "observations": inspect_pages(*files)}
+        result = {"binding": binding, "observations": inspect_pages(*files[:2])}
+        if campaign == BOARD_MAP:
+            from eagle_pad_site import inspect as inspect_site
+
+            result["pad_site"] = inspect_site(*files)
+        return result
     result = {"binding": binding, "observations": inspect(*files[:2])}
     if publication_hash is not None:
         from eagle_power_publication import inspect as inspect_publication

@@ -4,8 +4,21 @@ import type { createLiveRuntime } from '@cader/dsh-adapter';
 import { runEvidenceReview, type ReviewHost } from './evidence-review.js';
 
 const digest=z.string().regex(/^[0-9a-f]{64}$/);
-// The publication checks have independent expectations for a single registered
-// edition. A different PDF or even one different XML file needs its own controls.
+const mapEdition={
+  schematic_sha256:'a6f298cd626f58052b6dc2be218c263395c606f06c78372b4cd761d1968f31fd',
+  board_sha256:'b04cfff1fa93df2800e5bf72850cc3653c512d579b89e029e189a92cdb2d1670',
+  publication_sha256:'63a7587d8f759414440caeb28f22c088c7734ea6dbc741e9acdae4f7425ce6b5',
+} as const;
+// Independent controls for the registered four-sheet board. The looser
+// position test deliberately admits the opposite mirror and swaps the target.
+const siteControl={
+  independent_nets:38,pose_candidates:64,pose_matches:1,best_alternative:8,reference_pads:47,
+  endpoint_hits:43,endpoint_nets:40,ground_without_endpoint:4,layer:16,tolerance_pm:6250,max_error_pm:4189,
+  map_controls:123,map_control_devices:29,map_orientation_hypotheses:16,map_controls_excluding_target:63,
+  map_pad_centers:64,map_marker_hypotheses:2,map_threshold_mpt:120,loose_threshold_mpt:180,wrong_mirror_hits:64,
+  target_position_supported:true,loose_threshold_swaps_target:true,review_only:true,
+  board_geometry_verified:false,physical_continuity_verified:false,pour_verified:false,write_authorized:false,
+} as const;
 const pair=z.union([
   z.strictObject({schematic_sha256:digest,board_sha256:digest})
     .refine(p=>p.schematic_sha256!==p.board_sha256),
@@ -13,6 +26,11 @@ const pair=z.union([
     schematic_sha256:z.literal('a765c8f4d24beb2cbad12ba4a4b815a0153861e60cdec544e9139294537031f1'),
     board_sha256:z.literal('c27a071f68e2ba8d0b25a218a98d475b20bc76cd47c24e563213413f844d8e2a'),
     publication_sha256:z.literal('14c51fee7d65cccf97a7a70a80dc67ab565b2a3941819b5c4bd72cc75f2176c7'),
+  }),
+  z.strictObject({
+    schematic_sha256:z.literal(mapEdition.schematic_sha256),
+    board_sha256:z.literal(mapEdition.board_sha256),
+    publication_sha256:z.literal(mapEdition.publication_sha256),
   }),
 ]);
 const published=z.strictObject({
@@ -73,8 +91,7 @@ const multiSheet=[
   {schematic_sha256:'cacfdd0d1ea4e2ddafe7fd9c93d88294161deeb9e52840ee377642d608a4843b',
     board_sha256:'d716ddd4d8dcae2039769b7109558343c9298fda59da1c5e2861051fe393c860',
     explicit:699,extra:0,pages:{...somPages,pinrefs:768,package_checks:223}},
-  {schematic_sha256:'a6f298cd626f58052b6dc2be218c263395c606f06c78372b4cd761d1968f31fd',
-    board_sha256:'b04cfff1fa93df2800e5bf72850cc3653c512d579b89e029e189a92cdb2d1670',
+  {schematic_sha256:mapEdition.schematic_sha256,board_sha256:mapEdition.board_sha256,
     explicit:450,extra:1,pages:{sheets:4,cross_page_nets:29,pinrefs:540,supply_refs:97,multi_pad_pins:3,
       package_checks:151,label_only_segments:0,empty_signals:1,contour_only_signals:0,board_geometry_verified:false}},
 ] as const;
@@ -82,28 +99,34 @@ const multiSheet=[
 function pageControl(binding:z.infer<typeof pair>) {
   const ref=multiSheet.find(r=>r.schematic_sha256===binding.schematic_sha256 ||
     r.board_sha256===binding.board_sha256);
-  if(ref)check(isDeepStrictEqual(binding,{schematic_sha256:ref.schematic_sha256,board_sha256:ref.board_sha256}));
+  if (ref) {
+    check(binding.schematic_sha256===ref.schematic_sha256 && binding.board_sha256===ref.board_sha256);
+    if ('publication_sha256' in binding) check(isDeepStrictEqual(binding,mapEdition));
+  }
   return ref;
 }
 
 function pageReport(value:unknown,binding:z.infer<typeof pair>,ref:typeof multiSheet[number]) {
   const {explicit,extra,pages}=ref;
+  const site='publication_sha256' in binding;
   const details=extra?[{kind:'single_reference',direction:'pwr',signal_elements:{contactref:1},
     explicit_schematic_reference:false,schematic_wire_at_anchor:false,schematic_junction_at_anchor:false,
     schematic_label_at_anchor:false,non_orthogonal_board_rotation:true}]:[];
-  check(isDeepStrictEqual(value,{binding,observations:{
+  check(isDeepStrictEqual(value,{binding,...(site && {pad_site:siteControl}),observations:{
     mapping:{status:'refused',reason:'expected one sheet'},
     status:extra?'power_discrepancy':'explicit_match',
     counts:{explicit_contacts:explicit,board_contacts:explicit+extra,matched_contacts:explicit,board_only:extra,
       schematic_only:0,signal_conflicts:0,single_reference:extra,shared_signal:0,other_board_only:0},
     details,pages,review_only:true,write_authorized:false,pour_verified:false,physical_continuity_verified:false,
   }}));
-  const tasks=extra?['check_single_contact_signals','verify_board_rotation']:
-    ['check_cross_page_labels','review_contour_only_signals'];
+  const tasks=site?['check_single_contact_signals','compare_pin_one_orientation','check_unmatched_ground_pads']:
+    extra?['check_single_contact_signals','verify_board_rotation']:
+      ['check_cross_page_labels','review_contour_only_signals'];
   tasks.push('verify_cross_page_supply_names','compare_same_revision_records');
   return {status:'needs_evidence',mapping:'refused',next:tasks[0]!,review_tasks:tasks,
     explicit_contacts:explicit,board_contacts:explicit+extra,single_reference:extra,shared_signal:0,
-    other_explicit_contacts:0,pages:{...pages},physical_continuity_verified:false,pour_verified:false} as const;
+    other_explicit_contacts:0,pages:{...pages},...(site && {pad_site:{...siteControl}}),
+    physical_continuity_verified:false,pour_verified:false} as const;
 }
 
 // Keep component, net and file identifiers on the host. Only publish observations

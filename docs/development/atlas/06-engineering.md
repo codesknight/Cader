@@ -1064,3 +1064,18 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 确定性组件 | 原 24 套受控记录 | 原结果逐字节不变，另核 33 号和 3 版多页 | 无真实模型或自动写入 |
 
 本机首次与补取记录分别见 `.cader/runs/p390-20261229/qa/transfer/` 内 first/score.json、supplement-first/score.json、RESULTS.md、seal.json、supplement.json。后验及实机资料在 `.cader/runs/p391-20261229/`，包括 holdout/new/33/summary.json、selection/native_results.json、trees/replay.json、qa/accepted.json、qa/rechecked.json、qa/agent.log、qa/repair-summary.json、qa/final-python-pytest.log 及 qa/final-node-test.log。
+
+## P3.92 框外四臂与单触点定位
+
+[当日记录](../2026-12-29.md#p392-框外四臂与单触点定位) · [测试](../testing.md#p392-框外四臂与单触点定位) · [问题](../bugs.md#p392-框外路径和镜像歧义) · [已登记版次和命令](../../../benchmark/README.md#p392-位置图与供电分支)
+
+| 指标 | 旧结果 | 本轮实测 | 限制 |
+|---|---|---|---|
+| 空白标题框 | 一框、四处接触、405 个实体 | 四条路径新增 30 段、11 条臂，累计 446 个实体 | 另有一条北臂只复用，不追踪臂的远端 |
+| 原生与 CLI | 5 份同源导出 | 新隔离件实机一次，两种 DXF 各拒绝 1,598 份变异 | 两次双编码复核不重复计样本，零编辑 |
+| 供电四臂 | 首版 0/2，附版 0/4 | 首版两处各试 16 个子集，本地 1、2 个完整，含远端各 1 个 | 同工程同网，附版 4 项超范围，盲测不变 |
+| 非正交单触点 | 四页 450 个显式触点、451 个板侧触点 | 38 网得 1/64 姿态与位置组合，43/47 个引脚命中线端 | 4 个地脚未命中，未核真实铜路 |
+| 位置图 | 单独的作者装配图 | 123 个通孔定标，先核其余 63 个，再核第 1 个 | 0.18 pt 反例产生错误镜像，未认证整板 |
+| 健康块引用 | 4 份 DWG，8 处读取 | 每处 17 个同库定义对照，96 个内存变异拒绝 | 无直接原生 BTR 值，不计异常图解阻 |
+
+本机资料在 `.cader/runs/p392-20261229/`。框外核对见 semantics/preview.json、group-inspection.json、verify-4-1.json，交互变异见 qa/verified-dual-mutations.json。供电歧义和位置图见 trees/replay.json、pages/checked.json、agent/site.json 和 agent/without-map.json。健康对照见上期目录 p391-20261229/native-next/NOTES.md。所有后验观察沿用原始版次。

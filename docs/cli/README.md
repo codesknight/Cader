@@ -1,5 +1,14 @@
 # Cader CLI User Guide
 
+## P3.92 (2026-12-29) · Check four-arm junctions outside a frame and locate a single pad
+
+In an interactive session run `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. For each blank-title frame, the following counts appear only if every identified top-edge lead can be followed to a four-arm junction under the same rules.
+
+- `terminal_followup.group_frame_outer_junctions` counts the junctions. `group_frame_outer_steps` counts the path segments after each initial lead.
+- `group_frame_outer_reused` counts north arms already seen as leads on independent block instances. Count each line only once. Follow `check_frame_outer_junctions` to compare the alternating properties, four endpoints and junction legend. Missing counts leave the question open. The check stops at the junction. It provides no edit or inference of continuity.
+
+After [preparing the registered edition](../../benchmark/README.md#p392-位置图与供电分支), run `node benchmark/eagle_power_agent.mjs p392-20261229 <schematic-sha256> <board-sha256> <publication-sha256>` from the repository root. Only the three registered uClouds files qualify. Check the board-only contact first. Use `compare_pin_one_orientation` to check pin 1 and mirroring, then `check_unmatched_ground_pads` to inspect the ground pads without matching trace endpoints. The read-only plan remains `needs_evidence`. The assembly map cannot establish continuity. The earlier two-file command remains available.
+
 ## P3.91 (2026-12-29) · Review multi-sheet power contacts and two tees
 
 Prepare the [registered editions](../../benchmark/README.md#p391-多页触点与双三臂复核) first. Both read-only benchmark commands run from the repository root using a local deterministic model.

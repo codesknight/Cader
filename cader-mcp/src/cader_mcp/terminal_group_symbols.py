@@ -10,6 +10,7 @@ from .terminal_group_arms import outside_segment, symbol_axes
 from .terminal_group_fills import _circles
 from .terminal_group_frames import frame_contacts
 from .terminal_group_obstacles import secondary_obstacles
+from .terminal_group_outer import observe_outer
 from .terminal_group_source import _HANDLE, SYMBOL_SIDE, group_records
 from .terminal_group_steps import STEP_APPS, _axis
 from .terminal_group_symbol_source import verify_symbols
@@ -121,6 +122,7 @@ def _observe(doc, path, sha, reserved, frames):
     }
     _require(all(ulp(v) <= _TOL for pair in lines.values() for q in pair for v in q))
     _require(all(ulp(v) <= _TOL for p in points.values() for v in p))
+    all_profiles = profiles
     profiles = {
         h: v
         for h, v in profiles.items()
@@ -195,20 +197,32 @@ def _observe(doc, path, sha, reserved, frames):
         verify_symbols(doc, path, accepted)
         _snapshot(doc, path, sha)
     if frames is not None:
-        frames.extend(
-            frame_contacts(
-                doc,
-                path,
-                sha,
-                options,
-                lines,
-                points,
-                profiles,
-                circles,
-                boxes,
-                reserved | set(_handles(accepted)),
-            )
+        observed = frame_contacts(
+            doc,
+            path,
+            sha,
+            options,
+            lines,
+            points,
+            profiles,
+            circles,
+            boxes,
+            reserved | set(_handles(accepted)),
         )
+        observe_outer(
+            doc,
+            observed,
+            accepted,
+            reserved | set(_handles(accepted)) | set(_handles(observed)),
+            lines,
+            points,
+            all_profiles,
+            circles,
+            boxes,
+        )
+        # A changed source invalidates both tiers, including completed pairs.
+        _snapshot(doc, path, sha)
+        frames.extend(observed)
     return accepted
 
 

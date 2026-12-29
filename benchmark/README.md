@@ -935,3 +935,27 @@ node benchmark/eagle_power_agent.mjs p391-20261229 a6f298cd626f58052b6dc2be218c2
 多页只对显式器件、门、引脚和焊盘引用。两版 SOM 的逐项对应仍需复核跨页电源名、纯标签段与仅有轮廓的信号。uClouds 有一处板侧单触点，另查非正交放置。原单页映射继续拒绝。没有从同名地网、近邻或覆铜推导实物通断。
 
 四臂的揭盲后实验用 [eagle_five_tree.py](eagle_five_tree.py) 中的 `simulate(damaged, board)`，只接受已受损的单页原理图与对应配板字节。独立的 `grade` 再以原文和注入记录查验。它仅支持五个独立器件的单段树及可核对的显式板线。用 `uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_five_tree.py` 复验合成用例。拒绝的旧样本保留原始评分。
+
+## P3.92 位置图与供电分支
+
+### 单触点的双重定位
+
+材料来自 [jhjlim/AsmallerClouds 固定提交](https://github.com/jhjlim/AsmallerClouds/tree/0c076fbbaf58add3205aad5e1864e80aedb8e17d)，沿用该项目 CC BY-SA 3.0 和原作者署名。位置图与 P3.91 已揭盲的四页样本同版。取该版原文件 `uClouds_002.sch`、`uClouds_002.brd`、`uClouds_PCB_MAP.pdf` 放在本机 `.cader/runs/p392-20261229/holdout/public/AsmallerClouds/`。三份文件按原字节核验，不接收任意路径。保留 P3.91 两文件核对的原目录。先完成仓库构建和 Python corpus 依赖安装，再从根目录执行。
+
+```sh
+node benchmark/eagle_power_agent.mjs p392-20261229 a6f298cd626f58052b6dc2be218c263395c606f06c78372b4cd761d1968f31fd b04cfff1fa93df2800e5bf72850cc3653c512d579b89e029e189a92cdb2d1670 63a7587d8f759414440caeb28f22c088c7734ea6dbc741e9acdae4f7425ce6b5
+```
+
+这条命令调用确定性的 DSH 只读组件。由 [位置核查](eagle_pad_site.py) 检查板侧唯一新增触点。先排除该触点，从同层端点和 38 个独立网络反求姿态与平移，再检查声明的放置。另由 [位置图核查](eagle_pad_map.py) 用其他器件的 123 个通孔定标，在 16 个候选方向上先比较其余 63 个焊盘中心，再查目标。以 0.12 pt 对照原版。若放宽到 0.18 pt，镜像错误也能匹配全部中心，且交换 1 和 64 号。
+
+`pad_site.target_position_supported` 只表示在这些条件下两种方法支持该位置。原单页映射仍拒绝，`pages.board_geometry_verified` 仍为假。位置图与 XML 同源，印刷框尺寸与铜形尺寸不同。四个地脚缺少同层同网中心端点，不能从覆铜轮廓、图例圆点或图面间距推断通断。错版、缺文件或资料变化均不能给出定位结论。
+
+### 供电四臂的本地与远端
+
+[eagle_supply_masks.py](eagle_supply_masks.py) 提供只读函数 `inspect(damaged, board)`，输入受损原理图和同版配板的原始字节。限四个独立断臂、显式供电端、符合约束的次级节点和至少一个严格远端对照。仅枚举四臂是否到达同一已标点的 16 种假设。比较 `local_complete` 与 `with_remote_complete`。若 `requires_remote` 为真，本地引脚关系不足以决定哪几臂需要补齐。标签、无标记穿越和覆铜轮廓不参与连通判断。
+
+`counted` 只给计数，`refused` 不给局部答案。即使唯一也不生成修复或投影。它与 P3.91 五器件树的显式走线条件分开。用合成样本复核两个组件，无需下载图纸。
+
+```sh
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_pad_site.py cader-mcp/tests/test_eagle_power_review.py cader-mcp/tests/test_eagle_supply_masks.py
+```

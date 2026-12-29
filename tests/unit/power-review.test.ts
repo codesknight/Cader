@@ -331,3 +331,66 @@ test('reject a missing, stale or mismatched sheet group, including changes in th
   Object.assign(s.record.observations,pageSample(1).record.observations);
   assert.equal((await runPowerReview(root,s.host,runtime(s.state))).status,'unverified');
 });
+
+function siteSample() {
+  const {state,host,record}=pageSample(2);
+  const binding={...record.binding,publication_sha256:'63a7587d8f759414440caeb28f22c088c7734ea6dbc741e9acdae4f7425ce6b5'};
+  const pad_site={
+    independent_nets:38,pose_candidates:64,pose_matches:1,best_alternative:8,reference_pads:47,
+    endpoint_hits:43,endpoint_nets:40,ground_without_endpoint:4,layer:16,tolerance_pm:6250,max_error_pm:4189,
+    map_controls:123,map_control_devices:29,map_orientation_hypotheses:16,map_controls_excluding_target:63,
+    map_pad_centers:64,map_marker_hypotheses:2,map_threshold_mpt:120,loose_threshold_mpt:180,wrong_mirror_hits:64,
+    target_position_supported:true,loose_threshold_swaps_target:true,review_only:true,
+    board_geometry_verified:false,physical_continuity_verified:false,pour_verified:false,write_authorized:false,
+  };
+  const receipt={...record,binding:{...binding},pad_site};
+  return {state,receipt,host:{...host,currentPair:{...binding},
+    snapshot:async():Promise<unknown>=>{state.reads++;return {...binding};},
+    inspect:async()=>{state.calls++;return receipt;}}};
+}
+
+test('a registered assembly map locates a pad but keeps all single-contact and continuity checks open',async()=>{
+  const {host,state,receipt}=siteSample();
+  const result=await runPowerReview(root,host,runtime(state));
+  assert.ok(result.status==='needs_evidence' && 'pad_site' in result && result.pad_site);
+  assert.deepEqual(result.pad_site,receipt.pad_site);
+  assert.deepEqual(result.review_tasks,['check_single_contact_signals','compare_pin_one_orientation',
+    'check_unmatched_ground_pads','verify_cross_page_supply_names','compare_same_revision_records']);
+  assert.equal(result.mapping,'refused');
+  assert.equal(result.pages.board_geometry_verified,false);
+  assert.equal(result.write_authorized,false);
+  assert.deepEqual([state.reads,state.calls],[2,1]);
+  assert.doesNotMatch(state.output,/PRIVATE|[0-9a-f]{64}|\.pdf|\.brd|\.sch|VBAT|IC5/);
+});
+
+test('the paired review cannot lend evidence to a site review or accept unsupported pad claims',async()=>{
+  const sample=siteSample();
+  for(const field of [...Object.keys(sample.receipt.pad_site),'net']) {
+    const {host,state,receipt}=siteSample();
+    Object.assign(receipt.pad_site,{[field]:field==='net'?'PRIVATE':-1});
+    const result=await runPowerReview(root,host,runtime(state));
+    assert.equal(result.status,'unverified');
+    assert.doesNotMatch(state.output,/PRIVATE/);
+  }
+  type Trial=ReturnType<typeof siteSample>;
+  const changes:((s:Trial)=>void)[]=[
+    s=>{s.host.currentPair.publication_sha256='0'.repeat(64);},
+    s=>{s.receipt.binding.publication_sha256='0'.repeat(64);},
+    s=>{s.receipt.observations.pages.board_geometry_verified=true;},
+    s=>{s.receipt.observations.details.length=0;},
+    s=>{Reflect.deleteProperty(s.receipt,'pad_site');},
+    s=>{Reflect.deleteProperty(s.receipt.binding,'publication_sha256');},
+    s=>{s.host.snapshot=async()=>++s.state.reads===1?s.host.currentPair:pageSample(2).record.binding;},
+    s=>{Object.assign(s.receipt,{publication:s.receipt.pad_site});},
+  ];
+  for(const change of changes) {
+    const s=siteSample();
+    change(s);
+    const result=await runPowerReview(root,s.host,runtime(s.state));
+    assert.equal(result.status,'unverified');
+    assert.ok(!('pad_site' in result));
+  }
+  const plain=pageSample(2);
+  Object.assign(plain.record,{pad_site:sample.receipt.pad_site});
+  assert.equal((await runPowerReview(root,plain.host,runtime(plain.state))).status,'unverified');
+});

@@ -150,6 +150,7 @@ def multi_stem_followup(report):
     grouped = report.get("grouped_terminal_ends", [])
     symbols = report.get("group_symbol_pairs", [])
     frames = report.get("group_frame_contacts", [])
+    outer = [s["outer_junction"] for f in frames for s in f["symbols"] if "outer_junction" in s]
     repeats = report.get("group_text_repeats", [])
     point_conflicts = report.get("group_point_conflicts", [])
     traces = [row["other_trace"] for row in point_conflicts if "other_trace" in row]
@@ -249,6 +250,8 @@ def multi_stem_followup(report):
         tasks.append("check_group_symbol_pairs")
     if frames:
         tasks.append("check_group_frame_contacts")
+    if outer:
+        tasks.append("check_frame_outer_junctions")
     if contacts:
         tasks.append("check_wire_contacts")
     if shared:
@@ -276,6 +279,15 @@ def multi_stem_followup(report):
                 group_frame_symbols=sum(len(f["symbols"]) for f in frames),
             )
             if frames
+            else {}
+        ),
+        **(
+            dict(
+                group_frame_outer_junctions=len(outer),
+                group_frame_outer_steps=sum(len(x["steps"]) for x in outer),
+                group_frame_outer_reused=sum("symbol_point" in x["north"] for x in outer),
+            )
+            if outer
             else {}
         ),
         **({"adjacent_group_ends": adjacent} if adjacent else {}),

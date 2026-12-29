@@ -1329,3 +1329,67 @@ test('frame placements share the entire definition or none of it, never model ha
   for(const s of frames[0]!.symbols)s.ends[0]!.block_line='FFF2';
   assert.throws(()=>checkTerminalFollowup(evidence,summary));
 });
+
+function frameJunctions() {
+  const {evidence,summary}=groupedSymbols();
+  const {frames,question}=frameSample();
+  // Only the first frame is covered. One north arm refers to the other
+  // endpoint of an independently observed symbol lead.
+  const symbols=frames[0]!.symbols.map((s,i)=>{
+    const arm=(k:number)=>({line:'C'+(i+1)+k,side:'end'});
+    const steps=Array.from({length:3*(i+1)},(_,j)=>({...arm(j),profile:j%3===1?'alternate':'base'}));
+    return {...s,outer_junction:{scope:'frame_outer_junction',steps,east:arm(7),west:arm(8),
+      north:i===0?{line:'712',side:'end',symbol_point:'711'}:arm(9),
+      device_identity_verified:false,wire_number_verified:false,electrical_verified:false,write_authorized:false}};
+  });
+  const source={...evidence,group_frame_contacts:[{...frames[0]!,symbols},frames[1]!],
+    unresolved:[...evidence.unresolved,question]};
+  const report={...summary,group_frame_contacts:2,group_frame_symbols:4,
+    group_frame_outer_junctions:2,group_frame_outer_steps:9,group_frame_outer_reused:1,
+    tasks:[...summary.tasks.slice(0,2),'check_group_frame_contacts','check_frame_outer_junctions',
+      ...summary.tasks.slice(2)]};
+  return {source,report,symbols};
+}
+
+test('a full frame can refer back to the far end of one previously counted lead',()=>{
+  const {source,report,symbols}=frameJunctions();
+  assert.deepEqual(checkTerminalFollowup(source,report),report);
+  assert.doesNotMatch(JSON.stringify(report),/symbol_point|712|junctions.*line"/);
+  const summary={...report,group_frame_outer_reused:0};
+  assert.throws(()=>checkTerminalFollowup(source,summary));
+  symbols[0]!.outer_junction.north={line:'C19',side:'start'};
+  assert.deepEqual(checkTerminalFollowup(source,summary),summary);
+  for(const edit of [{group_frame_outer_reused:undefined},{group_frame_outer_steps:11},
+    {group_frame_outer_junctions:4},{tasks:report.tasks.toReversed()},
+    {tasks:report.tasks.filter(t=>t!=='check_frame_outer_junctions')}])
+    assert.throws(()=>checkTerminalFollowup(source,{...summary,...edit}));
+  // Omitting a whole frame preserves legacy evidence. A partial one is invalid even with matching counts.
+  Object.assign(symbols[1]!,{outer_junction:undefined});
+  assert.throws(()=>checkTerminalFollowup(source,{...summary,group_frame_outer_steps:3,group_frame_outer_junctions:1}));
+});
+
+test('outer arms, step profiles and references cannot change roles or authorize connections',()=>{
+  const {symbols}=frameJunctions();
+  const j=symbols[0]!.outer_junction;
+  for(const change of [
+    {scope:'junction'},{north:{...j.north,line:'714'}},{north:{...j.north,symbol_point:'713'}},
+    {north:{...j.north,side:'start'}},{north:{...j.north,symbol_point:'0711'}},
+    {east:j.north},{east:j.west},{east:{...j.east,symbol_point:'711'}},{west:{...j.west,side:'left'}},
+    {steps:j.steps.toSpliced(0,1)},{steps:[]},{steps:j.steps.toSpliced(0,1,{...j.steps[0]!,profile:'alternate'})},
+    {steps:j.steps.toSpliced(1,1,{...j.steps[1]!,profile:'base'})},{steps:j.steps.toSpliced(2,1,j.steps[0]!)},
+    {steps:Array.from({length:66},(_,i)=>({...j.steps[i%3]!,line:(0xD00+i).toString(16)}))},
+    {electrical_verified:true},{device_identity_verified:true},{write_authorized:true},
+    {wire_number_verified:true},{text:'PRIVATE'},
+    ...['712','FF0','FFF4','FFF3','815','821','8122','c22','C17','C29','08111'].map(line=>({west:{...j.west,line}})),
+  ]) {
+    const sample=frameJunctions();
+    Object.assign(sample.symbols[0]!.outer_junction,change);
+    assert.throws(()=>checkTerminalFollowup(sample.source,sample.report));
+  }
+  const twice=frameJunctions();
+  twice.symbols[1]!.outer_junction.north=j.north;
+  assert.throws(()=>checkTerminalFollowup(twice.source,{...twice.report,group_frame_outer_reused:2}));
+  const {source,report}=frameJunctions();
+  const row={contacts:[{circles:['D1'],stems:[['0c22']]}]};
+  assert.throws(()=>checkTerminalFollowup({...source,rows:[row]},report));
+});

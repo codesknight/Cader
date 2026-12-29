@@ -166,7 +166,19 @@ const symbolPair=z.strictObject({
   ...flags,scope:z.literal('group_symbol_pair'),group:pointerId,insert:pointerId,
   ends:z.tuple([symbolEnd,symbolEnd]),wire_number_verified:z.literal(false),
 });
-const frameSymbol=z.strictObject({group:pointerId,insert:pointerId,ends:z.tuple([symbolEnd,symbolEnd])});
+const frameArm=z.strictObject({line:pointerId,side});
+const outerJunction=z.strictObject({
+  ...flags,scope:z.literal('frame_outer_junction'),wire_number_verified:z.literal(false),
+  // The first base line belongs to the frame symbol. Each further triplet
+  // starts with its second base segment and ends at a new base segment.
+  steps:z.array(frameArm.extend({profile:z.enum(['base','alternate'])})).min(3).max(63)
+    .refine(steps=>steps.length%3===0 && steps.every((s,i)=>s.profile===(i%3===1?'alternate':'base'))),
+  north:frameArm.extend({symbol_point:pointerId.optional()}),east:frameArm,west:frameArm,
+});
+const frameSymbol=z.strictObject({
+  group:pointerId,insert:pointerId,ends:z.tuple([symbolEnd,symbolEnd]),
+  outer_junction:outerJunction.optional(),
+});
 const frameContact=z.strictObject({
   ...flags,scope:z.literal('group_frame_contact'),group:pointerId,title:pointerId,title_state:z.literal('blank'),
   edges:z.tuple([pointerId,pointerId,pointerId,pointerId]),circle:pointerId,diagonal:pointerId,
@@ -294,6 +306,7 @@ export const followupTasks={
   compare_group_forward_fills:'对照同轴延续末端的三臂、四臂和圆形填充，按同版图例核对接点与端子记录',
   check_group_symbol_pairs:'按图例核对每个块实例两侧的标记、块内线端和外部引线，再查设备及端子记录',
   check_group_frame_contacts:'对照图例逐项区分框边、引线和块内线端，查找缺失的设备编号，不按空白标题归并',
+  check_frame_outer_junctions:'逐段核对框外引线的属性交替和四向线端，对照接点图例及已见端线，不能据此判定导通',
   check_wire_contacts:'对照原图核查同一线号标注下的线段接触位置和接点符号',
   trace_shared_wire_references:'逐条核对指向同一线号标注的端子和线段',
   compare_wire_labels:'按标注实例区分同名线号，核对各自的端子记录',
@@ -385,6 +398,9 @@ type WireCounts={
   group_symbol_unverified?:true;
   group_frame_contacts?:number;
   group_frame_symbols?:number;
+  group_frame_outer_junctions?:number;
+  group_frame_outer_steps?:number;
+  group_frame_outer_reused?:number;
 };
 
 function repeatCounts(d:z.infer<typeof evidence>):WireCounts {
@@ -694,6 +710,7 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>):Wire
   }
   // A definition line may occur in several inserts. Within a given
   // insert, two ends on one such line must use opposite endpoints.
+  const symbolLeads=new Map<string,z.infer<typeof symbolEnd>>();
   for (const pair of symbols) {
     own(pair.group,'symbol_group');
     own(pair.insert,'symbol_insert');
@@ -701,12 +718,15 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>):Wire
     for (const end of pair.ends) {
       own(end.point,'symbol_point');
       own(end.line,'symbol_lead');
+      symbolLeads.set(end.point,end);
       own(end.block_line,'symbol_definition_line',true);
       const key=end.block_line+':'+end.block_side;
       check(!endpoints.has(key));
       endpoints.add(key);
     }
   }
+  let junctions=0,outerSteps=0;
+  const reused=new Set<string>();
   for (const frame of frames) {
     own(frame.group,'frame');
     own(frame.title,'frame_title');
@@ -729,7 +749,26 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>):Wire
         own(end.point,'frame_point');
         own(end.line,'frame_lead');
       }
+      const node=symbol.outer_junction;
+      // Incomplete observations must never imply coverage of the entire frame.
+      check(!!node===!!frame.symbols[0]!.outer_junction);
+      if (!node) continue;
+      junctions++;
+      outerSteps+=node.steps.length;
+      for (const step of node.steps) own(step.line,'frame_step');
+      for (const arm of [node.east,node.west]) own(arm.line,'frame_arm');
+      const north=node.north;
+      if (north.symbol_point) {
+        const peer=symbolLeads.get(north.symbol_point);
+        check(peer && peer.line===north.line && peer.side!==north.side && !reused.has(north.line));
+        reused.add(north.line);
+      } else own(north.line,'frame_arm');
     }
+  }
+  if (junctions) {
+    groups.group_frame_outer_junctions=junctions;
+    groups.group_frame_outer_steps=outerSteps;
+    groups.group_frame_outer_reused=reused.size;
   }
   for (const line of lines) {
     const role=roles.get(line);
@@ -839,6 +878,7 @@ function derive(value:unknown) {
   if (wires.group_forward_stops) tasks.push('compare_group_forward_fills');
   if (wires.group_symbol_pairs) tasks.push('check_group_symbol_pairs');
   if (wires.group_frame_contacts) tasks.push('check_group_frame_contacts');
+  if (wires.group_frame_outer_junctions) tasks.push('check_frame_outer_junctions');
   if (wires.device_wire_contacts) tasks.push('check_wire_contacts');
   if (wires.shared_wire_targets) tasks.push('trace_shared_wire_references');
   if (wires.repeated_wire_labels) tasks.push('compare_wire_labels');
