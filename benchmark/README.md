@@ -1355,3 +1355,21 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 - 索引为 `cader.sheet-cycle.v1`，只含 `schema`、`fixed_dwg_sha256` 和 `files`。后者按相对运行目录的路径映射到 SHA-256，含原理图、同版配板、本地 TXT 字库、两份校准样件、原始投影、实际回滚材料、四态打印输入和读回。读取器按登记角色确定路径，索引不能新增目标。每份材料先固定字节，再用同一份内容重算。
 - `eagle_sheet_review.review(action, campaign, index_sha256, fixed_dwg_sha256)` 接受 `snapshot` 或 `inspect`，活动固定为 `p3109-20261230`。前者返回三个摘要，后者从原始材料重建修改、逆操作、端对和整页校样。完整材料及摘要由本机保管，仓库内的离线测试不能替代真实记录。
 - `eagle_ground_probe.inspect(damaged)` 独立接收一份受损原理图的字节，先从导线和实例端点搜索四臂交点，再用供电符号、接点及远端单线叶核查。只返回候选计数和限制。多个交点、笔宽侵入、供电证据不足等情况拒绝。此探查与第三处的只读回执复核分开运行。
+
+## P3.110 原生四臂定位与共享地网独立复核
+
+[实施](../docs/development/2026-12-30.md#p3110-原生四臂定位与共享地网独立复核) · [测试](../docs/development/testing.md#p3110-原生四臂定位与共享地网独立复核) · [排障](../docs/development/bugs.md#p3110-假四臂与同数异对)
+
+从仓库根运行脱敏专项。无网络、模型或 CAD 依赖。
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_ground_board.py cader-mcp/tests/test_eagle_ground_scope.py cader-mcp/tests/test_eagle_ground_trial.py cader-mcp/tests/test_eagle_native_arms.py cader-mcp/tests/test_eagle_native_contacts.py
+```
+
+在已安装 corpus 依赖的本地 Python 环境中从 `benchmark/` 导入以下模块。调用方先在独立登记中核实每份来源及版本。原件、坐标及原生几何只留本机。
+
+- `eagle_native_arms.inspect(native, native_sha256=expected)` 接收一份登记的 AC1032 二进制 DXFOUT 和外部预期摘要。几何抽取限于 `eagle_native_contacts` 核实的二维块、图层与实体链。设备端排除、不同分量的叶端支持和精确的中心标记均满足时才报告候选。多处可行、标记冲突或无候选不能用于判定整图通过。
+- `eagle_ground_scope.inspect(damaged)` 只看一份受损 EAGLE XML 字节，报告四端候选范围和原样退回情况。`eagle_ground_board.inspect(damaged, board)` 另对同版独立配板核实实际声明和显式路径。调用时不传原件或题号。
+- `eagle_ground_trial.inspect(source, board)` 为已揭盲登记题的独立评分入口。先重建两份损伤并分别取得候选，随后逐字节核原件、回退，逐臂组合复读，再与配板观察对照。任何一处失配拒绝整组。各层的布尔结论只对应所在环节，单图定位器本身始终没有原件或配板证明。
+
+这些接口只报告匿名汇总，不给出命令、端子、目标句柄或写权限。缺对属于原理图逻辑差异。重复标记、未布线提示、覆铜和实际线芯仍需独立依据。

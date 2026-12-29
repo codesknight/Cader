@@ -3009,3 +3009,25 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 - 打印联合检查另拒绝 34 个变体。每份 PDF 实有三处相同日期字节，首个强负控按两处统计而中止。改按实测后，若同时改四页 12 处日期和相应回执摘要，图形核对不能区分，原始独立登记拒绝 4/4。
 - 共享地网按受损图单独输入隔离进程，21 次输入的两轮结果一致。初期禁止文件读取也阻止标准库编解码器首次加载，改在隔离前初始化后保留禁读。另做 1,026 次逐针位移除，定位不变。仅用 325 条导线的私有消融共 32 次，覆盖三处损伤的八种组合及四个变换。原始相交候选为 2 至 4 处，排除延伸遇到第三条线后位置和四端均符合事后对照。公版仍只接受唯一候选，未扩展到多点修复。
 - 原始排障保留。首次比较误把打印清单与命令行窗口数字当作同一 JSON 类型，随后又使用了上阶段候选登记的字段名。已按本期原始锁与实际派发逐项复核。未将暂存 DXF 的逆操作当作 DWG 的撤销回执。
+
+## P3.110 原生四臂定位与共享地网独立复核
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · Milestone 3 进行中 · [当日日志](2026-12-30.md#p3110-原生四臂定位与共享地网独立复核) · [输入及约束](../../benchmark/README.md#p3110-原生四臂定位与共享地网独立复核) · [排障](bugs.md#p3110-假四臂与同数异对)
+
+| 执行项 | 结果 |
+|---|---|
+| `pnpm typecheck`、`pnpm test`、`pnpm smoke`、`pnpm build` | 通过，2,572 项通过，DSH 组件夹具通过 |
+| Cader 三个帮助入口、上轮 Node 和 Python 只读复核帮助 | 均通过，未改变 CLI |
+| `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp cader-mcp smoke` | 通过，690 个文件已格式化，离线协议通过 |
+| `uv run --project cader-mcp pytest -q -rs -p no:cacheprovider cader-mcp/tests` | 12,400 通过，Windows 文件及目录符号链接各跳过 1 项 |
+| 单独临时环境 `uv sync --project cader-mcp --locked`、`uv run --project cader-mcp --locked pytest -q -p no:cacheprovider cader-mcp/tests` | 无 corpus，5,413 通过、2,235 跳过 |
+| 专项 | 五份新基准脚本通过 Ruff 和格式检查。以下五个文件共 258 项通过 |
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_ground_board.py cader-mcp/tests/test_eagle_ground_scope.py cader-mcp/tests/test_eagle_ground_trial.py cader-mcp/tests/test_eagle_native_arms.py cader-mcp/tests/test_eagle_native_contacts.py
+```
+
+- **逐位对照。** 118 份重读共 12,994 段 WIRE、84,204 个设备线端、2,870 个 NET 圆心。另用模型空间遍历和递归展开核对顺序、方向、重数及浮点表示。先导 37 份中，若直接换轴取反，38,046 个设备端有 1,447 处末位不同，最大差约 2.84e-14。改按原变换矩阵展开后全部一致。重复设备端和标记分别保留 25,322 和 30 个。
+- **定位。** 本地以 `qa/gather.py public check` 验证匿名数值投影，锁定后由独立前后差分评分。18 个单中心四臂例的受损、撤销共 36 份，加六端树 5 份为 41 个阳性读数。其他 41 个相应对照及 24 份分离四端、12 份双三叉共 77 份。逐个阳性读数作 30 项扰动。41 次重复标记保留端点但撤回唯一身份，其余 1,189 次均未给出单一候选。初次统计将 16 次只剩 3 条线而按输入下限拒绝的结果列为解析失败，复核后单列，保留两份记录。
+- **联合验证。** `qa/joint.py check` 复核两份实际原理图损伤和同版配板。32 个掩码均生成真实 XML 并重读，各仅全四端时故障及缺对归零。六类逻辑端对各取一对即可区分 12 种集合，少一类则对应的两臂组合与空集混淆。该下限只针对本试题的逻辑集合。用既有原版的设备端与标记，先比对全部 325 段，再与三种损伤投影在内存组合，各变换 20 次，60 次端侧和目标相符。前两种没有新实机读数。
+- **变异。** 两例逐个改变 66 个目标焊盘尺寸及其信号成员，分别拒绝。经移除过孔和中间焊盘交叉复查第二处的 52 条相关边。上一轮共享地网合成件有 37 个失败来自小数字符串缺少前导零，修正后 66 项通过，补充后 72 项通过。本轮再联测原入口与新范围共 140 项通过。保留失败及跳过记录。

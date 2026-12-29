@@ -1344,3 +1344,16 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 变异 | 索引及原始文件逐一改一位，另测运行及字段错配 | 316 次拒绝 | 仅测试固定登记范围 |
 
 本机 `.cader/runs/p3109-20261230/` 保存 holdout/index.json、qa/binding.json、qa/joint.json、qa/agent-actual.log、qa/controls.json、branches/isolate3.json、labels/NOTES.md 和 native/NOTES.md。
+
+## P3.110 原生四臂定位与共享地网独立复核
+
+[实施](../2026-12-30.md#p3110-原生四臂定位与共享地网独立复核) · [测试](../testing.md#p3110-原生四臂定位与共享地网独立复核) · [问题](../bugs.md#p3110-假四臂与同数异对) · [命令](../../../benchmark/README.md#p3110-原生四臂定位与共享地网独立复核)
+
+| 指标 | 证据 | 观察 | 限制 |
+|---|---|---|---|
+| 匿名四臂 | 118 份既有原生导出，116 种字节 | 41 份四端和交点相符，77 份对照无误报 | 重读计入分母，非新工程 |
+| 设备与圆 | 模型直接遍历和递归展开 | 84,204 个设备端、2,870 个标记逐位相符 | 仅登记的投影类型 |
+| 单图及配板 | 受损单图锁定后对原件及 50、16 个目标焊盘 | 各四端可逆，余 646 端不变，端对回到 1,948 | 两处均无新实机编辑 |
+| 子集 | 每处逐一重读 16 种组合 | 12 种端对集合，缺供电臂时仍少 184 或 39 对 | 逻辑集合不能替代实测 |
+
+本机 `.cader/runs/p3110-20261230/` 保存 qa/public-pred.json、qa/public-score.json、qa/negative2.json、qa/joint.json、native/full2.log、branches/mutations1.json 和 labels/observations.json。
