@@ -1,5 +1,11 @@
 # Cader CLI 使用手册
 
+## P3.88 (2026-12-29) · 核对同轴延续末端的交汇
+
+执行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"` 时，若三处次级交汇都能沿原方向再核实两条延长线段，`check_group_crossing_symbols` 后会出现 `compare_group_forward_fills`。请按图例对照末端的三臂、四臂及圆形填充。
+
+`terminal_followup.group_forward_stops` 统计这批交汇。`group_forward_fills` 统计有同类圆形填充的交汇，`group_forward_three_arms` 统计三臂交汇，两项都可能为零。私有报告的 `separate_branch.secondary.forward.stops` 沿用次级交汇顺序。原间隙保留，观察结果不判定通断，也不授权改图。
+
 ## P3.87 (2026-12-29) · 对照相邻交汇的接点符号
 
 在 `/drawing --terminal-plan "sheet.dxf"` 和 `/drawing --terminal-review "sheet.dxf"` 中，`check_group_crossing_symbols` 提醒核对一处带圆形填充的四向交汇及其三臂各自到达的下一处交汇。三条路径须全部通过几何核验。后续交汇未见同类圆形填充，请对照图例和端子记录判断。

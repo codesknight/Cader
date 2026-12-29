@@ -81,7 +81,21 @@ const crossing=z.strictObject({
   lines:z.array(pointerId).min(2).max(23).refine(items=>items.length%3===2),
   other_arms:z.tuple([pointerId,pointerId,pointerId]),
 });
+const forwardPath={
+  arm:pointerId,lines:z.tuple([pointerId,pointerId]),
+  other_arms:z.array(pointerId).min(2).max(3),
+};
+const forwardStop=z.discriminatedUnion('same_fill_observed',[
+  z.strictObject({...forwardPath,same_fill_observed:z.literal(true),hatch:pointerId}),
+  z.strictObject({...forwardPath,same_fill_observed:z.literal(false)}),
+]);
+const forwardStops=z.strictObject({
+  scope:z.literal('group_forward_stops'),stops:z.tuple([forwardStop,forwardStop,forwardStop]),
+  gap_crossed:z.literal(false),wire_number_verified:z.literal(false),
+  electrical_verified:z.literal(false),write_authorized:z.literal(false),
+});
 const secondaryCrossings=z.strictObject({
+  forward:forwardStops.optional(),
   scope:z.literal('group_secondary_crossings'),crossings:z.tuple([crossing,crossing,crossing]),
   same_fill_observed:z.literal(false),gap_crossed:z.literal(false),wire_number_verified:z.literal(false),
   electrical_verified:z.literal(false),write_authorized:z.literal(false),
@@ -262,6 +276,7 @@ export const followupTasks={
   check_group_trace_gaps:'逐段核对另一侧的属性变化和末端间隙，查到两端线号记录前不跨接',
   check_group_branch_legend:'在间隙对侧独立核对远端四臂和圆形填充的图例，不跨越间隙或推断电气连接',
   check_group_crossing_symbols:'对照四向交汇和三处次级交汇的图例与接点符号，未见同类填充不代表断路',
+  compare_group_forward_fills:'对照同轴延续末端的三臂、四臂和圆形填充，按同版图例核对接点与端子记录',
   check_wire_contacts:'对照原图核查同一线号标注下的线段接触位置和接点符号',
   trace_shared_wire_references:'逐条核对指向同一线号标注的端子和线段',
   compare_wire_labels:'按标注实例区分同名线号，核对各自的端子记录',
@@ -344,6 +359,9 @@ type WireCounts={
   group_separate_lines?:number;
   group_secondary_crossings?:number;
   group_secondary_lines?:number;
+  group_forward_stops?:number;
+  group_forward_fills?:number;
+  group_forward_three_arms?:number;
   group_far_ends?:Record<z.infer<typeof farEnd>['kind'],number>;
   group_terminal_unverified?:true;
 };
@@ -381,6 +399,7 @@ function repeatCounts(d:z.infer<typeof evidence>):WireCounts {
     unmatched+=row.unmatched.length;
   }
   let traces=0,spans=0,branches=0,lines=0,crossings=0,secondaryLines=0;
+  let stops=0,fills=0,threeArms=0;
   for (const c of d.group_point_conflicts??[]) if (c.other_trace) {
     traces++;
     spans+=c.other_trace.spans.length;
@@ -392,12 +411,18 @@ function repeatCounts(d:z.infer<typeof evidence>):WireCounts {
         crossings++;
         secondaryLines+=point.lines.length;
       }
+      for (const stop of branch.secondary?.forward?.stops??[]) {
+        stops++;
+        if (stop.same_fill_observed) fills++;
+        if (stop.other_arms.length===2) threeArms++;
+      }
     }
   }
   return {...(d.group_point_conflicts && {group_point_conflicts:d.group_point_conflicts.length}),
     ...(traces && {group_conflict_traces:traces,group_conflict_spans:spans}),
     ...(branches && {group_separate_branches:branches,group_separate_lines:lines}),
     ...(crossings && {group_secondary_crossings:crossings,group_secondary_lines:secondaryLines}),
+    ...(stops && {group_forward_stops:stops,group_forward_fills:fills,group_forward_three_arms:threeArms}),
     group_text_repeats:d.group_text_repeats.length,
     group_additional_lead_texts:seen.size,group_unmatched_texts:unmatched};
 }
@@ -602,6 +627,14 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>):Wire
           check(point.arm===branch.other_arms[i]);
           for (const line of point.lines) own(line,'secondary_line');
           for (const arm of point.other_arms) own(arm,'secondary_arm');
+          // Only the starting arm is an existing role. The reader checks its direction.
+          const stop=branch.secondary?.forward?.stops[i];
+          if (stop) {
+            check(point.other_arms.includes(stop.arm));
+            for (const line of stop.lines) own(line,'forward_line');
+            for (const arm of stop.other_arms) own(arm,'forward_arm');
+            if (stop.same_fill_observed) own(stop.hatch,'forward_hatch');
+          }
         });
       }
       for (const span of trace.spans) {
@@ -719,6 +752,7 @@ function derive(value:unknown) {
   if (wires.group_conflict_traces) tasks.push('check_group_trace_gaps');
   if (wires.group_separate_branches) tasks.push('check_group_branch_legend');
   if (wires.group_secondary_crossings) tasks.push('check_group_crossing_symbols');
+  if (wires.group_forward_stops) tasks.push('compare_group_forward_fills');
   if (wires.device_wire_contacts) tasks.push('check_wire_contacts');
   if (wires.shared_wire_targets) tasks.push('trace_shared_wire_references');
   if (wires.repeated_wire_labels) tasks.push('compare_wire_labels');

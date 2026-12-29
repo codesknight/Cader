@@ -873,3 +873,10 @@ node benchmark/eagle_agent.mjs <campaign> <case> <fixed-run-id> <fixed-dwg-sha25
 1. 复用 [31 号公开版本和设备核对流程](#p386-连接器文字与原生类型)。用 `python -B benchmark/eagle_projection.py H/public p387-32 H/new/32` 生成独立受损件和洁净对照。12 条显式 R180 属性由出版页配准确认右端和基线。排除重名说明、竖排电源与仅实例旋转的电阻。仅此锁定版本使用该规则。
 2. 完成 [四态绑定流程](#p378-陌生工程与远端复核) 后运行 `python -B benchmark/eagle_acceptance.py H 32` 与 `node benchmark/eagle_agent.mjs <活动目录短名> 32 <修复运行短名> <修复件摘要>`。四张打印件均核对字形路径、器件及导线间距，首张受损校样只提供版式复现基准。主 Agent 优先提示 review_resistor_contacts，核对 R9 名称和 R10 阻值的穿线。另保留 check_bottom_stub 和 review_halfturn_clearance 核对底层短尾及移位后的留白。31 号和 32 号回执不能互换。
 3. `python -B benchmark/native_reverse_refs.py --extended <运行短名>` 只接受一份含本轮扩展检查的失败回执。两个已知可读 INSERT 校准后才对已绑定的五个目标各做一次扩展读取。仅汇总枚举，无原始扩展文字。离线复验成功只表示观察记录一致，ok、retry、写入和整库均为否。出现其他结果须独立复核。原 --other-types 可对照不同版本的 v7 和 v8 回执。
+
+## P3.88 同轴延续与配板触点
+
+- 端子规划沿用 [P3.87](#p387-半周旋转属性与异常引用) 的原资料与只读边界。用 `/drawing --terminal-plan "sheet.dxf"` 核对 `separate_branch.secondary.forward`。三处次级交汇须分别有唯一向前臂及两条精确延续段，末端另有两臂或三臂。按图例核对圆形实填。原线间隙、未解释的线号和物理通断保持待核。
+- 已获授权的两批公开工程，按 P3.78、P3.83 的登记目录分别存放在 `.cader/runs/p378-20261229/holdout/public`、`.cader/runs/p383-20261229/holdout/public`。对应文件与摘要见 `eagle_blind.P378` 和 `eagle_p383.P383`。设置好本机 Python 项目环境并运行 `pnpm build` 后，用 `node benchmark/eagle_power_agent.mjs <活动目录短名> <原理图SHA256> <配板SHA256>` 检查一套已登记配对。活动目录短名仅支持上述两期。原始 XML 和摘要留在主机。
+- `eagle_power_contacts.inspect` 在内存核对引脚、封装、焊盘和网名。额外触点须能单独追溯至 pwr 引脚。单触点信号不应另有走线或同名原理网。共享信号的其余触点须全部与原理图显式映射一致。其他差异保留拒绝。已揭盲的只读诊断不改变首测成绩。
+- 独立的确定性 DSH 组件只允许一次 `cader_review_power_contacts` 调用，无模型密钥、网络或 CAD 写入。仅当基线仍拒绝、差异可定位且前后两份文件摘要一致时，返回 `needs_evidence`，共享信号优先复查。其余情形返回 `unverified`。此专用入口不为匹配样本签认，也不判断敷铜或物理连接。

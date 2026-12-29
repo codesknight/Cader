@@ -1111,3 +1111,57 @@ test('secondary traces preserve arm order, unique ownership and the original rev
   secondary.crossings.reverse();
   assert.throws(()=>checkTerminalFollowup(value,counts));
 });
+
+function forwardSample(fills=[false,true,true],arms=[3,2,3]) {
+  const {value,secondary,counts}=secondarySample();
+  const stops=secondary.crossings.map((crossing,i)=>({
+    arm:crossing.other_arms[i],lines:['AE'+i+'0','AE'+i+'1'],
+    other_arms:Array.from({length:arms[i]!},(_,n)=>'AF'+i+n),
+    same_fill_observed:fills[i],...(fills[i] && {hatch:'AB'+i}),
+  }));
+  const forward={scope:'group_forward_stops',stops,gap_crossed:false,wire_number_verified:false,
+    electrical_verified:false,write_authorized:false};
+  Object.assign(secondary,{forward});
+  const summary={...counts,group_forward_stops:3,group_forward_fills:fills.filter(Boolean).length,
+    group_forward_three_arms:arms.filter(n=>n===2).length,
+    tasks:counts.tasks.flatMap(t=>t==='check_group_crossing_symbols'?[t,'compare_group_forward_fills']:[t])};
+  return {value,summary,forward};
+}
+
+test('forward counts distinguish fills from the number of arms, including zero of either',()=>{
+  for (const fills of [[false,false,false],[true,true,true],[false,true,true]]) {
+    for (const arms of [[3,3,3],[2,2,2],[3,2,3]]) {
+      const {value,summary}=forwardSample(fills,arms);
+      assert.deepEqual(checkTerminalFollowup(value,summary),summary);
+      for (const change of [{group_forward_stops:undefined},{group_forward_three_arms:undefined},
+        {group_forward_fills:undefined},{group_forward_stops:2},{group_forward_fills:summary.group_forward_fills+1},
+        {group_forward_three_arms:summary.group_forward_three_arms+1},
+        {tasks:summary.tasks.filter(t=>t!=='compare_group_forward_fills')}])
+        assert.throws(()=>checkTerminalFollowup(value,{...summary,...change}));
+    }
+  }
+});
+
+test('forward evidence requires all three corresponding arms, distinct lines and a hatch exactly for each fill',()=>{
+  for (const change of [{scope:'other'},{gap_crossed:true},{wire_number_verified:true},
+    {electrical_verified:true},{write_authorized:true},{text:'PRIVATE'},{stops:[]}]) {
+    const {value,summary,forward}=forwardSample();
+    Object.assign(forward,change);
+    assert.throws(()=>checkTerminalFollowup(value,summary));
+  }
+  for (const change of [{arm:'ED2B'},{arm:'D2B'},{lines:['AE10']},{lines:['AE10','AE11','AE12']},
+    {other_arms:['AF10']},{other_arms:['AF10','AF11','AF12','AF13']},{hatch:undefined},{hatch:'AB2'},
+    {hatch:'0AB1'},{same_fill_observed:false},{same_fill_observed:undefined},{text:'PRIVATE'},
+    ...['D2D','D2A','601','AE01','AF20','EC0100','ED1A','ED1B','AB2','AF10','AE10']
+      .flatMap(id=>[{lines:['AE10',id]},{other_arms:['AF10',id]},{hatch:id}])]) {
+    const {value,summary,forward}=forwardSample();
+    Object.assign(forward.stops[1]!,change);
+    assert.throws(()=>checkTerminalFollowup(value,summary));
+  }
+  const {value,summary,forward}=forwardSample();
+  forward.stops.reverse();
+  assert.throws(()=>checkTerminalFollowup(value,summary));
+  forward.stops.reverse();
+  Object.assign(forward.stops[0]!,{hatch:'AB0'});
+  assert.throws(()=>checkTerminalFollowup(value,summary));
+});

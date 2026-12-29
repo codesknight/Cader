@@ -164,6 +164,39 @@ test('a claimed success cannot replace the dispatch, permission or stable eviden
   }
 });
 
+test('out-of-range repair cases cannot fall back to the generic historical checks',async()=>{
+  for(const id of [0,1,8,33,100]) {
+    const {state,options}=host();
+    options.caseNumber=state.input.observations.case=id;
+    const result=await runRepairReview(root,options,runner());
+    assert.equal(result.status,'unverified');
+    assert.equal(state.calls,0);
+  }
+});
+
+test('switching cases or the active DWG invalidates even a consistent historical receipt',async()=>{
+  for(const phase of ['inspect','final-snapshot'])for(const field of ['case','drawing']) {
+    const {state,options}=host();
+    const switchTarget=()=>{
+      if(field==='case')options.caseNumber++;
+      else options.currentSha256='9'.repeat(64);
+    };
+    const {snapshot,inspect}=options;
+    options.inspect=async()=>{
+      if(phase==='inspect')switchTarget();
+      return inspect();
+    };
+    options.snapshot=async()=>{
+      if(phase==='final-snapshot' && state.samples===1)switchTarget();
+      return snapshot();
+    };
+    const result=await runRepairReview(root,options,runner());
+    assert.equal(result.status,'unverified');
+    assert.equal(result.write_authorized,false);
+    assert.equal(state.calls,1);
+  }
+});
+
 test('refuse conflicting connectivity, incomplete prints, stale digests and unknown receipt fields',async()=>{
   const changes:Array<(x:ReturnType<typeof sample>)=>void>=[
     x=>x.binding.drawing_sha256='f'.repeat(64),x=>x.binding.evidence_sha256='f'.repeat(64),

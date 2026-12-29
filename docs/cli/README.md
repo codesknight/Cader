@@ -1,5 +1,11 @@
 # Cader CLI User Guide
 
+## P3.88 (2026-12-29) · Compare the next junction along each axis
+
+With `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`, look for `compare_group_forward_fills` after `check_group_crossing_symbols`. It appears only when all three secondary intersections have a verified straight continuation through two further segments on each axis. Compare the resulting three-way and four-way junctions with the drawing legend.
+
+`terminal_followup.group_forward_stops` counts these junctions. `group_forward_fills` counts matching circular fills and `group_forward_three_arms` counts three-way junctions. Both counts may be zero. The private `separate_branch.secondary.forward.stops` list follows the secondary intersection order. These observations leave the original gap open and authorize no edits or electrical conclusions.
+
 ## P3.87 (2026-12-29) · Compare symbols at successive intersections
 
 In `/drawing --terminal-plan "sheet.dxf"` and `/drawing --terminal-review "sheet.dxf"`, `check_group_crossing_symbols` asks you to compare a filled four-way intersection with further intersections reached along its three outgoing arms. All three paths must pass the geometric checks. No matching circular fill was observed at the later intersections. Check the drawing legend and terminal records before interpreting them.

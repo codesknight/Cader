@@ -356,6 +356,9 @@ export class InteractiveSession {
                 lines.push('间隙对侧独立追踪 '+next.group_separate_lines+' 条线段，发现 '+next.group_separate_branches+' 处四臂与圆形填充同心。请核对图例，暂不认定导通。');
               if (next.group_secondary_crossings)
                 lines.push('沿其余三臂再核对 '+next.group_secondary_lines+' 条线段，发现 '+next.group_secondary_crossings+' 处次级四向交汇，未见同类圆形填充。请核对接点符号，暂不判定通断。');
+              if (next.group_forward_stops)
+                lines.push('沿同轴方向续查 '+next.group_forward_stops+' 处交汇，其中 '+next.group_forward_three_arms+
+                  ' 处为三臂，其余为四臂。共 '+next.group_forward_fills+' 处见同类圆形填充。请对照图例和端子记录，暂不判定通断。');
               if (next.device_wire_links) {
                 lines.push('图内有 '+next.device_wire_links+' 条设备端子记录经线段指向线号标注。');
                 if (next.device_wire_contacts) lines.push('其中 '+next.device_wire_contacts+

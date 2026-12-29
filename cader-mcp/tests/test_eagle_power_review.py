@@ -1,0 +1,90 @@
+"""Check file identity, isolation and same-revision binding without real CAD files."""
+
+import errno
+import hashlib
+import importlib
+import os
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+
+@pytest.fixture
+def api(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "benchmark"))
+    return importlib.import_module("eagle_power_review")
+
+
+@pytest.fixture
+def pair(tmp_path, api, monkeypatch):
+    campaign = "p383-20261229"
+    folder = tmp_path / ".cader" / "runs" / campaign / "holdout" / "public" / "family"
+    folder.mkdir(parents=True)
+    sch, brd = folder / "test.sch", folder / "test.brd"
+    sch.write_bytes(b"schematic")
+    brd.write_bytes(b"board")
+    hashes = tuple(hashlib.sha256(p.read_bytes()).hexdigest() for p in (sch, brd))
+    monkeypatch.setattr(api, "_registered", lambda _: {"family/test": hashes})
+    return (campaign, *hashes), sch, brd
+
+
+def test_pinned_pair_snapshot_and_inspection(tmp_path, api, pair, monkeypatch):
+    args, _, _ = pair
+    expected = {"schematic_sha256": args[1], "board_sha256": args[2]}
+    calls = []
+    monkeypatch.setattr(api, "inspect", lambda *data: calls.append(data) or {"review_only": True})
+    assert api.review(tmp_path, "snapshot", *args) == expected and not calls
+    assert api.review(tmp_path, "inspect", *args) == {
+        "binding": expected,
+        "observations": {"review_only": True},
+    }
+    assert calls == [(b"schematic", b"board")]
+    with pytest.raises(ValueError):
+        api.review(tmp_path, "repair", *args)
+
+
+@pytest.mark.parametrize("index", [0, 1])
+def test_changed_file_rejected(tmp_path, api, pair, index):
+    args, *files = pair
+    api.review(tmp_path, "snapshot", *args)
+    files[index].write_bytes(b"other revision")
+    with pytest.raises(ValueError):
+        api.review(tmp_path, "inspect", *args)
+
+
+def test_changed_binding_or_duplicate_rejected(tmp_path, api, pair, monkeypatch):
+    args, _, _ = pair
+    for change in ((args[2], args[1]), (args[1], "a" * 64), (args[1], "../other")):
+        with pytest.raises(ValueError):
+            api.review(tmp_path, "snapshot", args[0], *change)
+    for bad in ({"a/b": args[1:], "c/d": args[1:]}, {"../test": args[1:]}):
+        monkeypatch.setattr(api, "_registered", lambda _, bad=bad: bad)
+        with pytest.raises(ValueError):
+            api.review(tmp_path, "inspect", *args)
+
+
+def test_hard_link_rejected(tmp_path, api, pair, monkeypatch):
+    args, _, board = pair
+    try:
+        os.link(board, tmp_path / "alias")
+    except PermissionError as exc:
+        if exc.errno not in (errno.EACCES, errno.EPERM):
+            raise
+        # Where link creation is forbidden, exercise the file metadata check.
+        original = Path.lstat
+
+        def metadata(path):
+            info = original(path)
+            if path == board:
+                return SimpleNamespace(st_mode=info.st_mode, st_nlink=2)
+            return info
+
+        monkeypatch.setattr(Path, "lstat", metadata)
+    with pytest.raises(ValueError, match="indirect evidence"):
+        api.review(tmp_path, "snapshot", *args)
+
+
+def test_unknown_campaign_cannot_select_a_directory(api):
+    with pytest.raises(ValueError):
+        api._registered("../other")

@@ -1002,3 +1002,18 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 原生扩展读取 | 健康对照 2 项 | 目标 5 项均 nil | 单份新件，整库仍未通过 |
 
 本机 `.cader/runs/p387-20261229/` 留存 holdout/rechecked-32.json、holdout/diagnostic.json、holdout/edition-delta.json、agent/rechecked-32.json、branches/entity-rejections.json、branches/print-rejections.json、semantics/group-inspection.json、semantics/python-secondary-results.json、native/final.json、native/independent.json、qa/resistor-full-test.log 及 qa/resistor-final-pytest.log。
+
+## P3.88 同轴交汇与配板差异
+
+[当日记录](../2026-12-29.md#p388-同轴延续与电源触点差异) · [测试](../testing.md#p388-同轴交汇与电源触点复核) · [问题](../bugs.md#p388-共享地网与跨版句柄)
+
+| 指标 | 基线 | 已核实 | 保留条件 |
+|---|---|---|---|
+| 次级交汇同轴延续 | 341 个身份 | 355 个身份，3 处末端，2 个同型填充 | 同源两种编码，零改图 |
+| 两批原映射 | 51 套，30 套原准入 | 37 套匹配，9 套电源差异，5 套不支持 | 首测判定不变 |
+| 配板多出触点 | 9 套共 20 个 | 单触点 19 个，另 1 个位于共享网 | 未核实实物连通 |
+| 负对照 | 删除显式引用 23 处，其他变化 27 处 | 50 处均另列差异 | 文件内存变异 |
+| 主 Agent | 9 套原拒绝 | 8 套先查单触点，1 套先查共享网 | 确定性组件，不签认 |
+| 同族不同修订 | 两版截断 | 三版共有 576 个健康模型引用，另见两个跨版角色冲突 | 5 个异常目标仍缺证 |
+
+本机 `.cader/runs/p388-20261229/` 留存 semantics/group-inspection.json、semantics/python-forward-results.json、branches/observations.json、native/peer-verification.json、native/prefix.json、agent/bound-power-8.json、agent/bound-check-32.json、qa/bound-check.log、qa/final-node-test.log 及 qa/final-python-pytest.log。

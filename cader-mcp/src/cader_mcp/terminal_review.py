@@ -139,6 +139,11 @@ def multi_stem_followup(report):
     crossings = [
         row for branch in branches for row in branch.get("secondary", {}).get("crossings", [])
     ]
+    forward_stops = [
+        stop
+        for branch in branches
+        for stop in branch.get("secondary", {}).get("forward", {}).get("stops", [])
+    ]
     adjacent = sum(item.get("adjacent_coordinate") is True for item in grouped)
     steps = [item["continuation"] for item in grouped if "continuation" in item]
     far = Counter(step["far_end"]["kind"] for step in steps if "far_end" in step)
@@ -208,6 +213,8 @@ def multi_stem_followup(report):
         tasks.append("check_group_branch_legend")
     if crossings:
         tasks.append("check_group_crossing_symbols")
+    if forward_stops:
+        tasks.append("compare_group_forward_fills")
     if contacts:
         tasks.append("check_wire_contacts")
     if shared:
@@ -233,6 +240,15 @@ def multi_stem_followup(report):
         **({"group_round_fills": fills} if fills else {}),
         **({"group_text_interiors": text_interiors} if text_interiors else {}),
         **({"group_point_conflicts": len(point_conflicts)} if point_conflicts else {}),
+        **(
+            dict(
+                group_forward_stops=len(forward_stops),
+                group_forward_fills=sum(s["same_fill_observed"] for s in forward_stops),
+                group_forward_three_arms=sum(len(s["other_arms"]) == 2 for s in forward_stops),
+            )
+            if forward_stops
+            else {}
+        ),
         **(
             dict(
                 group_secondary_crossings=len(crossings),

@@ -1,0 +1,111 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import { z } from 'zod';
+import { loadConfig } from '@cader/config';
+import { type createLiveRuntime, type ToolDefinition } from '@cader/dsh-adapter';
+import { privateDirectory } from './session-store.js';
+
+export interface ReviewHost {
+  authorized:()=>boolean;
+  snapshot:(signal?:AbortSignal)=>Promise<unknown>;
+  inspect:(signal?:AbortSignal)=>Promise<unknown>;
+  signal?:AbortSignal;
+}
+
+const reviewFlags={
+  review_only:true,engineering_verified:false,signoff_verified:false,write_authorized:false,
+} as const;
+const failed={status:'unverified',next:'check_evidence',...reviewFlags} as const;
+const reviews={
+  repair:{
+    toolName:'cader_recheck_repair',
+    description:'Recheck the bound repair, independent reference, reopened DWG, rollback and whole-sheet proofs once. Read-only.',
+    instruction:'对当前修复副本进行一次只读复检。仅调用 cader_recheck_repair，参数为空对象。核对复开、独立板图、撤销和整图，不允许写入或签认。',
+    error:'REPAIR_REVIEW_UNVERIFIED',
+  },
+  power:{
+    toolName:'cader_review_power_contacts',
+    description:'Compare the bound schematic and board for extra power contacts once. Review only.',
+    instruction:'只读复核当前原理图与配板的电源触点差异。仅调用 cader_review_power_contacts，参数为空对象。列出待查资料，不判定导通，不写入或签认。',
+    error:'POWER_REVIEW_UNVERIFIED',
+  },
+};
+function requireReview(ok:unknown):asserts ok {
+  if (!ok) throw Error('REVIEW_UNVERIFIED');
+}
+
+/** One tool, one turn, and a stable binding before and after the comparison.
+ * Model text and earlier results cannot replace the host's observations. */
+export async function runEvidenceReview<Binding, Result extends {status:string}>(
+  root:string, host:ReviewHost, factory:typeof createLiveRuntime,
+  kind:keyof typeof reviews, snapshot:()=>Promise<Binding>,
+  compare:(value:unknown,expected:Binding)=>Result,
+) {
+  const {signal}=host;
+  const {toolName,description,instruction,error}=reviews[kind];
+  const allowed=()=>requireReview(!signal?.aborted && host.authorized()===true);
+  let runtime:Awaited<ReturnType<typeof createLiveRuntime>>|undefined;
+  let result:Result|undefined;
+  let claimed=false,invalid=false,dispatches=0,successes=0;
+  try {
+    allowed();
+    const expected=await snapshot();
+    allowed();
+    const config=await loadConfig(root);
+    const dir=join(await privateDirectory(root,'runs'),kind+'-review-'+randomUUID());
+    await mkdir(dir,{mode:0o700});
+    const tool:ToolDefinition={
+      name:toolName,
+      description,
+      parameters:{type:'object',properties:{},additionalProperties:false},
+      output:{schema:{type:'string'},render:(_args,value)=>[{type:'text',text:String(value)}]},
+      isConcurrencySafe:()=>false,
+      async execute(args,exec) {
+        try {
+          allowed();
+          requireReview(!claimed && !invalid && !exec.signal?.aborted && z.strictObject({}).safeParse(args).success);
+          claimed=true;
+          const observed=await host.inspect(exec.signal??signal);
+          allowed();
+          requireReview(!exec.signal?.aborted);
+          result=compare(observed,expected);
+          return JSON.stringify({...result,...reviewFlags});
+        } catch {
+          invalid=true;
+          throw Error(error);
+        } finally {
+          exec.concludeTurn();
+        }
+      },
+    };
+    runtime=await factory({...config,root,runDirectory:dir,workspaceRoot:dir,permissionMode:'read-only',
+      executionTools:[tool],toolAvailable:name=>name===toolName && !claimed && !invalid,
+      onEvent:e=>{
+        if (e.type==='tool.dispatch') dispatches++;
+        if (e.type==='tool.result' && e.tool===toolName && e.isError===false) successes++;
+        if ((e.type==='tool.dispatch'||e.type==='tool.result') && (e.tool!==toolName || e.isError===true))
+          invalid=true;
+      }});
+    runtime.enableTaskBudget();
+    allowed();
+    const main=await runtime.run(config.runtime.main_profile,
+      instruction,
+      {onlyTools:[toolName],harnessTask:true,maxModelSteps:1,signal,
+        resultText:()=>result?'Read-only comparison recorded.':undefined});
+    allowed();
+    requireReview(main.status==='succeeded' && !main.errorCode && !main.handoff && main.modelSteps===1 &&
+      isDeepStrictEqual(main.tools,[toolName]) && !invalid && dispatches===1 && successes===1 && result);
+    requireReview(isDeepStrictEqual(await snapshot(),expected));
+    allowed();
+  } catch {
+    result=undefined;
+  }
+  try {
+    await runtime?.dispose();
+  } catch {
+    return failed;
+  }
+  return result ? {...result,...reviewFlags} as const : failed;
+}

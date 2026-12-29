@@ -6,56 +6,18 @@ from math import dist
 from .terminal_device_contacts import _near
 from .terminal_device_wires import _TOL
 from .terminal_geometry import visible
+from .terminal_group_arms import _clear_arm, _peers
 from .terminal_group_fills import _arms, _circles, _distance
+from .terminal_group_forward import observe_forward_stops
 from .terminal_group_obstacles import secondary_obstacles
 from .terminal_group_spans import _forward
-from .terminal_group_steps import _axis, _touches
+from .terminal_group_steps import _axis
 from .terminal_group_traces import _handles
 
 _MAX_LINES = 50
 _MAX_COMPARISONS = 2_000_000
 _MAX_SECONDARY_LINES = 23
 _MAX_SECONDARY_COMPARISONS = 2_000_000
-
-
-def _peers(a, b, axis, previous, current, lines, points):
-    if any(_near(p, a, b) for p in points):
-        return []
-    peers = []
-    for h, (u, v) in lines.items():
-        if h in (previous, current):
-            continue
-        if _near(b, u, v):
-            if len(peers) == 3:
-                return []
-            peers.append(h)
-        elif _touches(a, b, u, v, axis):
-            return []
-    return peers
-
-
-def _clear_arm(current, peers, arm, point, lines, points, circles, hatch):
-    """Allow a solitary touch at the outside end only. Do not follow it."""
-    u, v = lines[arm]
-    if tuple(v) == tuple(point):
-        u, v = v, u
-    axis = _axis(u, v)
-    if tuple(u) != tuple(point) or axis is None or any(_near(p, u, v) for p in points):
-        return False
-    if any(k != hatch and _distance(c, u, v) <= r + _TOL for k, (c, r) in circles.items()):
-        return False
-    outside = False
-    for h, (a, b) in lines.items():
-        if h == current or h in peers or not _touches(u, v, a, b, axis):
-            continue
-        if tuple(b) == tuple(v):
-            a, b = b, a
-        if outside or tuple(a) != tuple(v) or b.z or _axis(a, b) is None:
-            return False
-        if (v[axis] - u[axis]) * (b[axis] - v[axis]) < 0:
-            return False
-        outside = True
-    return True
 
 
 def _terminal(doc, current, peers, point, layer, lines, points, circles, profiles, members):
@@ -252,6 +214,9 @@ def _secondary(doc, hits, lines, points, circles, profiles, members, reserved, p
             electrical_verified=False,
             write_authorized=False,
         )
+    observe_forward_stops(
+        doc, found, lines, points, circles, profiles, members, reserved, obstacles
+    )
 
 
 def _observations(doc, entries, rows, profiles, lines, members, path, used):
