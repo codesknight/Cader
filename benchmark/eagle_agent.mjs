@@ -8,6 +8,7 @@ if (args.length===1 && args[0]==='--help') {
   console.log('Read-only review of registered cases 9 through 35. Requires eight existing receipts. No CAD or provider calls.');
   console.log('Case 34 uses p395-20261229. Review text crossings, the remote supply, two tees and mirrored labels. No electrical sign-off.');
   console.log('Case 35 uses p396-20261229. Check two print gaps, then compare the separate four-arm trial including the remote supply. No edits.');
+  console.log('Inspection compares raw INSERT, ATTRIB and SEQEND owners on two projections and ten registered binary reads, before accepting decoded results.');
   console.log('Checks binding before the run, before tool output and after cleanup. Discard provisional observations on failure.');
   process.exit(0);
 }

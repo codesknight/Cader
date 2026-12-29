@@ -1258,3 +1258,18 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 合成属性 | 22 对历史配方与 7 对增补 | 先前漏掉的 11 类中 9 类检出字段变化、2 类缺成员 | 两个字高负控未检出，异常图目标仍为 0/5 |
 
 本机 `.cader/runs/p3103-20261230/` 保存 agent/replay.json、qa/topology.json、qa/scope.log、legacy/roles.json、branches/NOTES.md、fixtures/NOTES.md、native/results.json、native/height-controls.json 和 qa/preflight.py。
+
+## P3.104 原生属性归属与文字锚点
+
+[实施](../2026-12-30.md#p3104-原生属性归属与文字锚点) · [测试](../testing.md#p3104-原生属性归属与文字锚点) · [问题](../bugs.md#p3104-原始属主被改写与重算误差) · [命令](../../../benchmark/README.md#p3104-原生属性归属与文字锚点)
+
+| 指标 | 证据 | 观察 | 限制 |
+|---|---|---|---|
+| 原始链 | 27 案，54 份投影、270 份二进制读回 | 1,356 条单属性链，原生出现 13,560 次 | 已有回执，未重派 |
+| 归属拒绝 | 216 项变异，包含 54 项错属主 | 全拒绝，错属主解析后均未留下标签差异 | 只覆盖登记格式 |
+| 复核规划 | 35 号按 12 个输入逐一替换 | 全拦截，27 条正常输出与历史逐字节一致 | 确定性模型，未调用真实模型 |
+| 文字核查 | 48 对共 10,066 项 | 左对齐省次点 174 项，居中重算首点 196 项 | 1,490 项有多个可选步幅 |
+| 校准样件 | 102 种非左对齐、17 种左对齐、6 种属性 | 36 项异常、125 项缺失均拒绝 | 同向系统偏差无法排除，未实机 |
+| 字高 | 15 对合成二进制 DXF | 9 对可比、6 对拒绝，旧两项负控均检出 | 异常 DWG 五个直接目标仍待核 |
+
+本机 `.cader/runs/p3104-20261230/` 保存 qa/repair-summary.json、qa/faults.json、qa/injection.json、labels/replay.json、branches/final.json、native/results.json 和 qa/preflight.py。

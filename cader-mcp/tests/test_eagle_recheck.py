@@ -284,3 +284,54 @@ def test_new_edition_does_not_expand_other_revision_scopes(api, runs, monkeypatc
         assert api.Inventory(runs, case=n).edit_count == 4
     with pytest.raises(ValueError, match="different double-tee campaign"):
         api.snapshot(runs / "p387-20261229" / "holdout", 33, folder(runs, 1).name, "b" * 64)
+
+
+def test_opened_evidence_must_be_the_named_file_even_when_bytes_match(api, runs, monkeypatch):
+    path = write(runs / "receipt", "bound")
+    other = write(runs / "other", "bound")
+    original = Path.open
+
+    def swapped(p, *args, **kwargs):
+        return original(other if p == path else p, *args, **kwargs)
+
+    inv = api.Inventory(runs)
+    monkeypatch.setattr(Path, "open", swapped)
+    with pytest.raises(ValueError, match="file changed"):
+        inv.add(path)
+    assert not inv.files
+
+
+def test_only_full_inspection_checks_raw_projection_and_export_bytes(api, runs, monkeypatch):
+    selected = []
+    chain = importlib.import_module("eagle_native_chain")
+
+    def check(self, data, digest, *, native):
+        assert digest == api.sha(data)
+        selected.append((data, native))
+
+    monkeypatch.setattr(chain.ChainReview, "check", check)
+    parent = folder(runs, 4)
+    source = write(parent / "before.dxf", "ASCII")
+    reader = parent / "dwg-read"
+    for key, value in {
+        "source.dwg": "drawing",
+        "database.dxf": "BINARY",
+        "native.txt": "survey",
+    }.items():
+        write(reader / key, value)
+    dwg = api.sha(b"drawing")
+    write(reader / "dispatch.json", dict(source=dwg, target="database.dxf", operation="DXFOUT"))
+    write(
+        reader / "receipt.json",
+        dict(
+            source=dwg, dxf=api.sha(b"BINARY"), survey=api.sha(b"survey"), original_unchanged=True
+        ),
+    )
+    digests = []
+    for full in (False, True):
+        inv = api.Inventory(runs, replay=full, case=35)
+        inv.add(source, native=False)
+        inv.export(parent, dwg)
+        digests.append(inv.fingerprint())
+        assert selected == ([(b"ASCII", False), (b"BINARY", True)] if full else [])
+    assert digests[0] == digests[1]

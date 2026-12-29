@@ -2857,3 +2857,25 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 - **原生证据边界。** 24 项合成记录共列 127 个字段，健康件 125 个可比，另两个定义缺锁位。旧 22 对按原配方重建，21 对可比、1 对缺子项拒绝。另 7 对检出定义、基点、末位坐标和成员差异。旧原生入口对 29 对全部拒绝。两项额外字高负控分开计。
 - **既有实机证据。** 9 至 32 号各核两份首读，另核 33 至 35 号。仅复查历史回执。35 号另做两个内存属主变异，原始组核对均拒绝。新件的 548 个可见文字含 228 项左对齐冗余次点、132 项非左对齐首点。13 个定向异常均被独立合成对照拒绝。没有执行新实机、模型服务或完整 DSH 应用。
 - **目录隔离。** 定向 `node --test dist/tests/unit/agent-text-trial.test.js` 279 项通过。278 个新目录均释放，仓库原有同前缀目录集合未变。筛选、模拟初始化失败与同路径换目录分别复查。
+
+## P3.104 原生属性归属与文字锚点
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · Milestone 3 进行中 · [当日日志](2026-12-30.md#p3104-原生属性归属与文字锚点) · [命令与输入](../../benchmark/README.md#p3104-原生属性归属与文字锚点) · [限制](bugs.md#p3104-原始属主被改写与重算误差)
+
+| 执行项 | 结果 |
+|---|---|
+| `pnpm typecheck`、`pnpm test`、`pnpm smoke` | 类型检查通过，2,565 项通过，DSH 组件夹具通过 |
+| `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp cader-mcp smoke` | 检查通过，667 文件格式通过，协议离线通过 |
+| `uv run --project cader-mcp pytest -q -rs cader-mcp/tests` | 收窄长度前 11,117 通过，2 项跳过 |
+| `uv run --project cader-mcp pytest -q -rs -p no:cacheprovider cader-mcp/tests` | 最终 11,118 通过，Windows 文件与目录符号链接各跳过 1 项 |
+| 临时基础环境 `uv sync --project cader-mcp --locked`、`uv run --project cader-mcp --locked pytest -q cader-mcp/tests` | 最终 4,923 通过、1,444 跳过，新增 1 项需 corpus |
+| 四个改动的 Python 基准模块 | Ruff 与格式复查通过。新增三测试文件 167 项通过，十文件专项 406 通过、2 项跳过，分母有重叠 |
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_native_chain.py cader-mcp/tests/test_eagle_native_text.py cader-mcp/tests/test_native_attribute_height.py cader-mcp/tests/test_eagle_recheck.py cader-mcp/tests/test_eagle_acceptance.py cader-mcp/tests/test_eagle_six_replay.py cader-mcp/tests/test_native_attribute_chain.py cader-mcp/tests/test_native_attribute_values.py cader-mcp/tests/test_eagle_projection.py cader-mcp/tests/test_native_dwg.py
+```
+
+- **已存实机回执。** 每案按清单复核 2 份投影、4 份保存读回、2 份编辑输入和 4 份校样输入。对 27 件已有读回各做 8 种内存变异，共 216 项全部拒绝，含 54 项解析后消失的错误属主。35 号另在 12 个输入位置逐一注入变更并重算摘要，均在相应位置停止。原文件不变。
+- **确定性 Agent。** 逐案执行 `node benchmark/eagle_agent.mjs <批次> <编号> <修复运行短名> <修复件摘要>`。9 至 35 号均为一次流、一次只读派发，27 条输出与原记录逐字节相符。另核两份帮助与 35 号文档命令。
+- **文字位置。** 24 案 48 对首次读回，10,066 项有效锚点。1,490 项允许多种步幅。十项越界变异拒绝，替换为另一已见步幅仍不可分。新工程只做内存校准对照，每份 119 个 TEXT 和 6 个隐藏属性。36 项定向变异和 125 次单项缺失均拒绝，双侧相同偏差未检出。
+- **合成字高。** 15 对中 9 对位置相符可比较、6 对缺项或错位拒绝。原生旧入口 15 对均拒绝。没有执行新的实机调用、真实模型、完整应用或物理通断验证。

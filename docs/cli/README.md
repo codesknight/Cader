@@ -1960,3 +1960,15 @@ Start with `next=check_secondary_branch_anchors`. Follow the third arm to its tw
 - `six_terminal_replay.matched_pairs` lists the damaged, repaired, rolled-back and separately constructed clean states. The expected counts are 1,936, 1,948, 1,936 and 1,948. Only one of the sixteen subsets restores all pairs.
 - `review_tasks` also covers endpoint identity, the inverse operation, pin symbols on the same edition, stroke widths, an unrouted stub on another signal, native reopening and whole-sheet print comparisons. The tool issues no edit instructions.
 - Exit 0 returns `needs_evidence`. The run checks an in-memory DXF and uses a deterministic Agent. CAD, printed appearance and physical continuity remain unverified. Exit 1 discards the comparison. Check the registered copies, corpus environment and authorization. Exit 2 indicates invalid arguments. Do not pass a PDF.
+
+## P3.104 · Check the raw attribute owners in a repair review
+
+Use the [eight registered receipts](../../benchmark/README.md#p3104-原生属性归属与文字锚点) for the selected case. The arguments and successful output are unchanged. For example, to review case 35, take the run directory name and repaired DWG digest from its fixed-state receipt.
+
+```text
+node benchmark/eagle_agent.mjs p396-20261229 35 <fixed-run-id> <fixed-dwg-sha256>
+```
+
+The inspection checks two source projections and ten binary DXF reads from the existing runs. It verifies which INSERT owns each attribute and sequence terminator before the drawing reader can change those relationships. Each attribute must match its original identity, text, tag, height and position. The ten reads cover four saves, two edit inputs and four print inputs. They require no additional CAD calls.
+
+If the Agent returns `unverified`, discard its provisional findings. Check the two source files, all original readbacks and their receipts together. Opening and saving a DXF can overwrite the ownership evidence. Keep the original bytes and avoid replaying any operation. A `scoped_match` grants no write authority or engineering sign-off.

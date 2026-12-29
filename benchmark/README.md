@@ -1252,3 +1252,28 @@ node benchmark/eagle_power_agent.mjs $campaign $sch $brd
 在 `needs_evidence` 下，`mapping=matched` 只表示原理图与配板清单相符。`review_tasks` 不带写入参数。显示、原生复开和整图打印仍需另验，另一信号的未布线段也未消除。故障一与二沿用 [P3.100](#p3100-四臂分项诊断与只读规划) 的结论。若报告 `unverified`，丢弃先前观察，核对输入和依赖。更多输出说明见[中文手册](../docs/cli/README.zh-CN.md#p3103--复核第三处六端树)。
 
 另有[合成属性内容比较](native_attribute_values.py)，以 [P3.102 属性链](native_attribute_chain.py) 和另一份导出前固定的清单为前提，复测命令为 `uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_native_attribute_values.py`。比较选定块成员、次序、文字、标签、位置、标志与线段端点。组 280 缺失仍单列。两侧改动相同字段时，另报其新值是否也相同。仅改属性字高的两个对照说明，所选字段无差异仍不能证明完整保真。未解析异常 DWG 的缺失目标。
+
+## P3.104 原生属性归属与文字锚点
+
+沿用 [35 号](#p396-五向开关净距与独立四臂诊断) 的原投影、八份回执及其引用的运行目录。仅限本机已有资料。安装 corpus 依赖并完成 `pnpm build` 后，可在仓库根目录运行。
+
+```powershell
+$campaign = "p396-20261229"
+$fixed = Get-Content -Raw -Encoding utf8 ".cader/runs/$campaign/holdout/new/35/fixed.log" | ConvertFrom-Json
+$run = Split-Path -Leaf $fixed.runDirectory
+$sha = $fixed.sheets[0].dwg_sha256
+node benchmark/eagle_agent.mjs $campaign 35 $run $sha
+```
+
+[只读 Agent](eagle_agent.mjs) 仍支持 9 至 35 号。`snapshot` 重核各文件和绑定。`inspect` 的[复核入口](eagle_recheck.py)在同一批字节上另做[原始属性链检查](eagle_native_chain.py)。两份 ASCII 投影分别对应受损和洁净版。已有二进制读回包含四次保存、修复和撤销各自的输入、四次打印输入。它们由八次历史运行产生。
+
+- 限定每个模型空间 INSERT 对应一个 ATTRIB 和一个紧邻的 SEQEND。按顺序与身份核对这三个对象。ASCII 原投影中的属性实体属于布局，终止项属于该实例。既有原生导出的两个子项均属于该实例。组 66、属性隐藏位及两个不同位置的 280 都单独核对。解析后的归属值不能替代原始组 330。
+- 对照插入变换、正向块名与导出反向引用，核对标签、属性内容、层、位置和字高。线段端点变动仍交给原有修复及撤销检查。这套约束仅针对已登记的单属性投影，不能据此补齐异常图缺失的块目标。
+- [文字锚点检查](eagle_native_text.py)另行研究 9 至 32 号首次读回。左对齐以组 10 为锚点，其余所测对齐使用组 11。已观测到的首点位移可能有多种解释，保留字形宽度未知。该检查不参与 Agent 的通过判定。
+- [合成属性字高核验](native_attribute_height.py)独立固定属性定义及实例的身份与正字高，先核位置，再比 AcDbText 的组 40。只返回选中记录的计数。它没有直接读取 DWG，也没有测量实际印刷高度。
+
+无历史原件时可仅跑合成测试。以下命令不启动 CAD 或模型。
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_native_chain.py cader-mcp/tests/test_eagle_native_text.py cader-mcp/tests/test_native_attribute_height.py
+```

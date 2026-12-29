@@ -1,5 +1,7 @@
 """Read-only evidence binding for a repair review requested by the host.
 
+Inspect checks raw single-attribute ownership on both projections and all
+ten binary reads of a registered repair. Snapshot binds files only.
 Run from the workspace root. No CAD process, external dependency resolution,
 model, network or new exports. Only the profile's trusted launcher supplies IDs.
 """
@@ -7,6 +9,7 @@ model, network or new exports. Only the profile's trusted launcher supplies IDs.
 import argparse
 import hashlib
 import json
+import os
 import re
 import stat
 from pathlib import Path
@@ -124,7 +127,7 @@ def _revision(
         == rev["scoped_entities"]
         == edit_count
         and rev["unchanged_entities"] + edit_count == receipt["checked"]
-        and rev["rollback"] == dict(file="rollback.json", sha256=rollback_sha)
+        and rev["rollback"] == {"file": "rollback.json", "sha256": rollback_sha}
         and rev["inverse_checked"] is True
         and rev["rollback_verified"] is undo
         and plan["sha256"] == receipt["source"]
@@ -135,6 +138,16 @@ def _revision(
     )
 
 
+def _same_file(expected, actual):
+    require(
+        os.path.samestat(expected, actual)
+        and expected.st_nlink == actual.st_nlink == 1
+        and expected.st_size == actual.st_size
+        and expected.st_mtime_ns == actual.st_mtime_ns,
+        "file changed",
+    )
+
+
 class Inventory:
     """Allow only fixed paths and eight distinct directly nested run folders."""
 
@@ -142,12 +155,17 @@ class Inventory:
         # The scope follows the registered case, never the submitted plan.
         self.edit_count = 6 if type(case) is int and case in TEE_CAMPAIGNS else 4
         self.replay = replay
+        self.chains = None
+        if replay:
+            from eagle_native_chain import ChainReview
+
+            self.chains = ChainReview()
         self.runs = runs
         self.files = {}
         _direct(runs.parent, True)
         _direct(runs, True)
 
-    def add(self, path, limit=64 << 20, *, record=False, cli=False):
+    def add(self, path, limit=64 << 20, *, record=False, cli=False, native=None):
         name = path.relative_to(self.runs)
         require(
             ".." not in name.parts and path not in self.files,
@@ -160,15 +178,16 @@ class Inventory:
         before = _direct(path, False)
         require(0 < before.st_size <= limit, "unexpected size")
         with path.open("rb") as handle:
+            _same_file(before, os.fstat(handle.fileno()))
             raw = handle.read(before.st_size + 1)
-        after = _direct(path, False)
-        require(
-            before.st_size == len(raw) == after.st_size
-            and before.st_ino == after.st_ino
-            and before.st_mtime_ns == after.st_mtime_ns,
-            "file changed",
-        )
+            _same_file(before, os.fstat(handle.fileno()))
+        _same_file(before, _direct(path, False))
+        require(len(raw) == before.st_size, "file changed")
         self.files[path] = sha(raw)
+        if native is not None and self.chains is not None:
+            # Use the exact bytes included in this snapshot. The caller binds
+            # each digest to its own import, edit, save or proof receipt.
+            self.chains.check(raw, self.files[path], native=native)
         if record or cli:
             text = raw.decode("utf-8-sig")
             return json.loads(
@@ -192,9 +211,9 @@ class Inventory:
         receipt = self.record(reader / "receipt.json")
         require(
             self.record(reader / "dispatch.json")
-            == dict(source=expected, target="database.dxf", operation="DXFOUT")
+            == {"source": expected, "target": "database.dxf", "operation": "DXFOUT"}
             and self.add(reader / "source.dwg") == receipt["source"] == expected
-            and self.add(reader / "database.dxf") == receipt["dxf"]
+            and self.add(reader / "database.dxf", native=True) == receipt["dxf"]
             and self.add(reader / "native.txt") == receipt["survey"]
             and receipt["original_unchanged"] is True,
             "unbound database",
@@ -216,7 +235,8 @@ class Inventory:
             == dict(
                 self.record(folder / "manifest.json"), ok=True, runDirectory=str(folder)
             )
-            and self.record(folder / "claim.json") == dict(source=source, autocad=True)
+            and self.record(folder / "claim.json")
+            == {"source": source, "autocad": True}
             and type(body["edits"]) is int
             and body["edits"] == (self.edit_count if edit else 0)
             and body["source"]["sha256"] == source
@@ -236,7 +256,8 @@ class Inventory:
             self.add(target / "drawing.dxf") == sheet["dxf_sha256"] == audit["sha256"]
             and self.files[target / "model.json"] == sheet["model_sha256"]
             and model["source"] == body["source"]
-            and model["backing"] == dict(file="drawing.dxf", sha256=sheet["dxf_sha256"])
+            and model["backing"]
+            == {"file": "drawing.dxf", "sha256": sheet["dxf_sha256"]}
             and audit["edits"] == body["edits"]
             and len(model["drawing"]["entities"]) == sheet["entities"],
             "unbound model",
@@ -247,26 +268,27 @@ class Inventory:
                 self.add(proof / "source.dwg") == source
                 and self.add(proof / "proof.pdf") == body["plot"]["sha256"]
                 and self.record(proof / "dispatch.json")
-                == dict(
-                    source=source,
-                    operation="PLOT",
-                    window=body["plot"]["window"],
-                    monochrome=True,
-                ),
+                == {
+                    "source": source,
+                    "operation": "PLOT",
+                    "window": body["plot"]["window"],
+                    "monochrome": True,
+                },
                 "unbound proof",
             )
             return
         saved = target / "dwg-save"
-        expected = dict(source=source, target="result.dwg", operation="SAVEAS")
+        expected = {"source": source, "target": "result.dwg", "operation": "SAVEAS"}
         if edit:
             request = self.record(folder / "edits.json")
             reverse = self.record(saved / "rollback.json")
             local = self.record(target / "rollback.json")
             require(
                 audit["revision"]["rollback"]
-                == dict(
-                    file="rollback.json", sha256=self.files[target / "rollback.json"]
-                )
+                == {
+                    "file": "rollback.json",
+                    "sha256": self.files[target / "rollback.json"],
+                }
                 and local == dict(reverse, sha256=sheet["dxf_sha256"]),
                 "unbound local inverse",
             )
@@ -424,7 +446,9 @@ def snapshot(root, case, run, current, replay=False):
     request = inv.record(folder / "dwg-edits.json")
     if edition:
         _tee_inventory(case, order, request)
-    sources = {k: inv.add(folder / f"{k}.dxf") for k in ("before", "clean")}
+    sources = {
+        k: inv.add(folder / f"{k}.dxf", native=False) for k in ("before", "clean")
+    }
     pin_damage = (
         case in (15, 16, 17, 18, 19, 20, 21, 25, 30, 31, 32)
         or flag_case
@@ -485,7 +509,10 @@ def snapshot(root, case, run, current, replay=False):
             require(identity == run and result == current, "wrong repaired copy")
             sources["undo"] = result
         inv.run(folder / f"proof{tag}.log", result, plot=True)
-    return dict(drawing_sha256=current, evidence_sha256=inv.fingerprint())
+    if inv.chains is not None:
+        # Four saves, two direct-edit inputs and four proof inputs.
+        inv.chains.finish()
+    return {"drawing_sha256": current, "evidence_sha256": inv.fingerprint()}
 
 
 def inspect(root, case, run, current):
@@ -496,7 +523,7 @@ def inspect(root, case, run, current):
     require(
         snapshot(root, case, run, current) == binding, "changed during verification"
     )
-    return dict(binding=binding, observations=result)
+    return {"binding": binding, "observations": result}
 
 
 def main():
