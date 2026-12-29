@@ -1111,3 +1111,20 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 标注样式 | 4 份异常观察、8 份正常对照 | 48 个错误角色及 12 个错摘要均拒绝 | 未认证五个直接目标或完整数据库 |
 
 本机 `.cader/runs/p394-20261229/` 下，首测见 prospects/registered.json、qa/transfer/seal.json、first 和 replay 的配套记录。几何见 semantics/group-inspection.json、verify-4-1.json 和 qa/verified-dual-mutations.json。供电见 pages/checked.json 和 agent/print.json，块依赖见 native/verification.json。揭盲后原理图恢复见 selection/proposal.json，不计作 CAD 修复。
+
+## P3.95 镜像标注与双三臂复核
+
+[当日记录](../2026-12-29.md#p395-镜像标注与双三臂复核) · [测试](../testing.md#p395-镜像标注与双三臂复核) · [问题](../bugs.md#p395-镜像基点与穿框) · [复验命令](../../../benchmark/README.md#p395-五向开关副本核验)
+
+| 指标 | 输入 | 实际观察 | 限制 |
+|---|---|---|---|
+| 双三臂故障 | 第 34 件同版原理图及配板 | 17/31 → 31/31 对，无额外配对 | 揭盲后复验，中央四臂另案仍拒绝 |
+| 修复子集 | 两处三臂共六个端点 | 64 组中 1 组完整，次优缺 5 对 | 只比较同一组编辑的子集 |
+| 标注与字段 | 10 个网络文字和两个开关字段 | 7 个正向、3 个右齐，名义净距分别按网络字、开关字段得到 0.308、0.582 mm | 不代表全图标注 |
+| 实机副本 | 4 次保存复开及 4 次整图打印 | 3,804 个实体中 3,798 个未变，36 条线中仅 6 条各改变一个端点 | 不验证接线 |
+| 打印控制 | 4 角、30 条未编辑线 | 36 条线逐条对应，独立最大残差低于 0.075 pt | 固定 A3 单色窗口 |
+| 复开与撤销 | 72、144 dpi | 两组参照各零像素差，修复前后变化 14、33 像素 | 72 dpi 有两端缺独占像素 |
+| 既有穿框 | 电路区 47 个标注、244 笔、693 段 | 两个标注、六对穿越、无仅端触 | 其余 15 个 SHX 标注不在此项内 |
+| 只读 Agent | 确定性 DSH 及八份既存回执 | 正例一次派发，八个绑定错误零派发 | 先核文字，禁止写图和签认 |
+
+本机 `.cader/runs/p395-20261229/` 下，输入限定在 holdout/public，登记与编辑见 holdout/new/34。复验见 qa/assessment.json、qa/rechecked.json、qa/native.json、agent/switch.json，打印反例见 labels/plot。前期盲测留在 P3.94 的 qa/transfer。

@@ -106,17 +106,33 @@ const flagCases=new Map([
   [24,{...lanFlags,wires:137,pairs:693,fixedStrokes:85}],
   [26,camFlags],[27,camFlags],[28,camFlags],[29,camFlags],
 ]);
-const doubleTee=z.strictObject({
-  rejected_before_selection:z.literal(1),detached_marks:z.literal(2),endpoints:z.literal(6),
-  verified_pads:z.literal(52),signal_pads:z.literal(6),signal_wires:z.literal(13),
+const subsetChecks={
   evaluated_subsets:z.literal(64),complete_subsets:z.literal(1),best_partial_missing:z.literal(5),
   one_endpoint_omitted:z.tuple([z.literal(5),z.literal(5),z.literal(5),z.literal(5),z.literal(8),z.literal(8)]),
   review_only:z.literal(true),
+};
+const doubleTee=z.strictObject({
+  rejected_before_selection:z.literal(1),detached_marks:z.literal(2),endpoints:z.literal(6),
+  verified_pads:z.literal(52),signal_pads:z.literal(6),signal_wires:z.literal(13),
+  ...subsetChecks,
+});
+const switchTee=z.strictObject({
+  detached_marks:z.literal(2),endpoints:z.literal(6),verified_pads:z.literal(23),
+  local_pads:z.literal(5),remote_pads:z.literal(1),signal_wires:z.literal(12),central_arms:z.literal(4),
+  ...subsetChecks,verified_prints:z.literal(4),
+  frame_corners:z.literal(4),label_pairs:z.literal(5),mirrored_inputs:z.literal(3),
+  label_strokes:z.literal(76),switch_fields:z.literal(2),field_strokes:z.literal(37),
+  contacts:z.strictObject({
+    circuit_annotations:z.literal(47),circuit_strokes:z.literal(244),circuit_segments:z.literal(693),
+    crossing_texts:z.literal(2),crossing_segment_pairs:z.literal(6),touching_segment_pairs:z.literal(0),
+    ground_pad_crossings:z.literal(2),connector_name_crossings:z.literal(4),
+    review_only:z.literal(true),write_authorized:z.literal(false),
+  }),
 });
 const receipt=z.strictObject({
   binding:stamp,
   observations:z.strictObject({
-    double_tee:doubleTee.optional(),folded_arms:foldedArms.optional(),
+    double_tee:doubleTee.optional(),switch_tee:switchTee.optional(),folded_arms:foldedArms.optional(),
     connector_revision:z.union([connectorRevision,alignedConnectors]).optional(),
     release_links:releaseLinks.optional(),offset_links:offsetLinks.optional(),supply_arms:supplyArms.optional(),
     supply_spacing:supplySpacing.optional(),centered_captions:centeredCaptions.optional(),
@@ -183,9 +199,17 @@ function compare(value:unknown,expected:z.infer<typeof stamp>,caseNumber:number)
   requireReview((caseNumber===31 || caseNumber===32)===(connectors!==undefined));
   const rotated=connectors && 'halfturn_source' in connectors;
   requireReview((caseNumber===32)===!!rotated);
-  const tees=obs.double_tee;
+  const tees=obs.double_tee,sw=obs.switch_tee;
   requireReview((caseNumber===33)===(tees!==undefined));
-  if (tees) requireReview(
+  requireReview((caseNumber===34)===(sw!==undefined));
+  if (sw) requireReview(
+    !labels && paths && fixed.wires===36 && fixed.instances===23 && fixed.pins===27 &&
+    fixed.contours===3652 && fixed.junctions===8 && fixed.pairs===31 && missed===14 &&
+    entities===3804 && text.characters===0 && text.shx_annotations===62 &&
+    paths.printed_wires===fixed.wires && paths.changed_endpoints===sw.endpoints &&
+    paths.before_strokes===25 && paths.fixed_strokes===23 && paths.stroke_grouping_changed,
+  );
+  else if (tees) requireReview(
     !labels && paths && fixed.wires===96 && fixed.instances===17 && fixed.pins===56 &&
     fixed.contours===133 && fixed.junctions===18 && fixed.pairs===69 && missed===14 &&
     entities===375 && text.characters===0 && text.shx_annotations===94 &&
@@ -217,6 +241,9 @@ function compare(value:unknown,expected:z.infer<typeof stamp>,caseNumber:number)
     paths.fixed_strokes===ref.fixedStrokes && paths.stroke_grouping_changed,
   );
   return {restored_pairs:missed,matched_pairs:fixed.pairs,checked_entities:entities,
+    ...(sw && paths && {switch_tee:sw,print_paths:paths,
+      review_tasks:['review_text_crossings','trace_remote_supply','check_both_tees','verify_six_endpoints',
+        'inspect_central_cross','review_mirrored_labels','review_plot_strokes'] as const}),
     ...(tees && paths && {double_tee:tees,print_paths:paths,
       review_tasks:['check_both_tees','verify_six_endpoints','check_arm_membership','review_plot_strokes'] as const}),
     ...(labels && paths && {net_flags:labels,print_paths:paths}),
@@ -245,7 +272,7 @@ export async function runRepairReview(root:string,host:Host,factory:typeof creat
   const checkActive=()=>requireReview(host.currentSha256===currentSha256 && host.caseNumber===caseNumber);
   const snapshot=async()=>{
     digest.parse(currentSha256);
-    count.min(9).max(33).parse(caseNumber);
+    count.min(9).max(34).parse(caseNumber);
     const expected=stamp.parse(await host.snapshot(signal));
     checkActive();
     requireReview(expected.drawing_sha256===currentSha256);
@@ -256,7 +283,7 @@ export async function runRepairReview(root:string,host:Host,factory:typeof creat
     return {status:'scoped_match' as const,...compare(value,binding,caseNumber)};
   });
   if (result.status==='unverified') return result;
-  const next=result.double_tee?'check_both_tees':result.connector_revision && 'resistor_contacts' in result.connector_revision?
+  const next=result.switch_tee?'review_text_crossings':result.double_tee?'check_both_tees':result.connector_revision && 'resistor_contacts' in result.connector_revision?
     'review_resistor_contacts':result.connector_revision?'check_bottom_stub':
     result.folded_arms?'review_shield_caption':
     result.centered_captions?'review_resistor_contacts':result.supply_arms?'review_supply_arms':

@@ -2,10 +2,17 @@ import { localReview } from './eagle_review_runtime.mjs';
 import { runRepairReview } from '@cader/profile';
 
 const args=process.argv.slice(2);
+const usage='Usage: node benchmark/eagle_agent.mjs <campaign> <case> <fixed-run-id> <fixed-dwg-sha256>';
+if (args.length===1 && args[0]==='--help') {
+  console.log(usage);
+  console.log('Read-only review of registered cases 9 through 34. Requires eight existing receipts. No CAD or provider calls.');
+  console.log('Case 34 uses p395-20261229. Review text crossings, the remote supply, two tees and mirrored labels. No electrical sign-off.');
+  process.exit(0);
+}
 const [campaign,id,run,sha]=args;
-if (args.length!==4 || !/^p\d{3,4}-\d{8}$/.test(campaign) || !/^(9|1[0-9]|2[0-9]|3[0-3])$/.test(id) ||
+if (args.length!==4 || !/^p\d{3,4}-\d{8}$/.test(campaign) || !/^(9|1[0-9]|2[0-9]|3[0-4])$/.test(id) ||
     !/^engineering-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(run) || !/^[a-f0-9]{64}$/.test(sha)) {
-  console.error('Usage: node benchmark/eagle_agent.mjs <campaign> <case> <fixed-run-id> <fixed-dwg-sha256>');
+  console.error(usage);
   process.exit(2);
 }
 

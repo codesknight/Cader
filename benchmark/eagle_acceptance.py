@@ -17,7 +17,6 @@ from collections import Counter
 from math import isfinite
 from pathlib import Path
 
-import eagle_backpack as backpack
 import eagle_blind as blind
 import eagle_branches as branches
 import eagle_centered as centered
@@ -40,6 +39,7 @@ import numpy as np
 import pdfplumber
 import walrus_cad
 from cader_mcp.native_dwg import _verify
+from eagle_recheck import TEE_CAMPAIGNS, tee_edition
 from terminal_acceptance import (
     _covers_model,
     _digest,
@@ -90,6 +90,27 @@ def _record(log, runs, source, edits, *, plot=False):
     return folder, record
 
 
+def _switch_geometry(doc, counts, original):
+    """Bind the P3.95 model and readback to its exact board and damage state."""
+    expected = {
+        "wires": 36,
+        "instances": 23,
+        "pins": 27,
+        "contours": 3652,
+        "junctions": 8,
+        "pairs": 31 if original else 17,
+        "missed": 0 if original else 14,
+        "extra": 0,
+    }
+    require(
+        # Include both reference texts of the five-way switch.
+        len(doc.modelspace()) == 100
+        and counts == expected
+        and all(type(value) is int for value in counts.values()),
+        "different switch geometry",
+    )
+
+
 def _reference(root, folder, *, p367=False, publication=None):
     key = f"p366-{folder.name}"
     derived = f"p369-{folder.name}" in eagle_projection.P369_EXAMPLES
@@ -102,9 +123,19 @@ def _reference(root, folder, *, p367=False, publication=None):
     offset = f"p382-{folder.name}" in offsets.EXAMPLES
     bent = f"p385-{folder.name}" == folded.KEY
     revised = connectors.CASES.get(folder.name)
-    double_tee = f"p391-{folder.name}" == backpack.KEY
+    tee = tee_edition(int(folder.name)) if folder.name in ("33", "34") else None
+    if tee:
+        require(
+            not p367
+            and folder == root / "new" / folder.name
+            and (
+                root.name != "holdout"
+                or root.parent.name == TEE_CAMPAIGNS[int(folder.name)]
+            ),
+            "different double-tee campaign",
+        )
     paired = (
-        double_tee
+        tee is not None
         or revised
         or bent
         or oriented
@@ -123,8 +154,8 @@ def _reference(root, folder, *, p367=False, publication=None):
             key in eagle_projection.multi.P367_EXAMPLES,
             "case not in pinned projections",
         )
-    elif double_tee:
-        key = backpack.KEY
+    elif tee:
+        key = tee.KEY
     elif revised:
         key = revised
     elif bent:
@@ -158,8 +189,22 @@ def _reference(root, folder, *, p367=False, publication=None):
         publication["supply_arms"] = flags.cohort.supply_evidence(
             root / "public", flags.EXAMPLES[key], trial
         )
-    if publication is not None and double_tee:
-        publication["double_tee"] = double_tee_checks.evidence(root / "public", trial)
+    if tee:
+        require(
+            sha(damaged) == tee.DAMAGE
+            and sha(clean) == tee.INPUTS[0]
+            and len(inverse) == 6,
+            "different double-tee trial",
+        )
+        if publication is not None:
+            if folder.name == "34":
+                publication["switch_tee"] = double_tee_checks.switch_evidence(
+                    root / "public", trial
+                )
+            else:
+                publication["double_tee"] = double_tee_checks.evidence(
+                    root / "public", trial
+                )
     if publication is not None and key == folded.KEY:
         publication["folded_arms"] = folded.evidence(root / "public", trial)
     if publication is not None and key in connectors.EDITIONS:
@@ -189,15 +234,17 @@ def _reference(root, folder, *, p367=False, publication=None):
         if experimental
         else {}
     )
-    eagle_projection.verify_geometry(doc, damaged, devices, pads, handles, **options)
-    eagle_projection.verify_geometry(
-        ezdxf.readfile(folder / "clean.dxf"),
-        clean,
-        devices,
-        pads,
-        handles,
-        **options,
-    )
+    if folder.name == "34":
+        require(options["title"] == tee.TITLE, "wrong switch title")
+    for source_doc, schematic, original in (
+        (doc, damaged, False),
+        (ezdxf.readfile(folder / "clean.dxf"), clean, True),
+    ):
+        counts = eagle_projection.verify_geometry(
+            source_doc, schematic, devices, pads, handles, **options
+        )
+        if folder.name == "34":
+            _switch_geometry(source_doc, counts, original)
     plans = walrus_cad.plans_for(damaged, devices, pads, inverse, handles)
     if p367:
         require(
@@ -210,8 +257,8 @@ def _reference(root, folder, *, p367=False, publication=None):
             and {p["handle"] for p in plans} == set(handles),
             "expected four independent leads",
         )
-    elif double_tee:
-        backpack.check_plans(inverse, handles, plans, damaged=damaged)
+    elif tee:
+        tee.check_plans(inverse, handles, plans, damaged=damaged)
     elif paired:
         fanout.check_plans(inverse, handles, plans)
     elif experimental:
@@ -232,7 +279,7 @@ def _runs(folder, *, p367=False):
         or f"p378-{folder.name}" in blind.EXAMPLES
         or f"p379-{folder.name}" in published.EXAMPLES
         or f"p385-{folder.name}" == folded.KEY
-        or f"p391-{folder.name}" == backpack.KEY
+        or folder.name in ("33", "34")
         or folder.name in connectors.CASES
         or flags.key_for(folder.name) is not None
         or f"p382-{folder.name}" in offsets.EXAMPLES
@@ -383,6 +430,7 @@ def assess(root, case, *, p367=False):
     require(type(case) is int and case >= 0, "expected a nonnegative case index")
     root = root.resolve(strict=True)
     folder = root / "new" / str(case)
+    tee = tee_edition(case)
     experimental = (
         f"p370-{case}" in supply.P370_EXAMPLES
         or f"p371-{case}" in fanout.EXAMPLES
@@ -392,13 +440,14 @@ def assess(root, case, *, p367=False):
         or f"p378-{case}" in blind.EXAMPLES
         or f"p379-{case}" in published.EXAMPLES
         or f"p385-{case}" == folded.KEY
-        or f"p391-{case}" == backpack.KEY
+        or tee is not None
         or str(case) in connectors.CASES
         or flags.key_for(case) is not None
         or f"p382-{case}" in offsets.EXAMPLES
     )
     title = (
-        connectors.EDITIONS.get(connectors.CASES.get(str(case)))
+        (tee.TITLE if case == 34 else None)
+        or connectors.EDITIONS.get(connectors.CASES.get(str(case)))
         or eagle_projection.mic_title(f"p385-{case}")
         or eagle_projection.mic_title(f"p382-{case}")
         or eagle_projection.mic_title(flags.key_for(case))
@@ -408,7 +457,6 @@ def assess(root, case, *, p367=False):
         or eagle_projection.mic_title(f"p375-{case}")
         or eagle_projection.mic_title(f"p372-{case}")
     )
-    double_tee = f"p391-{case}" == backpack.KEY
     publication = {}
     clean, damaged, devices, pads, handles, plans = _reference(
         root, folder, p367=p367, publication=publication
@@ -418,6 +466,7 @@ def assess(root, case, *, p367=False):
     saved = {}
     vector_states = {}
     shield_checks = []
+    switch_checks = []
     for tag in ("before", "fixed", "undo", "clean"):
         prev = {"fixed": "before", "undo": "fixed"}.get(tag)
         source = saved[prev] / "result.dwg" if prev else folder / f"{tag}.dxf"
@@ -447,13 +496,15 @@ def assess(root, case, *, p367=False):
             title=title,
             native=True,
         )
+        if case == 34:
+            _switch_geometry(doc, counts[tag], original)
         require(
             not counts[tag]["extra"] and (counts[tag]["missed"] == 0) == original,
             "unexpected connectivity evidence",
         )
         proofs[tag] = _print(folder, tag, saved[tag], doc, p367=p367)
         if (
-            double_tee
+            tee
             or title in (offsets.TITLE, folded.TITLE, *connectors.EDITIONS.values())
             or title in flags.TITLES.values()
         ):
@@ -467,7 +518,7 @@ def assess(root, case, *, p367=False):
                     plotter = shield
                 printed, inspection = plotter.plot(proofs[tag][2], plot, file)
                 shield_checks.append(inspection)
-            elif double_tee:
+            elif tee:
                 require(
                     plot["window"] == [-12, -12, 275, 192],
                     "different double-tee plot window",
@@ -475,6 +526,14 @@ def assess(root, case, *, p367=False):
                 with pdfplumber.open(file) as book:
                     (page,) = book.pages
                     printed = paths.strokes(page)
+                    if case == 34:
+                        import eagle_switch_contacts as switch_contacts
+                        import eagle_switch_plot as switch_plot
+
+                        frame, switch_review = switch_plot.check(doc, schematic, page)
+                        require(switch_review, "missing switch label evidence")
+                        switch_review["contacts"] = switch_contacts.inspect(doc, page)
+                        switch_checks.append(switch_review)
             elif title == offsets.TITLE:
                 printed = offsets.check_plot(schematic, plot, file)
             else:
@@ -491,13 +550,16 @@ def assess(root, case, *, p367=False):
                 )
                 for h in handles
             }
-            vector_states[tag] = paths.register(
-                wires, printed, {p["handle"] for p in plans}
+            changed = {p["handle"] for p in plans}
+            vector_states[tag] = (
+                paths._register(wires, printed, changed, frame)
+                if case == 34
+                else paths.register(wires, printed, changed)
             )
         if title == "P3.79":
             published.check_plot(schematic, proofs[tag][0][1]["plot"], proofs[tag][1])
         if experimental:
-            eagle_projection.verify_geometry(
+            printed_counts = eagle_projection.verify_geometry(
                 proofs[tag][2],
                 schematic,
                 devices,
@@ -507,10 +569,21 @@ def assess(root, case, *, p367=False):
                 title=title,
                 native=True,
             )
-    if double_tee:
+            if case == 34:
+                _switch_geometry(proofs[tag][2], printed_counts, original)
+    if tee:
         publication["print_paths"] = paths.compare(
             vector_states, plans, double_tee=True
         )
+    if case == 34:
+        require(
+            len(switch_checks) == 4
+            and isinstance(switch_checks[0], dict)
+            and bool(switch_checks[0])
+            and all(row == switch_checks[0] for row in switch_checks),
+            "different switch print controls",
+        )
+        publication["switch_tee"].update(switch_checks[0], verified_prints=4)
     if title in (folded.TITLE, *connectors.EDITIONS.values()):
         require(
             len(shield_checks) == 4

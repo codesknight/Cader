@@ -1027,3 +1027,13 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 | [sparkfun/XBee_Module_Breakout_Board](https://github.com/sparkfun/XBee_Module_Breakout_Board/tree/5fea5904f06a562172f03b6a42cb37f4769b4e84) | CC BY-SA 4.0 | 1 | 可核对 |
 
 四个账户的 10 个首版中有 9 个与配板分网匹配，8 个可进入基线核查。按原图既有四臂点构造的 3 个故障均未恢复。多接点试验中有一项与前者重叠，两种统计不能相加。4 个附加版本单列，不能替补失败的首版。没有将图纸原件放入仓库。
+
+## P3.95 五向开关副本核验
+
+本节是 [P3.94 首轮](#新工程首测来源)揭盲后复验。采用 [SparkFun 五向开关](https://github.com/sparkfun/5-Way_Tactile_Switch_Breakout/tree/ba558422b3eddeba99230d5ac3602fa488fd3dfd) 的 [CC BY-SA 4.0 登记版本](https://creativecommons.org/licenses/by-sa/4.0/)。保留原图框中的署名、链接及其 3.0 字样。只在本机对副本注入故障、重建投影及校样。原理图、配板和生成件均不随代码提交。
+
+1. 设 H 为全新隔离批次下的 `holdout`。按 [固定文件名和摘要](eagle_switch.py)在 `H/public/5-Way_Tactile_Switch_Breakout` 放置同版的 `SparkFun_5-Way_Tactile_Switch_Breakout.sch`、`.brd`。使用含 corpus 依赖的项目 Python 执行 `python -B benchmark/eagle_projection.py H/public p395-34 H/new/34`。输出目录必须尚不存在。保留受损、洁净两份 DXF，线序和摘要须匹配。中央四臂故障单列，必须保持原拒绝。
+2. [镜像标注](eagle_switch_labels.py)只适用于该版的七个正向与三个右对齐标签。起笔基线抬高 0.508 mm，保留线端和原方向，补上开关的两个混合大小写字段。核验标题、可见文字、隐藏属性及块内引脚。独立重算五个本地焊盘与一个远端供电焊盘的关系，六项编辑的 64 个子集仅全选恢复。这个结果只覆盖登记的候选集。
+3. 本机已有八份实机回执时，直接做第 4 步。需要新实机验证时，先确认工作件、授权和目标摘要，按 [33 号隔离顺序](#p391-多页触点与双三臂复核)执行。每次只派发一个明确的 `pnpm live-smoke --engineering` 工序。以受损 DXF 另存，复开核对后在第 1 步投影命令末尾加 `--bind <本次运行的 sheet-1/dwg-save>`，用本次生成的原生六项端点计划修复。撤销只能用该修复件的逆计划，洁净参考从独立的 DXF 另存。复开各版以 `--check <保存目录> --version before|fixed|restored` 校验，洁净版用 `fixed`。四次打印均单独使用 `--proof-window -12,-12,275,192 --proof-monochrome`。状态不明时先核对回执，不重派。
+4. 在保有本机资料时执行 `python -B benchmark/eagle_acceptance.py H 34`。核对 [整图](eagle_acceptance.py)、[四角与打印文字](eagle_switch_plot.py)和[电路文字交叉](eagle_switch_contacts.py)。未编辑线纵向跨度只有 33.02 mm，按已知框边补四角校准，核对全部 36 条线。字形摘要从首张原生校样归一化，作用是检出后续变动，同版印刷适用。既有两处文字穿框会保留为复核项。
+5. 仅对已登记的 `.cader/runs/p395-20261229/holdout` 执行 `node benchmark/eagle_agent.mjs p395-20261229 34 <修复运行短名> <修复件摘要>`。结果先安排 `review_text_crossings`。旧 33 号回执不接受新版本的计划和图纸。此处验证只读工具、原生复开及校样，未启用真实模型，不签认物理接线。

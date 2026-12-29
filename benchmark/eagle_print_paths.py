@@ -58,6 +58,10 @@ def _fit(samples):
 
 
 def register(reference, printed, changed):
+    return _register(reference, printed, changed, ())
+
+
+def _register(reference, printed, changed, frame):
     inventory = [(i, pair) for i, path in enumerate(printed) for pair in pairwise(path)]
     require(
         12 <= len(inventory) == len(reference) <= 500
@@ -84,7 +88,11 @@ def register(reference, printed, changed):
         if handle not in changed:
             controls.extend(((a, left), (b, right)))
     require(len(controls) >= 16 and all(groups), "incomplete controls")
-    transform = _fit(controls)
+    transform = _fit(controls + list(frame))
+    require(
+        all(dist(transform(p), q) <= 0.12 for p, q in frame),
+        "inconsistent sheet frame",
+    )
     for handle, pair in reference.items():
         require(
             all(

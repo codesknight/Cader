@@ -25,6 +25,8 @@ import eagle_p370 as supply
 import eagle_p372 as mic
 import eagle_p377 as dual
 import eagle_published as published
+import eagle_switch as switch
+import eagle_switch_labels as switch_labels
 import ezdxf
 import walrus_cad as cad
 import walrus_sheet as sheet
@@ -152,6 +154,8 @@ def first_same_net(options):
 
 
 def replay(folder, key):
+    if key == switch.KEY:
+        return switch.replay(folder)
     if key == backpack.KEY:
         return backpack.replay(folder)
     if key in connectors.EDITIONS:
@@ -289,6 +293,8 @@ def _visible_ref(space, rendered, x, y, height, rotation, label):
 
 
 def mic_title(key):
+    if key == switch.KEY:
+        return switch.TITLE
     if key in connectors.EDITIONS:
         return connectors.EDITIONS[key]
     if key == folded.KEY:
@@ -328,6 +334,8 @@ def _verify_mic_title(space, title):
         size, label = 1.778, "CAM"
     if title in (folded.TITLE, *connectors.EDITIONS.values()):
         size, label = 1.778, "Robo-Badge"
+    if title == switch.TITLE:
+        x, y, size, label = 162.814, 17.78, 2.7432, "5-way switch"
     titles = [
         t.dxf
         for t in space.query("TEXT")
@@ -341,6 +349,7 @@ def _verify_mic_title(space, title):
             offsets.TITLE,
             folded.TITLE,
             *connectors.EDITIONS.values(),
+            switch.TITLE,
             *flags.TITLES.values(),
         )
         or near(t.dxf.insert, (x, y, 0))
@@ -381,6 +390,10 @@ def verify_geometry(
                 native=native,
                 halfturn=title == connectors.TURN_TITLE,
             )
+    elif title == switch.TITLE:
+        require(supply_review, "switch contours required")
+        supply.check_layers(doc)
+        switch_labels.check(doc, schematic, devices, pads, handles, native=native)
     elif title == offsets.TITLE:
         supply.check_layers(doc)
         offsets.check_display(doc.modelspace(), scheme, page, devices, pads)
@@ -531,7 +544,7 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
     damaged, fixed, devices, pads, edits, before, after = replay(folder, key)
     source = output / "before.dxf"
     mapping = output / "wire-order.json"
-    paired = key in (backpack.KEY, folded.KEY, *connectors.EDITIONS) or any(
+    paired = key in (backpack.KEY, switch.KEY, folded.KEY, *connectors.EDITIONS) or any(
         key in m.EXAMPLES
         for m in (fanout, mic, branches, dual, blind, published, flags, offsets)
     )
@@ -569,6 +582,8 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
         if review_title:
             title = review_title
         settings = {"drawing_name": title, "supply_review": experimental}
+        if key == switch.KEY:
+            settings["flag_drawer"] = switch_labels.draw
         if key in published.EXAMPLES:
             settings["upright_captions"] = True
         if key in flags.EXAMPLES:
@@ -656,7 +671,9 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
             plans = bind_endpoints(
                 doc, cad.plans_for(damaged, devices, pads, edits, handles)
             )
-            if key == backpack.KEY:
+            if key == switch.KEY:
+                switch.check_plans(edits, handles, plans, damaged=damaged)
+            elif key == backpack.KEY:
                 backpack.check_plans(edits, handles, plans, damaged=damaged)
             elif paired:
                 fanout.check_plans(edits, handles, plans)
@@ -689,6 +706,7 @@ if __name__ == "__main__":
             *offsets.EXAMPLES,
             folded.KEY,
             backpack.KEY,
+            switch.KEY,
             *connectors.EDITIONS,
         ),
     )

@@ -85,3 +85,85 @@ def test_six_printed_endpoints_need_independent_proofs(api, change):
         states[change] = states["fixed" if change == "undo" else "before"]
     with pytest.raises(ValueError):
         paths.compare(states, plans, double_tee=True)
+
+
+def supplied_tree():
+    sheet = import_module("walrus_sheet")
+
+    def entries(tip):
+        ports = sheet.NetEntries()
+        ports.add(tip)
+        ports.supplies.add(tip)
+        return ports
+
+    left, right, root = (-1, 0), (1, 0), (0, 0)
+    pins = {(f"D{i}", "1"): (i, -1) for i in range(-2, 3)}
+    local = ("power", list(range(10)), pins, entries((0, 1)), {left, right, root})
+    # Deliberately coincide with one pin on the other segment.
+    remote = ("power", [10, 11], {("J", "1"): (-2, -1)}, entries((-3, 0)), set())
+    lines = [
+        ((0, -1), root),
+        ((0, 1), root),
+        ((-1, -1), left),
+        (root, left),
+        ((-2, -1), (-2, 0)),
+        (left, (-2, 0)),
+        ((1, -1), right),
+        (root, right),
+        ((2, -1), (2, 0)),
+        (right, (2, 0)),
+        ((-2, -1), (-3, -1)),
+        ((-3, -1), (-3, 0)),
+    ]
+    return lines, local, remote
+
+
+def test_scoped_power_graph_counts_all_64_subsets(api):
+    lines, local, remote = supplied_tree()
+    counts = []
+    for mask in range(64):
+        state = lines.copy()
+        for bit, (wire, side) in enumerate([(2, 1), (3, 1), (5, 0), (6, 1), (7, 1), (9, 0)]):
+            if not (1 << bit) & mask:
+                a, b = state[wire]
+                x, y = center = state[wire][side]
+                other = state[wire][1 - side]
+                gap = (x + (other[0] - x) * 0.2, y + (other[1] - y) * 0.2)
+                assert gap != center
+                state[wire] = (a, gap) if side else (gap, b)
+        counts.append(len(api._gaps(*api._supply_graph(state, local, remote))))
+    assert counts[0] == 14
+    assert counts[63] == 0
+    assert min(counts[:-1]) == 5
+    assert sorted(counts[63 ^ (1 << i)] for i in range(6)) == [5, 5, 5, 5, 8, 8]
+
+
+@pytest.mark.parametrize("side", [0, 1])
+@pytest.mark.parametrize("bad", ["label", "hidden", "floating", "pin", "extra", "wire", "device"])
+def test_single_remote_pad_requires_independent_explicit_supply(api, side, bad):
+    lines, local, remote = supplied_tree()
+    _, wires, pads, ports, _ = (local, remote)[side]
+    if bad == "label":
+        ports.label_count = 1
+    elif bad == "hidden":
+        ports.supplies.clear()
+    elif bad == "floating":
+        ports.clear()
+        ports.add((100, 100))
+        ports.supplies = set(ports)
+    elif bad == "pin":
+        pads[next(iter(pads))] = next(iter(ports))
+    elif bad == "extra":
+        ports.add((3, 3))
+    elif bad == "wire":
+        wires[-1] = wires[0]
+    else:
+        pads[("D0" if side else "J", "2")] = pads.pop(next(iter(pads)))
+    with pytest.raises(ValueError):
+        api._supply_graph(lines, local, remote)
+
+
+def test_matching_label_or_position_does_not_link_distinct_nets(api):
+    lines, local, remote = supplied_tree()
+    with pytest.raises(ValueError, match="different supply branches"):
+        api._supply_graph(lines, local, ("other", *remote[1:]))

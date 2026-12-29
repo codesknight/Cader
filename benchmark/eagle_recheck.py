@@ -15,6 +15,42 @@ from walrus_sheet import require, sha
 
 RUN = re.compile("engineering-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 STATES = ("before", "fixed", "undo", "clean")
+TEE_CAMPAIGNS = {33: "p391-20261229", 34: "p395-20261229"}
+
+
+def tee_edition(case):
+    """Keep equal-size edit scopes tied to their respective registered drawings."""
+    if type(case) is not int or case not in TEE_CAMPAIGNS:
+        return None
+    if case == 33:
+        import eagle_backpack as edition
+
+        expected = ("p391-33", "P3.91")
+    else:
+        import eagle_switch as edition
+
+        expected = ("p395-34", "P3.95")
+    require((edition.KEY, edition.TITLE) == expected, "different double-tee edition")
+    return edition
+
+
+def _tee_inventory(case, order, request):
+    """A matching edit count alone must not cross from one board to another."""
+    edits = request.get("edits") if type(request) is dict else None
+    require(
+        type(order) is list
+        and len(order) == (96 if case == 33 else 36)
+        and all(
+            type(h) is str and re.fullmatch(r"[1-9A-Fa-f][0-9A-Fa-f]{0,15}", h)
+            for h in order
+        )
+        and len({h.upper() for h in order}) == len(order)
+        and type(edits) is list
+        and len(edits) == 6
+        and all(type(e) is dict and e.get("handle") in order for e in edits)
+        and len({e["handle"] for e in edits}) == 6,
+        "different double-tee wire inventory",
+    )
 
 
 def _unique(items):
@@ -100,7 +136,7 @@ class Inventory:
 
     def __init__(self, runs, replay=False, *, case=None):
         # The scope follows the registered case, never the submitted plan.
-        self.edit_count = 6 if case == 33 else 4
+        self.edit_count = 6 if type(case) is int and case in TEE_CAMPAIGNS else 4
         self.replay = replay
         self.runs = runs
         self.files = {}
@@ -270,10 +306,8 @@ class Inventory:
 
 
 def _reference(case):
-    if case == 33:
-        from eagle_backpack import INPUTS, NAME
-
-        return NAME, INPUTS
+    if edition := tee_edition(case):
+        return edition.NAME, edition.INPUTS
 
     from eagle_branches import EXAMPLES as branches
     from eagle_fanout import EXAMPLES
@@ -330,15 +364,20 @@ def _reference(case):
 
 def snapshot(root, case, run, current, replay=False):
     require(
-        root.name == "holdout"
+        type(case) is int
+        and 9 <= case <= 34
+        and root.name == "holdout"
         and re.fullmatch(r"p[1-9][0-9]{2,3}-[0-9]{8}", root.parent.name)
         and root.parents[1] == Path.cwd() / ".cader/runs"
         and RUN.fullmatch(run)
         and re.fullmatch("[0-9a-f]{64}", current),
         "invalid review request",
     )
-    if case == 33:
-        require(root.parent.name == "p391-20261229", "different double-tee campaign")
+    if case in TEE_CAMPAIGNS:
+        require(
+            root.parent.name == TEE_CAMPAIGNS[case], "different double-tee campaign"
+        )
+    edition = tee_edition(case)
     inv = Inventory(root.parents[1], replay, case=case)
     name, pins = _reference(case)
     for ext, expected in zip((".sch", ".brd"), pins, strict=True):
@@ -377,13 +416,18 @@ def snapshot(root, case, run, current, replay=False):
                         )
     folder = root / "new" / str(case)
     summary = inv.record(folder / "summary.json")
-    inv.record(folder / "wire-order.json")
+    order = inv.record(folder / "wire-order.json")
     request = inv.record(folder / "dwg-edits.json")
+    if edition:
+        _tee_inventory(case, order, request)
     sources = {k: inv.add(folder / f"{k}.dxf") for k in ("before", "clean")}
-    pin_damage = case in (15, 16, 17, 18, 19, 20, 21, 25, 30, 31, 32, 33) or flag_case
+    pin_damage = (
+        case in (15, 16, 17, 18, 19, 20, 21, 25, 30, 31, 32)
+        or flag_case
+        or edition is not None
+    )
     if pin_damage:
         # Pin each reviewed damage, even when pristine schematics coincide.
-        import eagle_backpack as backpack
         from eagle_blind import DAMAGE as watt_damage
         from eagle_branches import DAMAGE as branch_damage
         from eagle_net_flags import DAMAGE as flag_damage
@@ -394,8 +438,8 @@ def snapshot(root, case, run, current, replay=False):
         from eagle_robo_labels import DC
 
         expected = (
-            {backpack.NAME: backpack.DAMAGE}
-            if case == 33
+            {edition.NAME: edition.DAMAGE}
+            if edition
             else {folded_name: DC}
             if case in (30, 31, 32)
             else offset_damage
@@ -412,7 +456,7 @@ def snapshot(root, case, run, current, replay=False):
         )
         label = (
             name.split("/")[0]
-            if flag_case or case in (25, 30, 31, 32, 33)
+            if flag_case or case in (25, 30, 31, 32) or edition
             else "Wattuino"
             if case in (20, 21)
             else "XBee"
@@ -455,7 +499,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["snapshot", "inspect"])
     parser.add_argument("campaign")
-    parser.add_argument("case", type=int, choices=range(9, 34))
+    parser.add_argument("case", type=int, choices=range(9, 35))
     parser.add_argument("run")
     parser.add_argument("current")
     args = parser.parse_args()

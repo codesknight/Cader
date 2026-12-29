@@ -1,5 +1,13 @@
 # Cader CLI User Guide
 
+## P3.95 (2026-12-29) · Check two tees and text crossings on switch 34
+
+From the repository root, run `node benchmark/eagle_agent.mjs --help` for the registered case range. Use `node benchmark/eagle_agent.mjs p395-20261229 34 <fixed-run-id> <fixed-dwg-sha256>` with the final directory name of the repair run and the 64 lowercase hex digits of the repaired DWG digest. Keep the matching schematic, board, projections and [eight local receipts](../../benchmark/README.md#p395-五向开关副本核验) together. This read-only check uses a deterministic DSH stream. It calls neither AutoCAD nor a paid model.
+
+- Start with `review_text_crossings`. In `switch_tee.contacts`, check the switch ground pad text against its left outline and the connector name against its bottom outline. Six pairs of segments cross at these two labels. Check the remote supply, both tees, all six endpoints and the central four-way junction. Then compare the mirrored labels and printed strokes.
+- `scoped_match` applies to the recorded repair. Both crossings remain on all four proofs and require human review. The check grants no write access, release approval or electrical sign-off. Case 33 has a separate campaign despite having six edits too.
+- On exit 1 with `unverified`, check the campaign, repaired file and receipt chain. Avoid replaying any writes. Malformed arguments or an unregistered case number return exit 2.
+
 ## P3.94 (2026-12-29) · Trace three sides of a frame and compare printed supply labels
 
 Run `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"` in an interactive session. A path can run east, south and west from the upper lead of a labelled group to the original east arm. Follow `check_frame_side_paths` to review its corners, line properties and junction legend. Only the near ends of other arms at the three new corners are covered.

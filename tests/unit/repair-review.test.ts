@@ -16,12 +16,12 @@ const name='cader_recheck_repair';
 test('the branch command accepts only registered case numbers and fails closed without evidence',()=>{
   const cwd=mkdtempSync(join(tmpdir(),'cader-review-'));
   try {
-    for (const id of ['17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','017']) {
+    for (const id of ['17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','017']) {
       const run=spawnSync(process.execPath,[join(root,'benchmark/eagle_agent.mjs'),
-        id==='33'?'p391-20261229':id==='32'?'p387-20261229':id==='31'?'p386-20261229':id==='30'?'p385-20261229':id==='28'||id==='29'?'p384-20261229':id==='26'||id==='27'?'p383-20261229':id==='25'?'p382-20261229':id==='23'||id==='24'?'p381-20261229':id==='22'?'p380-20261229':id==='21'?'p379-20261229':id==='20'?'p378-20261229':id==='19'?'p377-20261229':'p375-20261229',id,'engineering-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+        id==='34'?'p395-20261229':id==='33'?'p391-20261229':id==='32'?'p387-20261229':id==='31'?'p386-20261229':id==='30'?'p385-20261229':id==='28'||id==='29'?'p384-20261229':id==='26'||id==='27'?'p383-20261229':id==='25'?'p382-20261229':id==='23'||id==='24'?'p381-20261229':id==='22'?'p380-20261229':id==='21'?'p379-20261229':id==='20'?'p378-20261229':id==='19'?'p377-20261229':'p375-20261229',id,'engineering-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
         expected.drawing_sha256],{cwd,encoding:'utf8',timeout:30000});
       assert.ifError(run.error);
-      if (id==='34' || id==='017') {
+      if (id==='35' || id==='017') {
         assert.equal(run.status,2);
         assert.match(run.stderr,/Usage:/);
         continue;
@@ -165,7 +165,7 @@ test('a claimed success cannot replace the dispatch, permission or stable eviden
 });
 
 test('out-of-range repair cases cannot fall back to the generic historical checks',async()=>{
-  for(const id of [0,1,8,34,100]) {
+  for(const id of [0,1,8,35,100]) {
     const {state,options}=host();
     options.caseNumber=state.input.observations.case=id;
     const result=await runRepairReview(root,options,runner());
@@ -642,9 +642,80 @@ test('six-wire evidence and four-wire evidence are not interchangeable',async()=
     assert.equal(result.status,'unverified');
     assert.ok(!('double_tee' in result));
   }
-  for(const id of [9,11,32]) {
+  for(const id of [9,11,32,34]) {
     const item=backpackHost();
     item.obs.case=item.options.caseNumber=id;
     assert.equal((await runRepairReview(root,item.options,runner())).status,'unverified');
+  }
+});
+
+function switchHost() {
+  const {state,options}=host();
+  options.caseNumber=34;
+  const original=state.input.observations;
+  const fixed={wires:36,instances:23,pins:27,contours:3652,junctions:8,pairs:31,missed:0,extra:0};
+  const before={...fixed,pairs:17,missed:14};
+  const proof={...original.pairs.clean_fixed,checked:3804};
+  const text={characters:0,shx_annotations:62};
+  const switch_tee={detached_marks:2,endpoints:6,verified_pads:23,local_pads:5,remote_pads:1,signal_wires:12,
+    central_arms:4,evaluated_subsets:64,complete_subsets:1,best_partial_missing:5,
+    one_endpoint_omitted:[5,5,5,5,8,8],review_only:true,verified_prints:4,frame_corners:4,
+    label_pairs:5,mirrored_inputs:3,label_strokes:76,switch_fields:2,field_strokes:37,
+    contacts:{circuit_annotations:47,circuit_strokes:244,circuit_segments:693,crossing_texts:2,
+      crossing_segment_pairs:6,touching_segment_pairs:0,ground_pad_crossings:2,connector_name_crossings:4,
+      review_only:true,write_authorized:false}};
+  const print_paths={printed_wires:36,changed_endpoints:6,before_strokes:25,fixed_strokes:23,
+    stroke_grouping_changed:true,review_only:true};
+  const obs={...original,case:34,counts:{before,undo:{...before},fixed,clean:{...fixed}},
+    text:{before:text,fixed:text,undo:text,clean:text},pairs:{before_undo:proof,clean_fixed:proof},
+    switch_tee,print_paths};
+  state.input.observations=obs;
+  return {state,options,obs};
+}
+
+test('the switch needs the remote supply and evidence of both label orientations',async()=>{
+  const {options,state,obs}=switchHost();
+  const result=await runRepairReview(root,options,runner());
+  assert.equal(result.status,'scoped_match');
+  assert.equal(result.next,'review_text_crossings');
+  assert.deepEqual([result.restored_pairs,result.matched_pairs,result.checked_entities],[14,31,3804]);
+  assert.deepEqual(result.switch_tee,obs.switch_tee);
+  assert.deepEqual(result.print_paths,obs.print_paths);
+  assert.deepEqual(result.review_tasks,['review_text_crossings','trace_remote_supply','check_both_tees','verify_six_endpoints',
+    'inspect_central_cross','review_mirrored_labels','review_plot_strokes']);
+  assert.deepEqual([state.samples,state.calls,result.write_authorized,result.engineering_verified,
+    result.signoff_verified],[2,1,false,false,false]);
+});
+
+test('case 34 cannot import local-only evidence or accept a partial plot',async()=>{
+  const {obs}=switchHost();
+  const old=backpackHost().obs;
+  for (const change of [
+    {switch_tee:undefined},{print_paths:undefined},{double_tee:old.double_tee},{print_paths:old.print_paths},
+    {switch_tee:old.double_tee},{counts:old.counts},{pairs:old.pairs},{text:old.text},
+    ...Object.keys(obs.switch_tee).map(k=>({switch_tee:{...obs.switch_tee,[k]:0}})),
+    {switch_tee:{...obs.switch_tee,one_endpoint_omitted:[5,5,5,5,8,7]}},
+    {switch_tee:{...obs.switch_tee,local_pads:6,remote_pads:0}},
+    {switch_tee:{...obs.switch_tee,write_authorized:true}},
+    ...Object.keys(obs.switch_tee.contacts).map(k=>({switch_tee:{...obs.switch_tee,
+      contacts:{...obs.switch_tee.contacts,[k]:-1}}})),
+    {switch_tee:{...obs.switch_tee,contacts:{...obs.switch_tee.contacts,write_authorized:true}}},
+    {switch_tee:{...obs.switch_tee,contacts:{...obs.switch_tee.contacts,ground_pad_crossings:4,connector_name_crossings:2}}},
+    ...Object.keys(obs.print_paths).map(k=>({print_paths:{...obs.print_paths,[k]:false}})),
+    {text:Object.fromEntries(Object.keys(obs.text).map(k=>[k,{characters:0,shx_annotations:61}]))},
+    {pairs:{before_undo:{...obs.pairs.before_undo,checked:3803},clean_fixed:{...obs.pairs.clean_fixed,checked:3803}}},
+  ]) {
+    const item=switchHost();
+    Object.assign(item.obs,change);
+    const result=await runRepairReview(root,item.options,runner());
+    assert.equal(result.status,'unverified');
+    assert.ok(!('review_tasks' in result || 'switch_tee' in result));
+  }
+  for(const id of [11,32,33,35]){
+    const item=switchHost();
+    item.obs.case=item.options.caseNumber=id;
+    const result=await runRepairReview(root,item.options,runner());
+    assert.equal(result.status,'unverified');
+    if(id===35) assert.equal(item.state.calls,0);
   }
 });
