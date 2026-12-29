@@ -170,3 +170,77 @@ def test_contact_response_is_a_read_only_warning(api, monkeypatch):
     page.images.append({})
     with pytest.raises(ValueError):
         api.inspect(None, page)
+
+
+@pytest.mark.parametrize("pin", [True, False])
+@pytest.mark.parametrize(
+    "change",
+    ["clean", "duplicate", "missing", "moved", "wrong_side", "ink", "other_letter", "dot", "wire"],
+)
+def test_translated_glyphs_require_measured_ink_clearance(api, pin, change):
+    key = api._NEW_PAD if pin else api._NEW_NAME
+    anchor, height, weight, traces = api._GLYPHS[key]
+    h = height * api.plot.paths.SCALE
+
+    def position(grid):
+        i, j = grid
+        return (i * 0.81 * h / 6, j * h / 6)
+
+    def project(point):
+        assert point == ((74.168, 96.997) if pin else (172.0670676, 86.995))
+        return 0, 0
+
+    from itertools import pairwise
+
+    glyph = [(position(a), position(b)) for path in traces for a, b in pairwise(path)]
+    assert len(glyph) == (16 if pin else 13) and len(traces) == 4
+    assert weight == (0.36 if pin else 0.48)
+    width = position((16 if pin else 14, 0))[0]
+    words = {key: glyph}
+    circles = []
+    right = width + 1.68 if pin else width
+    edge = ((right, -10), (right, 10)) if pin else ((-2, h + 1.80), (right + 2, h + 1.80))
+    targets = {key: edge}
+    body = {0.48: [edge]}
+    near = ((0, -1.30), (width, -1.30))
+    match change:
+        case "duplicate":
+            glyph.append(glyph[0])
+        case "missing":
+            glyph.pop()
+        case "moved":
+            (x, y), b = glyph[1]
+            glyph[1] = ((x + 0.13, y), b)
+        case "wrong_side":
+            body[0.48] = [((-2, -2), (-2, 10)) if pin else ((-2, -2), (right + 2, -2))]
+            targets[key] = body[0.48][0]
+        case "ink":
+            body[0.48].append(near)
+        case "other_letter":
+            words["other"] = [near]
+        case "dot":
+            circles.append((0, -2, width, -1.3))
+        case "wire":
+            body[0.72] = [near]
+    if change != "clean":
+        with pytest.raises(ValueError):
+            api._paper_gap(key, words, body, circles, targets, project)
+    else:
+        assert api._paper_gap(key, words, body, circles, targets, project) == (
+            1260 if pin else 1320
+        )
+        assert not api._contacts(words, body, circles, targets, moved=True)
+
+
+def test_translation_does_not_make_the_old_crossings_optional(api):
+    words, other, circles, targets = layout(api)
+    with pytest.raises(ValueError):
+        api._contacts(words, other, circles, targets, moved=True)
+    old = tags(api)
+    with pytest.raises(ValueError):
+        api._boxes(old, api._MOVED_EDGES)
+    for tag, (_, rect) in zip(old[:2], api._MOVED_EDGES, strict=True):
+        tag["data"]["Rect"] = list(rect)
+    assert len(api._boxes(old, api._MOVED_EDGES)) == 47
+    with pytest.raises(ValueError):
+        api._boxes(old)

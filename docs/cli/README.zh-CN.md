@@ -1,5 +1,17 @@
 # Cader CLI 使用手册
 
+## P3.96 (2026-12-29) · 复核 35 号开关的文字净距和远端供电
+
+在仓库根目录运行 `node benchmark/eagle_agent.mjs --help`。只读复检支持 9 至 35 号。35 号使用与 34 号相同的原理图和配板，重新排布了两处文字。请使用 [35 号的投影、计划和八份回执](../../benchmark/README.md#p396-五向开关净距与独立四臂诊断)，从修复回执取运行目录末级名和修复 DWG 的 64 位小写十六进制 SHA-256，替换下列占位符。
+
+```text
+node benchmark/eagle_agent.mjs p396-20261229 35 <修复运行短名> <修复件摘要>
+```
+
+- 按 `next=check_label_clearance` 查看 `switch_tee.contacts`。四张校样中，S1 的 GND 焊盘文字和 JP1 位号均未接触器件外框。纸面净距分别为 1.26 和 1.32 pt。字段 `ground_pad_gap_mpt`、`connector_name_gap_mpt` 以千分之一磅为单位，读数为 1260、1320。34 号仍须按 `review_text_crossings` 复核原有两处穿框。
+- 按 `review_tasks` 核查远端供电、两个三臂接点及六个修复端点。修复恢复了 14 对焊盘关系。另看 `supply_cross` 的中央四臂试验，按 `compare_supply_partitions` 和 `check_secondary_forks` 核查分组与两处次级分叉。只看本地有两种分组符合条件，计入远端焊盘后剩一种。`bounded_candidate_only` 仅适用于此次候选集。
+- 命令使用确定性 DSH 流，不启动 AutoCAD 或付费模型。`scoped_match` 不授权改图、交付或电气签认。若退出 1 并返回 `unverified`，核对批次、修复件和回执，勿重放写操作。参数格式或编号错误时退出 2。
+
 ## P3.95 (2026-12-29) · 复核 34 号开关的双三臂与文字穿框
 
 在仓库根目录运行 `node benchmark/eagle_agent.mjs --help` 查看已登记编号。34 号使用 `node benchmark/eagle_agent.mjs p395-20261229 34 <修复运行短名> <修复件摘要>`。参数取自本机修复回执的运行目录末级名和修复 DWG 的 64 位小写 SHA-256。须有同批次原理图、配板、投影及[八份回执](../../benchmark/README.md#p395-五向开关副本核验)。命令通过确定性 DSH 只读复核，不启动 AutoCAD 或付费模型。

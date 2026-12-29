@@ -123,7 +123,7 @@ def _reference(root, folder, *, p367=False, publication=None):
     offset = f"p382-{folder.name}" in offsets.EXAMPLES
     bent = f"p385-{folder.name}" == folded.KEY
     revised = connectors.CASES.get(folder.name)
-    tee = tee_edition(int(folder.name)) if folder.name in ("33", "34") else None
+    tee = tee_edition(int(folder.name)) if folder.name in ("33", "34", "35") else None
     if tee:
         require(
             not p367
@@ -197,10 +197,17 @@ def _reference(root, folder, *, p367=False, publication=None):
             "different double-tee trial",
         )
         if publication is not None:
-            if folder.name == "34":
+            if folder.name in ("34", "35"):
                 publication["switch_tee"] = double_tee_checks.switch_evidence(
                     root / "public", trial
                 )
+                if folder.name == "35":
+                    # The separate four-arm refusal has its own damage and controls.
+                    import eagle_supply_cross
+
+                    publication["supply_cross"] = eagle_supply_cross.witness(
+                        root / "public"
+                    )
             else:
                 publication["double_tee"] = double_tee_checks.evidence(
                     root / "public", trial
@@ -234,7 +241,7 @@ def _reference(root, folder, *, p367=False, publication=None):
         if experimental
         else {}
     )
-    if folder.name == "34":
+    if folder.name in ("34", "35"):
         require(options["title"] == tee.TITLE, "wrong switch title")
     for source_doc, schematic, original in (
         (doc, damaged, False),
@@ -243,7 +250,7 @@ def _reference(root, folder, *, p367=False, publication=None):
         counts = eagle_projection.verify_geometry(
             source_doc, schematic, devices, pads, handles, **options
         )
-        if folder.name == "34":
+        if folder.name in ("34", "35"):
             _switch_geometry(source_doc, counts, original)
     plans = walrus_cad.plans_for(damaged, devices, pads, inverse, handles)
     if p367:
@@ -279,7 +286,7 @@ def _runs(folder, *, p367=False):
         or f"p378-{folder.name}" in blind.EXAMPLES
         or f"p379-{folder.name}" in published.EXAMPLES
         or f"p385-{folder.name}" == folded.KEY
-        or folder.name in ("33", "34")
+        or folder.name in ("33", "34", "35")
         or folder.name in connectors.CASES
         or flags.key_for(folder.name) is not None
         or f"p382-{folder.name}" in offsets.EXAMPLES
@@ -446,7 +453,7 @@ def assess(root, case, *, p367=False):
         or f"p382-{case}" in offsets.EXAMPLES
     )
     title = (
-        (tee.TITLE if case == 34 else None)
+        (tee.TITLE if case in (34, 35) else None)
         or connectors.EDITIONS.get(connectors.CASES.get(str(case)))
         or eagle_projection.mic_title(f"p385-{case}")
         or eagle_projection.mic_title(f"p382-{case}")
@@ -496,7 +503,7 @@ def assess(root, case, *, p367=False):
             title=title,
             native=True,
         )
-        if case == 34:
+        if case in (34, 35):
             _switch_geometry(doc, counts[tag], original)
         require(
             not counts[tag]["extra"] and (counts[tag]["missed"] == 0) == original,
@@ -526,13 +533,17 @@ def assess(root, case, *, p367=False):
                 with pdfplumber.open(file) as book:
                     (page,) = book.pages
                     printed = paths.strokes(page)
-                    if case == 34:
+                    if case in (34, 35):
                         import eagle_switch_contacts as switch_contacts
                         import eagle_switch_plot as switch_plot
 
                         frame, switch_review = switch_plot.check(doc, schematic, page)
                         require(switch_review, "missing switch label evidence")
-                        switch_review["contacts"] = switch_contacts.inspect(doc, page)
+                        switch_review["contacts"] = (
+                            switch_contacts.inspect_layout(doc, page)
+                            if case == 35
+                            else switch_contacts.inspect(doc, page)
+                        )
                         switch_checks.append(switch_review)
             elif title == offsets.TITLE:
                 printed = offsets.check_plot(schematic, plot, file)
@@ -553,7 +564,7 @@ def assess(root, case, *, p367=False):
             changed = {p["handle"] for p in plans}
             vector_states[tag] = (
                 paths._register(wires, printed, changed, frame)
-                if case == 34
+                if case in (34, 35)
                 else paths.register(wires, printed, changed)
             )
         if title == "P3.79":
@@ -569,13 +580,13 @@ def assess(root, case, *, p367=False):
                 title=title,
                 native=True,
             )
-            if case == 34:
+            if case in (34, 35):
                 _switch_geometry(proofs[tag][2], printed_counts, original)
     if tee:
         publication["print_paths"] = paths.compare(
             vector_states, plans, double_tee=True
         )
-    if case == 34:
+    if case in (34, 35):
         require(
             len(switch_checks) == 4
             and isinstance(switch_checks[0], dict)

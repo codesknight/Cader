@@ -40,12 +40,13 @@ def _edits(order):
 
 
 @pytest.mark.parametrize(
-    ("case", "key", "title"), [(33, "p391-33", "P3.91"), (34, "p395-34", "P3.95")]
+    ("case", "key", "title"),
+    [(33, "p391-33", "P3.91"), (34, "p395-34", "P3.95"), (35, "p396-35", "P3.96")],
 )
 def test_registration_without_cad_dependencies(recheck, case, key, title, monkeypatch):
     monkeypatch.setitem(sys.modules, "eagle_projection", None)
     edition = recheck.tee_edition(case)
-    peer = recheck.tee_edition(67 - case)
+    peer = recheck.tee_edition(34 if case == 33 else 33)
     assert (edition.KEY, edition.TITLE) == (key, title)
     assert recheck._reference(case) == (edition.NAME, edition.INPUTS)
     assert {edition.DAMAGE, *edition.INPUTS}.isdisjoint({peer.DAMAGE, *peer.INPUTS})
@@ -68,10 +69,11 @@ def test_registration_without_cad_dependencies(recheck, case, key, title, monkey
         "not_object",
     ],
 )
-def test_order_and_scope_must_match_the_edition(recheck, change):
+@pytest.mark.parametrize("case", [34, 35])
+def test_order_and_scope_must_match_the_edition(recheck, change, case):
     order = _handles()
     request = {"edits": _edits(order)}
-    recheck._tee_inventory(34, order, request)
+    recheck._tee_inventory(case, order, request)
     match change:
         case "other":
             order = _handles(96)
@@ -92,10 +94,10 @@ def test_order_and_scope_must_match_the_edition(recheck, change):
         case "not_object":
             request["edits"][0] = []
     with pytest.raises(ValueError, match="wire inventory"):
-        recheck._tee_inventory(34, order, request)
+        recheck._tee_inventory(case, order, request)
 
 
-@pytest.mark.parametrize("case", [33, 34])
+@pytest.mark.parametrize("case", [33, 34, 35])
 def test_host_pins_input_pair_and_repair_copy(recheck, tmp_path, monkeypatch, case):
     runs = tmp_path / ".cader/runs"
     root = runs / recheck.TEE_CAMPAIGNS[case] / "holdout"
@@ -128,13 +130,14 @@ def test_host_pins_input_pair_and_repair_copy(recheck, tmp_path, monkeypatch, ca
     monkeypatch.setattr(recheck.Inventory, "run", read)
     assert recheck.snapshot(root, case, run, digest)["drawing_sha256"] == digest
     assert len(calls) == 8 and [name for name, _, edited in calls if edited] == ["fixed", "undo"]
-    with pytest.raises(ValueError, match="different double-tee campaign"):
-        recheck.snapshot(root, 67 - case, run, digest)
+    for other in {33, 34, 35} - {case}:
+        with pytest.raises(ValueError, match="different double-tee campaign"):
+            recheck.snapshot(root, other, run, digest)
     with pytest.raises(ValueError, match="wrong repaired copy"):
         recheck.snapshot(root, case, run, sha(b"undo"))
     for field, wrong in (
-        ("damaged", recheck.tee_edition(67 - case).DAMAGE),
-        ("damaged", edition.REFUSED),
+        ("damaged", recheck.tee_edition(34 if case == 33 else 33).DAMAGE),
+        ("damaged", recheck.tee_edition(34 if case == 35 else case).REFUSED),
         ("fixed", sha(b"fake")),
     ):
         _write(folder / "summary.json", {**summary, field: wrong})
@@ -165,13 +168,19 @@ def _geometry(original):
 @pytest.mark.parametrize(
     "change", ["extra", "title", "other", "wrong_board", "old_wire_order", "missing", "foreign"]
 )
+@pytest.mark.parametrize("case", [34, 35])
 def test_reference_rejects_the_other_edition_or_stale_projection(
-    acceptance, recheck, monkeypatch, tmp_path, change
+    acceptance, recheck, monkeypatch, tmp_path, change, case
 ):
     api = acceptance
-    edition = recheck.tee_edition(34)
-    base = tmp_path / "p395-20261229/holdout"
-    folder = base / "new/34"
+    edition = recheck.tee_edition(case)
+    base = tmp_path / recheck.TEE_CAMPAIGNS[case] / "holdout"
+    folder = base / "new" / str(case)
+    monkeypatch.setitem(
+        sys.modules,
+        "eagle_supply_cross",
+        SimpleNamespace(witness=lambda p: {"bound": p == base / "public"}),
+    )
     handles = _handles()
     doc = SimpleNamespace(modelspace=lambda: _Space(handles))
     damaged, clean = b"broken", b"original"
@@ -188,7 +197,7 @@ def test_reference_rejects_the_other_edition_or_stale_projection(
     monkeypatch.setattr(api.ezdxf, "readfile", lambda _: doc)
 
     def verify(doc, source, devices, pads, wires, **options):
-        assert options == {"supply_review": True, "title": "P3.95"}
+        assert options == {"supply_review": True, "title": edition.TITLE}
         return _geometry(source == clean)
 
     monkeypatch.setattr(api.eagle_projection, "verify_geometry", verify)
@@ -215,7 +224,10 @@ def test_reference_rejects_the_other_edition_or_stale_projection(
     _write(folder / "wire-order.json", handles)
     pub = {}
     assert api._reference(base, folder, publication=pub)[-1] == plans
-    assert calls == [True] and pub == {"switch_tee": {"switch": True}}
+    expected = {"switch_tee": {"switch": True}}
+    if case == 35:
+        expected["supply_cross"] = {"bound": True}
+    assert calls == [True] and pub == expected
     match change:
         case "extra":
             monkeypatch.setattr(
@@ -224,7 +236,9 @@ def test_reference_rejects_the_other_edition_or_stale_projection(
                 lambda *_a, **_kw: {**_geometry(False), "extra": True},
             )
         case "title":
-            monkeypatch.setattr(api.eagle_projection, "mic_title", lambda _: "P3.91")
+            monkeypatch.setattr(
+                api.eagle_projection, "mic_title", lambda _: "P3.96" if case == 34 else "P3.95"
+            )
         case "other":
             monkeypatch.setattr(edition, "DAMAGE", recheck.tee_edition(33).DAMAGE)
         case "wrong_board":
@@ -235,7 +249,7 @@ def test_reference_rejects_the_other_edition_or_stale_projection(
             (folder / "summary.json").unlink()
         case "foreign":
             base = tmp_path / "p391-20261229/holdout"
-            folder = base / "new/34"
+            folder = base / "new" / str(case)
     with pytest.raises(ValueError):
         api._reference(base, folder, publication={})
     assert calls == [True]
@@ -267,10 +281,13 @@ class _Space:
         "native_title",
     ],
 )
-def test_switch_acceptance_binds_each_drawing_and_proof(acceptance, tmp_path, monkeypatch, fault):
+@pytest.mark.parametrize("case", [34, 35])
+def test_switch_acceptance_binds_each_drawing_and_proof(
+    acceptance, tmp_path, monkeypatch, fault, case
+):
     api = acceptance
-    base = tmp_path / "p395-20261229/holdout"
-    folder = base / "new/34"
+    base = tmp_path / api.TEE_CAMPAIGNS[case] / "holdout"
+    folder = base / "new" / str(case)
     order = _handles()
     plans = _edits(order)
     _write(folder / "dwg-edits.json", {"edits": plans[:-1] if fault == "short_edits" else plans})
@@ -304,7 +321,11 @@ def test_switch_acceptance_binds_each_drawing_and_proof(acceptance, tmp_path, mo
 
     def verify(doc, sch, devices, pads, handles, **options):
         assert handles == order
-        assert options == {"title": "P3.95", "supply_review": True, "native": True}
+        assert options == {
+            "title": api.tee_edition(case).TITLE,
+            "supply_review": True,
+            "native": True,
+        }
         original = doc.tag in ("clean", "fixed")
         assert (sch == b"fixed") == original
         is_proof = getattr(doc, "proof", False)
@@ -342,19 +363,22 @@ def test_switch_acceptance_binds_each_drawing_and_proof(acceptance, tmp_path, mo
     monkeypatch.setitem(
         sys.modules,
         "eagle_switch_contacts",
-        SimpleNamespace(inspect=lambda doc, page: {"crossing_texts": 2}),
+        SimpleNamespace(
+            inspect=lambda doc, page: {"crossing_texts": 2},
+            inspect_layout=lambda doc, page: {"crossing_texts": 0},
+        ),
     )
     if fault != "none":
         with pytest.raises(ValueError):
-            api.assess(base, 34)
+            api.assess(base, case)
         return
-    result = api.assess(base, 34)
+    result = api.assess(base, case)
     assert sequence == ["before", "fixed", "undo", "clean"]
     assert result["switch_tee"] == {
         "central_arms": 4,
         "labels": 10,
         "verified_prints": 4,
-        "contacts": {"crossing_texts": 2},
+        "contacts": {"crossing_texts": 2 if case == 34 else 0},
     }
     assert result["print_paths"]["changed_endpoints"] == 6
     assert result["print_paths"]["printed_wires"] == 36

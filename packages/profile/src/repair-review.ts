@@ -116,22 +116,43 @@ const doubleTee=z.strictObject({
   verified_pads:z.literal(52),signal_pads:z.literal(6),signal_wires:z.literal(13),
   ...subsetChecks,
 });
+const supplyCross=z.strictObject({
+  status:z.literal('bounded_candidate_only'),free_tips:z.literal(4),secondary_forks:z.literal(2),
+  local_pads:z.literal(5),remote_pads:z.literal(1),remote_edges:z.literal(2),
+  missing_local:z.literal(8),missing_including_remote:z.literal(13),
+  subsets:z.literal(16),local_complete:z.literal(2),all_complete:z.literal(1),
+  partitions:z.literal(15),local_partition_solutions:z.literal(2),network_partition_solutions:z.literal(1),
+  review_only:z.literal(true),write_authorized:z.literal(false),engineering_verified:z.literal(false),
+  old_refusal:z.literal(true),exact_inverse:z.literal(true),matched_before:z.literal(18),matched_after:z.literal(31),
+  paired_lands:z.literal(true),otherwise_hidden_failures:z.literal(9),
+  alternate_encodings:z.literal(16),same_wire_count:z.literal(1),exact_original:z.literal(1),
+});
+const contactBase={
+  circuit_annotations:z.literal(47),circuit_strokes:z.literal(244),circuit_segments:z.literal(693),
+};
+const contactWarning=z.strictObject({
+  ...contactBase,crossing_texts:z.literal(2),crossing_segment_pairs:z.literal(6),touching_segment_pairs:z.literal(0),
+  ground_pad_crossings:z.literal(2),connector_name_crossings:z.literal(4),
+  review_only:z.literal(true),write_authorized:z.literal(false),
+});
+const layoutProof=z.strictObject({
+  ...contactBase,crossing_texts:z.literal(0),crossing_segment_pairs:z.literal(0),touching_segment_pairs:z.literal(0),
+  ground_pad_crossings:z.literal(0),connector_name_crossings:z.literal(0),
+  review_only:z.literal(true),write_authorized:z.literal(false),
+  ground_pad_gap_mpt:z.literal(1260),connector_name_gap_mpt:z.literal(1320),
+});
 const switchTee=z.strictObject({
   detached_marks:z.literal(2),endpoints:z.literal(6),verified_pads:z.literal(23),
   local_pads:z.literal(5),remote_pads:z.literal(1),signal_wires:z.literal(12),central_arms:z.literal(4),
   ...subsetChecks,verified_prints:z.literal(4),
   frame_corners:z.literal(4),label_pairs:z.literal(5),mirrored_inputs:z.literal(3),
   label_strokes:z.literal(76),switch_fields:z.literal(2),field_strokes:z.literal(37),
-  contacts:z.strictObject({
-    circuit_annotations:z.literal(47),circuit_strokes:z.literal(244),circuit_segments:z.literal(693),
-    crossing_texts:z.literal(2),crossing_segment_pairs:z.literal(6),touching_segment_pairs:z.literal(0),
-    ground_pad_crossings:z.literal(2),connector_name_crossings:z.literal(4),
-    review_only:z.literal(true),write_authorized:z.literal(false),
-  }),
+  contacts:z.discriminatedUnion('crossing_texts',[contactWarning,layoutProof]),
 });
 const receipt=z.strictObject({
   binding:stamp,
   observations:z.strictObject({
+    supply_cross:supplyCross.optional(),
     double_tee:doubleTee.optional(),switch_tee:switchTee.optional(),folded_arms:foldedArms.optional(),
     connector_revision:z.union([connectorRevision,alignedConnectors]).optional(),
     release_links:releaseLinks.optional(),offset_links:offsetLinks.optional(),supply_arms:supplyArms.optional(),
@@ -199,9 +220,11 @@ function compare(value:unknown,expected:z.infer<typeof stamp>,caseNumber:number)
   requireReview((caseNumber===31 || caseNumber===32)===(connectors!==undefined));
   const rotated=connectors && 'halfturn_source' in connectors;
   requireReview((caseNumber===32)===!!rotated);
-  const tees=obs.double_tee,sw=obs.switch_tee;
+  const tees=obs.double_tee,sw=obs.switch_tee,cross=obs.supply_cross;
   requireReview((caseNumber===33)===(tees!==undefined));
-  requireReview((caseNumber===34)===(sw!==undefined));
+  requireReview((caseNumber===34 || caseNumber===35)===(sw!==undefined));
+  requireReview((caseNumber===35)===(cross!==undefined));
+  requireReview((caseNumber===35)===(sw?.contacts.crossing_texts===0));
   if (sw) requireReview(
     !labels && paths && fixed.wires===36 && fixed.instances===23 && fixed.pins===27 &&
     fixed.contours===3652 && fixed.junctions===8 && fixed.pairs===31 && missed===14 &&
@@ -241,9 +264,12 @@ function compare(value:unknown,expected:z.infer<typeof stamp>,caseNumber:number)
     paths.fixed_strokes===ref.fixedStrokes && paths.stroke_grouping_changed,
   );
   return {restored_pairs:missed,matched_pairs:fixed.pairs,checked_entities:entities,
+    ...(cross && {supply_cross:cross}),
     ...(sw && paths && {switch_tee:sw,print_paths:paths,
-      review_tasks:['review_text_crossings','trace_remote_supply','check_both_tees','verify_six_endpoints',
-        'inspect_central_cross','review_mirrored_labels','review_plot_strokes'] as const}),
+      review_tasks:[cross?'check_label_clearance':'review_text_crossings','trace_remote_supply',
+        'check_both_tees','verify_six_endpoints','inspect_central_cross',
+        ...(cross?['compare_supply_partitions','check_secondary_forks'] as const:[]),
+        'review_mirrored_labels','review_plot_strokes'] as const}),
     ...(tees && paths && {double_tee:tees,print_paths:paths,
       review_tasks:['check_both_tees','verify_six_endpoints','check_arm_membership','review_plot_strokes'] as const}),
     ...(labels && paths && {net_flags:labels,print_paths:paths}),
@@ -272,7 +298,7 @@ export async function runRepairReview(root:string,host:Host,factory:typeof creat
   const checkActive=()=>requireReview(host.currentSha256===currentSha256 && host.caseNumber===caseNumber);
   const snapshot=async()=>{
     digest.parse(currentSha256);
-    count.min(9).max(34).parse(caseNumber);
+    count.min(9).max(35).parse(caseNumber);
     const expected=stamp.parse(await host.snapshot(signal));
     checkActive();
     requireReview(expected.drawing_sha256===currentSha256);
@@ -283,7 +309,7 @@ export async function runRepairReview(root:string,host:Host,factory:typeof creat
     return {status:'scoped_match' as const,...compare(value,binding,caseNumber)};
   });
   if (result.status==='unverified') return result;
-  const next=result.switch_tee?'review_text_crossings':result.double_tee?'check_both_tees':result.connector_revision && 'resistor_contacts' in result.connector_revision?
+  const next=result.supply_cross?'check_label_clearance':result.switch_tee?'review_text_crossings':result.double_tee?'check_both_tees':result.connector_revision && 'resistor_contacts' in result.connector_revision?
     'review_resistor_contacts':result.connector_revision?'check_bottom_stub':
     result.folded_arms?'review_shield_caption':
     result.centered_captions?'review_resistor_contacts':result.supply_arms?'review_supply_arms':

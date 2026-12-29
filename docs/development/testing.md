@@ -2681,3 +2681,17 @@ R 为本机 `.cader/runs/p395-20261229`，H 为 R/holdout，D 为 H/new/34。Nod
 5. **文字。** `R/labels/plot/audit.py`、`contacts.py`、`contact-negative.py` 检查全部四版，保留首份校样漏拦。五组网络标签 76 笔、两个开关字段 37 笔，检查落点、字形和框角。电路区单独核 47 个文字，保留两处穿框。交叉诊断专项 14 项负例均拒绝，两个等价逆向对照通过。
 6. **只读 Agent。** `node benchmark/eagle_agent.mjs --help` 和 `-I -B R/qa/agent.py` 调用 34 号命令，确定性 DSH/Cordis 一次流、一次只读派发，首项 `review_text_crossings`。八份错误绑定均零派发，三个非法编号返回 2。`R/qa/repair-series.py` 逐一复跑 9 至 33 号，25 份输出与历史记录逐字节一致。未调用真实模型，未验证完整 DSH 应用。
 7. **完整回归。** `pnpm typecheck`、`pnpm test`、`pnpm smoke` 通过，Node 2,545 项。定向 `node --test dist/tests/unit/repair-review.test.js` 首次越界编号过期，修正后 19 项通过。`uv run --project cader-mcp ruff check cader-mcp` 和 `ruff format --check cader-mcp` 通过，631 个文件。项目 Python smoke 通过，既有 Pydantic 对 lifespan 前向引用的警告保留。`uv run --project cader-mcp pytest -q -rs cader-mcp/tests` 完整环境 9,172 项通过、两项因 Windows 链接权限跳过。独立临时环境离线 `uv sync --project cader-mcp --locked` 后无 corpus 测试 3,636 项通过、877 项跳过。另用 `--locked --group corpus` 复跑本轮十份相关测试文件，365 项通过、两项跳过。额外核对 11 份基准源码，格式全部通过。9 份 Ruff 通过，另两份共 13 个既有 C408 提示。逐项比较 2730bdd 与当前版本，触发规则、代码段和数量均未变。
+
+## P3.96 两处标注净距与远端电源反例
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · 2026-12-29 · [排障](bugs.md#p396-穿框复验和局部误判) · [来源和步骤](../../benchmark/README.md#p396-五向开关净距与独立四臂诊断)
+
+下文用 R 表示本机 `.cader/runs/p396-20261229`，H 表示 R/holdout，D 表示 H/new/35。原件、已有 34 号和既往评分未改。既有回执仅作只读复核。
+
+1. **新投影。** 用项目 Python 的 `-I -B R/qa/register.py stage` 和 `check` 校验既有公开配对资料。先在隔离目录试绘，再以 `python -B benchmark/eagle_projection.py H/public p396-35 D` 生成 35 号。执行 `R/qa/pre.py`，双版投影复算各 3,804 个实体，逐一核实 36 条线与六个端点。四处移距 0.4 mm，两处 0.254 mm。实机前七份相关组件测试 217 项通过、3 项跳过。新旧投影只允许版本标题和两处标注变化。
+2. **受控实机。** 经 `pnpm live-smoke --engineering <输入> --authorize-write`，受损和洁净投影各用一次 `--save-dwg`。投影脚本的 `--bind` 核定复开件，使用两次 `--edits` 分别应用六个端点计划和登记的逆计划。每次保存后执行 `--check` 及对应的 `--version`，再以 `--proof-window -12,-12,275,192 --proof-monochrome` 对四个结果分别打印。八份登记、回执和源摘要匹配，原件未变。依次执行 `R/qa/second.py`、`R/qa/post.py fixed|undo|clean`，末次核实八条派发。未开放对定义成员的编辑权限。
+3. **四态复算。** 执行 `python -B benchmark/eagle_acceptance.py H 35` 和 `python -B benchmark/eagle_recheck.py inspect p396-20261229 35 <修复运行短名> <修复件摘要>`，观察逐项相同。用 `R/labels/native_check.py` 独立核对实体、未改指纹和 36 条打印导线，最大单轴残差 0.074413 pt，5,690 条非导线路径不变。72、144 dpi 分别变化 14、33 像素，均在六个端点邻域内。前后两组对照各零像素差，另用 Poppler 144 dpi 渲染亦分别相同。72 dpi 下两个端点缺少独占像素。
+4. **标注。** `R/qa/probe.py before fixed undo clean` 比较 34 和 35 号同态实机输出，四次各有 236 笔未变，另八笔移位后字形网格一致。独立 `R/labels/paper.py`、`annotation_delta.py` 和 `controls.py` 核对字形、坐标与 20 个变异。两处纸面包络扣除半笔宽的保守净距为 1.26 和 1.32 pt，均超过本案例 1 pt 的复核下限。定向 `test_eagle_switch_contacts.py` 42 项通过。
+5. **受损图与反例。** `R/branches/verify.py` 的 record 和 check 一致。受损 XML 单独输入时，两处重复中心拒绝，第三处得到两种本地候选和一种计入远端供电的候选。后验对照 16 个子集、15 种四臂分组、9 个反例与 16 种等效表示，证据只支持限定域内诊断。另用 `R/native/verify.py` 核对旧 4 份截断和 8 份成功导出，92 份重算摘要的变异和 12 个摘要错配均拒绝。没有重试原生读取。
+6. **Agent。** 执行四个受影响入口的 `--help`，`node --test dist/tests/unit/repair-review.test.js` 21 项通过。用 `R/qa/agent.py` 核对 35 号一次确定性流和一次派发，11 份错绑定均零派发，三个非法编号返回 2。用 `R/qa/repair-series.py` 复跑 9 至 34 号，26 份输出与上期逐字节相同。未调用付费模型，未验证完整 DSH 应用。
+7. **全量回归。** `pnpm typecheck`、`pnpm test`、`pnpm smoke` 通过，Node 2,547 项。执行 `uv run --project cader-mcp` 下的 `ruff check cader-mcp`、`ruff format --check cader-mcp`、`cader-mcp smoke`、`pytest -q -rs cader-mcp/tests`，格式 636 个文件，9,432 项通过、两项因 Windows 链接权限跳过。独立临时环境 `uv sync --project cader-mcp --locked` 后确认不含 corpus 依赖，3,733 项通过、1,040 项跳过。另用 `--locked --group corpus` 复跑 13 份相关文件，625 项通过、两项跳过。七份改动的基准 Python 文件格式均通过，五份 Ruff 无提示，另两份与 51aece5 逐块比较，4 和 9 个既有 C408 提示未变。

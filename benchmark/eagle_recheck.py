@@ -15,7 +15,7 @@ from walrus_sheet import require, sha
 
 RUN = re.compile("engineering-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 STATES = ("before", "fixed", "undo", "clean")
-TEE_CAMPAIGNS = {33: "p391-20261229", 34: "p395-20261229"}
+TEE_CAMPAIGNS = {33: "p391-20261229", 34: "p395-20261229", 35: "p396-20261229"}
 
 
 def tee_edition(case):
@@ -26,10 +26,14 @@ def tee_edition(case):
         import eagle_backpack as edition
 
         expected = ("p391-33", "P3.91")
-    else:
+    elif case == 34:
         import eagle_switch as edition
 
         expected = ("p395-34", "P3.95")
+    else:
+        import eagle_switch_layout as edition
+
+        expected = ("p396-35", "P3.96")
     require((edition.KEY, edition.TITLE) == expected, "different double-tee edition")
     return edition
 
@@ -365,7 +369,7 @@ def _reference(case):
 def snapshot(root, case, run, current, replay=False):
     require(
         type(case) is int
-        and 9 <= case <= 34
+        and 9 <= case <= 35
         and root.name == "holdout"
         and re.fullmatch(r"p[1-9][0-9]{2,3}-[0-9]{8}", root.parent.name)
         and root.parents[1] == Path.cwd() / ".cader/runs"
@@ -499,7 +503,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["snapshot", "inspect"])
     parser.add_argument("campaign")
-    parser.add_argument("case", type=int, choices=range(9, 35))
+    parser.add_argument("case", type=int, choices=range(9, 36))
     parser.add_argument("run")
     parser.add_argument("current")
     args = parser.parse_args()

@@ -16,12 +16,12 @@ const name='cader_recheck_repair';
 test('the branch command accepts only registered case numbers and fails closed without evidence',()=>{
   const cwd=mkdtempSync(join(tmpdir(),'cader-review-'));
   try {
-    for (const id of ['17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','017']) {
+    for (const id of ['17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','017']) {
       const run=spawnSync(process.execPath,[join(root,'benchmark/eagle_agent.mjs'),
-        id==='34'?'p395-20261229':id==='33'?'p391-20261229':id==='32'?'p387-20261229':id==='31'?'p386-20261229':id==='30'?'p385-20261229':id==='28'||id==='29'?'p384-20261229':id==='26'||id==='27'?'p383-20261229':id==='25'?'p382-20261229':id==='23'||id==='24'?'p381-20261229':id==='22'?'p380-20261229':id==='21'?'p379-20261229':id==='20'?'p378-20261229':id==='19'?'p377-20261229':'p375-20261229',id,'engineering-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+        id==='35'?'p396-20261229':id==='34'?'p395-20261229':id==='33'?'p391-20261229':id==='32'?'p387-20261229':id==='31'?'p386-20261229':id==='30'?'p385-20261229':id==='28'||id==='29'?'p384-20261229':id==='26'||id==='27'?'p383-20261229':id==='25'?'p382-20261229':id==='23'||id==='24'?'p381-20261229':id==='22'?'p380-20261229':id==='21'?'p379-20261229':id==='20'?'p378-20261229':id==='19'?'p377-20261229':'p375-20261229',id,'engineering-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
         expected.drawing_sha256],{cwd,encoding:'utf8',timeout:30000});
       assert.ifError(run.error);
-      if (id==='35' || id==='017') {
+      if (id==='36' || id==='017') {
         assert.equal(run.status,2);
         assert.match(run.stderr,/Usage:/);
         continue;
@@ -165,7 +165,7 @@ test('a claimed success cannot replace the dispatch, permission or stable eviden
 });
 
 test('out-of-range repair cases cannot fall back to the generic historical checks',async()=>{
-  for(const id of [0,1,8,35,100]) {
+  for(const id of [0,1,8,36,100]) {
     const {state,options}=host();
     options.caseNumber=state.input.observations.case=id;
     const result=await runRepairReview(root,options,runner());
@@ -711,11 +711,69 @@ test('case 34 cannot import local-only evidence or accept a partial plot',async(
     assert.equal(result.status,'unverified');
     assert.ok(!('review_tasks' in result || 'switch_tee' in result));
   }
-  for(const id of [11,32,33,35]){
+  for(const id of [11,32,33,35,36]){
     const item=switchHost();
     item.obs.case=item.options.caseNumber=id;
     const result=await runRepairReview(root,item.options,runner());
     assert.equal(result.status,'unverified');
-    if(id===35) assert.equal(item.state.calls,0);
+    if(id===36) assert.equal(item.state.calls,0);
+  }
+});
+
+function layoutHost() {
+  const {state,options,obs}=switchHost();
+  const contacts={...obs.switch_tee.contacts,crossing_texts:0,crossing_segment_pairs:0,
+    ground_pad_crossings:0,connector_name_crossings:0,ground_pad_gap_mpt:1260,connector_name_gap_mpt:1320};
+  const supply_cross={
+    status:'bounded_candidate_only',free_tips:4,secondary_forks:2,local_pads:5,remote_pads:1,remote_edges:2,
+    missing_local:8,missing_including_remote:13,subsets:16,local_complete:2,all_complete:1,
+    partitions:15,local_partition_solutions:2,network_partition_solutions:1,
+    review_only:true,write_authorized:false,engineering_verified:false,old_refusal:true,
+    exact_inverse:true,matched_before:18,matched_after:31,paired_lands:true,otherwise_hidden_failures:9,
+    alternate_encodings:16,same_wire_count:1,exact_original:1,
+  };
+  options.caseNumber=35;
+  const updated=Object.assign(obs,{case:35,supply_cross,switch_tee:{...obs.switch_tee,contacts}});
+  return {state,options,obs:updated};
+}
+
+test('35 keeps four-arm ambiguity separate from the six endpoints on the printed drawing',async()=>{
+  const {state,options,obs}=layoutHost();
+  const result=await runRepairReview(root,options,runner());
+  assert.equal(result.status,'scoped_match');
+  assert.equal(result.next,'check_label_clearance');
+  assert.deepEqual([result.restored_pairs,result.matched_pairs,result.checked_entities],[14,31,3804]);
+  assert.deepEqual(result.supply_cross,obs.supply_cross);
+  assert.deepEqual(result.switch_tee,obs.switch_tee);
+  assert.deepEqual(result.review_tasks,['check_label_clearance','trace_remote_supply','check_both_tees',
+    'verify_six_endpoints','inspect_central_cross','compare_supply_partitions','check_secondary_forks',
+    'review_mirrored_labels','review_plot_strokes']);
+  assert.deepEqual([state.samples,state.calls,result.write_authorized,result.engineering_verified,
+    result.signoff_verified],[2,1,false,false,false]);
+});
+
+test('35 requires both measured gaps and the independent remote pad controls',async()=>{
+  const {obs:{switch_tee,supply_cross}}=layoutHost();
+  for(const change of [
+    {supply_cross:undefined},{supply_cross:{...supply_cross,edits:[]}},
+    {switch_tee:undefined},{switch_tee:switchHost().obs.switch_tee},{print_paths:undefined},
+    ...Object.keys(supply_cross).map(key=>({supply_cross:{...supply_cross,[key]:-1}})),
+    ...Object.keys(switch_tee.contacts).map(key=>({switch_tee:{...switch_tee,
+      contacts:{...switch_tee.contacts,[key]:-1}}})),
+    {switch_tee:{...switch_tee,contacts:{...switch_tee.contacts,ground_pad_gap_mpt:1320,connector_name_gap_mpt:1260}}},
+    {supply_cross:{...supply_cross,write_authorized:true}},
+    {supply_cross:{...supply_cross,matched_before:17,missing_including_remote:14}},
+    {supply_cross:{...supply_cross,local_complete:1,local_partition_solutions:1}},
+  ]) {
+    const item=layoutHost();
+    Object.assign(item.obs,change);
+    const result=await runRepairReview(root,item.options,runner());
+    assert.equal(result.status,'unverified');
+    assert.ok(!('supply_cross' in result || 'review_tasks' in result || 'switch_tee' in result));
+  }
+  for(const change of [{supply_cross},{switch_tee},{switch_tee,supply_cross}]) {
+    const item=switchHost();
+    Object.assign(item.obs,change);
+    assert.equal((await runRepairReview(root,item.options,runner())).status,'unverified');
   }
 });

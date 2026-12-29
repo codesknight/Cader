@@ -1,4 +1,4 @@
-"""Read-only residual crossings on switch 34, independent of the wire verdict.
+"""Read-only residual crossings on switch 34 and its new layout, independent of the wire verdict.
 
 Only the 47 circuit annotations are examined. The title block is outside
 the review band. Count proper centerline crossings separately from touches.
@@ -9,6 +9,7 @@ from collections import Counter, defaultdict
 from itertools import combinations, pairwise
 from math import dist, isfinite
 
+import eagle_switch_layout as layout
 import eagle_switch_plot as plot
 from eagle_centered import _interaction
 from eagle_symbols import flat
@@ -25,12 +26,18 @@ _EDGES = {
 _LETTERS = "326739cd9a932fe394c1ad559eec71fb5ba8ec38507941eefae844ef2b351774"
 
 
-def _owners(doc):
+_NEW_PAD = ("GND", (368, 446, 355, 455))
+_NEW_NAME = ("JP1", (777, 405, 759, 417))
+_MOVED_EDGES = {_NEW_PAD: _EDGES[_PAD], _NEW_NAME: _EDGES[_NAME]}
+_MOVED_LETTERS = "8e70d8706da3ad7dc9d2357bc10a9b8935b8526a951c7a1f63b60750b9e00368"
+
+
+def _owners(doc, moved=False):
+    title = layout.TITLE if moved else plot.switch.TITLE
     plot.labels._layers(doc)
     space = doc.modelspace()
     require(
-        sum(t.dxf.text == plot.switch.TITLE for t in space.query('TEXT[layer=="REF"]'))
-        == 1,
+        sum(t.dxf.text == title for t in space.query('TEXT[layer=="REF"]')) == 1,
         "different switch title",
     )
     for number, owner, origin, turn, key in [
@@ -68,11 +75,12 @@ def _owners(doc):
         require(lines[frozenset(_EDGES[key])] == 1, "different switch outline")
         if key == _PAD:
             entities = symbol.query("TEXT")
-            expected = [(-11.43, -2.19, 0.7626), (-9.46, -2.54, 0.943)]
+            point = (-12.192, -2.063) if moved else (-11.43, -2.19)
+            expected = [(*point, 0.7626), (-9.46, -2.54, 0.943)]
             layer = "PINS"
         else:
             entities = space.query("TEXT")
-            expected = [(172.0670676, 88.138, 1.45796)]
+            expected = [(172.0670676, 86.995 if moved else 88.138, 1.45796)]
             layer = "REF"
         rows = [plot.labels._observed(t) for t in entities if t.dxf.text == key[0]]
         require(
@@ -82,7 +90,7 @@ def _owners(doc):
         )
 
 
-def _boxes(annotations):
+def _boxes(annotations, edges=_EDGES):
     result = set()
     for item in annotations:
         rect = tuple(item["data"]["Rect"])
@@ -103,7 +111,7 @@ def _boxes(annotations):
         )
         result.add(key)
     require(
-        len(result) == 47 and result >= _EDGES.keys(), "different circuit annotations"
+        len(result) == 47 and result >= edges.keys(), "different circuit annotations"
     )
     return result
 
@@ -136,7 +144,7 @@ def _curve(obj):
     return plot.labels._bounds(pts)
 
 
-def _partition(objects, boxes):
+def _partition(objects, boxes, letters=_LETTERS):
     words = defaultdict(list)
     other = defaultdict(list)
     circles = []
@@ -167,7 +175,7 @@ def _partition(objects, boxes):
         "incomplete circuit lettering",
     )
     require(
-        sha(json.dumps(sorted(signatures), separators=(",", ":")).encode()) == _LETTERS,
+        sha(json.dumps(sorted(signatures), separators=(",", ":")).encode()) == letters,
         "changed circuit lettering",
     )
     require(
@@ -189,7 +197,7 @@ def _printed_edge(edge, lines, project):
     return hits[0]
 
 
-def _registration(doc, project, lines, circles):
+def _registration(doc, project, lines, circles, edges=_EDGES):
     wires = doc.modelspace().query('LINE[layer=="WIRE"]')
     pairs = [
         _printed_edge((flat(w.dxf.start), flat(w.dxf.end)), lines[0.72], project)
@@ -217,11 +225,11 @@ def _registration(doc, project, lines, circles):
         )
         seen.add(hits[0])
     return {
-        key: _printed_edge(edge, lines[0.48], project) for key, edge in _EDGES.items()
+        key: _printed_edge(edge, lines[0.48], project) for key, edge in edges.items()
     }
 
 
-def _contacts(words, other, circles, targets):
+def _contacts(words, other, circles, targets, *, moved=False):
     found = Counter()
     records = []
     for key, edges in words.items():
@@ -249,7 +257,8 @@ def _contacts(words, other, circles, targets):
         if left != right and not _apart(r, s):
             require(not _interaction(a, b, c, d), "overlapping switch labels")
     require(
-        found == Counter({(_PAD, "cross"): 2, (_NAME, "cross"): 4}),
+        found
+        == (Counter() if moved else Counter({(_PAD, "cross"): 2, (_NAME, "cross"): 4})),
         "different switch text contacts",
     )
     return found
@@ -264,8 +273,84 @@ def _apart(a, b):
     )
 
 
+# Recorded on 34 before translation, in sixths of a TXT cap.
+_GLYPHS = {
+    _NEW_PAD: (
+        (74.168, 96.997),
+        0.7626,
+        0.36,
+        (
+            ((13, 0), (13, 6)),
+            ((3, 3), (4, 3), (4, 0), (1, 0), (0, 1), (0, 5), (1, 6), (4, 6)),
+            ((6, 0), (6, 6), (10, 0), (10, 6)),
+            ((12, 0), (15, 0), (16, 1), (16, 5), (15, 6), (12, 6)),
+        ),
+    ),
+    _NEW_NAME: (
+        (172.0670676, 86.995),
+        1.45796,
+        0.48,
+        (
+            ((12, 0), (14, 0)),
+            ((0, 1), (1, 0), (3, 0), (4, 1), (4, 6)),
+            ((6, 0), (6, 6), (9, 6), (10, 5), (10, 4), (9, 3), (6, 3)),
+            ((12, 5), (13, 6), (13, 0)),
+        ),
+    ),
+}
+
+
+def _paper_gap(key, words, other, circles, targets, project):
+    """Bound the entire cap box against individual strokes, including pen widths."""
+    anchor, height, weight, traces = _GLYPHS[key]
+    x, y = project(anchor)
+    dy = height * plot.paths.SCALE / 6
+    dx = dy * 0.81
+
+    def grid(point):
+        u, v = point
+        i, j = round((u - x) / dx), round((v - y) / dy)
+        require(dist((x + i * dx, y + j * dy), point) <= 0.12, "displaced layout ink")
+        return i, j
+
+    actual = Counter(frozenset(map(grid, edge)) for edge in words[key])
+    expected = Counter(frozenset(pair) for path in traces for pair in pairwise(path))
+    require(actual == expected, "different translated switch glyph")
+    bounds = plot.labels._bounds(point for edge in words[key] for point in edge)
+    edge = plot.labels._bounds(targets[key])
+    require(
+        (bounds[2] < edge[0] if key == _NEW_PAD else bounds[3] < edge[1]),
+        "wrong side of switch outline",
+    )
+    # Use the larger of the two text pen widths for all neighbouring words.
+    obstacles = [
+        (plot.labels._bounds(seg), w) for w, lines in other.items() for seg in lines
+    ]
+    obstacles.extend((box, 0.48) for box in circles)
+    obstacles.extend(
+        (plot.labels._bounds(seg), 0.48)
+        for k, lines in words.items()
+        if k != key
+        for seg in lines
+    )
+    clearance = min(
+        plot.labels._distance(bounds, box) - (weight + w) / 2 for box, w in obstacles
+    )
+    require(clearance >= 1.0, "insufficient printed switch clearance")
+    return round(clearance * 1000)
+
+
 def inspect(doc, page):
-    """Only for the independently checked native switch copy and its print."""
+    """Case 34 must reproduce its original crossings."""
+    return _inspect(doc, page, False)
+
+
+def inspect_layout(doc, page):
+    """Case 35 must preserve both glyphs with clearance on the new proof."""
+    return _inspect(doc, page, True)
+
+
+def _inspect(doc, page, moved):
     require(
         (page.width, page.height) == (1191, 842)
         and page.mediabox == page.cropbox == (0, 0, 1191, 842)
@@ -275,15 +360,23 @@ def inspect(doc, page):
         and len(page.annots) == 62,
         "different switch contact proof",
     )
-    _owners(doc)
+    if moved:
+        _owners(doc, True)
+    else:
+        _owners(doc)
+    edges = _MOVED_EDGES if moved else _EDGES
+    pad, name = edges
     objects = page.lines + page.curves + page.rects
     border, frame = plot._frame(doc, objects)
     words, other, circles, count = _partition(
-        [o for o in objects if o is not border], _boxes(page.annots)
+        [o for o in objects if o is not border],
+        _boxes(page.annots, edges),
+        _MOVED_LETTERS if moved else _LETTERS,
     )
-    targets = _registration(doc, plot.paths._fit(frame), other, circles)
-    hits = _contacts(words, other, circles, targets)
-    return {
+    project = plot.paths._fit(frame)
+    targets = _registration(doc, project, other, circles, edges)
+    hits = _contacts(words, other, circles, targets, moved=moved)
+    result = {
         "circuit_annotations": len(words),
         "circuit_strokes": count,
         "circuit_segments": sum(map(len, words.values())),
@@ -294,8 +387,15 @@ def inspect(doc, page):
         "touching_segment_pairs": sum(
             n for (_, kind), n in hits.items() if kind == "touch"
         ),
-        "ground_pad_crossings": hits[_PAD, "cross"],
-        "connector_name_crossings": hits[_NAME, "cross"],
+        "ground_pad_crossings": hits[pad, "cross"],
+        "connector_name_crossings": hits[name, "cross"],
         "review_only": True,
         "write_authorized": False,
     }
+    if moved:
+        for key, field in [
+            (pad, "ground_pad_gap_mpt"),
+            (name, "connector_name_gap_mpt"),
+        ]:
+            result[field] = _paper_gap(key, words, other, circles, targets, project)
+    return result

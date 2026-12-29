@@ -1,5 +1,17 @@
 # Cader CLI User Guide
 
+## P3.96 (2026-12-29) · Check label clearance and remote supply on switch 35
+
+From the repository root, run `node benchmark/eagle_agent.mjs --help`. Read-only review covers cases 9 through 35. Case 35 uses the same schematic and board as 34 with two labels repositioned. Use [the projections, plan and eight receipts for 35](../../benchmark/README.md#p396-五向开关净距与独立四臂诊断). Replace the placeholders with the last directory name of the repair run and the repaired DWG's SHA-256 digest in 64 lowercase hex digits, both from the repair receipt.
+
+```text
+node benchmark/eagle_agent.mjs p396-20261229 35 <fixed-run-id> <fixed-dwg-sha256>
+```
+
+- For `next=check_label_clearance`, inspect `switch_tee.contacts`. The labels do not cross or touch the outlines on any of the four proofs. The printed gaps for S1's GND pad label and the JP1 reference are 1.26 and 1.32 pt. The fields `ground_pad_gap_mpt` and `connector_name_gap_mpt` report 1260 and 1320 in thousandths of a point. Case 34 retains its two crossings and `review_text_crossings`.
+- Follow `review_tasks` to trace the remote supply, both tees and six repaired endpoints. The repair restored 14 pad pairs. For the separate central four-arm trial in `supply_cross`, use `compare_supply_partitions` and `check_secondary_forks` to review the arm groups and two secondary branches. Two groupings match the local pads. Including the remote pad leaves one. The status `bounded_candidate_only` applies only to the tested candidates.
+- The deterministic DSH stream runs without AutoCAD or a paid model. A `scoped_match` grants no write access, release approval or electrical sign-off. On exit 1 with `unverified`, check the campaign, repaired copy and receipts before taking further action. Do not replay writes. Invalid arguments or an out-of-range case return exit 2.
+
 ## P3.95 (2026-12-29) · Check two tees and text crossings on switch 34
 
 From the repository root, run `node benchmark/eagle_agent.mjs --help` for the registered case range. Use `node benchmark/eagle_agent.mjs p395-20261229 34 <fixed-run-id> <fixed-dwg-sha256>` with the final directory name of the repair run and the 64 lowercase hex digits of the repaired DWG digest. Keep the matching schematic, board, projections and [eight local receipts](../../benchmark/README.md#p395-五向开关副本核验) together. This read-only check uses a deterministic DSH stream. It calls neither AutoCAD nor a paid model.

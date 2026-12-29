@@ -768,7 +768,7 @@ pnpm build
 node benchmark/eagle_agent.mjs <campaign> <case> <fixed-run-id> <fixed-dwg-sha256>
 ```
 
-可用编号为 9 至 14。前两项是派生对照，11、12 是 P3.70 的供电接点，13、14 是本批多焊盘接点。该离线入口以 DSH 和确定性模型流验证一次无参数、只读的主 Agent 工具调用。复核基于原始四态回执，独立重算已保存的命令和逆计划，不再调用 AutoCAD。两组几何、文字位置、72 与 144 dpi 像素对照须全部一致，修复前后两档均需出现变化。返回 `scoped_match` 时仍需人工复核。错误绑定、证据变化或未完成检查均退出 1，不得据此写入或签认。
+本节覆盖 9 至 14 号。前两项是派生对照，11、12 是 P3.70 的供电接点，13、14 是本批多焊盘接点。后续批次见各节，当前范围用 `node benchmark/eagle_agent.mjs --help` 查询。该离线入口以 DSH 和确定性模型流验证一次无参数、只读的主 Agent 工具调用。复核基于原始四态回执，独立重算已保存的命令和逆计划，不再调用 AutoCAD。两组几何、文字位置、72 与 144 dpi 像素对照须全部一致，修复前后两档均需出现变化。返回 `scoped_match` 时仍需人工复核。错误绑定、证据变化或未完成检查均退出 1，不得据此写入或签认。
 
 ## P3.72 跨工程四臂首测及反向引用
 
@@ -1037,3 +1037,21 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 3. 本机已有八份实机回执时，直接做第 4 步。需要新实机验证时，先确认工作件、授权和目标摘要，按 [33 号隔离顺序](#p391-多页触点与双三臂复核)执行。每次只派发一个明确的 `pnpm live-smoke --engineering` 工序。以受损 DXF 另存，复开核对后在第 1 步投影命令末尾加 `--bind <本次运行的 sheet-1/dwg-save>`，用本次生成的原生六项端点计划修复。撤销只能用该修复件的逆计划，洁净参考从独立的 DXF 另存。复开各版以 `--check <保存目录> --version before|fixed|restored` 校验，洁净版用 `fixed`。四次打印均单独使用 `--proof-window -12,-12,275,192 --proof-monochrome`。状态不明时先核对回执，不重派。
 4. 在保有本机资料时执行 `python -B benchmark/eagle_acceptance.py H 34`。核对 [整图](eagle_acceptance.py)、[四角与打印文字](eagle_switch_plot.py)和[电路文字交叉](eagle_switch_contacts.py)。未编辑线纵向跨度只有 33.02 mm，按已知框边补四角校准，核对全部 36 条线。字形摘要从首张原生校样归一化，作用是检出后续变动，同版印刷适用。既有两处文字穿框会保留为复核项。
 5. 仅对已登记的 `.cader/runs/p395-20261229/holdout` 执行 `node benchmark/eagle_agent.mjs p395-20261229 34 <修复运行短名> <修复件摘要>`。结果先安排 `review_text_crossings`。旧 33 号回执不接受新版本的计划和图纸。此处验证只读工具、原生复开及校样，未启用真实模型，不签认物理接线。
+
+## P3.96 五向开关净距与独立四臂诊断
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32)。35 号沿用 [34 号已登记的原理图和配板](#p395-五向开关副本核验)，属于揭盲后复验。两版共用同一组双三臂损伤，投影标题、文字位置、修复计划和回执按批次隔离。保留 34 号的两处穿框警告及首轮四臂试验的拒绝记录。
+
+1. 下文用 H 表示 `.cader/runs/p396-20261229/holdout`，执行时替换为实际路径。有完整回执时直接从第 3 步复核。首次生成时按 34 号相同目录结构放置原始文件，确认 `H/new/35` 不存在，再用含 corpus 依赖的项目 Python 执行 `python -B benchmark/eagle_projection.py H/public p396-35 H/new/35`。[新投影](eagle_switch_layout.py)把 S1 块内小号 GND 左移 0.762 mm、上移 0.127 mm，JP1 位号在世界坐标下移 1.143 mm，标题为 P3.96。两处文字在生成投影时定位，不需对已有 DWG 的块定义执行编辑。
+2. 仅在获准进行实机验证时，按 [34 号第 3 步](#p395-五向开关副本核验)经 `pnpm live-smoke --engineering` 操作全新隔离件。使用本版命令加 `--bind` 绑定受损件，计划只含两个三臂接点的六个线端。以本次逆计划撤销，另存独立洁净件。四态逐次复开、检查和打印，窗口均为 `--proof-window -12,-12,275,192 --proof-monochrome`。保留四份保存回执、四份校样回执及其关联运行目录。未知结果先对账，禁止重放。
+3. 运行 `python -B benchmark/eagle_acceptance.py H 35`。受损、修复、撤销、洁净四态分别匹配 31 对焊盘关系中的 17、31、17、31 对。核对 36 条线及六个端点，中央四臂不变。受损与撤销、修复与洁净两组均须通过 3804 个实体的几何与文字位置比对，72 和 144 dpi 的两组像素差均为零。损伤与修复之间的变化另查矢量路径。
+4. [纸面检查](eagle_switch_contacts.py)在每张校样的电路区核对 47 组 SHX 文字、244 条笔画路径和 693 段直线。两处移位须保持字形且位于对应外框正确一侧。扣除双方半线宽后，两处保守净距均须达到 1 pt。本版四张校样的电路区均无文字穿框或触碰，GND 与 JP1 的净距分别为 1.26 和 1.32 pt。模型空间算得的约 230、267 µm 只用于 DXF 布局检查。
+5. [中央四臂诊断](eagle_supply_cross.py)另用同版原理图的一处独立损伤。只从受损 XML 识别四个自由端和两处次级分叉，再用[后验检查](eagle_supply_cross_checks.py)对照原件、配板及逆操作。此试验由 18/31 恢复到 31/31，不能与第 3 步相加。16 个端点子集和 15 种四臂分组各有两种满足本地焊盘，计入远端供电后各剩一种。另有 16 种线段表示均满足配对，仅一种逐字节还原原件。诊断保留 `bounded_candidate_only`，不输出写入计划。
+6. 运行 `node benchmark/eagle_agent.mjs p396-20261229 35 <修复运行短名> <修复件摘要>`。当前编号为 9 至 35。使用本版修复运行的目录末级名及修复 DWG 的 64 位小写十六进制 SHA-256。确定性只读复检从 `check_label_clearance` 开始，核对 `switch_tee.contacts` 下以千分之一磅计的两处净距 1260、1320。另按 `compare_supply_partitions` 与 `check_secondary_forks` 复核 `supply_cross`。不得把 `scoped_match` 用作写入许可、现场通断证明或工程签认。
+
+以下离线测试使用已安装的项目环境和已构建的 Node 测试，不调用真实 CAD 或付费模型。
+
+```powershell
+python -B -m pytest -q cader-mcp/tests/test_eagle_switch_layout.py cader-mcp/tests/test_eagle_switch_contacts.py cader-mcp/tests/test_eagle_supply_cross.py cader-mcp/tests/test_eagle_tee_acceptance.py
+node --test dist/tests/unit/repair-review.test.js
+```
