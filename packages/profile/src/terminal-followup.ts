@@ -166,7 +166,14 @@ const symbolPair=z.strictObject({
   ...flags,scope:z.literal('group_symbol_pair'),group:pointerId,insert:pointerId,
   ends:z.tuple([symbolEnd,symbolEnd]),wire_number_verified:z.literal(false),
 });
+const frameSymbol=z.strictObject({group:pointerId,insert:pointerId,ends:z.tuple([symbolEnd,symbolEnd])});
+const frameContact=z.strictObject({
+  ...flags,scope:z.literal('group_frame_contact'),group:pointerId,title:pointerId,title_state:z.literal('blank'),
+  edges:z.tuple([pointerId,pointerId,pointerId,pointerId]),circle:pointerId,diagonal:pointerId,
+  symbols:z.array(frameSymbol).min(2).max(64),wire_number_verified:z.literal(false),
+});
 const evidence=z.object({
+  group_frame_contacts:z.array(frameContact).min(1).max(64).optional(),
   group_symbol_pairs:z.array(symbolPair).min(1).max(4096).optional(),
   group_point_conflicts:z.array(pointConflict).min(1).max(100000).optional(),
   group_text_repeats:z.array(groupRepeat).min(1).max(100000).optional(),
@@ -179,7 +186,7 @@ const evidence=z.object({
       if (q.reason==='device_evidence_unverified' || q.reason==='group_terminal_unverified' ||
           q.reason==='group_symbol_unverified')
         return Object.keys(q).length===1;
-      return (q.reason!=='group_terminal_review' && q.reason!=='group_symbol_review') ||
+      return !['group_terminal_review','group_symbol_review','group_frame_review'].includes(q.reason) ||
         (Object.keys(q).length===2 && Object.hasOwn(q,'count'));
     })),
   multi_stem_paths:z.array(observation),
@@ -286,6 +293,7 @@ export const followupTasks={
   check_group_crossing_symbols:'对照四向交汇和三处次级交汇的图例与接点符号，未见同类填充不代表断路',
   compare_group_forward_fills:'对照同轴延续末端的三臂、四臂和圆形填充，按同版图例核对接点与端子记录',
   check_group_symbol_pairs:'按图例核对每个块实例两侧的标记、块内线端和外部引线，再查设备及端子记录',
+  check_group_frame_contacts:'对照图例逐项区分框边、引线和块内线端，查找缺失的设备编号，不按空白标题归并',
   check_wire_contacts:'对照原图核查同一线号标注下的线段接触位置和接点符号',
   trace_shared_wire_references:'逐条核对指向同一线号标注的端子和线段',
   compare_wire_labels:'按标注实例区分同名线号，核对各自的端子记录',
@@ -375,6 +383,8 @@ type WireCounts={
   group_terminal_unverified?:true;
   group_symbol_pairs?:number;
   group_symbol_unverified?:true;
+  group_frame_contacts?:number;
+  group_frame_symbols?:number;
 };
 
 function repeatCounts(d:z.infer<typeof evidence>):WireCounts {
@@ -506,13 +516,24 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>):Wire
     check(!reviews.length && unverified.length<=1);
     if (unverified.length) groups.group_symbol_unverified=true;
   }
+  const frames=d.group_frame_contacts??[];
+  const frameReviews=d.unresolved.filter(q=>q.reason==='group_frame_review');
+  if (frames.length) {
+    check(frameReviews.length===1 && frameReviews[0]!.count===frames.length);
+    // Frame contacts are ambiguous. Even if there are no independent pairs,
+    // the source check for those marked symbols must remain in the plan.
+    check(symbols.length || groups.group_symbol_unverified);
+    groups.group_frame_contacts=frames.length;
+    groups.group_frame_symbols=frames.reduce((n,frame)=>n+frame.symbols.length,0);
+  } else check(!frameReviews.length);
   const links=d.device_wire_links??[];
   const questions=d.unresolved.filter(q=>q.reason==='device_wire_review');
   if (links.length) {
     check(questions.length===1 && questions[0]!.count===links.length && !questions[0]!.marker);
   } else {
     check(!questions.length && !d.device_wire_contacts);
-    if (!d.grouped_terminal_ends && !symbols.length && !d.multi_stem_paths.some(obs=>obs.paths.some(p=>p.device_clues.length))) return groups;
+    if (!d.grouped_terminal_ends && !symbols.length && !frames.length &&
+        !d.multi_stem_paths.some(obs=>obs.paths.some(p=>p.device_clues.length))) return groups;
   }
   const taken=new Set<string>();
   const roles=new Map<string,string>();
@@ -686,6 +707,30 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>):Wire
       endpoints.add(key);
     }
   }
+  for (const frame of frames) {
+    own(frame.group,'frame');
+    own(frame.title,'frame_title');
+    for (const edge of frame.edges) own(edge,'frame_edge');
+    // All placements on this edge use one definition. Sharing across
+    // frames is allowed only for the same entire ordered definition.
+    const [left,right]=frame.symbols[0]!.ends;
+    const key=[frame.circle,frame.diagonal,left.block_line,left.block_side,
+      right.block_line,right.block_side].join(':');
+    own(frame.circle,'frame_circle:'+key,true);
+    own(frame.diagonal,'frame_diagonal:'+key,true);
+    own(left.block_line,'frame_left:'+key,true);
+    own(right.block_line,'frame_right:'+key,true);
+    for (const symbol of frame.symbols) {
+      own(symbol.group,'frame_symbol_group');
+      own(symbol.insert,'frame_symbol_insert');
+      for (const [index,end] of symbol.ends.entries()) {
+        const expected=index===0 ? left : right;
+        check(end.block_line===expected.block_line && end.block_side===expected.block_side);
+        own(end.point,'frame_point');
+        own(end.line,'frame_lead');
+      }
+    }
+  }
   for (const line of lines) {
     const role=roles.get(line);
     check(!circles.has(line) && (!role || role==='line' || role.startsWith('outline:')));
@@ -727,7 +772,8 @@ function derive(value:unknown) {
   }
   const wires=checkedDeviceWires(d,circles);
   const checkSource=failures.length || wires.group_terminal_unverified || wires.group_symbol_unverified;
-  if (!markers.length && !wires.device_wire_links && !wires.grouped_terminal_ends && !wires.group_symbol_pairs && !checkSource) return undefined;
+  if (!markers.length && !wires.device_wire_links && !wires.grouped_terminal_ends &&
+      !wires.group_symbol_pairs && !wires.group_frame_contacts && !checkSource) return undefined;
   const contacts=new Map<string,string[]>();
   for (const hit of d.stem_contacts) {
     check(circles.has(hit.marker) && !circles.has(hit.line));
@@ -775,7 +821,8 @@ function derive(value:unknown) {
   if (checkSource) tasks.push('check_device_source');
   if (stopped || conflicts) tasks.push('inspect_lead_contacts');
   if (pairs) tasks.push('compare_symbol_legend');
-  if (hints || incomplete || wires.device_wire_links || wires.grouped_terminal_ends || wires.group_symbol_pairs)
+  if (hints || incomplete || wires.device_wire_links || wires.grouped_terminal_ends ||
+      wires.group_symbol_pairs || wires.group_frame_contacts)
     tasks.push('check_device_register');
   if (wires.grouped_terminal_ends) tasks.push('check_group_terminals');
   if (wires.group_line_steps) tasks.push('check_group_leads');
@@ -791,6 +838,7 @@ function derive(value:unknown) {
   if (wires.group_secondary_crossings) tasks.push('check_group_crossing_symbols');
   if (wires.group_forward_stops) tasks.push('compare_group_forward_fills');
   if (wires.group_symbol_pairs) tasks.push('check_group_symbol_pairs');
+  if (wires.group_frame_contacts) tasks.push('check_group_frame_contacts');
   if (wires.device_wire_contacts) tasks.push('check_wire_contacts');
   if (wires.shared_wire_targets) tasks.push('trace_shared_wire_references');
   if (wires.repeated_wire_labels) tasks.push('compare_wire_labels');

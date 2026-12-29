@@ -1,5 +1,11 @@
 # Cader CLI 使用手册
 
+## P3.90 (2026-12-29) · 区分框边与引线
+
+执行 `/drawing --terminal-review "sheet.dxf"` 或 `/drawing --terminal-plan "sheet.dxf"`。引线端的标记点可能同时落在矩形框上边的中段。若标题为空白且能一起核对至少两处这样的接触，`terminal_followup.group_frame_contacts` 统计框数，`group_frame_symbols` 统计相关块实例数。这些接触与 `group_symbol_pairs` 分开计数。
+
+请按 `check_group_frame_contacts` 对照图例区分框边与引线，并查设备台账补核缺失的编号。不能按相同的空白标题合并设备。这项接触检查只覆盖上边。计划保持 `needs_evidence`，不提供编辑，也不判定导通。
+
 ## P3.89 (2026-12-29) · 核对块实例两侧的线端
 
 执行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。对于含一个简单块实例和两个侧标点的图组，Cader 逐点核对块内线端与外部引线。`terminal_followup.group_symbol_pairs` 按两侧都能核实的实例计数。同一实例内一根线的两个相反端点只计一组。私有报告按每条线的原始方向记录起点或终点。

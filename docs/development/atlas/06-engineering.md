@@ -1035,11 +1035,16 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 
 ## P3.90 竞争线段与共享网
 
-[当日记录](../2026-12-29.md#p390-竞争线段与共享网) · [测试](../testing.md#p390-竞争线段与共享网) · 选材预研
+[当日记录](../2026-12-29.md#p390-竞争线段与共享网) · [测试](../testing.md#p390-竞争线段与共享网) · [问题](../bugs.md#p390-空白标题与出版页差异)
 
 | 指标 | 基线 | 已核实 | 保留条件 |
 |---|---|---|---|
 | 历史配对库存 | 201 套、400 个不同文件摘要 | 248 处同名配对中 222 处为历史资料，26 处为夹具或合成件 | 限本机已盘点的阶段目录 |
-| 共享网资料 | 1 个待核地脚 | 登记树有同版出版页及图片 | 盘点时尚未取得，不能推断导通 |
+| 空标题框 | 6 组旧排除项 | 4 个符号位于同一框上边，另 2 组保留排除 | 单独复核，原 5 组成对观察不变 |
+| 模型身份 | 380 个 | 新核 12 条线、8 个点、4 个块实例、1 个标题，共 405 个 | 同源实机与两种编码，零编辑 |
+| 共享网附图 | 盘点时仅见登记，后取得同版两页 PDF | 2 个显式地脚均有线，另 1 个未见线，3 个焊盘均可定位 | 未确认覆铜或实物导通 |
+| 出版页网线 | 204 条 | 对应 171 条，未对应 33 条，其中 4 条属于地网 | 同版图面局部证据 |
+| 原生逐项审计 | 3 个修订、4 份失败运行 | 每次两份审计，每份 19 项均有未修复状态 | 含第一阶段重复的 7 项，共 12 个对象 |
+| 主机变异 | 两份真实导出生成的观察 | 各 214 个变异均被拒绝 | 不替代原始图纸核对 |
 
-本机 `.cader/runs/p390-20261229/branches/` 留存 catalog.py、inventory.json 及 NOTES.md。
+本机 `.cader/runs/p390-20261229/` 留存 branches/inventory.json、branches/publication.json、branches/raster-checked.json、semantics/group-inspection.json、agent/published.json、native/implementation.json、qa/checked-dual-mutations.json、qa/publication-agent.log、qa/final-node-test.log 及 qa/final-python-pytest.log。

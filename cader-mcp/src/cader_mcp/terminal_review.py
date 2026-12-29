@@ -125,7 +125,10 @@ def _observe(doc, source_path=None, dxf_sha256=None):
         candidates=candidates,
         unresolved=questions,
     )
-    symbols, missing_symbols = group_symbol_pairs(doc, source_path, dxf_sha256, evidence)
+    frames = []
+    symbols, missing_symbols = group_symbol_pairs(
+        doc, source_path, dxf_sha256, evidence, frames=frames
+    )
     if symbols or missing_symbols:
         questions[:] = [q for q in questions if q["reason"] != "no_supported_terminal_evidence"]
         if symbols:
@@ -133,6 +136,9 @@ def _observe(doc, source_path=None, dxf_sha256=None):
             questions.append(dict(reason="group_symbol_review", count=len(symbols)))
         else:
             questions.append(dict(reason="group_symbol_unverified"))
+    if frames:
+        evidence["group_frame_contacts"] = frames
+        questions.append(dict(reason="group_frame_review", count=len(frames)))
     return evidence
 
 
@@ -143,6 +149,7 @@ def multi_stem_followup(report):
     contacts = report.get("device_wire_contacts", [])
     grouped = report.get("grouped_terminal_ends", [])
     symbols = report.get("group_symbol_pairs", [])
+    frames = report.get("group_frame_contacts", [])
     repeats = report.get("group_text_repeats", [])
     point_conflicts = report.get("group_point_conflicts", [])
     traces = [row["other_trace"] for row in point_conflicts if "other_trace" in row]
@@ -195,6 +202,7 @@ def multi_stem_followup(report):
         or missing_group
         or symbols
         or missing_symbols
+        or frames
     ):
         return None
     paths = [path for item in observations for path in item["paths"]]
@@ -209,7 +217,7 @@ def multi_stem_followup(report):
         tasks.append("inspect_lead_contacts")
     if pairs:
         tasks.append("compare_symbol_legend")
-    if hints or incomplete or links or grouped or symbols:
+    if hints or incomplete or links or grouped or symbols or frames:
         tasks.append("check_device_register")
     if grouped:
         tasks.append("check_group_terminals")
@@ -239,6 +247,8 @@ def multi_stem_followup(report):
         tasks.append("compare_group_forward_fills")
     if symbols:
         tasks.append("check_group_symbol_pairs")
+    if frames:
+        tasks.append("check_group_frame_contacts")
     if contacts:
         tasks.append("check_wire_contacts")
     if shared:
@@ -260,6 +270,14 @@ def multi_stem_followup(report):
         **({"group_terminal_unverified": True} if missing_group else {}),
         **({"group_symbol_unverified": True} if missing_symbols else {}),
         **({"group_symbol_pairs": len(symbols)} if symbols else {}),
+        **(
+            dict(
+                group_frame_contacts=len(frames),
+                group_frame_symbols=sum(len(f["symbols"]) for f in frames),
+            )
+            if frames
+            else {}
+        ),
         **({"adjacent_group_ends": adjacent} if adjacent else {}),
         **({"adjacent_group_steps": adjacent_steps} if adjacent_steps else {}),
         **({"group_far_ends": {k: far[k] for k in FAR_KINDS}} if far else {}),

@@ -6,6 +6,9 @@ constructed, no command is dispatched, and no identifiers leave this process.
 --role-changes RUN RUN requires two distinct revisions with complete v7/v8
 readable-type evidence. Equal handles are comparison keys only. Anonymous
 table tags are decoded prefix observations, not source object identities.
+
+--audit-phases RUN checks the paired no-fix audit transcripts of one such
+failed run, including their already identified, readable HATCH controls.
 """
 
 import hashlib
@@ -1577,6 +1580,226 @@ def _role_changes(a, b):
     }
 
 
+def _audit_events(rows, step):
+    """One observed Chinese audit phase. Every problem has a paired status."""
+    require(next(rows, None) == f"第 {step} 阶段图元核查")
+    progress = rf"阶段 {step} 已核查 ([1-9][0-9]{{0,5}}) +个对象"
+    events = []
+    checkpoint = None
+    for _ in range(7 if step == 1 else 12):
+        line = next(rows, "")
+        # The first progress marker and the subsequent diagnosis share a
+        # physical line. Do not silently strip unknown text before an ID.
+        marker = re.match(progress, line)
+        if marker:
+            require(checkpoint is None)
+            checkpoint = (len(events), int(marker[1]))
+            line = line[marker.end() :]
+        match = re.fullmatch(
+            r"(AcDbHatch|AcDbBlockReference)\(([1-9A-F][0-9A-F]{0,15})\) +(.+)", line
+        )
+        require(match is not None)
+        kind, handle, message = match.groups()
+        require(re.fullmatch(rf"{kind}\({handle}\) +未修复。", next(rows, "")))
+        if kind == "AcDbHatch":
+            require(message in ("无闭合的图案填充边界环", "显示了 0 条直线"))
+            tag = "open_loop" if message == "无闭合的图案填充边界环" else "zero_lines"
+        else:
+            require(step == 2 and message == "BTR Id invalid")
+            tag = "invalid_reference"
+        events.append((handle, tag))
+    end = re.fullmatch(progress, next(rows, ""))
+    require(checkpoint and end and checkpoint[1] < int(end[1]) <= slots.LIMIT)
+    require(len({h for h, _ in events}) == len(events))
+    hatches = [tag for _, tag in events if tag != "invalid_reference"]
+    require(hatches == ["open_loop"] * 5 + ["zero_lines"] * 2)
+    require(checkpoint[0] == len(events) - 2)
+    require(all(tag == "zero_lines" for _, tag in events[-2:]))
+    return events, (checkpoint[1], int(end[1]))
+
+
+def _audit_transcript(raw, script):
+    """Check command echoes and both stages for the v7/v8 console format."""
+    text = raw.decode("utf-16le")
+    require("\x00" not in text and text.endswith("\r\n"))
+    require(text.count("_.AUDIT") == text.count("_.QUIT") == 1)
+    require(
+        script[-6:]
+        == [
+            "(ni-mode)",
+            "_.AUDIT",
+            "_No",
+            '(progn (ni-mode) (write-line "END" nia) (close nia) (princ))',
+            "_.QUIT",
+            "_Y",
+        ]
+    )
+    prompt = "命令: "
+    lines = text.split("\r\n")
+    require(not any("\r" in s or "\n" in s for s in lines))
+    echoes = [s[len(prompt) :] for s in lines if s.startswith(prompt)]
+    require(echoes == ["输入 BACKSPACE 以终止脚本。", *script[:-4], *script[-3:-1]])
+    before, section = text.split(prompt + "_.AUDIT\r\n")
+    require(before.endswith('命令: (ni-mode)\r\n"source.dwg:0:4"\r\n\r\n'))
+    require(
+        not any(
+            s in before
+            for s in (
+                "BTR Id invalid",
+                "未修复。",
+                "共发现 ",
+                "已删除 ",
+                "阶段图元核查",
+                "_Yes",
+                "_No",
+            )
+        )
+    )
+    require(not re.search(r"AcDb[A-Za-z0-9]+\(", before))
+    require(len(section) <= 8192)
+    # Blank separators are fine between sections, not inside a pair.
+    require(not re.search(r"\r\n\r\n[^\r\n]*未修复。", section))
+    rows = iter(s for s in section.split("\r\n") if s)
+    for expected in (
+        "是否更正检测到的任何错误？[是(Y)/否(N)] <N>: _No",
+        "CoreHeartBeat",
+        "核查表头",
+        "核查表",
+    ):
+        require(next(rows, None) == expected)
+    first, progress = _audit_events(rows, 1)
+    second, repeated = _audit_events(rows, 2)
+    require(progress == repeated)
+    require(first == [(h, k) for h, k in second if k != "invalid_reference"])
+    require(next(rows, None) == "核查块")
+    blocks = re.fullmatch(r" 已核查 ([1-9][0-9]{0,2}) +个块", next(rows, ""))
+    require(blocks is not None)
+    require(
+        list(rows)
+        == [
+            "正在核查 AcDsRecords",
+            "共发现 19 个错误，已修复 0 个",
+            "已删除 0 个对象",
+            prompt + script[-3],
+            prompt + "_.QUIT",
+            "_Y",
+            "是否确实要放弃对图形所做的全部修改？? <N> _Y",
+            "LogFilePath has been restored to ''.",
+        ]
+    )
+    return second, progress, int(blocks[1])
+
+
+def _audit_sequence(observations, positions, events):
+    # Positions come from the verified S/E bijection and handent matches.
+    # Never infer which object a missing row refers to from audit order.
+    slots_by_key = {
+        (phase, str(i)): h
+        for h, pair in positions.items()
+        for phase, i in zip("SE", pair, strict=True)
+    }
+    require(len(positions) == 5 and len(slots_by_key) == 10)
+    expected = [h for h, _ in events]
+    hatches = set(expected) - positions.keys()
+    seen = {"S": [], "E": []}
+    for row in observations:
+        if row.startswith("U:"):
+            _, phase, ordinal, state = row.split(":")
+            require(state == "ENTGET_NIL" and (phase, ordinal) in slots_by_key)
+            seen[phase].append(slots_by_key.pop((phase, ordinal)))
+        else:
+            phase, h, kind, *_ = row.split(":")
+            if h in hatches:
+                require(kind == "OTHER")
+                seen[phase].append(h)
+    # This is a consistency check for the audited subset of these failed
+    # revisions only. No ordering rule for arbitrary drawings is assumed.
+    require(not slots_by_key and seen["E"] == expected == seen["S"][::-1])
+
+
+def _audit_summary(single):
+    ev = single["evidence"]
+    summary = single["summary"]
+    controls = summary["native_reverse_controls"]
+    expected = single["ids"]
+    positions = single["audit_slots"]
+    require(single["tail"] in expected and expected == positions.keys())
+    require(
+        summary["audited_references"]
+        == summary["audited_without_reverse_link"]
+        == controls["unmatched_audit_tokens"]
+        == len(expected)
+        == 5
+    )
+    transcripts = []
+    for folder in (ev.first, ev.second):
+        require(
+            ev.read(folder / "identity-audit.txt")
+            == b"source.dwg:0:4\r\n" * 2 + b"END\r\n"
+        )
+        # _study already matched both complete scripts, verified their
+        # respective identity digests, and bound every raw file read here.
+        script = ev.read(folder / "job.scr").decode("ascii").splitlines()
+        transcript = _audit_transcript(ev.read(folder / "console.log"), script)
+        events, _, blocks = transcript
+        require(blocks == controls["record_classes"] == summary["block_records"] - 2)
+        invalid = [h for h, k in events if k == "invalid_reference"]
+        require(set(invalid) == expected and invalid[0] == single["tail"])
+        require(
+            all(
+                single["roles"]["model"].get(h) == "HATCH"
+                for h, tag in events
+                if tag != "invalid_reference"
+            )
+        )
+        observations = ev.read(folder / "observations.txt").decode("ascii").splitlines()
+        _audit_sequence(observations[1:-1], positions, events)
+        transcripts.append(transcript)
+    require(transcripts[0] == transcripts[1])
+    sequence, _, checked_blocks = transcripts[0]
+    counts = Counter(tag for _, tag in sequence)
+    hatch_count = counts["open_loop"] + counts["zero_lines"]
+    require(controls["other_types"]["hatch_in_both_audits"] == hatch_count)
+    hatch_counts = {
+        "open_loop": counts["open_loop"],
+        "zero_displayed_lines": counts["zero_lines"],
+    }
+    # Each hatch occurs in both phases and each reference only in phase 2.
+    diagnostics = hatch_count + len(sequence)
+    ev.unchanged()
+    return {
+        "schema": "cader.native-audit-phases.v1",
+        "scope": "failed_ac1021_paired_no_fix_audits",
+        "audits": len(transcripts),
+        "per_audit": {
+            "first_phase": {**hatch_counts, "invalid_references": 0},
+            "second_phase": {
+                **hatch_counts,
+                "invalid_references": counts["invalid_reference"],
+            },
+            "distinct_hatches": hatch_count,
+            "distinct_objects": len(sequence),
+            "diagnostics": diagnostics,
+            "matched_unrepaired_statuses": diagnostics,
+            "repaired": 0,
+            "erased": 0,
+            "checked_blocks": checked_blocks,
+        },
+        "same_ordered_diagnostics": True,
+        "audited_subset_matches_traversal_and_reversed_selection": True,
+        "nonlayout_record_count_matches": True,
+        "source_btr_state_verified": False,
+        "target_block_verified": False,
+        "source_field_loss_verified": False,
+        "complete_database": False,
+        "engineering_verified": False,
+        "write_authorized": False,
+        "ok": False,
+        "retry": False,
+        "review_only": True,
+    }
+
+
 def _extended_summary(single):
     # Unlike the cross-revision modes this experiment needs only one run.
     # Do not serialize the internal family IDs, selections or token maps.
@@ -1826,8 +2049,9 @@ def _study(
         },
     )
     require(ev.read(b / "targets.txt").decode("ascii").splitlines() == ids)
+    matches = ev.read(b / "matches.txt").decode("ascii").splitlines()
     checks._match(
-        ev.read(b / "matches.txt").decode("ascii").splitlines(),
+        matches,
         ids,
         pairs,
         tail,
@@ -1910,6 +2134,10 @@ def _study(
     if role_changes:
         private["roles"] = _role_inventory(rows, survey, refs, set(ids), captured)
         private["evidence"] = ev
+        private["audit_slots"] = {
+            h: pairs[line.split(":")[1]]
+            for h, line in zip(ids, matches[1:-1], strict=True)
+        }
     ev.unchanged()
     return {
         **private,
@@ -1958,6 +2186,11 @@ def _compare(a, b):
 
 def main(argv):
     try:
+        if argv[:1] == ["--audit-phases"]:
+            require(len(argv) == 2)
+            single = _study(argv[1], role_changes=True)
+            print(json.dumps(_audit_summary(single), indent=2))
+            return 0
         if argv[:1] == ["--extended"]:
             require(len(argv) == 2)
             single = _study(argv[1], extended=True)

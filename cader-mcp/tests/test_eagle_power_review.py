@@ -110,3 +110,66 @@ def test_historic_pairs_preserve_campaign_and_family_boundaries(api, tmp_path):
     for wrong_date in ("p369-20261229", "p372-20261229", "p383-20261228"):
         with pytest.raises(ValueError, match="unknown campaign"):
             api._registered(wrong_date)
+
+
+@pytest.fixture
+def published(tmp_path, api, monkeypatch):
+    import sys
+
+    folder = tmp_path / ".cader" / "runs" / api.PUBLISHED / "holdout" / "public" / "family"
+    folder.mkdir(parents=True)
+    files = [folder / ("test." + ext) for ext in ("sch", "brd", "pdf")]
+    for path in files:
+        path.write_bytes(path.suffix.encode())
+    hashes = tuple(hashlib.sha256(p.read_bytes()).hexdigest() for p in files)
+    seen = []
+    module = SimpleNamespace(
+        SOURCE_SHA256=hashes[0],
+        BOARD_SHA256=hashes[1],
+        PDF_SHA256=hashes[2],
+        inspect=lambda *data: seen.append(data) or {"whole_sheet_verified": False},
+    )
+    monkeypatch.setitem(sys.modules, "eagle_power_publication", module)
+    monkeypatch.setattr(api, "_registered", lambda _: {"family/test": hashes[:2]})
+    monkeypatch.setattr(
+        api, "inspect", lambda *data: seen.append(data) or {"status": "power_discrepancy"}
+    )
+    return (api.PUBLISHED, *hashes), files, seen
+
+
+def test_publication_binds_both_xml_files_and_the_print(tmp_path, api, published):
+    args, _, seen = published
+    expected = {"schematic_sha256": args[1], "board_sha256": args[2], "publication_sha256": args[3]}
+    assert api.review(tmp_path, "snapshot", *args) == expected and not seen
+    assert api.review(tmp_path, "inspect", *args) == {
+        "binding": expected,
+        "observations": {"status": "power_discrepancy"},
+        "publication": {"whole_sheet_verified": False},
+    }
+    assert seen == [(b".sch", b".brd"), (b".sch", b".brd", b".pdf")]
+
+
+@pytest.mark.parametrize("index", range(3))
+def test_publication_rejects_any_changed_file(tmp_path, api, published, index):
+    args, files, seen = published
+    api.review(tmp_path, "snapshot", *args)
+    files[index].write_bytes(b"other edition")
+    for action in ("snapshot", "inspect"):
+        with pytest.raises(ValueError, match="file changed"):
+            api.review(tmp_path, action, *args)
+    assert not seen
+
+
+def test_publication_is_mandatory_only_for_the_registered_triple(tmp_path, api, published):
+    args, _, seen = published
+    for wrong in (args[:3], (*args[:3], "0" * 64), ("p383-20261229", *args[1:])):
+        with pytest.raises(ValueError, match="publication"):
+            api.review(tmp_path, "snapshot", *wrong)
+    with pytest.raises(ValueError):
+        api.read_pair(tmp_path, *args[:3])
+    assert not seen
+
+
+def test_publication_registration_narrows_the_original_inventory(api):
+    original = api._registered("p383-20261229")
+    assert api._registered(api.PUBLISHED) == {api.PUBLISHED_NAME: original[api.PUBLISHED_NAME]}

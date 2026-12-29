@@ -40,14 +40,16 @@ class _Boxes:
             )
         )
 
-    def blocked(self, a, b, radius, *, excluded=()):
+    def overlapping(self, a, b, radius):
         delta = radius + _TOL
         x, y = min(a.x, b.x) - delta, min(a.y, b.y) - delta
         u, v = max(a.x, b.x) + delta, max(a.y, b.y) + delta
-        return any(
-            left <= u and bottom <= v and right >= x and top >= y and key not in excluded
-            for left, bottom, right, top, key in self.bounds
-        )
+        for left, bottom, right, top, key in self.bounds:
+            if left <= u and bottom <= v and right >= x and top >= y:
+                yield key
+
+    def blocked(self, a, b, radius, *, excluded=()):
+        return any(key not in excluded for key in self.overlapping(a, b, radius))
 
 
 def _polyline(row, obj):

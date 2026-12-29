@@ -164,3 +164,94 @@ test('offline entry point refuses arbitrary paths and absent pairs before openin
     rmdirSync(cwd);
   }
 });
+
+const triple={
+  schematic_sha256:'a765c8f4d24beb2cbad12ba4a4b815a0153861e60cdec544e9139294537031f1',
+  board_sha256:'c27a071f68e2ba8d0b25a218a98d475b20bc76cd47c24e563213413f844d8e2a',
+  publication_sha256:'14c51fee7d65cccf97a7a70a80dc67ab565b2a3941819b5c4bd72cc75f2176c7',
+} as const;
+
+function publishedSample() {
+  const s=sample();
+  const {shared,record,host,counts,state}=s;
+  const publication={
+    schematic_wires:204,registration_wires:90,matched_wires:171,unmatched_source_wires:33,
+    unmatched_printed_wires:33,unmatched_ground_wires:4,connector_wires:29,pin_stems:28,junctions:37,
+    positive_controls:2,board_only_wire_ends:0,nearest_wire_millipt:7740,mounting_holes:3,pad_centers:28,
+    ground_pads:3,octagon_draws:56,whole_sheet_verified:false,physical_continuity_verified:false,
+    pour_verified:false,write_authorized:false,review_only:true,
+  };
+  Object.assign(counts,{explicit_contacts:182,matched_contacts:182,board_contacts:184});
+  shared.other_explicit_contacts=35;
+  Object.assign(shared.signal_elements,{contactref:36,polygon:2,wire:69,via:37});
+  Object.assign(shared.inside_contour,{'1':false});
+  Object.assign(shared.controls[0]!.inside_contour,{'1':false});
+  shared.controls.push(structuredClone(shared.controls[0]!));
+  Object.assign(record.binding,triple);
+  Object.assign(record,{publication});
+  Object.assign(host.currentPair,triple);
+  host.snapshot=async()=>{state.reads++;return {...triple};};
+  return {...s,publication};
+}
+
+test('the registered print adds a limited comparison, retaining the shared-net review and unmatched wires',async()=>{
+  const s=publishedSample();
+  const result=await runPowerReview(root,s.host,runtime(s.state));
+  assert.equal(result.status,'needs_evidence');
+  assert.equal(result.next,'verify_shared_power_net');
+  assert.equal(result.mapping,'refused');
+  assert.deepEqual(result.publication,s.publication);
+  assert.deepEqual(result.review_tasks,['verify_shared_power_net','check_single_contact_signals',
+    'review_unmatched_publication_wires','compare_same_revision_records']);
+  assert.deepEqual([s.state.calls,s.state.reads],[1,2]);
+  assert.deepEqual(JSON.parse(s.state.output),result);
+  assert.doesNotMatch(s.state.output,/[0-9a-f]{64}|binding|TOS100|ARD|\.pdf/);
+});
+
+test('a publication cannot replace a missing control, claim full-sheet agreement or cross editions',async()=>{
+  const mutations:Array<(s:ReturnType<typeof publishedSample>)=>void>=[
+    s=>{Object.assign(s.record,{publication:undefined});},
+    s=>{Object.assign(s.record.binding,{publication_sha256:'a'.repeat(64)});},
+    s=>{Object.assign(s.host.currentPair,{publication_sha256:'a'.repeat(64)});},
+    s=>{s.host.currentPair.board_sha256='b'.repeat(64);},
+    s=>{s.host.currentPair.schematic_sha256='c'.repeat(64);},
+    s=>{s.shared.controls.pop();},
+    s=>{s.shared.signal_elements.contactref--;s.shared.other_explicit_contacts--;},
+    s=>{s.shared.controls[0]!.inside_contour['16']=false;},
+    s=>{s.shared.controls[1]!.board_wire_end_at_center=true;},
+    s=>{s.counts.explicit_contacts--;s.counts.matched_contacts--;s.counts.board_contacts--;},
+    s=>{Object.assign(s.publication,{source:'PRIVATE'});},
+    ...Object.keys(publishedSample().publication).map(key=>(s:ReturnType<typeof publishedSample>)=>{
+      const v=s.publication[key as keyof typeof s.publication];
+      Object.assign(s.publication,{[key]:typeof v==='number'?v+1:!v});
+    }),
+  ];
+  for(const mutate of mutations) {
+    const s=publishedSample();
+    mutate(s);
+    assert.equal((await runPowerReview(root,s.host,runtime(s.state))).status,'unverified');
+    assert.equal(s.state.output,'');
+  }
+  const old=sample();
+  Object.assign(old.record,{publication:publishedSample().publication});
+  assert.equal((await runPowerReview(root,old.host,runtime(old.state))).status,'unverified');
+  const stale=publishedSample();
+  stale.host.snapshot=async()=>++stale.state.reads===1?{...triple}:{...pair};
+  const result=await runPowerReview(root,stale.host,runtime(stale.state));
+  assert.equal(result.status,'unverified');
+  assert.equal(result.write_authorized,false);
+  assert.equal('publication' in result,false);
+});
+
+test('a publication digest is required for the three-file campaign and refused elsewhere',()=>{
+  const hashes=Object.values(triple);
+  for (const args of [['p383-20261229',...hashes],['p390-20261229',...hashes.slice(0,2)],
+    ['p390-20261229',...hashes.slice(0,2),'../doc.pdf']]) {
+    const run=spawnSync(process.execPath,[join(root,'benchmark/eagle_power_agent.mjs'),...args],
+      {encoding:'utf8',timeout:30000});
+    assert.ifError(run.error);
+    assert.equal(run.status,2);
+    assert.equal(run.stdout,'');
+    assert.match(run.stderr,/publication-sha256/);
+  }
+});

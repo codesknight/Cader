@@ -363,6 +363,9 @@ export class InteractiveSession {
                 lines.push('未能核实块两侧的点位与线段，请核对源图和图组记录。');
               if (next.group_symbol_pairs)
                 lines.push('有 '+next.group_symbol_pairs+' 个块实例的两侧点位分别与块内线端和外部引线重合。请核对图例和设备记录，暂不判定导通。');
+              if (next.group_frame_contacts)
+                lines.push(next.group_frame_contacts+' 个空白标题框的上边与 '+next.group_frame_symbols+
+                  ' 个块实例的标记点重合。请区分框边和引线，另查设备编号。空白标题不能证明设备归属或导通。');
               if (next.device_wire_links) {
                 lines.push('图内有 '+next.device_wire_links+' 条设备端子记录经线段指向线号标注。');
                 if (next.device_wire_contacts) lines.push('其中 '+next.device_wire_contacts+

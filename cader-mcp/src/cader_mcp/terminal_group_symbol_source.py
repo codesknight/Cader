@@ -13,6 +13,7 @@ _ALLOWED = {
     "INSERT": _COMMON | _COORDS | {102, 2, 41, 42, 43, 50},
     "LINE": _COMMON | _COORDS | {11, 21, 31, 39},
     "ARC": _COMMON | _COORDS | {40, 50, 51},
+    "CIRCLE": _COMMON | _COORDS | {40},
 }
 _BLOCK_CLASSES = {
     "BLOCK_RECORD": ["AcDbSymbolTableRecord", "AcDbBlockTableRecord"],
@@ -42,6 +43,9 @@ def _entity(row, obj):
         _require(classes == ["AcDbEntity", "AcDbBlockReference"])
     elif kind == "LINE":
         _require(classes == ["AcDbEntity", "AcDbLine"])
+    elif kind == "CIRCLE":
+        _require(classes == ["AcDbEntity", "AcDbCircle"])
+        _require(float(_one(row, 40)) == d.radius)
     else:
         _require(classes == ["AcDbEntity", "AcDbCircle", "AcDbArc"])
         _require(float(_one(row, 50)) == d.start_angle and float(_one(row, 51)) == d.end_angle)
@@ -74,14 +78,23 @@ def verify_symbols(doc, path, observations):
     declared = {}
     order = defaultdict(list)
     current = section = table = None
+    ended = False
+    sections = set()
     for i, tags in enumerate(_rows(path)):
-        _require(i < _MAX_RECORDS)
+        _require(i < _MAX_RECORDS and not ended and tags[0][0] == 0)
         kind = tags[0][1]
         if kind == "SECTION":
+            _require(section is None and tags[1][0] == 2 and tags[1][1] not in sections)
             section = tags[1][1]
+            sections.add(section)
         elif kind == "ENDSEC":
-            _require(current is None and table is None)
+            _require(current is None and table is None and section is not None and len(tags) == 1)
             section = None
+        elif kind == "EOF":
+            _require(section is None and len(tags) == 1)
+            ended = True
+        else:
+            _require(section is not None)
         if section == "OBJECTS" and kind == "GROUP" and _one(tags, 5) in groups:
             _require(_one(tags, 100) == "AcDbGroup")
         if section not in ("TABLES", "BLOCKS", "ENTITIES"):
@@ -129,6 +142,7 @@ def verify_symbols(doc, path, observations):
             _require(h not in seen)
             _entity(tags, wanted[h])
             seen.add(h)
+    _require(ended)
     _require(
         seen == wanted.keys() and order == definitions and declared.keys() == definitions.keys()
     )

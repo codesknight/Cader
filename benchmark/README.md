@@ -886,3 +886,15 @@ node benchmark/eagle_agent.mjs <campaign> <case> <fixed-run-id> <fixed-dwg-sha25
 - 按[端子手册](../docs/cli/README.zh-CN.md#p389-2026-12-29--核对块实例两侧的线端)检查图组。仅处理有本地左右标记、正均匀比例、旋转角为 0° 或 270° 的简单平面实例。两侧需同时核实成员、插入变换、内外线端与外部线段属性。坐标按加载器双精度相等核对，邻近只用于排查竞争。缺证不修复。
 - 在[上一节](#p388-同轴延续与配板触点)的只读命令中也可使用 `p369-20261228` 和 `p372-20261228`。按 `benchmark/eagle_p369.py` 和 `benchmark/eagle_p372.py` 中登记的版本、许可和目录，在对应活动目录的 `holdout/public` 下存放获授权的文件。P3.69 登记 46 套，P3.72 排除原有两个复用族后允许 33 套。摘要顺序为原理图、配板。坐标最多九位小数，既有映射拒绝保留。禁止将跨版文件拼成一套。
 - 在两份同族、不同修订的完整失败回执上运行 `python -B benchmark/native_reverse_refs.py --role-changes <运行短名一> <运行短名二>`。分别核对共同模型句柄、反向引用及匿名表块的名称、成员和标签差异。结果只适用于两版均读出的部分，不补写未读目标，不重新启动 CAD。
+
+## P3.90 框边接触与同版地网
+
+1. 在[端子复核](../docs/cli/README.zh-CN.md#p390-2026-12-29--区分框边与引线)中检查空白标题框的上边。每个框保留独立标题槽位、四条框线和沿上边排序的符号实例。只记录几何观察。独立的符号组和来源待核原因继续保留。
+2. 从 [Watterott 的固定版本](https://github.com/watterott/TOS100-Shield/tree/84bd2d763405ca38a9785621f13cdd1a7c1f0a02/hardware) 取得 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 发布的 `TOS100-Shield_v16.sch`、同名 `.brd` 和 `.pdf`。将三份文件一并放在 `.cader/runs/p390-20261229/holdout/public/TOS100-Shield/`。在本机执行 `uv sync --project cader-mcp --locked --group corpus` 和 `pnpm build` 后运行下列离线命令。三个公开摘要按原理图、配板、出版页排序。缺件或换版不回退到两文件模式。P3.89 的双文件入口保持独立。
+
+```sh
+node benchmark/eagle_power_agent.mjs p390-20261229 a765c8f4d24beb2cbad12ba4a4b815a0153861e60cdec544e9139294537031f1 c27a071f68e2ba8d0b25a218a98d475b20bc76cd47c24e563213413f844d8e2a 14c51fee7d65cccf97a7a70a80dc67ab565b2a3941819b5c4bd72cc75f2176c7
+```
+
+3. 先核对 `verify_shared_power_net`。原理图上第三个地脚处未见接线，另两个显式地脚是正对照。配板页同一位置的重复笔画只计一个焊盘。按 `review_unmatched_publication_wires` 核对 33 条未能配上的线段，其中 4 条涉及该地网。最近绿色线段的距离以千分之一 PDF 点记录。局部相符不等于整页通过，保留原映射拒绝、未核实覆铜和实物通断。
+4. `python -B benchmark/native_reverse_refs.py --audit-phases <运行短名>` 在一次已有的 v7 或 v8 失败运行中，对照模型和身份检查的两份完整中文审计记录。逐阶段核实每项问题及随后的未修复状态，对照已绑定的对象和非布局块计数。只读回放不启动 CAD，不确定未读目标，不签发整库通过。

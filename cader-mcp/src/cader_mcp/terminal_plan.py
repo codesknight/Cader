@@ -151,6 +151,8 @@ def review_blockers(report, warnings):
         blockers["group_terminal_review"] = 1
     if report.get("group_symbol_pairs"):
         blockers["group_symbol_review"] = 1
+    if report.get("group_frame_contacts"):
+        blockers["group_frame_review"] = 1
     for key in ("grid_axes", "multi_stem_paths", "shared_transverse"):
         if report[key]:
             blockers[key] = len(report[key])

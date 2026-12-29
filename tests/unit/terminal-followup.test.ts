@@ -548,6 +548,14 @@ test('group planning verifies the evidence even if an altered plan is correctly 
     await assert.rejects(inspect(symbols.evidence,pairReview,{tasks:symbols.summary.tasks.slice(1)}));
     symbols.evidence.group_symbol_pairs[0]!.ends[0]!.point='71B';
     await assert.rejects(inspect(symbols.evidence,pairReview,symbols.summary));
+    const frames=frameSample();
+    const frameBlockers={group_frame_review:1,group_symbol_unverified:1};
+    await inspect(frames.evidence,frameBlockers,frames.summary);
+    for(const issue of [{},pairFailure,{group_frame_review:1},{...frameBlockers,group_frame_review:2}])
+      await assert.rejects(inspect(frames.evidence,issue,frames.summary));
+    await assert.rejects(inspect({...frames.evidence,unresolved:[]},{}));
+    frames.frames[0]!.symbols[0]!.insert='FFF3';
+    await assert.rejects(inspect(frames.evidence,frameBlockers,frames.summary));
     const extended=groupSteps();
     await inspect(extended.evidence,blocked,extended.summary);
     await assert.rejects(inspect(extended.evidence,blocked,next));
@@ -1244,4 +1252,80 @@ test('symbol instances require two distinct model leads and exclusive endpoint i
     changed.group_symbol_pairs[0]!.ends[0]!.block_line=id;
     assert.throws(()=>checkTerminalFollowup(changed,next));
   }
+});
+
+function frameSample() {
+  const {failed,pending}=groupedSymbols();
+  function frame(prefix:string) {
+    const symbols=['1','2'].map(k=>({
+      group:prefix+k+'A',insert:prefix+k+'B',
+      ends:[
+        {point:prefix+k+'1',line:prefix+k+'2',side:'end',block_line:'FFF1',block_side:'end'},
+        {point:prefix+k+'3',line:prefix+k+'4',side:'start',block_line:'FFF2',block_side:'end'},
+      ],
+    }));
+    return {scope:'group_frame_contact',group:prefix+'0',title:prefix+'5',title_state:'blank',
+      edges:['1','2','3','4'].map(k=>prefix+k),circle:'FFF3',diagonal:'FFF4',symbols,
+      wire_number_verified:false,electrical_verified:false,device_identity_verified:false,write_authorized:false};
+  }
+  const frames=[frame('81'),frame('82')];
+  const question={reason:'group_frame_review',count:frames.length};
+  const evidence={...failed,group_frame_contacts:frames,unresolved:[...failed.unresolved,question]};
+  const summary={...pending,group_frame_contacts:2,group_frame_symbols:4,
+    tasks:['check_device_source','check_device_register','check_group_frame_contacts',...pending.tasks.slice(-2)]};
+  return {evidence,summary,frames,question};
+}
+
+test('blank frames preserve the source check and do not consume the independent symbol pairs',()=>{
+  const {evidence,summary,frames,question}=frameSample();
+  assert.deepEqual(checkTerminalFollowup(evidence,summary),summary);
+  const old=groupedSymbols();
+  const both={...old.evidence,group_frame_contacts:frames,unresolved:[...old.evidence.unresolved,question]};
+  const next={...old.summary,group_frame_contacts:2,group_frame_symbols:4,
+    tasks:['check_device_register','check_group_symbol_pairs',...summary.tasks.slice(2)]};
+  assert.deepEqual(checkTerminalFollowup(both,next),next);
+  assert.throws(()=>checkTerminalFollowup(both,{...next,tasks:summary.tasks}));
+  for(const edit of [{group_frame_symbols:2},{group_frame_symbols:undefined},{group_frame_contacts:4},
+    {group_frame_contacts:undefined},{tasks:summary.tasks.slice(1)},{group_symbol_unverified:undefined},
+    {device_identity_verified:true},{write_authorized:true},{title:'PRIVATE'}])
+    assert.throws(()=>checkTerminalFollowup(evidence,{...summary,...edit}));
+  const [failure]=evidence.unresolved;
+  for(const unresolved of [[failure],[failure,question,question],[failure,{...question,count:4}],
+    [failure,{...question,count:'2'}],[failure,{...question,identifier:'PRIVATE'}]])
+    assert.throws(()=>checkTerminalFollowup({...evidence,unresolved},summary));
+  const {group_symbol_unverified,...rest}=summary;
+  assert.throws(()=>checkTerminalFollowup({...evidence,unresolved:[question]},{...rest,tasks:rest.tasks.slice(1)}));
+  assert.throws(()=>checkTerminalFollowup({...evidence,group_frame_contacts:undefined},summary));
+  frames[0]!.diagonal='ff0';
+  assert.throws(()=>checkTerminalFollowup(both,next));
+});
+
+test('frame placements share the entire definition or none of it, never model handles',()=>{
+  const {evidence,summary,frames}=frameSample();
+  const second=frames[1]!;
+  second.circle='ffe3';
+  assert.throws(()=>checkTerminalFollowup(evidence,summary));
+  second.diagonal='ffe4';
+  for(const s of second.symbols) {
+    s.ends[0]!.block_line='FFE1';
+    s.ends[1]!.block_line='FFE2';
+  }
+  assert.deepEqual(checkTerminalFollowup(evidence,summary),summary);
+  for(const edit of [{title_state:'known'},{title:'810'},{title:'FFF1'},{title:'811a'},
+    {group:'820'},{edges:['811','812','813','811']},{edges:['811','812','813']},
+    {diagonal:'fff3'},{circle:'8111'},{circle:'FFE3'},{symbols:[second.symbols[0]]},
+    {symbols:Array(65).fill(second.symbols[0])},{wire_number_verified:true},{device_identity_verified:true},
+    {write_authorized:true},{electrical_verified:true},{title_text:'PRIVATE'}]) {
+    const copy=structuredClone(evidence);
+    Object.assign(copy.group_frame_contacts[0]!,edit);
+    assert.throws(()=>checkTerminalFollowup(copy,summary));
+  }
+  for(const edit of [{block_line:'FFF2'},{block_side:'start'},{line:'FFF3'},{line:'8112'},{line:'8124'},
+    {point:'812a'},{point:'815'},{point:'08122'},{point:'8123'},{side:'inside'},{label:'PRIVATE'}]) {
+    const copy=structuredClone(evidence);
+    Object.assign(copy.group_frame_contacts[0]!.symbols[1]!.ends[0]!,edit);
+    assert.throws(()=>checkTerminalFollowup(copy,summary));
+  }
+  for(const s of frames[0]!.symbols)s.ends[0]!.block_line='FFF2';
+  assert.throws(()=>checkTerminalFollowup(evidence,summary));
 });

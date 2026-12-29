@@ -1,5 +1,11 @@
 # Cader CLI User Guide
 
+## P3.90 (2026-12-29) · Distinguish a frame edge from a lead
+
+Use `/drawing --terminal-review "sheet.dxf"` or `/drawing --terminal-plan "sheet.dxf"`. A marked point on a lead may also lie along the top edge of a rectangular frame. If at least two such contacts can be checked together and the title is blank, `terminal_followup.group_frame_contacts` counts the frames and `group_frame_symbols` counts the block instances. These contacts stay separate from `group_symbol_pairs`.
+
+Follow `check_group_frame_contacts` to distinguish the frame from the leads using the legend. Check missing equipment identifiers against the register. Matching blank titles do not identify a device. Only the top edge was checked for these contacts. The plan remains `needs_evidence`, with no edit or inference of continuity.
+
 ## P3.89 (2026-12-29) · Review both ends of a block
 
 Run `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. If a group contains a simple block and two side marks, Cader checks each mark against a line end inside that block instance and a separate lead outside it. `terminal_followup.group_symbol_pairs` counts complete instances. Two ends of a single line in one instance count as one pair. The private report keeps the original start and end labels for each line.

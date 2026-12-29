@@ -3,14 +3,15 @@
 from collections import Counter
 from math import ulp
 
-from .terminal_device_contacts import _near
 from .terminal_device_source import _require, _snapshot
 from .terminal_device_wires import _TOL
 from .terminal_geometry import visible
-from .terminal_group_fills import _circles, _distance
+from .terminal_group_arms import outside_segment, symbol_axes
+from .terminal_group_fills import _circles
+from .terminal_group_frames import frame_contacts
 from .terminal_group_obstacles import secondary_obstacles
 from .terminal_group_source import _HANDLE, SYMBOL_SIDE, group_records
-from .terminal_group_steps import STEP_APPS, _axis, _touches
+from .terminal_group_steps import STEP_APPS, _axis
 from .terminal_group_symbol_source import verify_symbols
 
 _MAX_PAIRS = 4096
@@ -85,8 +86,6 @@ def _inside(doc, ref, points, axis, reserved):
         or not _HANDLE.fullmatch(block.block_record_handle)
     ):
         return
-    found = [[], []]
-    transform = ref.matrix44()
     for part in block:
         d = part.dxf
         if (
@@ -98,68 +97,10 @@ def _inside(doc, ref, points, axis, reserved):
             or d.linetype.casefold() not in ("byblock", "bylayer", "continuous")
         ):
             return
-        if part.dxftype() != "LINE":
-            continue
-        for side, a, b in (("start", d.start, d.end), ("end", d.end, d.start)):
-            if a.y or b.y or _axis(a, b) != 0 or d.layer != "0":
-                continue
-            # Exact double-precision placement and reader transform must agree.
-            # No adjacent-coordinate concession for these marks.
-            expected = list(ref.dxf.insert)
-            expected[axis] += a.x * ref.dxf.xscale * (1 - 2 * axis)
-            p, q = transform.transform(a), transform.transform(b)
-            if tuple(p) != tuple(expected) or _axis(p, q) != axis:
-                continue
-            for i, point in enumerate(points):
-                if (
-                    tuple(point.dxf.location) == tuple(p)
-                    and ((a.x == 0) if i == 0 else (a.x > 0))
-                    and (b.x - a.x) * (1 - 2 * i) > 0
-                ):
-                    found[i].append((d.handle, side))
-    if all(len(row) == 1 for row in found) and found[0] != found[1]:
-        return found[0][0], found[1][0]
+    return symbol_axes(ref, points, axis, "0")
 
 
-def _outside(point, axis, direction, lines, points, profiles, circles, boxes, excluded):
-    p = point.dxf.location
-    matches = [k for k, line in lines.items() if _near(p, *line)]
-    if len(matches) != 1:
-        return
-    h = matches[0]
-    if h not in profiles:
-        return
-    a, b = lines[h]
-    side = "start"
-    if tuple(p) == tuple(b):
-        a, b = b, a
-        side = "end"
-    if tuple(p) != tuple(a) or _axis(a, b) != axis or (b[axis] - a[axis]) * direction <= 0:
-        return
-    if any(k != point.dxf.handle and _near(q, a, b) for k, q in points.items()):
-        return
-    if boxes.blocked(a, b, 0, excluded=excluded) or any(
-        _distance(q, a, b) <= r + _TOL for q, r in circles.values()
-    ):
-        return
-    # Stop at the far end. Other exact endpoint contacts there are not
-    # connectivity evidence. Reject overlaps, interior and offset contacts.
-    for other, (u, v) in lines.items():
-        if other == h or not _touches(a, b, u, v, axis):
-            continue
-        if tuple(v) == tuple(b):
-            u, v = v, u
-        if (
-            tuple(u) != tuple(b)
-            or v.z
-            or _axis(u, v) is None
-            or (v[axis] - u[axis]) * direction < 0
-        ):
-            return
-    return h, side
-
-
-def _observe(doc, path, sha, reserved):
+def _observe(doc, path, sha, reserved, frames):
     path = _snapshot(doc, path, sha)
     profiles = {}
     fields, members = group_records(doc, path, sha, profiles=profiles, symbol_only=True)
@@ -209,7 +150,7 @@ def _observe(doc, path, sha, reserved):
         ins = ref.dxf.handle
         pair = []
         for i, (p, (inner, block_side)) in enumerate(zip(ends, inside, strict=True)):
-            hit = _outside(
+            hit = outside_segment(
                 p,
                 axis,
                 (2 * i - 1) * (1 - 2 * axis),
@@ -253,10 +194,25 @@ def _observe(doc, path, sha, reserved):
     if accepted:
         verify_symbols(doc, path, accepted)
         _snapshot(doc, path, sha)
+    if frames is not None:
+        frames.extend(
+            frame_contacts(
+                doc,
+                path,
+                sha,
+                options,
+                lines,
+                points,
+                profiles,
+                circles,
+                boxes,
+                reserved | set(_handles(accepted)),
+            )
+        )
     return accepted
 
 
-def group_symbol_pairs(doc, path, sha, earlier):
+def group_symbol_pairs(doc, path, sha, earlier, *, frames=None):
     """Even without a terminal register, explicit paired marks warrant a read-only review."""
     from ezdxf.lldxf.const import DXFError
 
@@ -269,7 +225,7 @@ def group_symbol_pairs(doc, path, sha, earlier):
             return [], False
         if path is None or len(model) > _MAX_MODEL:
             return [], True
-        pairs = _observe(doc, path, sha, set(_handles(earlier)))
+        pairs = _observe(doc, path, sha, set(_handles(earlier)), frames)
     except (
         DXFError,
         ValueError,

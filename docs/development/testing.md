@@ -2590,3 +2590,14 @@ R 为本机 `.cader/runs/p365-20261228/`。Node 24.9.0、pnpm 11.28.5、uv 锁�
 ## P3.90 竞争线段与共享网
 
 [工作项 #32](https://github.com/codesknight/Cader/issues/32) · 2026-12-29。用 `python -B .cader/runs/p390-20261229/branches/catalog.py` 对历史阶段目录运行两次只读盘点，结果相同。范围含 274 份原理图、250 份配板和 211 份压缩包的目录。未解包 6 份嵌套压缩件，未据此作全库无新资料的判断。
+
+下文 R 为本机私有目录 `.cader/runs/p390-20261229`。单独列出已揭盲同版核对和下一批预登记。未改变以往首测分母。
+
+1. **框与符号。** 在 R/semantics 中用 freeze.py、study.py 先锁定六项旧排除，再用 `python -I -B R/semantics/verify-implementation.py` 对照四份同源历史导出。空白标题框有 4 处接触与预期一一对应，另 2 处仍未入选。一处无符合条件的轴向线，另一处间隙约为 6.25 × 10⁻⁹ 图纸单位。旧 5 组、52 个端点和 42 段跟进不变。异源两种编码均保留 16 条链、8 处接触，无框命中。用 `python -B -m pytest -q -p no:cacheprovider` 执行 test_terminal_group_frames.py，180 项通过，与原 19 个端子文件合跑 1,712 项通过。初次截尾反例及改正见[缺陷](bugs.md#p390-空白标题与出版页差异)。
+2. **主机与实机。** `node R/dual.mjs checked-dual`、`node R/mutations.mjs checked-dual` 在文本和二进制两份导出核对计划。分别拦截 214 个报告变异和执行、撤销请求。仅一次新隔离件 `pnpm live-smoke --engineering "R/semantics/group.dwg" --authorize-write --terminal-plan`，原图不变，零编辑。用 `python -I -B R/semantics/inspect_group.py` 核对 239 条线、72 个点、85 个文字和 9 个块实例，比原有 380 个新增 25 个不同身份。共一框四处，新增 group_frame_review 和 check_group_frame_contacts。最终版本改用 verified-dual 目录离线复核，两份摘要与前次相同，428 项变异仍全拒绝。复读已有实机证据，未再次派发。
+3. **同版图面。** R/branches 下 pinned.py 核对三个输入，publication.py 复算 PDF 向量，raster.py 以 216、288、360 dpi 检查。两页各用 25 个非目标位置作栅格配准。矢量模式第一页用 90 条非目标线配准，29 条局部网线、28 根引脚、全页 37 个接点对应。第三个地脚距最近网线约 7.74 pt。另页以 3 个安装孔配准，56 次绘制对应 28 个焊盘。residual.py 冻结 171 对后，其余 33 条即使强制一一配对，最小的最大端点误差仍约 27.01 pt。
+4. **只读 Agent。** `python -I -B R/qa/agent-publication.py` 运行[同版三文件命令](../../benchmark/README.md#p390-框边接触与同版地网)。缺 PDF 和三种摘要错配均为零流、零派发。有效三文件和原双文件各一次确定性流及一次只读派发。原理图 182 个显式触点与配板 184 个不同，单触点和共享网各一项。三文件新增对未配对网线的跟进任务。剔除附图观察及该任务后，输出与上轮相同。无写入或签认，未用付费模型或完整 DSH 应用。出版页专项 24 项，电源复核 13 项通过。
+5. **原生审计。** `python -I -B R/native/implementation.py` 运行 `benchmark/native_reverse_refs.py --audit-phases`，4 份 v7/v8 回执的已核查块数依次 51、42、53、51，后者与第一份同源。每份两条独立探查记录，每条先 7 项再 12 项，均有未修复状态。4 份 v5/v6 回执和 56 例保持旧总数的变异均被拒绝。5 个旧入口各回归一次。原生专项 64 项，合跑 296 项通过。无新实机导入。
+6. **全量。** `pnpm typecheck`、`pnpm test`（2,524 项）、`pnpm smoke` 和 `node apps/cli/dist/index.js --help` 通过。用 `node --test` 运行 power-review、repair-review、terminal-followup 和 terminal-review 四份编译测试共 84 项通过。用 `uv run --project cader-mcp` 执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`（608 文件）、`cader-mcp smoke`、`pytest -q -rs cader-mcp/tests`，共 8,134 项通过，因 Windows 链接权限跳过 2 项。仓库根目录检查三份变更的 benchmark Python 文件时，首次 Ruff 提示一处多余空行。移除后检查、格式和电源复核均通过。
+7. **后续盲测准备。** R/prospects 下 catalog.py、register.py 固定 10 仓库的版本、许可材料及选择顺序，入选 11 对。22 个 Git 对象与历史 201 对的 400 个不同对象无交集。R/qa/transfer 下用 `python -I -B run.py calibrate` 在旧资料逐项重现 21 份预测和 2 份拒绝，`seal` 冻结方法与分层。未按登记量计入通过数。
+8. **归档。** `python -B R/links.py` 核对七份手册和记录共 481 个相对链接，未发现失效目标。`node docs/development/atlas/build.mjs --verify` 核对 94 个阶段，缺失和告警均为零。
