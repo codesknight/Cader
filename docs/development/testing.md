@@ -2788,3 +2788,29 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 ```
 
 TypeScript 类型检查通过。定向 Node 52 通过，全量 2,561 通过，DSH 组件 smoke 通过。Python Ruff 与 657 文件格式核对、协议 smoke 通过，额外四个 benchmark 模块的两项 Ruff 检查亦通过。Python 主环境 10,664 通过、2 项主机链接能力跳过。八文件 corpus 582 通过。在独立临时目录执行 `uv sync --project cader-mcp --locked` 和 `uv run --project cader-mcp --locked pytest -q cader-mcp/tests`，无 corpus 环境 4,783 通过、1,222 跳过。未运行付费模型、实机或完整 DSH app profile。
+
+## P3.101 功能引脚与出版笔画
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · [实施](2026-12-30.md#p3101-功能引脚与出版笔画) · [复验命令](../../benchmark/README.md#p3101-功能引脚与出版笔画) · [问题](bugs.md#p3101-功能脚漏画与属性归属) · 2026-12-30
+
+| 层次 | 实际命令或输入 | 结果 |
+|---|---|---|
+| 目标专项 | 虚拟环境 Python 的 `-I -B -m pytest -q cader-mcp/tests/test_eagle_pin_witness.py cader-mcp/tests/test_eagle_display_inventory.py` | 74 通过。三个基准模块和两个测试文件的 Ruff 检查与格式核对通过 |
+| 真实公开资料 | 按基准页运行 `uv run --project cader-mcp --locked --group corpus python -I -B -` | Watterott 版 195 支脚、48 个实心接点、2 个空心圈。OpenEVSE 版源端 368 脚、1 支功能脚。低精度上下文复跑相同 |
+| 笔画反例 | 本机 paper/verify.py 在各核验层分别构造删除与重复 | 390 次单脚、96 次接点、4 次轮廓、16 次控制点、8 次圆周节点、1 次去功能、15 次版本控制，合计 530 次预期拒绝。单脚试验逐条调用定向线段匹配 |
+| 源端反例 | 本机 branches/verify.py，登记图对、三种原损伤及变异 | 59 次外层拒绝，其中 47 次另验内部结构也全部拒绝。平移两个对照的汇总保持，不能证明位置 |
+| 其他出版资料 | 事前冻结目标目录所列 PDF，核对 Git 对象、207,589 字节和版本，使用 pdfplumber 及 pdftoppm 看整页与题栏 | 一页、8 个图像对象。手册中的板件标注页不用于原理线配准 |
+| 合成原生 | ezdxf 1.4.4，内存写出前固定 21 项、173 个字段。首轮 17 对，补测 16 对，两轮各自复跑一致 | 14 类共同变异，显式字段或身份区分 9 类，加次序 10 类，再加逻辑父 11 类。1 类锁位缺证，2 类超范围。公版保持拒绝 |
+| 属性与成员补测 | 5 个块记录下 13 个直接成员、10 个属性与属性定义锚点 | 另检出删成员和移属性。范围外同一线段端点仅变一个浮点末位时仍漏检 |
+| 测试目录 | 本机 fixtures/verify.mjs、failure.mjs，两套组件与失败对照 | 首次新增路径断言 22/52，修正后 52/52。观察到两套各 590 与 440 个目录名，正常及失败收尾无残留，调换根身份时拒删。强制终止未验证 |
+| Node | `pnpm typecheck`、`pnpm test`、`pnpm smoke` | 类型通过，2,561 通过。确定性组件 smoke 通过 |
+| Python | `uv run --project cader-mcp` 后接 `ruff check cader-mcp`、`ruff format --check cader-mcp`、`cader-mcp smoke`、`pytest -q -rs cader-mcp/tests` | 检查通过，659 份格式符合。协议三项通过，有 lifespan 前向引用警告。10,738 通过，Windows 文件及目录符号链接各跳过一项 |
+| 基础环境 | 独立临时环境执行 `uv sync --project cader-mcp --locked`，同环境 `uv run --project cader-mcp --locked pytest -q cader-mcp/tests` | 确认无 ezdxf、pdfplumber、numpy 和 pypdfium2，4,857 通过、1,222 跳过 |
+
+下列 corpus 组的十个文件另跑 656 项通过。
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_display_inventory.py cader-mcp/tests/test_eagle_pin_witness.py cader-mcp/tests/test_eagle_branch_review.py cader-mcp/tests/test_eagle_double_supply.py cader-mcp/tests/test_eagle_ground_leaves.py cader-mcp/tests/test_eagle_six_tree.py cader-mcp/tests/test_eagle_island_review.py cader-mcp/tests/test_eagle_power_review.py cader-mcp/tests/test_eagle_supply_pair.py cader-mcp/tests/test_eagle_layer_audit.py
+```
+
+早期私有 DXF 探针曾误认为辅助函数保留 CLASS，改为独立核对 15 个原始行并确认返回空列表。初期脚本 lint 有 25 项问题，调整后九份脚本两项检查通过。真实模型、真实 CAD、完整 DSH app profile 均未运行，不改写旧实机结果。

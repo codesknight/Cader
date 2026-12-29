@@ -1169,3 +1169,31 @@ node benchmark/eagle_power_agent.mjs p3100-20261229 $sch $brd
 - 第三处沿用 [六端树](eagle_six_tree.py) 的内存对照。三个试验各自由洁净原件构造，不能累加缺失数。Agent 以同一条未布线记录校验第二、三处的观察，仍不认定整板完整。
 
 两次读取若发现版本变更或记录不全，优先核对两份独立副本及授权。命令输出、六项任务及退出码见[中文手册](../docs/cli/README.zh-CN.md#p3100--复核三处四臂试验)。
+
+## P3.101 功能引脚与出版笔画
+
+两组试验仅用于已揭盲版本的对照。先按 [P3.82](#p382-偏移网标与六层板证据) 在 `.cader/runs/p382-20261229/holdout/public/` 放置 Watterott 原件三份，保留署名与 CC BY-SA 4.0。按 [P3.100](#p3100-四臂分项诊断与只读规划) 放置 OpenEVSE 的原理图和配板，来源与许可见 [P3.99](#p399-新工程首测与整板分层核对)。在仓库根运行以下离线分析。两个函数只接收原始字节，版本不符即停止。
+
+```powershell
+@'
+from pathlib import Path
+import sys
+sys.path[:0] = ["benchmark", "cader-mcp/src"]
+import eagle_display_inventory as source
+import eagle_pin_witness as page
+import eagle_p399 as trial
+
+def read(folder, name, types):
+    root = Path(".cader/runs") / folder / "holdout/public"
+    return [(root / (name + "." + ext)).read_bytes() for ext in types]
+
+print(page.inspect(*read("p382-20261229", page.NAME, ("sch", "brd", "pdf"))))
+print(source.inspect(*read("p3100-20261229", trial.NAME, ("sch", "brd"))))
+'@ | uv run --project cader-mcp --locked --group corpus python -I -B -
+```
+
+[第一项](eagle_pin_witness.py)在 Watterott 图对上核对 154 个已接焊盘。用 97 条线配准 PDF 首页，按实例变换得到 195 条有方向的引脚跨度。[独立读页](eagle_pin_paper.py)只看跨度和矢量笔画，不接收引脚名、网名、功能或候选序号。将 48 个实心接点逐一对应后，区分 193 条整长线与两条接空心圈的短线。最后回查两支功能脚、各自的符号边界、接点、焊盘与所属网络。输出长度字段后缀 `mpt` 表示千分之一 PDF 点。半径试算在图纸坐标中以微米为单位。0.12 和 0.15 点是本次灵敏度试算的两个阈值，不能用于放行其他图纸。
+
+[第二项](eagle_display_inventory.py)在 OpenEVSE 的 176 个放置实例上复核引脚声明、实例标注、偏移网标、笔宽及接点。唯一显式功能脚在试验树外。图层 93 源端不可见，不能单凭层开关认定最终印刷中没有引脚笔画。
+
+另查了 Chris Howell 同目录的 [OpenEVSE v6.5 单页](https://github.com/OpenEVSE/OpenEVSE_PLUS/blob/36abfe2cfb95c7b80b22b3f91f8e871537d80b83/OpenEVSE_PLUS_v6.5.1/OpenEVSE_v6.5.pdf)。题栏标注 `CC SA BY 4.0`，与仓库说明分列。该页展示板件照片与连接器引脚，无法核验 v6.5.1 的原理图笔画。该页不用于上述脚本，也不作版次、线芯或导通依据。

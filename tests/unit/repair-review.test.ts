@@ -6,9 +6,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLiveRuntime, type StreamChunk } from '@cader/dsh-adapter';
 import { runRepairReview } from '@cader/profile';
+import { assertReviewWorkspace, useReviewFixture } from './evidence-review-fixture.js';
 
 type Runtime=Awaited<ReturnType<typeof createLiveRuntime>>;
-const root=process.cwd();
+const agent=join(process.cwd(),'benchmark/eagle_agent.mjs');
+let root:string;
+useReviewFixture('repair',path=>{root=path;});
 const key='CADER_REPAIR_STREAM_FIXTURE';
 const expected={drawing_sha256:'1'.repeat(64),evidence_sha256:'2'.repeat(64)};
 const name='cader_recheck_repair';
@@ -17,7 +20,7 @@ test('the branch command accepts only registered case numbers and fails closed w
   const cwd=mkdtempSync(join(tmpdir(),'cader-review-'));
   try {
     for (const id of ['17','18','19','20','21','22','23','24','25','26','27','28','29','30','31','32','33','34','35','36','017']) {
-      const run=spawnSync(process.execPath,[join(root,'benchmark/eagle_agent.mjs'),
+      const run=spawnSync(process.execPath,[agent,
         id==='35'?'p396-20261229':id==='34'?'p395-20261229':id==='33'?'p391-20261229':id==='32'?'p387-20261229':id==='31'?'p386-20261229':id==='30'?'p385-20261229':id==='28'||id==='29'?'p384-20261229':id==='26'||id==='27'?'p383-20261229':id==='25'?'p382-20261229':id==='23'||id==='24'?'p381-20261229':id==='22'?'p380-20261229':id==='21'?'p379-20261229':id==='20'?'p378-20261229':id==='19'?'p377-20261229':'p375-20261229',id,'engineering-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
         expected.drawing_sha256],{cwd,encoding:'utf8',timeout:30000});
       assert.ifError(run.error);
@@ -69,6 +72,7 @@ test('one deterministic DSH turn, a read-only tool and three matching snapshots'
   process.env[key]='local-stream-only';
   try {
     const result=await runRepairReview(root,options,async config=>{
+      assertReviewWorkspace(root,config);
       assert.equal(config.permissionMode,'read-only');
       assert.deepEqual(config.executionTools?.map(t=>t.name),[name]);
       assert.equal(config.mcp,undefined);
@@ -96,6 +100,7 @@ test('one deterministic DSH turn, a read-only tool and three matching snapshots'
 
 function runner(mode='valid'):typeof createLiveRuntime {
   return async config=>{
+    assertReviewWorkspace(root,config);
     const tool=config.executionTools![0]!;
     const signal=AbortSignal.timeout(30000);
     const exec={signal,concludeTurn(){}} as never;

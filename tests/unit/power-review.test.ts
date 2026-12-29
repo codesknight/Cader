@@ -6,9 +6,12 @@ import { join } from 'node:path';
 import test from 'node:test';
 import type { createLiveRuntime } from '@cader/dsh-adapter';
 import { runPowerReview } from '@cader/profile';
+import { assertReviewWorkspace, useReviewFixture } from './evidence-review-fixture.js';
 
 const name='cader_review_power_contacts';
-const root=process.cwd();
+const agent=join(process.cwd(),'benchmark/eagle_power_agent.mjs');
+let root:string;
+useReviewFixture('power',path=>{root=path;});
 const pair={schematic_sha256:'1'.repeat(64),board_sha256:'2'.repeat(64)};
 const missing={explicit_schematic_reference:false,schematic_wire_at_anchor:false,
   schematic_junction_at_anchor:false,board_wire_end_at_center:false};
@@ -35,6 +38,7 @@ function sample() {
 
 function runtime(state:ReturnType<typeof sample>['state'],mode='ok'):typeof createLiveRuntime {
   return async config=>{
+    assertReviewWorkspace(root,config);
     const [tool]=config.executionTools!;
     assert.equal(config.permissionMode,'read-only');
     assert.deepEqual(config.executionTools!.map(t=>t.name),[name]);
@@ -154,7 +158,7 @@ test('offline entry point refuses arbitrary paths and absent pairs before openin
   try {
     const invalid=['../p383-20261229','p369-20261229','p372-20261229','p378-20261228'];
     for (const id of [...invalid,'p369-20261228','p372-20261228','p383-20261229','p397-20261229']) {
-      const run=spawnSync(process.execPath,[join(root,'benchmark/eagle_power_agent.mjs'),id,
+      const run=spawnSync(process.execPath,[agent,id,
         pair.schematic_sha256,pair.board_sha256],{cwd,encoding:'utf8',timeout:30000});
       assert.ifError(run.error);
       if(invalid.includes(id))assert.equal(run.status,2);
@@ -252,8 +256,8 @@ test('a publication digest is required for the three-file campaign and refused e
   const hashes=Object.values(triple);
   for (const args of [['p397-20261229',...hashes],['p383-20261229',...hashes],['p390-20261229',...hashes.slice(0,2)],
     ['p390-20261229',...hashes.slice(0,2),'../doc.pdf']]) {
-    const run=spawnSync(process.execPath,[join(root,'benchmark/eagle_power_agent.mjs'),...args],
-      {encoding:'utf8',timeout:30000});
+    const run=spawnSync(process.execPath,[agent,...args],
+      {cwd:root,encoding:'utf8',timeout:30000});
     assert.ifError(run.error);
     assert.equal(run.status,2);
     assert.equal(run.stdout,'');
