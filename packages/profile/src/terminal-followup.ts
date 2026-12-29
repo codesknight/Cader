@@ -167,10 +167,23 @@ const symbolPair=z.strictObject({
   ends:z.tuple([symbolEnd,symbolEnd]),wire_number_verified:z.literal(false),
 });
 const frameArm=z.strictObject({line:pointerId,side});
+// The ordered endpoint roles matter even when a whole turn is mirrored
+// in a hand-edited report. Only the final step may reference a known arm.
+const baseStep=frameArm.extend({profile:z.literal('base')});
+const sideSteps=z.tuple([baseStep,frameArm.extend({profile:z.literal('alternate')}),baseStep]);
+const frameSidePath=z.strictObject({
+  ...flags,scope:z.literal('frame_side_path'),wire_number_verified:z.literal(false),
+  legs:z.tuple([
+    z.strictObject({direction:z.literal('east'),steps:sideSteps,north:frameArm,west:frameArm}),
+    z.strictObject({direction:z.literal('south'),steps:sideSteps,north:frameArm,east:frameArm}),
+    z.strictObject({direction:z.literal('west'),steps:sideSteps,east:frameArm,south:frameArm}),
+  ]),
+});
 const northLabel=z.strictObject({
   ...flags,scope:z.literal('frame_north_label'),wire_number_verified:z.literal(false),
   group:pointerId,insert:pointerId,title:pointerId,block_line:pointerId,
-  upper:z.strictObject({point:pointerId,line:pointerId,side,block_side:z.literal('end')}),
+  upper:z.strictObject({point:pointerId,line:pointerId,side,block_side:z.literal('end'),
+    side_path:frameSidePath.optional()}),
   // The lower lead is the parent north arm, observed from its opposite end.
   lower:z.strictObject({point:pointerId,block_side:z.literal('start')}),
 });
@@ -316,6 +329,7 @@ export const followupTasks={
   check_group_frame_contacts:'对照图例逐项区分框边、引线和块内线端，查找缺失的设备编号，不按空白标题归并',
   check_frame_outer_junctions:'逐段核对框外引线的属性交替和四向线端，对照接点图例及已见端线，不能据此判定导通',
   check_frame_north_labels:'对照设备台账核实北臂两侧点位、块内线端与同文标注，不能只凭文字相同认定设备归属',
+  check_frame_side_paths:'由上引线依次核对东、南、西三边和各角附属臂，末段复用原东臂，按图例和端子记录查证通断',
   check_wire_contacts:'对照原图核查同一线号标注下的线段接触位置和接点符号',
   trace_shared_wire_references:'逐条核对指向同一线号标注的端子和线段',
   compare_wire_labels:'按标注实例区分同名线号，核对各自的端子记录',
@@ -411,6 +425,9 @@ type WireCounts={
   group_frame_outer_steps?:number;
   group_frame_outer_reused?:number;
   group_frame_north_labels?:number;
+  group_frame_side_paths?:number;
+  group_frame_side_steps?:number;
+  group_frame_side_arms?:number;
 };
 
 function repeatCounts(d:z.infer<typeof evidence>):WireCounts {
@@ -743,7 +760,7 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>):Wire
       endpoints.add(key);
     }
   }
-  let junctions=0,outerSteps=0,northLabels=0;
+  let junctions=0,outerSteps=0,northLabels=0,sidePaths=0;
   const reused=new Set<string>();
   for (const frame of frames) {
     own(frame.group,'frame');
@@ -793,6 +810,20 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>):Wire
         own(label.lower.point,'north_point');
         own(label.upper.line,'north_lead');
         northLabels++;
+        const path=label.upper.side_path;
+        if (path) {
+          const [east,south,west]=path.legs;
+          const last=west.steps[2];
+          check(last.line===node.east.line && last.side!==node.east.side);
+          for (const leg of path.legs) {
+            for (const step of leg.steps) {
+              if (step!==last) own(step.line,'side_step');
+            }
+          }
+          for (const arm of [east.north,east.west,south.north,south.east,west.east,west.south])
+            own(arm.line,'side_arm');
+          sidePaths++;
+        }
       }
     }
   }
@@ -801,6 +832,11 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>):Wire
     groups.group_frame_outer_steps=outerSteps;
     groups.group_frame_outer_reused=reused.size;
     if (northLabels) groups.group_frame_north_labels=northLabels;
+    if (sidePaths) {
+      groups.group_frame_side_paths=sidePaths;
+      groups.group_frame_side_steps=9*sidePaths;
+      groups.group_frame_side_arms=6*sidePaths;
+    }
   }
   for (const line of lines) {
     const role=roles.get(line);
@@ -912,6 +948,7 @@ function derive(value:unknown) {
   if (wires.group_frame_contacts) tasks.push('check_group_frame_contacts');
   if (wires.group_frame_outer_junctions) tasks.push('check_frame_outer_junctions');
   if (wires.group_frame_north_labels) tasks.push('check_frame_north_labels');
+  if (wires.group_frame_side_paths) tasks.push('check_frame_side_paths');
   if (wires.device_wire_contacts) tasks.push('check_wire_contacts');
   if (wires.shared_wire_targets) tasks.push('trace_shared_wire_references');
   if (wires.repeated_wire_labels) tasks.push('compare_wire_labels');

@@ -1094,3 +1094,20 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 原生块角色 | 异常同族 3 版，健康 4 族 | 三版均有 2 条样式引用指向无反向记录的定义 | 五个实例未得直接目标，不能证明整库 |
 
 本机 `.cader/runs/p393-20261229/` 保存原始回执。北臂见 semantics/preview.json、group-inspection.json 和 verify-4-1.json，变异见 qa/verified-dual-mutations.json。异名与地线见 trees/verification.json、pages/checked.json、agent/alias.json 和 agent/ground.json。异常记录见 native/roles.json。后验核对未覆盖原先拒绝。
+
+## P3.94 三侧路径与供电字形
+
+[当日记录](../2026-12-29.md#p394-三侧路径与供电字形) · [测试](../testing.md#p394-三侧路径与供电字形) · [问题](../bugs.md#p394-返回路径与首测拒绝) · [样本及命令](../../../benchmark/README.md#p394-供电标注与样式依赖)
+
+| 指标 | 输入 | 实际观察 | 限制 |
+|---|---|---|---|
+| 新工程首版 | 4 个账户的 10 个项目 | 9 个分网相符、557 个触点，8 个准入、272 个焊盘 | 285 个匹配焊盘在不准入工程内 |
+| 首版既有四臂 | 3 处各注入四个缺口 | 基线及五种试验方法均为 0/3 | 两处重复标记，另一处有两个次级分支 |
+| 首版多接点 | 单三臂 18、双三臂 1、四臂 1 | 分别恢复 15、1、0 | 四臂重复一次，不并入既有四臂成绩 |
+| 附加版本 | 4 对 | 2 对准入、149 个焊盘，多接点恢复 17/18 | 不替补首版，不增加独立项目数 |
+| 框外路径 | 既有 451 个身份 | 9 段复用 1 条旧东臂，另有 6 条附属臂，累计 465 | 只记录角上的线端，零编辑 |
+| 交互与实机 | 双编码、新 DWG 隔离件一次 | 各编码拒绝 4,368 份变异 | 同源历史导出 7 份，不计新图 |
+| 供电字形 | 675 根定位线、93 根保留线 | 实例和显式标签各 19 条路径，默认名 14 条 | 17 个对照中 3 个未核，原拒绝不变 |
+| 标注样式 | 4 份异常观察、8 份正常对照 | 48 个错误角色及 12 个错摘要均拒绝 | 未认证五个直接目标或完整数据库 |
+
+本机 `.cader/runs/p394-20261229/` 下，首测见 prospects/registered.json、qa/transfer/seal.json、first 和 replay 的配套记录。几何见 semantics/group-inspection.json、verify-4-1.json 和 qa/verified-dual-mutations.json。供电见 pages/checked.json 和 agent/print.json，块依赖见 native/verification.json。揭盲后原理图恢复见 selection/proposal.json，不计作 CAD 修复。

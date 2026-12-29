@@ -234,6 +234,7 @@ def _observe(doc, path, sha, reserved, frames):
             profiles,
             circles,
             boxes,
+            all_profiles,
         )
         # A changed source invalidates every tier, including completed pairs.
         _snapshot(doc, path, sha)

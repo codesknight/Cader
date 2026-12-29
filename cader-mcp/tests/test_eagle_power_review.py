@@ -372,3 +372,61 @@ def test_differences_recheck_all_five_originals(api, tmp_path, power_differences
     assert api.review(tmp_path, "inspect", api.POWER_DIFFERENCES, *other)["binding"] == api.review(
         tmp_path, "snapshot", api.POWER_DIFFERENCES, *other
     )
+
+
+@pytest.fixture
+def supply_print(api, tmp_path, monkeypatch, power_differences):
+    import sys
+
+    a, _, _ = power_differences
+    base = tmp_path / ".cader/runs" / api.SUPPLY_PRINT / "holdout/public/sample"
+    base.mkdir(parents=True)
+    files = [base / ("edition" + suffix) for suffix in (".sch", ".brd", "-schematic.pdf")]
+    for path, data in zip(files, (b"instance", b"signals", b"power page"), strict=True):
+        path.write_bytes(data)
+    hashes = (*a, api.sha(b"power page"))
+    edition = SimpleNamespace(
+        SOURCE_SHA256=a[0],
+        BOARD_SHA256=a[1],
+        PDF_SHA256=hashes[2],
+        inspect=lambda *b: ("print", *b),
+    )
+    monkeypatch.setitem(sys.modules, "eagle_supply_print", edition)
+    return hashes, files
+
+
+def test_supply_print_is_an_explicit_new_edition_with_the_old_observations(
+    api, tmp_path, supply_print
+):
+    hashes, files = supply_print
+    old = api.review(tmp_path, "inspect", api.POWER_DIFFERENCES, *hashes[:2])
+    binding = api.review(tmp_path, "snapshot", api.SUPPLY_PRINT, *hashes)
+    assert binding == {**old["binding"], "scope": "supply_print", "publication_sha256": hashes[2]}
+    assert api.review(tmp_path, "inspect", api.SUPPLY_PRINT, *hashes) == dict(
+        binding=binding,
+        observations=old["observations"],
+        supply_print=("print", b"instance", b"signals", b"power page"),
+    )
+    for bad in (hashes[:2], (*hashes[:2], "0" * 64), (*hashes[:2], "../new.pdf"), hashes[::-1]):
+        with pytest.raises(ValueError):
+            api.review(tmp_path, "snapshot", api.SUPPLY_PRINT, *bad)
+    with pytest.raises(ValueError):
+        api.read_pair(tmp_path, api.SUPPLY_PRINT, *hashes[:2])
+    with pytest.raises(ValueError):
+        api.review(tmp_path, "snapshot", api.POWER_DIFFERENCES, *hashes)
+    files[2].rename(files[0].with_suffix(".pdf"))
+    with pytest.raises(FileNotFoundError):
+        api.review(tmp_path, "inspect", api.SUPPLY_PRINT, *hashes)
+    assert api.review(tmp_path, "inspect", api.POWER_DIFFERENCES, *hashes[:2]) == old
+
+
+@pytest.mark.parametrize("position", range(3))
+def test_supply_print_rejects_a_changed_schematic_board_or_print(
+    api, tmp_path, supply_print, position
+):
+    hashes, files = supply_print
+    api.review(tmp_path, "snapshot", api.SUPPLY_PRINT, *hashes)
+    files[position].write_bytes(b"substitute")
+    for stage in ("inspect", "snapshot"):
+        with pytest.raises(ValueError, match="file changed"):
+            api.review(tmp_path, stage, api.SUPPLY_PRINT, *hashes)

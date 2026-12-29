@@ -152,6 +152,11 @@ def multi_stem_followup(report):
     frames = report.get("group_frame_contacts", [])
     outer = [s["outer_junction"] for f in frames for s in f["symbols"] if "outer_junction" in s]
     north_labels = sum("label_group" in x["north"] for x in outer)
+    side_paths = [
+        path
+        for x in outer
+        if (path := x["north"].get("label_group", {}).get("upper", {}).get("side_path"))
+    ]
     repeats = report.get("group_text_repeats", [])
     point_conflicts = report.get("group_point_conflicts", [])
     traces = [row["other_trace"] for row in point_conflicts if "other_trace" in row]
@@ -255,6 +260,8 @@ def multi_stem_followup(report):
         tasks.append("check_frame_outer_junctions")
     if north_labels:
         tasks.append("check_frame_north_labels")
+    if side_paths:
+        tasks.append("check_frame_side_paths")
     if contacts:
         tasks.append("check_wire_contacts")
     if shared:
@@ -294,6 +301,17 @@ def multi_stem_followup(report):
             else {}
         ),
         **({"group_frame_north_labels": north_labels} if north_labels else {}),
+        **(
+            dict(
+                group_frame_side_paths=len(side_paths),
+                group_frame_side_steps=sum(
+                    len(leg["steps"]) for path in side_paths for leg in path["legs"]
+                ),
+                group_frame_side_arms=sum(2 * len(path["legs"]) for path in side_paths),
+            )
+            if side_paths
+            else {}
+        ),
         **({"adjacent_group_ends": adjacent} if adjacent else {}),
         **({"adjacent_group_steps": adjacent_steps} if adjacent_steps else {}),
         **({"group_far_ends": {k: far[k] for k in FAR_KINDS}} if far else {}),

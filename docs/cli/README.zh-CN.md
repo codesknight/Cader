@@ -1,5 +1,14 @@
 # Cader CLI 使用手册
 
+## P3.94 (2026-12-29) · 沿三边核对返回路径和供电标注
+
+在交互模式运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。若同文设备组的上引线能经东、南、西三边精确回到原东臂，按 `check_frame_side_paths` 对照角点、线型和接点图例。检查在三处新角点记录附属臂，未追到这些臂的远端。
+
+- `terminal_followup.group_frame_side_paths` 统计符合条件的路径。`group_frame_side_steps` 包含末段，每条路径的末段均反向复用已知东臂。
+- `group_frame_side_arms` 是各新角点的其他线臂总数。计数缺失时请再查原图。这些几何证据不能判定短接或导通。
+
+按[固定版次和示例](../../benchmark/README.md#p394-供电标注与样式依赖)准备 Boron 的原理图、配板和作者原理图 PDF，在仓库根运行 `node benchmark/eagle_power_agent.mjs p394-20261229 <原理图摘要> <配板摘要> <出版图摘要>`。查看 `supply_print` 中的显式网络和默认名标签比较，按 `review_excluded_supply_symbols` 查穿界和镜像对照，按 `confirm_supply_intent` 核实设计意图。核查仍为只读，保留 `needs_evidence` 和原两文件命令。
+
 ## P3.93 (2026-12-29) · 复核北臂设备标注和供电差异
 
 在交互模式运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。若框外四臂的北向引线接到一个有两侧点位的块实例，且原始字段、标注文字、端点和已有块定义均相符，`terminal_followup.group_frame_north_labels` 给出符合条件的组数。核查只覆盖指定端点附近。未出现该计数时仍须查原图。按 `check_frame_north_labels` 查设备台账，同文不能确认设备身份、线芯或导通。

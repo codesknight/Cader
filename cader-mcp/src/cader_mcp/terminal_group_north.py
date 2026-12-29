@@ -7,6 +7,7 @@ from .terminal_geometry import visible
 from .terminal_group_arms import outside_segment
 from .terminal_group_north_source import common_axis, verify_labels
 from .terminal_group_outer import _arms
+from .terminal_group_side import observe_sides
 from .terminal_group_source import SYMBOL_SIDE
 from .terminal_group_text import _anchor
 
@@ -129,9 +130,21 @@ def _candidate(doc, north, group, pairs, blocked, fields, lines, points, profile
 
 
 def observe_north(
-    doc, path, frames, pairs, blocked, fields, members, lines, points, profiles, circles, boxes
+    doc,
+    path,
+    frames,
+    pairs,
+    blocked,
+    fields,
+    members,
+    lines,
+    points,
+    profiles,
+    circles,
+    boxes,
+    all_profiles,
 ):
-    """Follow no new path. The referenced lower lead must already be the north arm."""
+    """The referenced lower lead must already be the north arm."""
     from ezdxf.lldxf.const import DXFError
 
     if not frames or not pairs:
@@ -178,3 +191,4 @@ def observe_north(
         return
     for north, item in staged:
         north["label_group"] = item
+    observe_sides(doc, path, frames, blocked, lines, all_profiles, points, circles, boxes)

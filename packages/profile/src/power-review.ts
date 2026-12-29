@@ -35,6 +35,21 @@ const aliasBinding=z.strictObject({
   schematic_sha256:z.literal(aliasEdition.schematic_sha256),
   board_sha256:z.literal(aliasEdition.board_sha256),
 });
+const printBinding=aliasBinding.extend({
+  scope:z.literal('supply_print'),
+  publication_sha256:z.literal('bb144f4a39cadbd9b3c026e2b3245b3f0ab14abd78f4e3a0c1bdcfb46ae1af90'),
+});
+// The print compares vector paths from one author edition. These counts
+// provide neither an independent measurement nor a net alias.
+const printControl={
+  registration_wires:675,explicit_wires:21,default_wires:72,matched_wires:768,wire_tolerance_mpt:85,
+  symbol_strokes:3,symbol_wire_ends:1,instance_paths:19,explicit_paths:19,default_paths:14,
+  instance_segments:35,explicit_segments:35,default_segments:32,omissions_rejected:19,
+  substitutions_rejected:342,same_symbol_controls:17,controls_upright:13,controls_rotated:1,
+  controls_crossing_boundary:2,controls_mirrored:1,instance_matches_explicit:true,instance_matches_default:false,
+  alias_verified:false,electrical_verified:false,engineering_verified:false,print_legibility_verified:false,
+  whole_page_verified:false,baseline_admitted:false,review_only:true,write_authorized:false,repair_authorized:false,
+} as const;
 const aliasControl={
   status:'counted',baseline:'wrong_supply',supply_references:117,conflicting_references:1,
   same_symbol_controls:17,local_pads:5,remote_pads:6,default_pads:38,connected_devices:157,
@@ -59,7 +74,7 @@ const pair=z.union([
       p.schematic_sha256!==aliasEdition.schematic_sha256 && p.board_sha256!==aliasEdition.board_sha256),
   z.strictObject(shield),
   z.strictObject({...shield,scope:z.literal('ground_sites')}),
-  aliasBinding,
+  aliasBinding,printBinding,
   z.strictObject({
     schematic_sha256:z.literal(mapEdition.schematic_sha256),
     board_sha256:z.literal(mapEdition.board_sha256),
@@ -221,12 +236,16 @@ export async function runPowerReview(root:string,host:ReviewHost & {
     return actual;
   },(value,binding)=>{
     check(isDeepStrictEqual(pair.parse(host.currentPair),binding));
-    if ('scope' in binding && binding.scope==='supply_alias') {
-      check(isDeepStrictEqual(value,{binding,observations:aliasControl}));
-      const tasks=['check_supply_value_override','compare_explicit_pad_assignments',
-        'verify_published_supply_text','compare_same_revision_records'];
+    if ('scope' in binding && (binding.scope==='supply_alias' || binding.scope==='supply_print')) {
+      const printed=binding.scope==='supply_print';
+      check(isDeepStrictEqual(value,{binding,observations:aliasControl,
+        ...(printed && {supply_print:printControl})}));
+      const tasks=['check_supply_value_override','compare_explicit_pad_assignments','verify_published_supply_text'];
+      if (printed) tasks.push('review_excluded_supply_symbols','confirm_supply_intent');
+      tasks.push('compare_same_revision_records');
       return {status:'needs_evidence',mapping:'refused',next:tasks[0]!,review_tasks:tasks,
-        supply_alias:{...aliasControl},physical_continuity_verified:false,pour_verified:false} as const;
+        supply_alias:{...aliasControl},...(printed && {supply_print:{...printControl}}),
+        physical_continuity_verified:false,pour_verified:false} as const;
     }
     const ref=pageControl(binding);
     return ref?pageReport(value,binding,ref):summarize(value,binding);

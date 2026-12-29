@@ -984,3 +984,46 @@ node benchmark/eagle_power_agent.mjs p393-20261229 a765c8f4d24beb2cbad12ba4a4b81
 ```sh
 uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_ground_site.py cader-mcp/tests/test_eagle_power_review.py cader-mcp/tests/test_eagle_supply_alias.py cader-mcp/tests/test_terminal_group_north.py
 ```
+
+## P3.94 供电标注与样式依赖
+
+### 对照作者原理图出版页
+
+取 [Particle Boron 的固定提交](https://github.com/particle-iot/boron/tree/bc0e56015aaea350d627b8f199ba69fc7943cad1)。保留作者署名和 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。将该版 `eagle/boron-v1.00/` 下的 `boron-v1.00.sch`、`boron-v1.00.brd` 和 [pdfs/boron-v1.00-schematic.pdf](https://github.com/particle-iot/boron/blob/bc0e56015aaea350d627b8f199ba69fc7943cad1/pdfs/boron-v1.00-schematic.pdf) 按原名放到本机 `.cader/runs/p394-20261229/holdout/public/boron/`。执行 `pnpm build` 及 `uv sync --project cader-mcp --locked --group corpus`，在仓库根运行以下命令。
+
+```sh
+node benchmark/eagle_power_agent.mjs p394-20261229 2ea2a08fd765075f5003c33a75bd2b41e8843855b2edd43e0a7d7b6492649110 2add0ca28950d72f27b56d1f2a5669498f76f8a3b40e21c4f6ae6af2311fd888 bb144f4a39cadbd9b3c026e2b3245b3f0ab14abd78f4e3a0c1bdcfb46ae1af90
+```
+
+三个参数分别为原理图、配板和出版页的 SHA-256。该入口先核对原版次的 [供电分网差异](eagle_supply_alias.py)，再进行[出版图核查](eagle_supply_print.py)与[矢量笔画比对](eagle_supply_glyphs.py)。P3.93 的两份文件仍按原方式核对。缺件、混用范围或输入变化时本次不出判定，不降为两文件。
+
+`supply_print.instance_matches_explicit` 和 `instance_matches_default` 表示争议位置的笔画分别能否与显式网络标签和默认名网络标签逐笔对应。本版前者相符，后者不同。核对相同定义时，两个窗口有穿界笔画，一个实例有镜像，均留待复查。原始输出 `mapping` 为 `refused`。同一作者的一组资料不足以证明标注可读、意图、额定电压或实际导通。
+
+### 查看标注样式的块依赖
+
+[标注样式核查](../cader-mcp/src/cader_mcp/native_dimstyle.py)是独立只读函数。向 `cader_mcp.native_dimstyle.inspect(dxf, sha256=expected)` 传入受支持的原始二进制 DXF 字节和事先核定的小写 SHA-256。调用方须先独立核对来源。返回 `counted` 时，只清点指定表和块记录。用 `dimstyle_zero_reverse` 查没有实例反向引用但有明确样式引用的非布局块。其余计入 `zero_reverse_without_observed_dimstyle`，仍可能存在其他依赖。遇到不支持或不一致的记录则返回 `refused`。两种结果都不能证明实例的直接目标或无损整库读取。
+
+执行以下命令复核三项组件和主机测试，无需作者图纸、真实模型或 AutoCAD。
+
+```sh
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_supply_print.py cader-mcp/tests/test_eagle_power_review.py cader-mcp/tests/test_native_dimstyle.py cader-mcp/tests/test_terminal_group_side.py
+```
+
+### 新工程首测来源
+
+本批将同一路径下同名的原理图和配板算作一对。固定 Git 版本、许可记录、基线程序、分层和大小上限后按登记顺序取样。只将每个项目排重后的首版计入主组。保留来源和作者署名，按各项目 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) 或 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 处理原件。下表按仓库列出，七个 SparkFun 仓库共用一个账户。样本仅用于图纸核查。详情见[首测和回放](../docs/development/testing.md#p394-三侧路径与供电字形)。
+
+| 项目和提交 | 作者许可 | 文件对数 | 首版结果 |
+|---|---|---:|---|
+| [acrobotic/Ai_Ardushield_Motor](https://github.com/acrobotic/Ai_Ardushield_Motor/tree/e1f5599a3dfc79d7c7cdf427314383f5973a0c83) | CC BY-SA 3.0 | 1 | 拒绝映射 |
+| [satshakit/satshakit-flight-controller](https://github.com/satshakit/satshakit-flight-controller/tree/f431668fa02a13005b0ebd08126b12f4b3355616) | CC BY-SA 4.0 | 2 | 可核对 |
+| [jsphuebner/inverter-hardware](https://github.com/jsphuebner/inverter-hardware/tree/355c9b6b0e0ce81bfe0d113424ba4c5b27866404) | CC BY-SA 4.0 | 4 | 分网相符，基线不支持 |
+| [sparkfun/Humidity_Sensor_Breakout-HIH-4030](https://github.com/sparkfun/Humidity_Sensor_Breakout-HIH-4030/tree/f2c4f8a17795046a75e773e91c835f36dae7af8f) | CC BY-SA 4.0 | 1 | 可核对 |
+| [sparkfun/INA169_Breakout](https://github.com/sparkfun/INA169_Breakout/tree/42a78dbe618fe314bf3a39a4d541c42765d4087b) | CC BY-SA 3.0 | 1 | 可核对 |
+| [sparkfun/Gyro_Breakout-LPY503AL](https://github.com/sparkfun/Gyro_Breakout-LPY503AL/tree/6293e034e962cd9ccbc718bb12b840d01dd280fa) | CC BY-SA 4.0 | 1 | 可核对 |
+| [sparkfun/MPL3115A2_Breakout](https://github.com/sparkfun/MPL3115A2_Breakout/tree/d80362a56081f9dc7d808d2cca5a535589d9becb) | CC BY-SA 4.0 | 1 | 可核对 |
+| [sparkfun/LMD1820x_Breakout](https://github.com/sparkfun/LMD1820x_Breakout/tree/a5f587671d761e775864aad88fc55bd919d203dc) | CC BY-SA 4.0 | 1 | 可核对 |
+| [sparkfun/5-Way_Tactile_Switch_Breakout](https://github.com/sparkfun/5-Way_Tactile_Switch_Breakout/tree/ba558422b3eddeba99230d5ac3602fa488fd3dfd) | CC BY-SA 4.0 | 1 | 可核对 |
+| [sparkfun/XBee_Module_Breakout_Board](https://github.com/sparkfun/XBee_Module_Breakout_Board/tree/5fea5904f06a562172f03b6a42cb37f4769b4e84) | CC BY-SA 4.0 | 1 | 可核对 |
+
+四个账户的 10 个首版中有 9 个与配板分网匹配，8 个可进入基线核查。按原图既有四臂点构造的 3 个故障均未恢复。多接点试验中有一项与前者重叠，两种统计不能相加。4 个附加版本单列，不能替补失败的首版。没有将图纸原件放入仓库。

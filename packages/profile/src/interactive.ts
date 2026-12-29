@@ -373,6 +373,10 @@ export class InteractiveSession {
               if (next.group_frame_north_labels)
                 lines.push('其中 '+next.group_frame_north_labels+
                   ' 处北臂的远端可核对两侧标记和同文设备标注。请对照设备台账，文字相同不能证明设备归属。');
+              if (next.group_frame_side_paths)
+                lines.push('从上引线沿东、南、西三边返回原东臂的路径有 '+next.group_frame_side_paths+
+                  ' 处，共 '+next.group_frame_side_steps+' 段，另有 '+next.group_frame_side_arms+
+                  ' 条附属臂。每条路径末段已计入原东臂。仅核对角点，不据此判定短接或导通。');
               if (next.device_wire_links) {
                 lines.push('图内有 '+next.device_wire_links+' 条设备端子记录经线段指向线号标注。');
                 if (next.device_wire_contacts) lines.push('其中 '+next.device_wire_contacts+

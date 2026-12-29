@@ -1452,3 +1452,74 @@ test('north label claims require one ordered two-ended definition and five new m
     assert.throws(()=>checkTerminalFollowup(source,report));
   }
 });
+
+function sidePathSample() {
+  const {node,label,source,report}=northLabelSample();
+  const arm=(line:string)=>({line,side:'start'});
+  const leg=(offset:number)=>['base','alternate','base'].map((profile,i)=>
+    ({...arm((0xE40+offset+i).toString(16)),profile}));
+  const steps=leg(6);
+  steps[2]!.line=node.east.line.toLowerCase();
+  const legs=[
+    {direction:'east',steps:leg(0),north:arm('E50'),west:arm('E51')},
+    {direction:'south',steps:leg(3),north:arm('E52'),east:arm('E53')},
+    {direction:'west',steps,east:arm('E54'),south:arm('E55')},
+  ];
+  const path={scope:'frame_side_path',legs,device_identity_verified:false,wire_number_verified:false,
+    electrical_verified:false,write_authorized:false};
+  Object.assign(label.upper,{side_path:path});
+  const tasks=report.tasks.toSpliced(report.tasks.indexOf('check_frame_north_labels')+1,0,'check_frame_side_paths');
+  return {source,node,label,path,legacy:report,expected:{...report,tasks,group_frame_side_paths:1,
+    group_frame_side_steps:9,group_frame_side_arms:6}};
+}
+
+test('a side path counts the return step once and keeps the original frame evidence private',()=>{
+  const {source,node,path,label,legacy,expected}=sidePathSample();
+  const actual=checkTerminalFollowup(source,expected);
+  assert.deepEqual(actual,expected);
+  assert.doesNotMatch(JSON.stringify(actual),/side_path"|legs|C27|E5[0-5]|direction|north_group/);
+  assert.equal(actual.write_authorized,false);
+  const end=path.legs[2]!.steps[2]!;
+  node.east.side='start';
+  end.side='end';
+  assert.deepEqual(checkTerminalFollowup(source,expected),expected);
+  for(const edit of [{group_frame_side_steps:8},{group_frame_side_paths:0},{group_frame_side_arms:5},
+    {group_frame_side_arms:undefined},{tasks:legacy.tasks},{tasks:expected.tasks.toReversed()}])
+    assert.throws(()=>checkTerminalFollowup(source,{...expected,...edit}));
+  Reflect.deleteProperty(label.upper,'side_path');
+  assert.throws(()=>checkTerminalFollowup(source,expected));
+  assert.deepEqual(checkTerminalFollowup(source,legacy),legacy);
+});
+
+test('side path requires all three legs with ordered profiles, six other arms and one opposite east return',()=>{
+  const sample=sidePathSample();
+  const [a,b,c]=sample.path.legs;
+  const back=c!.steps[2]!;
+  const west=(edit:object)=>[a,b,{...c,...edit}];
+  for(const change of [
+    {scope:'other'},{location:'private'},{write_authorized:true},{electrical_verified:true},
+    {wire_number_verified:true},{device_identity_verified:true},{legs:[a,b]},{legs:[a,b,c,c]},
+    {legs:[c,b,a]},{legs:[a,a,c]},{legs:[a,{...b,direction:'east'},c]},
+    {legs:west({steps:c!.steps.toReversed()})},{legs:west({east:undefined})},
+    {legs:west({south:{...c!.south,side:'left'}})},{legs:west({north:c!.east})},
+    {legs:west({steps:[...c!.steps,back]})},{legs:west({steps:c!.steps.slice(1)})},
+    {legs:west({steps:c!.steps.toSpliced(1,1,{...c!.steps[1]!,profile:'base'})})},
+    ...[{line:'E48'},{line:'C17'},{line:'C28'},{side:'end'},{profile:'alternate'}]
+      .map(edit=>({legs:west({steps:c!.steps.toSpliced(2,1,{...back,...edit})})})),
+  ]){
+    const {source,path,expected}=sidePathSample();
+    Object.assign(path,change);
+    assert.throws(()=>checkTerminalFollowup(source,expected));
+  }
+});
+
+test('a side path cannot borrow handles from its label, earlier roles, return line or another arm',()=>{
+  for (const line of ['C17','c27','C29','D01','D03','d04','D05','D06','711','ff0','FFF1','E40','e44','E50','E54','0E41']) {
+    for (const step of [true,false]) {
+      const {path,source,expected}=sidePathSample();
+      const row=step?path.legs[2]!.steps[1]!:path.legs[1]!.north!;
+      row.line=line;
+      assert.throws(()=>checkTerminalFollowup(source,expected),line);
+    }
+  }
+});

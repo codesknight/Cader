@@ -1,5 +1,14 @@
 # Cader CLI User Guide
 
+## P3.94 (2026-12-29) · Trace three sides of a frame and compare printed supply labels
+
+Run `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"` in an interactive session. A path can run east, south and west from the upper lead of a labelled group to the original east arm. Follow `check_frame_side_paths` to review its corners, line properties and junction legend. Only the near ends of other arms at the three new corners are covered.
+
+- `terminal_followup.group_frame_side_paths` counts qualifying paths. `group_frame_side_steps` includes the final step on each path, which traverses the original east arm in reverse.
+- `group_frame_side_arms` counts the other arms at those new corners. If these counts are absent, inspect the original drawing. Geometry cannot establish a short or electrical continuity.
+
+Prepare the Boron schematic, board and author's schematic PDF using the [registered edition and example](../../benchmark/README.md#p394-供电标注与样式依赖). Run `node benchmark/eagle_power_agent.mjs p394-20261229 <schematic-sha256> <board-sha256> <publication-sha256>` from the repository root. Check `supply_print` for comparisons with the explicit net and default name. Follow `review_excluded_supply_symbols` to inspect boundary crossings and mirroring, then `confirm_supply_intent` to check the design intent. The read-only result remains `needs_evidence`. The earlier two-file command remains available.
+
 ## P3.93 (2026-12-29) · Review device labels on north arms and power discrepancies
 
 Run `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"` in an interactive session. The optional `terminal_followup.group_frame_north_labels` counts groups at the far end of a north arm outside the frame. Both point markers, original fields, label, endpoints and an existing block definition must agree. Coverage is local. If the count is absent, check the original drawing. Use `check_frame_north_labels` to consult the equipment register. Identical text cannot establish equipment identity, cable core assignment or continuity.

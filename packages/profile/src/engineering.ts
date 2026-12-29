@@ -268,7 +268,8 @@ export async function checkTerminalPlan(folder:string, value:unknown, source:str
     evidence.group_frame_contacts!==undefined || followup?.group_frame_contacts!==undefined ||
     followup?.group_frame_symbols!==undefined || followup?.group_frame_outer_junctions!==undefined ||
     followup?.group_frame_outer_steps!==undefined || followup?.group_frame_outer_reused!==undefined ||
-    followup?.group_frame_north_labels!==undefined ||
+    followup?.group_frame_north_labels!==undefined || followup?.group_frame_side_paths!==undefined ||
+    followup?.group_frame_side_steps!==undefined || followup?.group_frame_side_arms!==undefined ||
     followup?.group_symbol_pairs!==undefined || followup?.group_symbol_unverified!==undefined ||
     followup?.grouped_terminal_ends!==undefined || followup?.terminal_device_groups!==undefined ||
     followup?.group_terminal_unverified!==undefined || followup?.adjacent_group_ends!==undefined ||

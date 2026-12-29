@@ -9,6 +9,7 @@ from eagle_power_contacts import inspect
 from eagle_recheck import _direct
 from walrus_sheet import require, sha
 
+SUPPLY_PRINT = "p394-20261229"
 POWER_DIFFERENCES = "p393-20261229"
 BOARD_MAP = "p392-20261229"
 MAP_NAME = "AsmallerClouds/uClouds_002"
@@ -31,6 +32,10 @@ def _registered(campaign):
         from eagle_blind import P378
 
         return P378
+    if campaign == SUPPLY_PRINT:
+        import eagle_supply_alias as alias
+
+        return {alias.NAME: (alias.SOURCE_SHA256, alias.BOARD_SHA256)}
     if campaign == POWER_DIFFERENCES:
         import eagle_supply_alias as alias
         from eagle_p383 import P383
@@ -63,7 +68,7 @@ def _read_files(root, campaign, source_hash, board_hash, publication_hash):
     ]
     require(len(matches) == 1, "unregistered pair")
     ground_sites = campaign == POWER_DIFFERENCES and matches[0] == PUBLISHED_NAME
-    requires_pdf = campaign in (PUBLISHED, BOARD_MAP) or ground_sites
+    requires_pdf = campaign in (PUBLISHED, BOARD_MAP, SUPPLY_PRINT) or ground_sites
     require(
         requires_pdf == (publication_hash is not None),
         "publication required exactly for registered print reviews",
@@ -87,6 +92,10 @@ def _read_files(root, campaign, source_hash, board_hash, publication_hash):
             import eagle_pad_site as edition
 
             publication = "uClouds_PCB_MAP.pdf"
+        elif campaign == SUPPLY_PRINT:
+            import eagle_supply_print as edition
+
+            publication = stem + "-schematic.pdf"
         else:
             import eagle_power_publication as edition
 
@@ -130,12 +139,19 @@ def review(
     if campaign == POWER_DIFFERENCES:
         # The same three originals also serve a narrower, earlier review.
         binding["scope"] = "ground_sites" if publication_hash else "supply_alias"
+    elif campaign == SUPPLY_PRINT:
+        binding["scope"] = "supply_print"
     if action == "snapshot":
         return binding
-    if binding.get("scope") == "supply_alias":
+    if binding.get("scope") in ("supply_alias", "supply_print"):
         from eagle_supply_alias import inspect as inspect_alias
 
-        return {"binding": binding, "observations": inspect_alias(*files)}
+        result = {"binding": binding, "observations": inspect_alias(*files[:2])}
+        if campaign == SUPPLY_PRINT:
+            from eagle_supply_print import inspect as inspect_print
+
+            result["supply_print"] = inspect_print(*files)
+        return result
     if campaign in (MULTI_SHEET, BOARD_MAP):
         from eagle_power_pages import inspect as inspect_pages
 

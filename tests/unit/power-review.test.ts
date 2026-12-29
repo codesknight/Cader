@@ -499,3 +499,87 @@ test('each difference is bound to its own evidence, controls and scope before an
   stale.receipt.publication.matched_wires=175;
   assert.equal((await runPowerReview(root,stale.host,runtime(stale.state))).status,'unverified');
 });
+
+function supplyPrintSample() {
+  const {state,receipt:original,host}=supplyAliasSample();
+  const binding={...original.binding,scope:'supply_print',
+    publication_sha256:'bb144f4a39cadbd9b3c026e2b3245b3f0ab14abd78f4e3a0c1bdcfb46ae1af90',
+  } as const;
+  const supply_print={
+    registration_wires:675,explicit_wires:21,default_wires:72,matched_wires:768,wire_tolerance_mpt:85,
+    symbol_strokes:3,symbol_wire_ends:1,instance_paths:19,explicit_paths:19,default_paths:14,
+    instance_segments:35,explicit_segments:35,default_segments:32,omissions_rejected:19,
+    substitutions_rejected:342,same_symbol_controls:17,controls_upright:13,controls_rotated:1,
+    controls_crossing_boundary:2,controls_mirrored:1,instance_matches_explicit:true,instance_matches_default:false,
+    alias_verified:false,electrical_verified:false,engineering_verified:false,print_legibility_verified:false,
+    whole_page_verified:false,baseline_admitted:false,review_only:true,write_authorized:false,repair_authorized:false,
+  };
+  const receipt={binding:{...binding},observations:original.observations,supply_print};
+  return {state,receipt,host:{...host,currentPair:{...binding},
+    snapshot:async():Promise<unknown>=>{state.reads++;return {...binding};},
+    inspect:async()=>{state.calls++;return receipt;}}};
+}
+
+test('printed supply evidence adds symbol exceptions and intent checks while preserving the original refusal',async()=>{
+  const {state,host,receipt}=supplyPrintSample();
+  const result=await runPowerReview(root,host,runtime(state));
+  assert.ok(result.status==='needs_evidence' && 'supply_print' in result);
+  assert.deepEqual(result.supply_alias,receipt.observations);
+  assert.deepEqual(result.supply_print,receipt.supply_print);
+  assert.equal(result.next,'check_supply_value_override');
+  assert.equal(result.mapping,'refused');
+  assert.deepEqual(result.review_tasks,['check_supply_value_override','compare_explicit_pad_assignments',
+    'verify_published_supply_text','review_excluded_supply_symbols','confirm_supply_intent','compare_same_revision_records']);
+  assert.deepEqual([state.calls,state.reads,result.write_authorized,result.physical_continuity_verified],[1,2,false,false]);
+  assert.doesNotMatch(state.output,/PRIVATE|[0-9a-f]{64}|binding|\.pdf|boron/);
+});
+
+test('the printed supply result binds every old and new control and rejects partial evidence',async()=>{
+  for (const name of ['supply_print','observations'] as const) {
+    const keys=Object.keys(supplyPrintSample().receipt[name]);
+    for (const key of [...keys,'name','handle','text']) {
+      const {host,state,receipt}=supplyPrintSample();
+      const obj=receipt[name] as Record<string,unknown>;
+      obj[key]=typeof obj[key]==='boolean'?!obj[key]:-1;
+      assert.equal((await runPowerReview(root,host,runtime(state))).status,'unverified');
+      assert.equal(state.output,'');
+    }
+    const {host,state,receipt}=supplyPrintSample();
+    Reflect.deleteProperty(receipt,name);
+    assert.equal((await runPowerReview(root,host,runtime(state))).status,'unverified');
+  }
+});
+
+test('the print edition cannot be downgraded, transferred to two files or supplied with another PDF',async()=>{
+  const older=supplyAliasSample();
+  Object.assign(older.receipt,{supply_print:supplyPrintSample().receipt.supply_print});
+  assert.equal((await runPowerReview(root,older.host,runtime(older.state))).status,'unverified');
+  for (const key of ['publication_sha256','board_sha256','schematic_sha256','scope']) {
+    for(const point of ['before','snapshot','inspect','after','host']) {
+      const {host,state,receipt}=supplyPrintSample();
+      const replace=(value:object)=>Object.assign(value,{[key]:key==='scope'?'supply_alias':'f'.repeat(64)});
+      if(point==='before')replace(host.currentPair);
+      if(point==='inspect')replace(receipt.binding);
+      host.snapshot=async()=>{
+        const copy={...host.currentPair};
+        state.reads++;
+        if(point==='snapshot'||(point==='after'&&state.reads===2))replace(copy);
+        if(point==='host'&&state.reads===2)replace(host.currentPair);
+        return copy;
+      };
+      assert.equal((await runPowerReview(root,host,runtime(state))).status,'unverified');
+      if(point==='before'||point==='snapshot')assert.equal(state.calls,0);
+      if (point==='after'||point==='host') {
+        // A post-run mismatch invalidates the final result. The single
+        // tool already returned its sanitized observations before that read.
+        assert.equal(state.calls,1);
+        assert.equal(JSON.parse(state.output).write_authorized,false);
+        assert.doesNotMatch(state.output,/PRIVATE|[0-9a-f]{64}|binding|\.pdf/);
+      } else assert.equal(state.output,'');
+    }
+  }
+  const downgraded=supplyPrintSample();
+  downgraded.host.snapshot=async()=>supplyAliasSample().host.currentPair;
+  assert.equal((await runPowerReview(root,downgraded.host,runtime(downgraded.state))).status,'unverified');
+  assert.equal(downgraded.state.calls,0);
+});
