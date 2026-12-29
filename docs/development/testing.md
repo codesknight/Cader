@@ -3031,3 +3031,27 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 - **定位。** 本地以 `qa/gather.py public check` 验证匿名数值投影，锁定后由独立前后差分评分。18 个单中心四臂例的受损、撤销共 36 份，加六端树 5 份为 41 个阳性读数。其他 41 个相应对照及 24 份分离四端、12 份双三叉共 77 份。逐个阳性读数作 30 项扰动。41 次重复标记保留端点但撤回唯一身份，其余 1,189 次均未给出单一候选。初次统计将 16 次只剩 3 条线而按输入下限拒绝的结果列为解析失败，复核后单列，保留两份记录。
 - **联合验证。** `qa/joint.py check` 复核两份实际原理图损伤和同版配板。32 个掩码均生成真实 XML 并重读，各仅全四端时故障及缺对归零。六类逻辑端对各取一对即可区分 12 种集合，少一类则对应的两臂组合与空集混淆。该下限只针对本试题的逻辑集合。用既有原版的设备端与标记，先比对全部 325 段，再与三种损伤投影在内存组合，各变换 20 次，60 次端侧和目标相符。前两种没有新实机读数。
 - **变异。** 两例逐个改变 66 个目标焊盘尺寸及其信号成员，分别拒绝。经移除过孔和中间焊盘交叉复查第二处的 52 条相关边。上一轮共享地网合成件有 37 个失败来自小数字符串缺少前导零，修正后 66 项通过，补充后 72 项通过。本轮再联测原入口与新范围共 140 项通过。保留失败及跳过记录。
+
+## P3.111 共享地网分项复核与原生对照
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · Milestone 3 进行中 · [当日日志](2026-12-30.md#p3111-共享地网分项复核与原生对照) · [复现](../../benchmark/README.md#p3111-共享地网分项复核与原生对照) · [排障](bugs.md#p3111-同源读回串用与受保护交叉)
+
+| 执行项 | 结果 |
+|---|---|
+| `pnpm typecheck`、`pnpm test`、`pnpm smoke`、`pnpm build` | 通过，2,576 项通过，DSH 组件夹具通过 |
+| `node --test --test-concurrency=3 dist/tests/unit/sheet-review.test.js dist/tests/unit/power-review.test.js dist/tests/unit/repair-review.test.js` | 67 通过 |
+| 既有三个 CLI 帮助入口、原生备用对照、Node 和 Python 复核帮助 | 通过，双语手册同步 |
+| `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp cader-mcp smoke` | 通过，691 个文件已格式化，离线协议通过 |
+| `uv run --project cader-mcp pytest -q -rs -p no:cacheprovider cader-mcp/tests` | 12,513 通过，Windows 文件及目录符号链接各跳过 1 项 |
+| 单独临时环境 `uv sync --project cader-mcp --locked`、`uv run --project cader-mcp --locked pytest -q -p no:cacheprovider cader-mcp/tests` | 无 corpus，5,436 通过、2,325 跳过 |
+| 专项 | 四份基准脚本通过 Ruff 和格式检查。下列三个文件 185 项通过 |
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_ground_projection.py cader-mcp/tests/test_eagle_sheet_review.py cader-mcp/tests/test_native_alternate_read.py
+```
+
+- **复核入口。** 使用独立登记的两个摘要运行 `node benchmark/eagle_sheet_agent.mjs p3109-20261230 <索引摘要> <修复件摘要> --ground`。确定性模型流 1 次，只读派发 1 次，三次快照一致。旧命令保持原输出。两个摘要分别改错在派发前退出 1，四种非法用法退出 2。实际运行结束后仅撤走第三次快照的范围，收到 `unverified` 且无计划。仅组件实测，未访问模型服务。
+- **实际资料。** 宿主按六个角色重算原始登记，720 种排列只通过原顺序。另测只换字节或摘要各 15 次，外层逐份改动索引或文件一个比特共 205 次，均拒绝。设备及几何层逐次改动 3,900 个导线端、13,596 个设备线端、510 个圆心，另 12 次用合成件冒充实机，均拒绝。
+- **备用对照。** `python -B benchmark/native_alternate_read.py <原运行短名> <对照短名>` 通过 54 对已登记读回，另核 54 份同档导出。旧原生及 ASCII 对照的返回逐字段不变。新增拒绝的误判反例保留。没有直接读取异常目标，也未宣称导出独立。
+- **预登记。** 既有四批 28、23、11、14 对，来自 38 个仓库、12 个账号，73 种平移去重布局。取每仓首份且布局首次出现者为主组，保留 38 对，30 份过无故障基线，7 份含 15 个天然四臂点，预筛供电 2 个。全体 76 份配板中，52 通过、11 有差异、13 未能核实。首轮与复验各 139 次独立请求。全体 29 次单点损伤均按原规则在四向分别缩短 0.301、0.337、0.373、0.409。解题进程只读单份受损图，先封存结果后读板。全部 29 次第三线反例和 5 次供电名冲突均拒绝。首轮封存与复放结果一致。
+- **早期失败。** 预登记后的私有启动脚本缺少模块搜索路径，在读图前退出，保留原锁，补登记启动器。宿主初测 46 通过、3 失败，合成目录漏了二元路径，补齐后 6 个分支用例通过。备用对照初测 58 通过、1 失败，修正错误类型后扩至 73 通过。独立基础环境初次 5,436 通过、2,263 跳过、62 项因未装 ezdxf 在导入时出错。投影专项依赖原生导出类，改按原生回读测试惯例声明可选依赖并明确列入 corpus CI。基础环境复查跳过该组，含依赖时 62 项全部执行。所有早期记录保留。

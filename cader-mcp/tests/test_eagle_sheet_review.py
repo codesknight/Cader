@@ -276,3 +276,137 @@ def test_native_and_staged_rollbacks_use_distinct_targets(api, tmp_path):
         a.content[latter] = m._canonical(value)
         with pytest.raises(ValueError):
             api._rollback(a, "sample", verification, receipt)
+
+
+def test_ground_snapshot_is_a_separate_scope_on_the_same_archive(api, ledger, monkeypatch):
+    monkeypatch.setattr(api, "_inspect", lambda *a: pytest.fail("inspected during snapshot"))
+    binding = api.review("snapshot", *ledger.args())
+    assert api.review("snapshot", *ledger.args(), ground=True) == {
+        **binding,
+        "scope": "shared_ground",
+    }
+    assert api.review("snapshot", *ledger.args()) == binding
+    for value in (0, 1, "shared_ground", None, {}):
+        with pytest.raises(ValueError, match="^unverified sheet review$"):
+            api.review("snapshot", *ledger.args(), ground=value)
+
+
+@pytest.mark.parametrize("fault", ["none", "old", "cycle", "paper", "grade", "fixed"])
+def test_ground_review_uses_the_same_verified_inputs_and_order(api, monkeypatch, fault):
+    # No CAD or optional readers needed. A previous summary is not a source.
+    import sys
+    from contextlib import nullcontext
+
+    calls = []
+    fixed = SimpleNamespace(before=2, after=SimpleNamespace(dwg_sha256="current"))
+    undo = SimpleNamespace(before=4, after=5)
+    options = {"start": 1, "fixed": fixed, "undo": undo, "reference": 6}
+    ledger = SimpleNamespace(folders={(107, "fixed"): ("origin", "fixed")})
+    inputs = (b"sheet", b"board", "start", "clean")
+
+    def cycle(*args, **kwargs):
+        assert args == inputs and kwargs == options
+        calls.append("cycle")
+        if fault == "cycle":
+            raise ValueError("sensitive")
+        return {}, "moves"
+
+    def print_check(moves):
+        assert moves == "moves"
+        calls.append("print")
+        return {
+            "registered_prints": 3 if fault == "paper" else 4,
+            "repeated_timer_fields": [2] * 4,
+            "ink": {},
+        }
+
+    def order(a, opts):
+        assert a is ledger and opts is options
+        return (1, 2, fixed.after, 4, 5, 6)
+
+    monkeypatch.setattr(api, "_ground_reads", order)
+
+    def projection(source, board, exports):
+        assert (source, board) == inputs[:2]
+        assert exports == (1, 2, fixed.after, 4, 5, 6)
+        calls.append("projection")
+        if fault == "grade":
+            raise ValueError("sensitive")
+        return {"review_only": True}
+
+    trial = SimpleNamespace(tree=SimpleNamespace(_validation=nullcontext))
+    pair = SimpleNamespace(replay=SimpleNamespace(trial=trial))
+    modules = {
+        "eagle_sheet_cycle": SimpleNamespace(pair=pair, _verified_cycle=cycle),
+        "eagle_sheet_prints": SimpleNamespace(inspect=print_check),
+        "eagle_ground_projection": SimpleNamespace(inspect=projection),
+    }
+    for k, v in modules.items():
+        monkeypatch.setitem(sys.modules, k, v)
+    binding = {"fixed_dwg_sha256": "wrong" if fault == "fixed" else "current"}
+    monkeypatch.setattr(api.archive, "open_registered", lambda *a: (binding, ledger))
+    monkeypatch.setattr(api, "_collect", lambda a: (inputs, options, {}))
+    if fault in ("none", "old"):
+        result = api.review("inspect", "campaign", "a", "b", ground=fault != "old")
+        assert ("scope" in result["binding"]) == ("ground" in result) == (fault != "old")
+    else:
+        with pytest.raises(ValueError, match="^unverified sheet review$"):
+            api.review("inspect", "campaign", "a", "b", ground=True)
+    limit = {"old": 2, "fixed": 0, "cycle": 1, "paper": 2}.get(fault, 3)
+    assert calls == ["cycle", "print", "projection"][:limit]
+
+
+def test_export_order_is_bound_to_separate_original_receipts(api):
+    from itertools import combinations
+
+    tags = [
+        (106, "damaged"),
+        (107, "fixed"),
+        (107, "fixed"),
+        (107, "undo"),
+        (107, "undo"),
+        (106, "clean"),
+    ]
+    reads = []
+    folders, digests, records = {}, {}, {}
+    for i, stage in enumerate(tags):
+        raw = bytes([i])
+        digest = api.archive._sha(raw)
+        reads.append(SimpleNamespace(native=raw, native_sha256=digest))
+        origin = stage[1]
+        folders[stage] = (origin, origin)
+        before = i in (1, 3)
+        run = origin if before else origin + "/sheet-1/dwg-save"
+        digests[run + "/dwg-read/database.dxf"] = digest
+        field = "source_native_sha256" if before else "native_sha256"
+        records.setdefault(origin + "/observed.json", {})[field] = digest
+    ledger = SimpleNamespace(folders=folders, digests=digests, record=records.__getitem__)
+
+    def check():
+        return api._ground_reads(
+            ledger,
+            {
+                "start": reads[0],
+                "reference": reads[5],
+                "fixed": SimpleNamespace(before=reads[1], after=reads[2]),
+                "undo": SimpleNamespace(before=reads[3], after=reads[4]),
+            },
+        )
+
+    assert check() == tuple(reads)
+    for i, j in combinations(range(6), 2):
+        reads[i], reads[j] = reads[j], reads[i]
+        with pytest.raises(ValueError):
+            check()
+        reads[i], reads[j] = reads[j], reads[i]
+    reads[0].native = reads[1].native
+    with pytest.raises(ValueError):
+        check()
+    reads[0].native = bytes([0])
+    records["fixed/observed.json"]["source_native_sha256"] = reads[0].native_sha256
+    with pytest.raises(ValueError):
+        check()
+    records["fixed/observed.json"]["source_native_sha256"] = reads[1].native_sha256
+    digests["fixed/dwg-read/database.dxf"] = reads[0].native_sha256
+    with pytest.raises(ValueError):
+        check()

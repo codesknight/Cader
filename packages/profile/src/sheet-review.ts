@@ -2,10 +2,14 @@ import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import type { createLiveRuntime } from '@cader/dsh-adapter';
 import { runEvidenceReview, type ReviewHost } from './evidence-review.js';
+import { expectedGround, groundSummary, groundTasks } from './ground-evidence.js';
 
 const digest=z.string().regex(/^[a-f0-9]{64}$/);
 const pins=z.strictObject({index_sha256:digest,fixed_dwg_sha256:digest});
-const stamp=pins.extend({evidence_sha256:digest})
+const evidence=pins.extend({evidence_sha256:digest});
+const groundStamp=evidence.extend({scope:z.literal('shared_ground')})
+  .refine(row=>new Set(Object.values(row)).size===4);
+const stamp=evidence
   .refine(row=>new Set(Object.values(row)).size===3);
 
 function check(valid:unknown):asserts valid {
@@ -53,12 +57,12 @@ const variable=z.looseObject({ink:z.looseObject({
   raster:z.tuple([sample(1),sample(2),sample(16),sample(32)]),
 })});
 
-function summarize(value:unknown,binding:z.infer<typeof stamp>) {
+function summarize(value:unknown,binding:z.infer<typeof stamp>,extra:object={}) {
   // Extract only the variable measurements, then compare the entire receipt
   // including all nested keys and denials. Never pass host output through.
   const {ink:{wires:{max_error_pt},raster}}=variable.parse(value);
   check(isDeepStrictEqual(value,{
-    binding,cycle,ink:{...scope,wires:{...wires,max_error_pt},marks,labels,raster},
+    ...extra,binding,cycle,ink:{...scope,wires:{...wires,max_error_pt},marks,labels,raster},
     print_reads:4,distinct_runs:8,...limits,signoff_verified:false,
   }));
   return {
@@ -77,9 +81,11 @@ function summarize(value:unknown,binding:z.infer<typeof stamp>) {
   } as const;
 }
 
-export async function runSheetReview(root:string,host:ReviewHost & {
-  currentSheet:z.infer<typeof pins>;
-},factory:typeof createLiveRuntime) {
+type SheetHost=ReviewHost & {currentSheet:z.infer<typeof pins>};
+async function runRegistered<Result extends {status:'needs_evidence'}>(
+  root:string,host:SheetHost,factory:typeof createLiveRuntime,kind:'sheet'|'ground',
+  compare:(value:unknown,binding:z.infer<typeof stamp>)=>Result,
+) {
   const {signal}=host;
   let expected:z.infer<typeof pins>|undefined;
   const guarded:ReviewHost={
@@ -92,16 +98,31 @@ export async function runSheetReview(root:string,host:ReviewHost & {
     snapshot:signal=>host.snapshot(signal),
     inspect:signal=>host.inspect(signal),
   };
-  const result=await runEvidenceReview(root,guarded,factory,'sheet',async()=>{
+  return runEvidenceReview(root,guarded,factory,kind,async()=>{
     const raw=await guarded.snapshot(signal);
-    const actual=stamp.parse(raw);
+    const actual=(kind==='ground'?groundStamp:stamp).parse(raw);
     check(isDeepStrictEqual(raw,actual) && actual.index_sha256===expected?.index_sha256 &&
       actual.fixed_dwg_sha256===expected.fixed_dwg_sha256);
     return actual;
-  },summarize);
+  },compare);
+}
+
+export async function runSheetReview(root:string,host:SheetHost,factory:typeof createLiveRuntime) {
+  const result=await runRegistered(root,host,factory,'sheet',(value,binding)=>summarize(value,binding));
   // A provisional tool observation cannot issue a plan. Require successful
   // shutdown and the third independent snapshot first.
   if (result.status==='unverified') return result;
   const tasks=['review_two_shared_ground_branches','verify_physical_continuity','verify_wire_cores'] as const;
   return {...result,next:tasks[0],review_tasks:tasks};
+}
+
+export async function runGroundReview(root:string,host:SheetHost,factory:typeof createLiveRuntime) {
+  const result=await runRegistered(root,host,factory,'ground',(value,binding)=>{
+    const ground=expectedGround();
+    const sheet=summarize(value,binding,{ground});
+    return {...sheet,ground_cases:groundSummary(ground),ground_repair_authorized:false} as const;
+  });
+  if (result.status==='unverified') return result;
+  const tasks=groundTasks(result.ground_cases);
+  return {...result,next:tasks[0]!,review_tasks:tasks};
 }

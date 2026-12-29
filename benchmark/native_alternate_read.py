@@ -27,7 +27,8 @@ from cader_mcp.sheet_font_inventory import direct
 
 if __package__:
     from . import native_reverse_refs as reverse
-else:
+elif __name__ != "__main__" or sys.argv[1:] != ["--help"]:
+    # Standalone help also works under -I with the script directory excluded.
     import native_reverse_refs as reverse
 
 LIMIT = 16 << 20
@@ -211,6 +212,28 @@ class Index:
             self.inserts[h] = (_one(row, 2), _point(row))
 
 
+def _drawing_owner(row):
+    # Keep DXF subclass and reactor framing. HATCH has additional boundary
+    # handles whose counts are decimal text in an ASCII export.
+    if row[0] == (0, "HATCH"):
+        row = [(k, int(v) if k in (71, 91, 97) else v) for k, v in row]
+    return _id(truncation._drawing_owner(row))
+
+
+def _layout(row, owner, doc):
+    # Reject explicit contradictions only. These tags cannot establish an
+    # owner or identify which paper layout a member belongs to.
+    if owner == doc.model:
+        require(int(_one(row, 67, 0)) == 0)
+        require(_one(row, 410, "Model").casefold() == "model")
+    elif owner in doc.records:
+        if re.fullmatch(r"\*PAPER_SPACE[0-9]*", doc.records[owner].upper()):
+            require(int(_one(row, 67, 1)) == 1)
+            require(_one(row, 410, "").casefold() != "model")
+        else:
+            require(int(_one(row, 67, 0)) == 0 and _one(row, 410) is None)
+
+
 def _index(data):
     require(0 < len(data) <= LIMIT)
     if data.startswith(BINARY):
@@ -221,11 +244,15 @@ def _index(data):
     out = Index()
     order = []
     section = table = block = None
+    sequence = None
     tables = set()
     ended = False
     for i, row in enumerate(records):
         require(i < 200000 and not ended and row[0][0] == 0)
         kind = row[0][1]
+        if sequence:
+            parent, child, nonempty, container = sequence
+            require(kind in (child, "SEQEND"))
         if kind == "SECTION":
             require(not section and len(row) > 1 and row[1][0] == 2)
             section = row[1][1]
@@ -249,7 +276,13 @@ def _index(data):
             require(not block and not table and len(row) == 1)
             section = None
             continue
-        h = _one(row, 5)
+        require(kind not in ("ACDSSCHEMA", "ACDSRECORD"))
+        if kind == "DIMSTYLE":
+            require(table == "DIMSTYLE" and _one(row, 5) is None)
+            h = _id(_one(row, 105))
+        else:
+            require(_one(row, 105) is None)
+            h = _one(row, 5)
         if h is not None:
             require(_id(h) not in out.ids)
             out.ids.add(h)
@@ -272,18 +305,38 @@ def _index(data):
                 and out.model
                 and kind not in ("TABLE", "ENDTAB", "CLASS", "BLOCK_RECORD")
             )
+            owner = _drawing_owner(row)
+            _layout(row, container if sequence else owner, out)
             if kind == "BLOCK":
                 require(section == "BLOCKS" and not block)
-                block = _owner(row)
+                block = owner
                 require(block in out.records and block not in out.definitions)
-                require(_one(row, 2) == out.records[block])
+                name = out.records[block]
+                require(_one(row, 2) == _one(row, 3, name) == name)
                 out.definitions[block] = int(_one(row, 70, 0))
                 out.members[block] = []
             elif kind == "ENDBLK":
-                require(block and block == _owner(row))
+                require(block and block == owner)
                 block = None
             else:
                 require(section == "ENTITIES" or block)
+                if sequence:
+                    require(owner == parent)
+                    if kind == "SEQEND":
+                        require(nonempty)
+                        sequence = None
+                    else:
+                        sequence = (parent, child, True, container)
+                else:
+                    require(kind not in ("ATTRIB", "VERTEX", "SEQEND"))
+                    require(not block or owner == block)
+                    if kind == "INSERT":
+                        attached = int(_one(row, 66, 0))
+                        require(attached in (0, 1))
+                        if attached:
+                            sequence = (h, "ATTRIB", False, owner)
+                    elif kind == "POLYLINE":
+                        sequence = (h, "VERTEX", False, owner)
                 out.entity(h, row, block)
         else:
             require(section in ("CLASSES", "OBJECTS"))
@@ -387,13 +440,32 @@ def _native(bundle, allow_failure):
     require(raw.startswith(BINARY))
     text = bundle.read("dwg-read/native.txt")
     survey = dwg._survey(work)
-    doc = _index(raw)
+    receipt = bundle.info("dwg-read/receipt.json")
+    evidence = None
+    if src[:6] == b"AC1032":
+        # Only a complete native receipt can select this profile. No fallback
+        # to the older six-section reader on any validation failure.
+        if __package__:
+            from . import native_alternate_acds as acds
+        else:
+            import native_alternate_acds as acds
+
+        require(receipt["source"] == sha and receipt["dxf"] == digest(raw))
+        if acds.has_acds(raw, receipt["dxf"]):
+            evidence = acds.read(raw, receipt["dxf"])
+    if evidence is not None:
+        doc = evidence.index
+        require(doc.model_items == survey)
+    else:
+        doc = _index(raw)
     # Re-evaluate the same native checks only on a completed native export,
     # never on independent files, failed exports or drawings with no receipt.
     native = dwg._database(work / "database.dxf")
+    if evidence is not None:
+        acds.attributes._decoded(evidence, native)
     measured = dwg._native_check(work, native)
     reverse._same(
-        bundle.info("dwg-read/receipt.json"),
+        receipt,
         {
             "source": sha,
             "dxf": digest(raw),
@@ -562,6 +634,15 @@ def compare(primary, alternate):
 
 
 def main(argv):
+    if argv == ["--help"]:
+        print(
+            "Usage: native_alternate_read.py engineering-UUID engineering-UUID|alternate-UUID\n"
+            "Compare existing exports of one DWG offline, read-only.\n"
+            "Registered AC1032 binary reads with ACDSDATA require the model-only,\n"
+            "single-attribute profile and five schemas for one model layout thumbnail.\n"
+            "No CAD dispatch, repair, write permission or proof of source block targets."
+        )
+        return 0
     disabled = logging.root.manager.disable
     try:
         logging.disable(logging.CRITICAL)

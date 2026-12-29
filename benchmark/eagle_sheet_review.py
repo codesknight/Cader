@@ -353,6 +353,38 @@ def _collect(a):
     return inputs, options, prints
 
 
+def _ground_reads(a, options):
+    # Recheck the order at the interface to the locator. A second read of
+    # the same DWG can have identical geometry and a different export.
+    fixed, undo = options["fixed"], options["undo"]
+    reads = (
+        options["start"],
+        fixed.before,
+        fixed.after,
+        undo.before,
+        undo.after,
+        options["reference"],
+    )
+    for item, n, tag, before in (
+        (reads[0], 106, "damaged", False),
+        (reads[1], 107, "fixed", True),
+        (reads[2], 107, "fixed", False),
+        (reads[3], 107, "undo", True),
+        (reads[4], 107, "undo", False),
+        (reads[5], 106, "clean", False),
+    ):
+        origin, run = a.folders[n, tag]
+        directory = run if before else run + "/sheet-1/dwg-save"
+        field = "source_native_sha256" if before else "native_sha256"
+        _require(
+            archive._sha(item.native)
+            == item.native_sha256
+            == a.digests[directory + "/dwg-read/database.dxf"]
+            == a.record(origin + "/observed.json")[field]
+        )
+    return reads
+
+
 def _inspect(bound, a):
     import eagle_sheet_cycle as cycle
     import eagle_sheet_prints as prints
@@ -364,7 +396,7 @@ def _inspect(bound, a):
     paper = prints.inspect(**pages, moves=moves)
     _same(paper["registered_prints"], 4)
     _same(paper["repeated_timer_fields"], [2, 2, 2, 2])
-    return {
+    result = {
         "binding": bound,
         "cycle": report,
         "ink": paper["ink"],
@@ -377,12 +409,22 @@ def _inspect(bound, a):
         "write_authorized": False,
         "signoff_verified": False,
     }
+    if "scope" in bound:
+        from eagle_ground_projection import inspect as inspect_ground
+
+        _require(bound["scope"] == "shared_ground")
+        # Reuse the exact captured bytes and stage order from _verified_cycle.
+        exports = _ground_reads(a, options)
+        result["ground"] = inspect_ground(inputs[0], inputs[1], exports)
+    return result
 
 
-def review(action, campaign, index_sha256, fixed_dwg_sha256):
+def review(action, campaign, index_sha256, fixed_dwg_sha256, *, ground=False):
     try:
-        _require(action in ("snapshot", "inspect"))
+        _require(type(ground) is bool and action in ("snapshot", "inspect"))
         binding, a = archive.open_registered(campaign, index_sha256, fixed_dwg_sha256)
+        if ground:
+            binding = {**binding, "scope": "shared_ground"}
         return binding if action == "snapshot" else _inspect(binding, a)
     except Exception:  # noqa: BLE001 - discard any private context and paths
         raise ValueError("unverified sheet review") from None
@@ -392,13 +434,20 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--help"]:
         print(
             "Usage: python benchmark/eagle_sheet_review.py snapshot|inspect "
-            "p3109-20261230 <index-sha256> <fixed-dwg-sha256>"
+            "p3109-20261230 <index-sha256> <fixed-dwg-sha256> [--ground]"
         )
         print(
-            "Read the registered four-stage trial only. No CAD, model or repair authorization."
+            "Read the registered four-stage trial. No CAD, model or repair authorization."
+        )
+        print(
+            "--ground also checks two post-reveal schematic cases and their board. "
+            "Only trial 3 has native edits."
         )
         raise SystemExit(0)
     try:
-        print(archive._canonical(review(*sys.argv[1:])).decode("ascii"))
+        args = sys.argv[1:]
+        _require(len(args) == 4 or (len(args) == 5 and args[-1] == "--ground"))
+        receipt = review(*args[:4], ground=len(args) == 5)
+        print(archive._canonical(receipt).decode("ascii"))
     except Exception:  # noqa: BLE001 - never emit the underlying exception
         raise SystemExit("unverified") from None

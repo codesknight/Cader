@@ -1989,3 +1989,25 @@ The deterministic DSH and Cordis review checks the original inputs, two independ
 - Exit 0 returns `needs_evidence`. Read `sheet_cycle.observed_pairs` in the order damaged, pre-repair read, reopened repair, pre-undo read, reopened undo and independent original. The four pixel counts cover two full-page renders followed by two local crops. `isolated_arms` covers only the crops.
 - Review the two shared-ground branches, physical continuity and conductor assignments in `review_tasks`. The output grants no editing or sign-off rights.
 - Exit 1 means the comparison was unverified. Discard temporary results and check the original registration and dependencies. A late change invalidates the plan even after a tool succeeds. Exit 2 means the arguments were rejected. Use `--help` for syntax. Never replace a missing receipt by recalculating an expected hash from the material under review.
+
+## P3.111 · Review two shared ground branches
+
+In the [registered workspace](../../benchmark/README.md#p3111-共享地网分项复核与原生对照), use the same two independent lowercase SHA-256 digests as in P3.109. Add the flag at the end.
+
+```powershell
+node benchmark/eagle_sheet_agent.mjs p3109-20261230 <index-sha256> <fixed-dwg-sha256> --ground
+```
+
+The local DSH and Cordis exercise runs one deterministic read-only tool. It checks the original six-terminal cycle, then reads the two post-reveal schematic trials and the paired board. Omitting the flag keeps the original P3.109 review.
+
+- On exit 0, `sheet_cycle` covers trial 3, the only trial with a saved native repair and rollback. Each `ground_cases` entry describes an in-memory schematic trial. Its two pair counts are the damaged and proposed states. `missing_by_role` separates local, single-wire leaf, direct and remaining remote pairs.
+- `needs_evidence` returns `review_tasks` after the final snapshot. Check the first net's copper pour, the second net's duplicate marker and unrouted connection, then the missing native cycles, physical continuity and wire-core assignments. A drawn path does not prove a physical connection.
+- On exit 1, discard any provisional output. Check the registration, scope, original exports and local dependencies. Exit 2 indicates invalid arguments. No CAD or provider calls, edits, retries or engineering approval.
+
+To compare two previously captured exports of the same DWG, use the offline comparator with the locked corpus environment.
+
+```powershell
+uv run --project cader-mcp --locked --group corpus python -B benchmark/native_alternate_read.py <engineering-run> <comparison-run>
+```
+
+Use short run names from `.cader/runs/`. The second run can also be a [bound alternate export](../../benchmark/README.md#p3111-共享地网分项复核与原生对照). The restricted AC1032 reader requires a completed native receipt. Exit 0 returns comparison counts only. On exit 1, retain the original records and check their binding. Leave unknown block targets unresolved.

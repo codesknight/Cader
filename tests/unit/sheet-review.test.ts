@@ -4,10 +4,9 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import type { createLiveRuntime } from '@cader/dsh-adapter';
-import { runSheetReview } from '@cader/profile';
+import { runGroundReview, runSheetReview } from '@cader/profile';
 import { assertReviewWorkspace, useReviewFixture } from './evidence-review-fixture.js';
 
-const toolName='cader_review_sheet_cycle';
 const agent=join(process.cwd(),'benchmark/eagle_sheet_agent.mjs');
 const integration=pathToFileURL(join(process.cwd(),'benchmark/eagle_review_runtime.mjs')).href;
 const pins={index_sha256:'a'.repeat(64),fixed_dwg_sha256:'b'.repeat(64)};
@@ -46,7 +45,7 @@ function sample() {
 }
 
 type Sample=ReturnType<typeof sample>;
-function fixture(item:Sample,mode='ok'):typeof createLiveRuntime {
+function fixture(item:Sample,mode='ok',toolName='cader_review_sheet_cycle'):typeof createLiveRuntime {
   const {host,state,trace}=item;
   return async config=>{
     assertReviewWorkspace(root,config);
@@ -164,11 +163,12 @@ test('immutable pins, input shape and a separate evidence digest are checked at 
   }
 });
 
+function paths(obj:object):string[][] {
+  return Object.entries(obj).flatMap(([key,v])=>
+    v && typeof v==='object'?paths(v).map(path=>[key,...path]):[[key]]);
+}
+
 test('all fixed fields, stage order and denials must match the independently bound summaries',async()=>{
-  function paths(obj:object):string[][] {
-    return Object.entries(obj).flatMap(([key,v])=>
-      v && typeof v==='object'?paths(v).map(path=>[key,...path]):[[key]]);
-  }
   for (const path of paths(sample().receipt)) {
     if (path.includes('raster') || path.includes('max_error_pt')) continue;
     const item=sample();
@@ -229,7 +229,155 @@ test('command accepts only the fixed campaign and two distinct external digests'
     [args[0]!,args[1]!,args[1]!],[args[0]!,args[1]!.toUpperCase(),args[2]!]]) {
     assert.equal(invoke(argv).status,2);
   }
+  assert.match(help.stdout,/--ground/);
+  for (const extra of [['--ground','--ground'],['--ground','--write']]) {
+    assert.equal(invoke([...args,...extra]).status,2);
+  }
+  const scoped=invoke([...args,'--ground']);
+  assert.equal(scoped.status,1);
+  assert.deepEqual(JSON.parse(scoped.stdout),{...denied,model:'deterministic',streams:0,dispatches:0});
   const empty=invoke(args);
   assert.equal(empty.status,1);
   assert.deepEqual(JSON.parse(empty.stdout),{...denied,model:'deterministic',streams:0,dispatches:0});
+});
+
+const groundTool='cader_review_ground_branches';
+const tasks=['verify_ground_pour','resolve_duplicate_ground_marker','review_unrouted_ground_connection',
+  'verify_ground_native_cycles','verify_physical_continuity','verify_wire_cores'];
+
+function groundSample() {
+  const item=sample();
+  const flags={...limits,physical_continuity_verified:false};
+  const common={...flags,candidate_only:true};
+  const damaged={
+    ...common,arms:4,board_verified:false,changed_endpoints:4,changed_markers:0,exposed_tips:63,
+    geometric_candidates:1,inverse_byte_match:true,leaf_partition_solutions:1,local_complete:2,
+    local_partition_solutions:2,opposing_horizontal:8,opposing_vertical:1,original_bytes_verified:false,
+    partitions:15,repair_authorized:false,schematic_pairs_after:1948,subsets:16,unchanged_wires:321,
+    untouched_endpoints:646,with_leaves_complete:1,
+  };
+  const board={...common,board_complete:false,board_unrouted:1,foreign_box_only:1,pour_verified:false};
+  const replay={complete_subsets:1,distinct_local_pair_sets:5,distinct_network_pair_sets:12,
+    indistinguishable_from_empty:5,minimum_logical_witnesses:6,subsets_reparsed:16};
+  const cases=[{
+    damaged_only:{...damaged,center_records:1,direct_supply_contacts:4,local_pads:4,marker_identity_unique:true,
+      missing_leaves_if_supply_omitted:72,missing_local:5,missing_network:189,missing_with_leaves:77,
+      remote_pads:46,secondary_junctions:1,single_wire_leaves:18},
+    paired_board:{...board,center_records:1,direct_lands:4,explicit_centers:0,explicit_pairs:0,leaf_lands:18,
+      local_lands:4,mask_exceptions:1,matched_lands:50,missing_direct:16,missing_leaf:72,missing_local:5,
+      missing_other:96,missing_pairs:189,owner_only_permutations:48,owner_only_role_assignments:12,
+      pair_edges:0,pairs_using_vias:0,pairs_via_other_lands:0,repeated_owners:4,secondary_pairs:1,
+      signal_polygons:2,signal_unrouted:0,signal_vias:32,surface_lands:40,terminal_free_spurs:0,through_lands:10},
+    subset_review:{...replay,distinct_gap_counts:9,missing_leaves_without_supply:72,missing_without_supply:184},
+    reference_byte_match:true,
+  },{
+    damaged_only:{...damaged,center_records:2,direct_supply_contacts:0,local_pads:3,marker_identity_unique:false,
+      missing_leaves_if_supply_omitted:3,missing_local:3,missing_network:42,missing_with_leaves:6,
+      remote_pads:13,secondary_junctions:0,single_wire_leaves:1},
+    paired_board:{...board,center_records:2,direct_lands:0,explicit_centers:16,explicit_pairs:42,leaf_lands:1,
+      local_lands:3,mask_exceptions:0,matched_lands:16,missing_direct:0,missing_leaf:3,missing_local:3,
+      missing_other:36,missing_pairs:42,owner_only_permutations:4,owner_only_role_assignments:1,
+      pair_edges:52,pairs_using_vias:21,pairs_via_other_lands:36,repeated_owners:2,secondary_pairs:0,
+      signal_polygons:0,signal_unrouted:1,signal_vias:3,surface_lands:13,terminal_free_spurs:1,through_lands:3},
+    subset_review:{...replay,distinct_gap_counts:6,missing_leaves_without_supply:3,missing_without_supply:39},
+    reference_byte_match:true,
+  }];
+  const ground={
+    grade:{...flags,cases,native_cycle_verified:false,status:'post_reveal_only'},
+    native_controls:{readbacks:6,positive:3,negative:3,matched_endpoints:4,wires:325,synthetic_cases:2,
+      synthetic_center_records:[1,2],ground_native_cycle_verified:false,review_only:true,write_authorized:false},
+  };
+  const scope={scope:'shared_ground'};
+  Object.assign(item.snapshot,scope);
+  Object.assign(item.receipt.binding,scope);
+  Object.assign(item.receipt,{ground});
+  return {...item,ground};
+}
+
+test('the ground tool keeps two in-memory trials separate from the registered native control',async()=>{
+  const {localReview}=await import(integration);
+  const key='CADER_LOCAL_REVIEW_FIXTURE',prior=process.env[key];
+  try {
+    const item=groundSample();
+    const {offline,stats}=localReview('ground',args);
+    const result=await runGroundReview(root,item.host,offline);
+    assert.deepEqual(stats(),{model:'deterministic',streams:1,dispatches:1});
+    assert.deepEqual(item.trace,['snapshot','inspect','snapshot','snapshot']);
+    assert.equal(result.status,'needs_evidence');
+    assert.equal(result.next,tasks[0]);
+    assert.deepEqual(result.review_tasks,tasks);
+    assert.equal(result.ground_repair_authorized,false);
+    assert.equal(result.sheet_cycle.trial,3);
+    assert.equal(result.write_authorized,false);
+    assert.equal(result.physical_continuity_verified,false);
+    assert.equal(result.wire_cores_verified,false);
+    assert.deepEqual(result.ground_cases.map(row=>[row.trial,row.schematic_pairs,row.missing_by_role,
+      row.native_cycle_verified,row.marker_identity_unique,row.explicit_board_paths,row.unrouted]),[
+      [1,[1759,1948],{local:5,leaf:72,direct:16,other:96},false,true,0,0],
+      [2,[1906,1948],{local:3,leaf:3,direct:0,other:36},false,false,42,1],
+    ]);
+    assert.doesNotMatch(JSON.stringify(result),/sha256|PRIVATE|binding|[a-f0-9]{64}/);
+  } finally {
+    if (prior===undefined) delete process.env[key];
+    else process.env[key]=prior;
+  }
+});
+
+test('a ground plan requires the correct call and a final matching scoped snapshot after disposal',async()=>{
+  for (const mode of ['ok','inject','date','rotated','skip','twice','silent','extra','handoff','cleanup',
+    'revoke','late','early','event-inject','wrong-exec','wrong-result']) {
+    const item=groundSample();
+    const result=await runGroundReview(root,item.host,fixture(item,mode,groundTool));
+    assert.ok(item.state.disposed,mode);
+    assert.doesNotMatch(item.state.provisional,/next|review_tasks|verify_ground_pour|sha256|PRIVATE|binding/);
+    if (mode==='ok') {
+      assert.equal(result.status,'needs_evidence');
+      assert.deepEqual(result.review_tasks,tasks);
+      assert.deepEqual(item.trace,['snapshot','inspect','snapshot','conclude','dispose','snapshot']);
+      assert.deepEqual(JSON.parse(item.state.provisional).ground_cases,result.ground_cases);
+    } else assert.deepEqual(result,denied,mode);
+  }
+});
+
+test('a valid cycle or its binding cannot stand in for the full scoped review',async()=>{
+  for (const mode of ['plain','swapped','wrong-scope','missing','reversed','late-scope','private','paper','extra']) {
+    const item=groundSample();
+    if (mode==='plain') {
+      assert.deepEqual(await runSheetReview(root,item.host,fixture(item)),denied);
+      assert.equal(item.state.disposed,false);
+      continue;
+    }
+    if (mode==='swapped') Reflect.deleteProperty(item.snapshot,'scope');
+    if (mode==='wrong-scope') Reflect.deleteProperty(item.receipt.binding,'scope');
+    if (mode==='missing') Reflect.deleteProperty(item.receipt,'ground');
+    if (mode==='reversed') item.ground.grade.cases.reverse();
+    if (mode==='late-scope') {
+      const prior=item.host.snapshot;
+      item.host.snapshot=async()=>{
+        if (item.state.disposed) Reflect.deleteProperty(item.snapshot,'scope');
+        return prior();
+      };
+    }
+    if (mode==='private') Object.assign(item.ground.grade.cases[0]!,{path:'PRIVATE'});
+    if (mode==='paper') item.receipt.ink.labels.texts++;
+    if (mode==='extra') Object.assign(item.ground.native_controls,{repair_authorized:true});
+    assert.deepEqual(await runGroundReview(root,item.host,fixture(item,'ok',groundTool)),denied,mode);
+  }
+});
+
+test('all ground fields, including equal totals across alternative pad roles, are independently checked',async()=>{
+  for (const path of paths(groundSample().ground)) {
+    const item=groundSample();
+    const row=path.slice(0,-1).reduce<object>((obj,key)=>Reflect.get(obj,key),item.ground);
+    const key=path.at(-1)!;
+    const value=Reflect.get(row,key);
+    Reflect.set(row,key,typeof value==='boolean'?!value:typeof value==='number'?value+1:'PRIVATE');
+    assert.deepEqual(await runGroundReview(root,item.host,fixture(item,'ok',groundTool)),denied,path.join('.'));
+    assert.equal(item.state.provisional,'');
+  }
+  const item=groundSample();
+  const b=item.ground.grade.cases[0]!.paired_board;
+  b.missing_leaf--;
+  b.missing_direct++;
+  assert.deepEqual(await runGroundReview(root,item.host,fixture(item,'ok',groundTool)),denied);
 });

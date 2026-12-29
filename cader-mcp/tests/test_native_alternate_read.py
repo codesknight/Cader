@@ -193,3 +193,292 @@ def test_external_digest_binding_without_producer_claim(tmp_path, monkeypatch, c
 def test_fail_closed_no_path_echo(capsys):
     assert alt.main(["../private", "alternate-ABC"]) == 1
     assert json.loads(capsys.readouterr().out) == {"status": "unverified"}
+
+
+def test_help_reads_no_inputs(monkeypatch, capsys):
+    monkeypatch.setattr(alt, "Inputs", lambda *_: pytest.fail("unexpected input access"))
+    assert alt.main(["--help"]) == 0
+    text = capsys.readouterr().out
+    assert text.startswith("Usage: native_alternate_read.py engineering-UUID ")
+    for word in ("AC1032", "ACDSDATA", "read-only", "single-attribute", "five schemas"):
+        assert word in text
+    assert alt.main(["--help", "private"]) == 1
+    assert json.loads(capsys.readouterr().out) == {"status": "unverified"}
+
+
+@pytest.mark.parametrize(
+    "before,after",
+    [
+        ("5\n99\n330\n2\n", "5\n99\n330\n1\n"),
+        ("5\n99\n330\n2\n", "5\n99\n"),
+        ("5\n99\n330\n2\n", "5\n99\n330\nBEEF\n"),
+        ("5\n99\n330\n2\n", "5\n99\n100\nAcDbEntity\n330\n2\n"),
+        ("5\n99\n330\n2\n", "5\n99\n330\n2\n67\n1\n"),
+        ("5\n99\n330\n2\n", "5\n99\n330\n2\n410\nModel\n"),
+        ("2\nsample\n70\n", "2\nsample\n3\nwrong\n70\n"),
+        (
+            "0\nENDTAB\n",
+            "0\nENDTAB\n0\nTABLE\n2\nDIMSTYLE\n0\nDIMSTYLE\n105\nABCDEF\n0\nENDTAB\n",
+        ),
+        ("5\nABCDEF\n330\n1\n", "5\nABCDEF\n330\n1\n67\n1\n"),
+        ("5\nABCDEF\n330\n1\n", "5\nABCDEF\n330\n1\n410\nLayout1\n"),
+        ("5\nABCDEF\n330\n1\n", "5\nABCDEF\n330\n1\n100\nAcDbEntity\n330\n2\n"),
+    ],
+)
+def test_false_member_or_layout_agreement_rejected(before, after):
+    data = drawing("substitute")
+    baseline = reference()
+    baseline.members["2"] = [("LINE", "99")]
+    report = alt._compare(baseline, alt._index(data), "supplied_hashes_only")
+    assert report["audited_export_observations"] == {"agreement_within_export_only": 1}
+    assert data.count(before.encode()) == 1
+    with pytest.raises(ValueError):
+        alt._index(data.replace(before.encode(), after.encode()))
+
+
+def test_reactor_and_counted_hatch_boundary_are_not_owners():
+    hatch = encode(
+        [
+            (0, "HATCH"),
+            (5, "99"),
+            (102, "{ACAD_REACTORS"),
+            (330, "BEEF"),
+            (102, "}"),
+            (330, "2"),
+            (100, "AcDbEntity"),
+            (100, "AcDbHatch"),
+            (71, 1),
+            (91, 1),
+            (92, 2),
+            (97, 1),
+            (330, "41"),
+            (75, 0),
+        ]
+    )
+    raw = drawing("substitute").replace(b"0\nLINE\n5\n99\n330\n2\n", hatch)
+    assert alt._index(raw).members["2"] == [("HATCH", "99")]
+    with pytest.raises(ValueError):
+        alt._index(raw.replace(b"97\n1\n", b"97\n2\n"))
+
+
+@pytest.mark.parametrize("parent,child", [("INSERT", "ATTRIB"), ("POLYLINE", "VERTEX")])
+def test_embedded_children_bind_their_parent(parent, child):
+    lead = encode([(0, parent), (5, "99"), (330, "2"), (66, 1)])
+    if parent == "INSERT":
+        lead += encode([(2, "sample"), (10, 0), (20, 0)])
+    member = encode([(0, child), (5, "A1"), (330, "99")])
+    end = encode([(0, "SEQEND"), (5, "A2"), (330, "99")])
+    raw = drawing("substitute").replace(b"0\nLINE\n5\n99\n330\n2\n", lead + member + end)
+    assert alt._index(raw).members["2"] == [(parent, "99"), (child, "A1"), ("SEQEND", "A2")]
+    for broken in (
+        raw.replace(lead, b""),
+        raw.replace(member, b""),
+        raw.replace(end, b""),
+        raw.replace(b"330\n99\n", b"330\n2\n", 1),
+        raw.replace(member, member + encode([(67, 1)])),
+        raw.replace(end, end.replace(b"330\n99\n", b"330\n2\n")),
+    ):
+        with pytest.raises(ValueError):
+            alt._index(broken)
+
+
+@pytest.fixture
+def native_rows(monkeypatch):
+    pytest.importorskip("ezdxf")
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "benchmark"))
+    import eagle_sheet_support
+    import native_attribute_chains as attributes
+    from test_eagle_sheet_support import _example, _pick
+
+    _, rows = _example(eagle_sheet_support, 2)
+    layout = dict(_pick(rows, "BLOCK_RECORD", "*Model_Space"))[340]
+    thumbnail = [
+        (0, "ACDSRECORD"),
+        (90, 0),
+        (2, "AcDbDs::ID"),
+        (280, 10),
+        (320, layout),
+        (2, "Thumbnail_Data"),
+        (280, 15),
+        (94, 129),
+        (310, b"a" * 127),
+        (310, b"bc"),
+    ]
+    rows[-2:-2] = [*attributes._schemas(), thumbnail]
+    return rows
+
+
+def _binary(rows):
+    from test_eagle_sheet_support import _pack
+
+    return _pack(([], rows))[1]
+
+
+def _registered(data, pin):
+    import native_alternate_acds
+
+    return native_alternate_acds.read(data, pin).index
+
+
+def test_registered_profile_needs_digest_and_complete_binary(native_rows):
+    from test_eagle_sheet_support import _pick
+
+    data = _binary(native_rows)
+    doc = _registered(data, alt.digest(data))
+    assert len(doc.model_items) == 3 and len(doc.inserts) == len(doc.reverse) == 2
+    assert dict(_pick(native_rows, "DIMSTYLE"))[105] in doc.ids
+    with pytest.raises(ValueError):
+        alt._index(data)
+    with pytest.raises(ValueError):
+        _registered(data, "0" * 64)
+    for raw in (data[:-1], data + b"\x00", drawing()):
+        with pytest.raises(ValueError):
+            _registered(raw, alt.digest(raw))
+
+
+@pytest.mark.parametrize(
+    "kind,index,replacement",
+    [
+        ("ACDSSCHEMA", 2, (1, "other")),
+        ("ACDSRECORD", 4, (320, "ABCDE")),
+        ("ACDSRECORD", 7, (94, 128)),
+        ("ACDSRECORD", 8, (310, b"x" * 126)),
+        ("ACDSRECORD", 9, (310, b"x")),
+        ("ACDSRECORD", 9, (311, b"bc")),
+        ("ATTRIB", 2, (330, "ABCDE")),
+        ("SEQEND", 2, (330, "ABCDE")),
+        ("BLOCK", 2, (330, "ABCDE")),
+        ("LINE", 2, (330, "ABCDE")),
+        ("INSERT", 7, (2, "elsewhere")),
+    ],
+)
+def test_rehashed_unsupported_native_records_rejected(native_rows, kind, index, replacement):
+    from test_eagle_sheet_support import _pick
+
+    row = _pick(native_rows, kind)
+    assert row[index] != replacement
+    row[index] = replacement
+    raw = _binary(native_rows)
+    with pytest.raises(ValueError, match="^unverified native export$"):
+        _registered(raw, alt.digest(raw))
+
+
+@pytest.mark.parametrize("kind", ["ACDSSCHEMA", "ACDSRECORD", "SEQEND", "ENDBLK", "EOF"])
+def test_missing_native_body_or_thumbnail_rejected(native_rows, kind):
+    from test_eagle_sheet_support import _pick
+
+    native_rows.remove(_pick(native_rows, kind))
+    raw = _binary(native_rows)
+    with pytest.raises(ValueError, match="^unverified native export$"):
+        _registered(raw, alt.digest(raw))
+
+
+@pytest.mark.parametrize("thumbnail", [True, False])
+def test_native_registration_checks_loader_survey_and_receipt(
+    native_rows, tmp_path, monkeypatch, thumbnail
+):
+    from test_eagle_sheet_support import _pick
+
+    if not thumbnail:
+        del native_rows[native_rows.index(_pick(native_rows, "SECTION", "ACDSDATA")) : -1]
+    root = tmp_path / ".cader" / "runs"
+    monkeypatch.setattr(alt.reverse, "ROOT", root)
+    folder = root / f"engineering-{UUID(int=32)}"
+    work = folder / "dwg-read"
+    work.mkdir(parents=True)
+    source = b"AC1032" + b"X" * 70  # Synthetic envelope only.
+    sha = alt.digest(source)
+    for directory in (folder, work):
+        (directory / "source.dwg").write_bytes(source)
+    (folder / "claim.json").write_text(json.dumps(dict(source=sha, autocad=True)))
+    (work / "dispatch.json").write_text(
+        json.dumps(dict(source=sha, operation="DXFOUT", target="database.dxf"))
+    )
+    commands = [*alt.dwg._export(work), "_.QUIT", "_Y"]
+    (work / "job.scr").write_text("\n".join(commands), encoding="ascii")
+    data = _binary(native_rows)
+    pin = alt.digest(data)
+    doc = _registered(data, pin) if thumbnail else alt._index(data)
+    (work / "database.dxf").write_bytes(data)
+    loaded = alt.dwg._database(work / "database.dxf")
+    items = [f"{h}:{kind}" for h, kind in doc.model_items.items()]
+    receipt = dict(
+        source=sha, dxf=pin, original_unchanged=True, database=alt.dwg._inventory(loaded)
+    )
+
+    def survey(lines):
+        text = "\n".join(["source.dwg", *lines, "END"]).encode()
+        (work / "native.txt").write_bytes(text)
+        receipt["survey"] = alt.digest(text)
+        (work / "receipt.json").write_text(json.dumps(receipt))
+
+    survey(items)
+    receipt["native_top_level"] = alt.dwg._native_check(work, loaded)
+    survey(items)
+    bundle = alt.Inputs(folder.name)
+    result, role = alt._native(bundle, False)
+    bundle.check()
+    assert role == "native_receipt_replay" and result.model_items == doc.model_items
+    if thumbnail:
+        with monkeypatch.context() as patch:
+            first = next(iter(doc.inserts))
+            loaded.entitydb[first].attribs[0].dxf.text = "changed"
+            patch.setattr(alt.dwg, "_database", lambda path: loaded)
+            with pytest.raises(ValueError):
+                alt._native(alt.Inputs(folder.name), False)
+    survey(items[:-1])
+    with pytest.raises(ValueError):
+        alt._native(alt.Inputs(folder.name), False)
+    receipt["dxf"] = "0" * 64
+    survey(items)
+    with pytest.raises(ValueError):
+        alt._native(alt.Inputs(folder.name), False)
+    if thumbnail:
+        _pick(native_rows, "ACDSSCHEMA")[2] = (1, "wrong")
+        changed = _binary(native_rows)
+        (work / "database.dxf").write_bytes(changed)
+        receipt["dxf"] = alt.digest(changed)
+        survey(items)
+        monkeypatch.setattr(alt, "_index", lambda *_: pytest.fail("unexpected fallback"))
+        with pytest.raises(ValueError, match="^unverified native export$"):
+            alt._native(alt.Inputs(folder.name), False)
+
+
+@pytest.mark.parametrize("change", ["layout", "identity", "extra", "absent", "header"])
+def test_thumbnail_reader_rejects_rehashed_profile_changes(native_rows, change):
+    from test_eagle_sheet_support import _pick
+
+    if change == "layout":
+        _pick(native_rows, "INSERT").append((67, 1))
+    elif change == "identity":
+        _pick(native_rows, "DIMSTYLE")[1] = (105, dict(_pick(native_rows, "INSERT"))[5])
+    elif change == "extra":
+        native_rows.insert(-2, _pick(native_rows, "ACDSRECORD"))
+    elif change == "absent":
+        del native_rows[native_rows.index(_pick(native_rows, "SECTION", "ACDSDATA")) : -1]
+    else:
+        _pick(native_rows, "SECTION", "ACDSDATA")[2] = (70, 1)
+    data = _binary(native_rows)
+    with pytest.raises(ValueError, match="^unverified native export$"):
+        _registered(data, alt.digest(data))
+
+
+@pytest.mark.parametrize("change", ["unknown", "mixed", "unclosed", "trailing"])
+def test_select_reader_only_from_complete_framing(native_rows, change):
+    import native_alternate_acds as acds
+    from test_eagle_sheet_support import _pick
+
+    head = _pick(native_rows, "SECTION", "ACDSDATA")
+    if change == "unknown":
+        head[1] = (2, "UNSUPPORTED")
+    elif change == "mixed":
+        row = _pick(native_rows, "ACDSSCHEMA")
+        native_rows.remove(row)
+        native_rows.insert(native_rows.index(head) - 1, row)
+    elif change == "unclosed":
+        del native_rows[-2]
+    else:
+        native_rows.append([(0, "EOF")])
+    data = _binary(native_rows)
+    with pytest.raises(ValueError):
+        acds.has_acds(data, alt.digest(data))

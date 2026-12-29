@@ -1357,3 +1357,16 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 子集 | 每处逐一重读 16 种组合 | 12 种端对集合，缺供电臂时仍少 184 或 39 对 | 逻辑集合不能替代实测 |
 
 本机 `.cader/runs/p3110-20261230/` 保存 qa/public-pred.json、qa/public-score.json、qa/negative2.json、qa/joint.json、native/full2.log、branches/mutations1.json 和 labels/observations.json。
+
+## P3.111 共享地网分项复核与原生对照
+
+[实施](../2026-12-30.md#p3111-共享地网分项复核与原生对照) · [测试](../testing.md#p3111-共享地网分项复核与原生对照) · [问题](../bugs.md#p3111-同源读回串用与受保护交叉) · [命令](../../../benchmark/README.md#p3111-共享地网分项复核与原生对照)
+
+| 指标 | 证据 | 观察 | 限制 |
+|---|---|---|---|
+| 只读计划 | 204 份材料、三次快照、一次派发 | 对第一处覆铜、第二处标记及未布线分别排查，另三项待核 | 仅第三处有实机编辑及撤销 |
+| 原生角色 | 六份既有导出全部 720 个顺序 | 几何层余 4 种，登记后余 1 种 | 生产者独立性未证实 |
+| 备用对照 | 162 份读回，其中 54 对同源 | 22 对导出字节不同，2,712 个插入控制相符 | 异常块直接目标 0/5 |
+| 受控挑战 | 76 对既有输入、29 个天然点 | 25 个唯一几何位置，供电完整候选 0/5，去重主组 0/2 | 已揭盲工程的新损伤，保留原拒绝 |
+
+本机 `.cader/runs/p3111-20261230/` 保存 qa/agent-final.log、qa/late2.log、qa/swap.json、branches/controls1.log、native/replay4.log、labels/registration.json 及 labels/first-summary.json。

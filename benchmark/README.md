@@ -1373,3 +1373,19 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 - `eagle_ground_trial.inspect(source, board)` 为已揭盲登记题的独立评分入口。先重建两份损伤并分别取得候选，随后逐字节核原件、回退，逐臂组合复读，再与配板观察对照。任何一处失配拒绝整组。各层的布尔结论只对应所在环节，单图定位器本身始终没有原件或配板证明。
 
 这些接口只报告匿名汇总，不给出命令、端子、目标句柄或写权限。缺对属于原理图逻辑差异。重复标记、未布线提示、覆铜和实际线芯仍需独立依据。
+
+## P3.111 共享地网分项复核与原生对照
+
+[实施](../docs/development/2026-12-30.md#p3111-共享地网分项复核与原生对照) · [测试](../docs/development/testing.md#p3111-共享地网分项复核与原生对照) · [中文手册](../docs/cli/README.zh-CN.md#p3111--分项复核两处共享地网) · [English](../docs/cli/README.md#p3111--review-two-shared-ground-branches)
+
+沿用 [P3.109 版本登记](#p3109-六端树回执接入只读-agent)、两个独立预期摘要及已构建的 Node 组件。仓库根目录的脱敏回归和本地研究入口如下。
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_ground_projection.py cader-mcp/tests/test_eagle_sheet_review.py cader-mcp/tests/test_native_alternate_read.py
+node benchmark/eagle_sheet_agent.mjs p3109-20261230 <索引摘要> <修复件摘要> --ground
+uv run --project cader-mcp --locked --group corpus python -B benchmark/native_alternate_read.py <工程运行短名> <对照短名>
+```
+
+- `--ground` 只能放在最后。Python 的 `eagle_sheet_review.py snapshot|inspect` 在相同位置接受该选项，快照增加 `scope=shared_ground`。模型不能选择路径、版本、范围或动作。旧范围的回执不能跨用。新增 `eagle_ground_projection.inspect` 要求宿主先核对同一登记中的六个角色，次序为受损、修复前、修复后、撤销前、撤销后、原版。其中受损、修复前及撤销后应定位到四臂。另两处是内存试验。
+- 备用对照输入为两个不同的短名，首项 `engineering-UUID`，次项为另一个成功的 `engineering-UUID` 或 `alternate-UUID`。备用目录须含 `source.dwg`、`result.dxf` 及 `evidence.json`，后者仅含 `schema=cader.alternate-export.v1`、`source_sha256`、`export_sha256`。该声明只绑定字节。新增含 ACDSDATA 的 AC1032 路径仅适用于原生完成回执及已验证的单属性、模型空间导出类型。严格复核段、缩略图及控制关系。未识别结构不得降级推断块目标。
+- 新损伤试验仅使用已登记、已揭盲的四批输入。使用全部原理图作为不应触发候选的对照。在无故障单页上枚举天然四臂，再独立按供电臂、三条局部臂、次级三叉和远端单线叶预筛。逐份封存候选后才比较配板。未通过不改原图，原始输出仅留本机。

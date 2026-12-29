@@ -9,6 +9,7 @@ const reviews=new Map([
   ['repair',['cader_recheck_repair','eagle_recheck']],
   ['power',['cader_review_power_contacts','eagle_power_review']],
   ['sheet',['cader_review_sheet_cycle','eagle_sheet_review']],
+  ['ground',['cader_review_ground_branches','eagle_sheet_review']],
 ]);
 
 export function sheetReviewArgs(args) {
@@ -38,7 +39,9 @@ export function localReview(kind,args) {
   if (!reviews.has(kind)) throw Error('Unknown review');
   const [name,moduleName]=reviews.get(kind);
   const inputs=[...args];
-  if (kind==='sheet' && !sheetReviewArgs(inputs)) throw Error('Invalid sheet binding');
+  const registered=kind==='sheet' || kind==='ground';
+  if (registered && !sheetReviewArgs(inputs)) throw Error('Invalid sheet binding');
+  if (kind==='ground') inputs.push('--ground');
   const python=resolve('cader-mcp/.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python');
   const execute=promisify(execFile);
   const env=Object.fromEntries(['SystemRoot','PATH','TEMP','TMP','HOME','USERPROFILE'].flatMap(name=>
@@ -48,7 +51,7 @@ export function localReview(kind,args) {
     if (action!=='snapshot' && action!=='inspect') throw Error('Unknown review action');
     const {stdout}=await execute(python,['-I','-B','-c',load,action,...inputs],
       {signal,env,windowsHide:true,maxBuffer:1<<18,timeout:90000});
-    return kind==='sheet'?parseSheetResponse(stdout):JSON.parse(stdout);
+    return registered?parseSheetResponse(stdout):JSON.parse(stdout);
   }
 
   let streams=0,dispatches=0;
