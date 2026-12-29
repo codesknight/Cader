@@ -20,6 +20,7 @@ from pathlib import Path
 import eagle_blind as blind
 import eagle_branches as branches
 import eagle_centered as centered
+import eagle_connectors as connectors
 import eagle_fanout as fanout
 import eagle_folded as folded
 import eagle_net_flags as flags
@@ -98,8 +99,10 @@ def _reference(root, folder, *, p367=False, publication=None):
     oriented = flags.key_for(folder.name)
     offset = f"p382-{folder.name}" in offsets.EXAMPLES
     bent = f"p385-{folder.name}" == folded.KEY
+    revised = f"p386-{folder.name}" == connectors.KEY
     paired = (
-        bent
+        revised
+        or bent
         or oriented
         or offset
         or captions
@@ -116,6 +119,8 @@ def _reference(root, folder, *, p367=False, publication=None):
             key in eagle_projection.multi.P367_EXAMPLES,
             "case not in pinned projections",
         )
+    elif revised:
+        key = connectors.KEY
     elif bent:
         key = folded.KEY
     elif derived:
@@ -149,6 +154,8 @@ def _reference(root, folder, *, p367=False, publication=None):
         )
     if publication is not None and key == folded.KEY:
         publication["folded_arms"] = folded.evidence(root / "public", trial)
+    if publication is not None and key == connectors.KEY:
+        publication["connector_revision"] = connectors.evidence(root / "public", trial)
     source = folder / "before.dxf"
     doc = ezdxf.readfile(source)
     handles = [e.dxf.handle for e in doc.modelspace().query('LINE[layer=="WIRE"]')]
@@ -213,6 +220,7 @@ def _runs(folder, *, p367=False):
         or f"p378-{folder.name}" in blind.EXAMPLES
         or f"p379-{folder.name}" in published.EXAMPLES
         or f"p385-{folder.name}" == folded.KEY
+        or f"p386-{folder.name}" == connectors.KEY
         or flags.key_for(folder.name) is not None
         or f"p382-{folder.name}" in offsets.EXAMPLES
     ) and folder.parents[1].name == "holdout":
@@ -371,11 +379,13 @@ def assess(root, case, *, p367=False):
         or f"p378-{case}" in blind.EXAMPLES
         or f"p379-{case}" in published.EXAMPLES
         or f"p385-{case}" == folded.KEY
+        or f"p386-{case}" == connectors.KEY
         or flags.key_for(case) is not None
         or f"p382-{case}" in offsets.EXAMPLES
     )
     title = (
-        eagle_projection.mic_title(f"p385-{case}")
+        eagle_projection.mic_title(f"p386-{case}")
+        or eagle_projection.mic_title(f"p385-{case}")
         or eagle_projection.mic_title(f"p382-{case}")
         or eagle_projection.mic_title(flags.key_for(case))
         or eagle_projection.mic_title(f"p379-{case}")
@@ -427,10 +437,16 @@ def assess(root, case, *, p367=False):
             "unexpected connectivity evidence",
         )
         proofs[tag] = _print(folder, tag, saved[tag], doc, p367=p367)
-        if title in (offsets.TITLE, folded.TITLE) or title in flags.TITLES.values():
+        if (
+            title in (offsets.TITLE, folded.TITLE, connectors.TITLE)
+            or title in flags.TITLES.values()
+        ):
             plot, file = proofs[tag][0][1]["plot"], proofs[tag][1]
-            if title == folded.TITLE:
-                printed, inspection = shield.plot(proofs[tag][2], plot, file)
+            if title in (folded.TITLE, connectors.TITLE):
+                import eagle_connector_plot
+
+                plotter = eagle_connector_plot if title == connectors.TITLE else shield
+                printed, inspection = plotter.plot(proofs[tag][2], plot, file)
                 shield_checks.append(inspection)
             elif title == offsets.TITLE:
                 printed = offsets.check_plot(schematic, plot, file)
@@ -464,15 +480,14 @@ def assess(root, case, *, p367=False):
                 title=title,
                 native=True,
             )
-    if title == folded.TITLE:
+    if title in (folded.TITLE, connectors.TITLE):
         require(
             len(shield_checks) == 4
             and all(row == shield_checks[0] for row in shield_checks),
             "different folded contact controls",
         )
-        publication["folded_arms"].update(
-            shield_checks[0], verified_prints=len(shield_checks)
-        )
+        label = "connector_revision" if title == connectors.TITLE else "folded_arms"
+        publication[label].update(shield_checks[0], verified_prints=len(shield_checks))
         publication["print_paths"] = paths.compare(vector_states, plans)
     if title == offsets.TITLE:
         publication["offset_links"] = offsets.witness(root / "public")

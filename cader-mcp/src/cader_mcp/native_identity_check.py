@@ -172,6 +172,7 @@ def verify(source, work, console, entity_break, first, survey):
             paper_names=True,
             presence=True,
             blkrefs=True,
+            other_types=True,
         ),
     ]
     _require(all(len(line) < 255 and line.isascii() for line in script))
@@ -270,5 +271,5 @@ def verify(source, work, console, entity_break, first, survey):
             native_paper_names.seal(check, selected, truncation["survey_sha256"])
             native_reference_presence.seal(check, selected)
             native_reference_blkrefs.seal(
-                check, selected, pairs, slots["counts"]["selection"]["visited"]
+                check, selected, pairs, slots["counts"]["selection"]["visited"], other_types=True
             )

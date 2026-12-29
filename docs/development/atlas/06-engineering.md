@@ -972,3 +972,18 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 额外反链 | 29/21 个未分类 | 全属模型 OTHER | 具体类型待核 |
 
 本机 `.cader/runs/p385-20261229/` 留存 holdout/confirm-30.json、holdout/diagnostic.json、holdout/contacts-final.log、agent/confirm-30.json、branches/challenges.json、semantics/group-inspection.json、semantics/python-trace-results.json、native/final.json、native/independent.json、qa/full-test.log 和 qa/host-test.log。
+
+## P3.86 连接器与独立分支
+
+[当日记录](../2026-12-29.md#p386-连接器表对象与独立分支) · [测试](../testing.md#p386-连接器四态与独立分支) · [问题](../bugs.md#p386-标注净距与残余目标)
+
+| 指标 | 旧观测 | 新观测 | 边界 |
+|---|---|---|---|
+| 屏蔽脚 | 展开 47 字符 | 缩写 7 字符，14 笔 | 另有五处缩写及两个器件值已校正 |
+| 局部触交 | 17 对交叉及 1 对接触 | 均为 0 | 到脚线和上框净距均 1.02 pt |
+| 实机四态 | 979 对 | 修复 985 对，撤销 979 对 | 已揭盲，底层短尾仍待核 |
+| 间隙另一侧 | 仅见首段 | 共 38 段及四向带填充交汇 | 323 个原生身份，未跨接 |
+| 额外反链 | 29/21 个 OTHER | 均为表对象 | 组 2 相符，342 未定位 |
+| 异常目标 | 每版 5 个未读 | 仍无直接证据 | 导入仍失败 |
+
+本机 `.cader/runs/p386-20261229/` 留存 holdout/confirm-31.json、holdout/diagnostic.json、agent/confirm-31.json、branches/native-faults.json、branches/print-faults.json、semantics/group-inspection.json、semantics/python-branch-results.json、native/frozen-final.json、native/independent.json、qa/full-test.log 及 qa/final-pytest.log。

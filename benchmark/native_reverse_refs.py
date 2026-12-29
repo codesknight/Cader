@@ -6,6 +6,7 @@ constructed, no command is dispatched, and no identifiers leave this process.
 
 import hashlib
 import json
+import os
 import re
 import sys
 from collections import Counter
@@ -17,6 +18,7 @@ from cader_mcp import native_entity_identity as identity
 from cader_mcp import native_entity_slots as slots
 from cader_mcp import native_identity_check as checks
 from cader_mcp import native_model_names as model_names
+from cader_mcp import native_other_types as other
 from cader_mcp import native_paper_names as paper
 from cader_mcp import native_reference_bands as bands
 from cader_mcp import native_reference_blkrefs as blkrefs
@@ -1011,11 +1013,15 @@ def _blkrefs(rows, raw, expected, observed, refs):
     }
 
 
-def _read_blkrefs(ev, rows, expected, refs, parent):
+def _read_blkrefs(ev, rows, expected, refs, parent, *, other_types=False):
     b = ev.second
     script = ev.read(b / "job.scr")
     require(
-        len(script) <= blkrefs.MAX_SCRIPT and script == blkrefs._script(b, expected)
+        len(script) <= blkrefs.MAX_SCRIPT
+        and (
+            (not other_types and script == blkrefs._script(b, expected))
+            or script == blkrefs._script(b, expected, other_types=True)
+        )
     )
     raw = (
         ev.read(b / "blkrefs.txt", blkrefs.MAX_BYTES)
@@ -1040,6 +1046,208 @@ def _read_blkrefs(ev, rows, expected, refs, parent):
             "observations_sha256": ev.bind(b / "observations.txt"),
             "raw_sha256": ev.bind(b / "blkrefs.txt", blkrefs.MAX_BYTES),
             "result": result,
+        },
+    )
+    if other_types:
+        summary["other_types"] = _read_other(ev, rows, observed, raw)
+    return summary
+
+
+def _field(row, key):
+    values = [v for k, v in row if k == key]
+    require(len(values) == 1)
+    return values[0]
+
+
+def _other_prefix(rows):
+    """Strict ACAD_TABLE/HATCH profile for this pair of failed surveys."""
+    records = []
+    tables = {}
+    links = {}
+    model = None
+    class_counts = []
+    for row in rows[:-1]:
+        kind = row[0][1]
+        if kind == "CLASS" and (
+            dict(row).get(1) == "ACAD_TABLE" or dict(row).get(2) == "AcDbTable"
+        ):
+            require(_field(row, 1) == "ACAD_TABLE" and _field(row, 2) == "AcDbTable")
+            require(_field(row, 281) == 1)
+            class_counts.append(_field(row, 91))
+        if kind != "BLOCK_RECORD":
+            continue
+        key, name = _field(row, 5), _field(row, 2)
+        _field(row, 340)
+        space = truncation._owner_kind(dict(row))
+        if space == "model_space":
+            require(model is None)
+            model = key
+        if space != "block_definition":
+            continue
+        # _reverse has already rejected out-of-group or duplicate 331s.
+        members = [v for k, v in row if k == 331]
+        index = str(len(records))
+        records.append((key, len(members)))
+        for handle in members:
+            require(handle not in links)
+            links[handle] = index
+        if re.fullmatch(r"\*T[0-9]+", name):
+            require(len(members) == 1 and key not in tables)
+            tables[key] = name
+    require(model and tables and class_counts == [len(tables)])
+    # Inspect the complete anonymous bodies in BLOCKS and the complete
+    # model HATCH records in the readable prefix only. Never repair the tail.
+    verified = set()
+    hatches = set()
+    body = None
+    in_entities = False
+    for row in rows[:-1]:
+        kind = row[0][1]
+        if row[:2] == [(0, "SECTION"), (2, "ENTITIES")]:
+            require(body is None and not in_entities)
+            in_entities = True
+        if in_entities:
+            if kind == "HATCH" and _field(row, 330) == model:
+                key = _field(row, 5)
+                require(key not in hatches)
+                hatches.add(key)
+            continue
+        if kind == "BLOCK" and dict(row).get(330) in tables:
+            owner = _field(row, 330)
+            require(body is None and owner not in verified)
+            require(_field(row, 2) == tables[owner] and _field(row, 70) == 1)
+            body = Counter()
+        elif body is not None:
+            require(_field(row, 330) == owner)
+            if kind == "ENDBLK":
+                require(body == Counter(LINE=9, MTEXT=5))
+                verified.add(owner)
+                body = None
+            else:
+                body[kind] += 1
+    require(body is None and verified == tables.keys() and hatches and in_entities)
+    return records, links, verified, hatches
+
+
+def _other_profile(rows, observed, reverse, raw, audited):
+    """Recompute every O field observable in this narrow historical profile.
+
+    DXF order is an extra consistency check, not proof that a numeric class
+    is a handle. An actual 342 hit would be a new finding needing review.
+    """
+    parsed = other._parse(raw, observed, reverse)
+    require(parsed["status"] == "done")
+    records, links, tables, prefix = _other_prefix(rows)
+    index = {j: s.split(":")[1] for j, s in enumerate(observed) if s.endswith(":OTHER")}
+    # Cross-check the order hypothesis on every healthy INSERT and size.
+    sizes = [f"B:{i}:{n}" for i, (_, n) in enumerate(records)]
+    require(reverse[2 : 2 + len(sizes)] == sizes)
+    seen = set()
+    for line in reverse:
+        if line.startswith("C:"):
+            _, position, cls = line.split(":")
+            phase, h, typ = observed[int(position)].split(":")
+            require((phase, typ) == ("S", "INSERT") and links.get(h) == cls)
+            seen.add(cls)
+    require(len(seen) >= 2)
+    positives = set()
+    negatives = set()
+    items = [line for line in raw if line.startswith("O:")]
+    for (j, h), line in zip(index.items(), items, strict=True):
+        if h in links:
+            cls = links[h]
+            key, count = records[int(cls)]
+            require(
+                count == 1
+                and key in tables
+                and key not in positives
+                and cls not in seen
+            )
+            require(line == f"O:{j}:ACAD_TABLE:{cls}:?:{cls}")
+            positives.add(key)
+        else:
+            require(line == f"O:{j}:HATCH:-:-:-" and h not in negatives)
+            negatives.add(h)
+    require(positives == tables and prefix <= audited <= negatives)
+    count, n = len(positives), len(negatives)
+    result = {
+        "status": "done",
+        "observed": count + n,
+        "types": {"ACAD_TABLE": count, "HATCH": n},
+        "linked_types": {"ACAD_TABLE": count},
+        "linked": count,
+        "unlinked": n,
+        "pointer_matches": 0,
+        "group2_matches": count,
+        "pointer_unresolved": count,
+        "group2_unresolved": 0,
+    }
+    _same(parsed, result)
+    return result, {
+        "observed": count + n,
+        "acad_table": count,
+        "hatch": n,
+        "matched_anonymous_table_bodies": count,
+        "group2_matches": count,
+        "group342_unresolved": count,
+        "group342_matches": 0,
+        "hatch_in_dxf_prefix": len(prefix),
+        "hatch_in_both_audits": len(audited),
+        "hatch_observation_only": len(negatives - audited),
+        "target_block_verified": False,
+        "geometry_verified": False,
+        "review_only": True,
+    }
+
+
+def _hatch_ids(data):
+    before, body = data.decode("utf-16le").split("_.AUDIT")
+    require(before and "_.QUIT" in body)
+    body = body.split("_.QUIT")[0]
+    hits = re.findall(r"AcDbHatch\(([A-Fa-f0-9]{1,16})\)", body)
+    require(hits and body.count("AcDbHatch(") == len(hits))
+    return Counter(h.upper() for h in hits)
+
+
+def _read_other(ev, rows, observed, reverse):
+    b = ev.second
+    first = _hatch_ids(ev.read(ev.first / "console.log"))
+    second = _hatch_ids(ev.read(b / "console.log"))
+    audit = ev.report(b / "entity-identity.json")["audit"]
+    require(first == second and set(first.values()) == {4})
+    require(audit["errors"] == 2 * len(first) + audit["invalid_reference_ids"])
+    raw = (
+        ev.read(b / "other-types.txt", other.MAX_BYTES)
+        .decode("ascii")
+        .replace("\r\n", "\n")
+        .split("\n")
+    )
+    require(raw.pop() == "")
+    result, summary = _other_profile(rows, observed, reverse, raw, set(first))
+    _same(
+        ev.report(b / "other-types.json"),
+        {
+            "schema": "cader.native-other-types.v1",
+            "scope": "readable_model_other_only",
+            "source_sha256": ev.bind(ev.run / "source.dwg", 16 << 20),
+            "selection_sha256": ev.bind(b / "selection.json"),
+            "observations_sha256": ev.bind(b / "observations.txt"),
+            "verification_sha256": ev.bind(b / "verification.json"),
+            "script_sha256": ev.bind(b / "job.scr"),
+            "raw_sha256": ev.bind(b / "other-types.txt", other.MAX_BYTES),
+            "blkrefs_sha256": ev.bind(b / "blkrefs.json"),
+            "target_count": sum(s.startswith("U:S:") for s in observed),
+            "result": result,
+            "btr_validity_verified": False,
+            "geometry_verified": False,
+            "complete_database": False,
+            "review_only": True,
+            "ok": False,
+            "retry": False,
+            "write_authorized": False,
+            "engineering_verified": False,
+            "signoff_verified": False,
+            "plot_verified": False,
         },
     )
     return summary
@@ -1071,6 +1279,7 @@ def _scan(
     with_bands=False,
     recent=False,
     with_presence=False,
+    strict_script=False,
 ):
     for name in (
         "job.scr",
@@ -1083,7 +1292,13 @@ def _scan(
     ):
         ev.bind(folder / name)
     require(ev.bind(folder / "source.dwg", 16 << 20) == source)
-    script = ev.read(folder / "job.scr").decode("ascii").splitlines()
+    payload = ev.read(folder / "job.scr")
+    script = payload.decode("ascii").splitlines()
+    if strict_script:
+        require(
+            len(payload) <= blkrefs.MAX_SCRIPT
+            and payload == os.linesep.join([*script, ""]).encode("ascii")
+        )
     ticks, _ = slots.inspect(folder, script[:-2], None, survey, source, cut)
     _same(ticks, ev.report(folder / "entity-slots.json"))
     require(ticks["status"] == "unreadable")
@@ -1118,7 +1333,7 @@ def _scan(
         if with_names
         else 0
     )
-    variants = range(minimum, 7) if extra else (0,)
+    variants = range(minimum, 8) if extra else (0,)
     require(
         any(
             script[len(prefix) :]
@@ -1135,6 +1350,7 @@ def _scan(
                     paper_names=version >= 4,
                     presence=version >= 5,
                     blkrefs=version >= 6,
+                    other_types=version >= 7,
                 ),
                 "_.QUIT",
                 "_Y",
@@ -1156,7 +1372,12 @@ def _study(
     papers=False,
     with_presence=False,
     with_blkrefs=False,
+    other_types=False,
 ):
+    with_blkrefs = with_blkrefs or other_types
+    with_presence = with_presence or with_blkrefs
+    fixed = fixed or other_types
+    papers = papers or other_types
     with_bands = with_bands or fixed
     expanded = expanded or papers
     with_names = with_names or expanded
@@ -1192,7 +1413,9 @@ def _study(
     require(
         dict(rows[-1])[8] == "0" and rows[0][2:4] == [(9, "$ACADVER"), (1, "AC1032")]
     )
-    first, sha1, old_ids, old_pairs, _, _ = _scan(ev, a, source, cut, capture, survey)
+    first, sha1, old_ids, old_pairs, _, _ = _scan(
+        ev, a, source, cut, capture, survey, strict_script=other_types
+    )
     second, sha2, ids, pairs, tail, n = _scan(
         ev,
         b,
@@ -1205,6 +1428,7 @@ def _study(
         with_bands,
         fixed or papers,
         with_presence,
+        strict_script=other_types,
     )
     require(
         checks._eligible(location, first)
@@ -1317,7 +1541,7 @@ def _study(
     if with_blkrefs:
         require(summary["audited_without_reverse_link"] == len(ids))
         summary["native_reverse_controls"] = _read_blkrefs(
-            ev, rows, expected, refs, detail
+            ev, rows, expected, refs, detail, other_types=other_types
         )
     ev.unchanged()
     return {
@@ -1366,9 +1590,10 @@ def _compare(a, b):
 
 def main(argv):
     try:
-        fixed = argv[:1] == ["--origin"]
-        papers = argv[:1] == ["--paper-names"]
-        with_blkrefs = argv[:1] == ["--blkrefs"]
+        other_types = argv[:1] == ["--other-types"]
+        fixed = other_types or argv[:1] == ["--origin"]
+        papers = other_types or argv[:1] == ["--paper-names"]
+        with_blkrefs = other_types or argv[:1] == ["--blkrefs"]
         with_presence = with_blkrefs or argv[:1] == ["--presence"]
         with_bands = fixed or argv[:1] == ["--bands"]
         expanded = papers or argv[:1] == ["--model-names"]
@@ -1385,6 +1610,7 @@ def main(argv):
                 papers=papers,
                 with_presence=with_presence,
                 with_blkrefs=with_blkrefs,
+                other_types=other_types,
             )
             for run in runs
         )

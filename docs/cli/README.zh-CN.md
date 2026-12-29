@@ -1,5 +1,11 @@
 # Cader CLI 使用手册
 
+## P3.86 (2026-12-29) · 单独核对间隙另一侧的分支
+
+运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。看到 `check_group_branch_legend` 时，按图例核实四向交汇中心的实心圆形填充。原引线仍止于间隙。另一条路径从对侧垂线开始，独立追踪端点精确重合的线段。
+
+`terminal_followup.group_separate_branches` 统计此类交汇数。`group_separate_lines` 统计到达交汇前的线段数，每支计入一次对侧垂线，另三臂不计入。私有报告 `group_point_conflicts[].other_trace.separate_branch` 列出追加线段、其余三臂及填充。不能由此判定导通、指定线号或跨接改图。
+
 ## P3.85 (2026-12-29) · 追踪另一侧引线，止于间隙
 
 运行 `/drawing --terminal-plan "sheet.dxf"` 或 `/drawing --terminal-review "sheet.dxf"`。同一标注涉及两个点位时，`terminal_followup.group_conflict_traces` 统计另一侧在垂线前遇到非零间隙的引线数，`group_conflict_spans` 合计这些引线上属性发生变化后又恢复的区段数。仅在连续线段可核对时同时显示两项。

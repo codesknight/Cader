@@ -200,7 +200,7 @@ def _parse(lines, expected):
     return dict(**result, control_count=len(groups), block_records=len(sizes), links=links)
 
 
-def _script(probe, expected):
+def _script(probe, expected, *, other_types=False):
     from . import native_dwg as dwg
     from . import native_entity_identity as identity
     from . import native_entity_slots as slots
@@ -223,6 +223,7 @@ def _script(probe, expected):
             paper_names=True,
             presence=True,
             blkrefs=True,
+            other_types=other_types,
         ),
         "_.QUIT",
         "_Y",
@@ -231,7 +232,7 @@ def _script(probe, expected):
     return os.linesep.join(lines).encode("ascii")
 
 
-def seal(probe, bound, pairs, count):
+def seal(probe, bound, pairs, count, *, other_types=False):
     """Bind the optional experiment only to a complete, current verification."""
     try:
         (parent, selection_sha), hashes = bound
@@ -246,7 +247,7 @@ def seal(probe, bound, pairs, count):
         )
         script_sha, script = names._payload(probe / "job.scr", MAX_SCRIPT)
         _require(
-            script == _script(probe, expected)
+            script == _script(probe, expected, other_types=other_types)
             and script_sha == parent["script_sha256"] == hashes["job.scr"]
         )
         selected, rows = names._lines(probe / "selection.txt", selection.MAX_BYTES)
@@ -264,7 +265,7 @@ def seal(probe, bound, pairs, count):
         observation = _parse(lines, expected)
         evidence = {**hashes, "selection.json": sha, "blkrefs.txt": raw}
         _require(all(checked_digest(probe / k) == v for k, v in evidence.items()))
-        record(
+        sealed = record(
             probe / "blkrefs.json",
             dict(
                 schema="cader.native-reference-blkrefs.v1",
@@ -289,5 +290,9 @@ def seal(probe, bound, pairs, count):
                 plot_verified=False,
             ),
         )
+        if other_types and observation["status"] == "done":
+            from . import native_other_types
+
+            native_other_types.seal(probe, sealed, evidence, expected, lines)
     except (OSError, ValueError, IndexError, TypeError, KeyError):
         return

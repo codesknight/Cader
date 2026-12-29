@@ -62,6 +62,17 @@ const foldedArms=z.strictObject({
   flag_labels:z.literal(22),inline_labels:z.literal(4),review_only:z.literal(true),shield_strokes:z.literal(66),
   crossing_segment_pairs:z.literal(17),touching_segment_pairs:z.literal(1),verified_prints:z.literal(4),
 });
+const connectorRevision=foldedArms.extend({
+  plotted_shield_characters:z.literal(7),shield_strokes:z.literal(14),connector_glyphs:z.literal(25),
+  crossing_segment_pairs:z.literal(0),touching_segment_pairs:z.literal(0),pin_clearance_pt:z.literal(1.02),
+  frame_clearance_pt:z.literal(1.02),annotations:z.literal(198),nonwire_paths:z.literal(2496),
+  pads:z.strictObject({
+    pad_glyphs:z.literal(33),compact_labels:z.literal(6),short_pads:z.literal(9),
+    max_short_error_mm:z.literal(0.026925),middle_error_mm:z.literal(0.005646),shield_glyphs:z.literal(7),
+    board_contacts:z.literal(22),hidden_multi_pads:z.literal(16),registered_wires:z.literal(101),
+    max_wire_error_pt:z.literal(0.06106),
+  }),
+});
 const supplySpacing=z.strictObject({
   affected_prints:z.literal(4),width_pt:z.literal(8),height_pt:z.literal(12),review_only:z.literal(true),
 });
@@ -83,6 +94,7 @@ const receipt=z.strictObject({
   binding:stamp,
   observations:z.strictObject({
     folded_arms:foldedArms.optional(),
+    connector_revision:connectorRevision.optional(),
     release_links:releaseLinks.optional(),offset_links:offsetLinks.optional(),supply_arms:supplyArms.optional(),
     supply_spacing:supplySpacing.optional(),centered_captions:centeredCaptions.optional(),
     publication:published.optional(),net_flags:netFlags.optional(),print_paths:printPaths.optional(),
@@ -148,10 +160,12 @@ function compare(value:unknown,expected:z.infer<typeof stamp>,caseNumber:number)
   requireReview((caseNumber===25)===(offset!==undefined));
   const folded=obs.folded_arms;
   requireReview((caseNumber===30)===(folded!==undefined));
-  if (folded) requireReview(
+  const connectors=obs.connector_revision;
+  requireReview((caseNumber===31)===(connectors!==undefined));
+  if (folded || connectors) requireReview(
     !labels && paths && fixed.wires===101 && fixed.instances===72 && fixed.pins===119 &&
     fixed.contours===423 && fixed.junctions===21 && fixed.pairs===985 && missed===6 &&
-    entities===996 && text.shx_annotations===197 && text.characters===0 &&
+    entities===(connectors?997:996) && text.shx_annotations===(connectors?198:197) && text.characters===0 &&
     paths.printed_wires===fixed.wires && paths.changed_endpoints===4 && paths.stroke_grouping_changed &&
     paths.before_strokes===66 && paths.fixed_strokes===64,
   );
@@ -175,6 +189,9 @@ function compare(value:unknown,expected:z.infer<typeof stamp>,caseNumber:number)
   return {restored_pairs:missed,matched_pairs:fixed.pairs,checked_entities:entities,
     ...(labels && paths && {net_flags:labels,print_paths:paths}),
     ...(links && {release_links:links}),
+    ...(connectors && paths && {connector_revision:connectors,print_paths:paths,
+      review_tasks:['check_bottom_stub','check_folded_arms','compare_mixed_labels',
+        'verify_compact_pad_map','verify_connector_values','review_plot_strokes'] as const}),
     ...(folded && paths && {folded_arms:folded,print_paths:paths,
       review_tasks:['check_folded_arms','check_bottom_stub','compare_mixed_labels',
         'review_shield_caption','verify_device_values','review_plot_strokes'] as const}),
@@ -254,7 +271,8 @@ export async function runRepairReview(root:string,host:Host,factory:typeof creat
       isDeepStrictEqual(main.tools,[toolName]) && !invalid && dispatches===1 && successes===1 && result);
     requireReview(isDeepStrictEqual(stamp.parse(await host.snapshot(signal)),expected));
     allowed();
-    const next=result.folded_arms?'review_shield_caption':
+    const next=result.connector_revision?'check_bottom_stub':
+      result.folded_arms?'review_shield_caption':
       result.centered_captions?'review_resistor_contacts':result.supply_arms?'review_supply_arms':
       result.offset_links?'review_offset_labels':result.publication?'review_published_labels':
       result.release_links?'review_release_and_plot':

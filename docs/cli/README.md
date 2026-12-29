@@ -1,5 +1,11 @@
 # Cader CLI User Guide
 
+## P3.86 (2026-12-29) · Review a separate branch across a gap
+
+With `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`, look for `check_group_branch_legend`. This task compares a circular solid fill at a four-way intersection with the drawing legend. The near lead still stops at the gap. A second trace starts on the opposite line and follows exact endpoints independently.
+
+`terminal_followup.group_separate_branches` counts these intersections. `group_separate_lines` counts the approach segments, including the opposite line once per branch and excluding the three remaining arms. The private report lists the extra segments, arms and fill in `group_point_conflicts[].other_trace.separate_branch`. The evidence establishes neither electrical continuity nor a wire number. No join or edit is authorized.
+
 ## P3.85 (2026-12-29) · Trace the other lead without crossing a gap
 
 Run `/drawing --terminal-plan "sheet.dxf"` or `/drawing --terminal-review "sheet.dxf"`. For an unresolved two-position label, `terminal_followup.group_conflict_traces` counts opposite leads that stop just short of a perpendicular line. `group_conflict_spans` totals the intervening runs where the line properties change and return to the previous values. These fields appear together only when the chain can be checked.

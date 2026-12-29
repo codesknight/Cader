@@ -895,3 +895,310 @@ def test_new_control_mode_is_opt_in_and_needs_two_distinct_local_runs(capsys):
     for argv in [["--blkrefs"], ["--blkrefs", "a", "a"], ["--blkrefs", "..", "b"]]:
         assert study.main(argv) == 1
         assert json.loads(capsys.readouterr().out) == {"status": "unverified"}
+
+
+def _other_example():
+    rows = [
+        [(0, "CLASS"), (1, "ACAD_TABLE"), (2, "AcDbTable"), (91, 2), (281, 1)],
+        [(0, "BLOCK_RECORD"), (5, "1"), (2, "*Model_Space"), (340, "F1")],
+        [(0, "BLOCK_RECORD"), (5, "2"), (2, "*Paper_Space"), (340, "F2")],
+    ]
+    for i, name in enumerate(("control-a", "control-b", "*T1", "*T2")):
+        rows.append(
+            [
+                (0, "BLOCK_RECORD"),
+                (5, str(i + 3)),
+                (2, name),
+                (340, "0"),
+                (102, "{BLKREFS"),
+                (331, str(40 + i)),
+                (102, "}"),
+            ]
+        )
+    for owner, name in (("5", "*T1"), ("6", "*T2")):
+        rows.append([(0, "BLOCK"), (330, owner), (2, name), (70, 1)])
+        rows.extend([[(0, k), (330, owner)] for k in ["LINE"] * 9 + ["MTEXT"] * 5 + ["ENDBLK"]])
+    rows.extend(
+        [
+            [(0, "SECTION"), (2, "ENTITIES")],
+            [(0, "HATCH"), (5, "44"), (330, "1")],
+            [(0, "INSERT"), (5, "55"), (330, "1")],
+        ]
+    )
+    observed = [
+        "S:40:INSERT",
+        "S:41:INSERT",
+        *(f"S:{h}:OTHER" for h in range(42, 46)),
+        "U:S:6:ENTGET_NIL",
+        "U:S:7:ENTGET_NIL",
+    ]
+    mode = "source.dwg:0:4"
+    head = ["B:0:1", "B:1:1", "B:2:1", "B:3:1", "C:0:0", "C:1:1"]
+    reverse = [mode, "P:0:1:PASS:PASS", *head, "T:0:-", "T:1:-", "DONE", mode, "END"]
+    raw = [
+        mode,
+        *head,
+        "O:2:ACAD_TABLE:2:?:2",
+        "O:3:ACAD_TABLE:3:?:3",
+        "O:4:HATCH:-:-:-",
+        "O:5:HATCH:-:-:-",
+        "DONE",
+        mode,
+        "END",
+    ]
+    return rows, observed, reverse, raw, {"44"}
+
+
+def test_v7_other_controls_distinguish_type_name_and_pointer():
+    result, summary = study._other_profile(*_other_example())
+    assert result["types"] == {"ACAD_TABLE": 2, "HATCH": 2}
+    assert summary == dict(
+        observed=4,
+        acad_table=2,
+        hatch=2,
+        matched_anonymous_table_bodies=2,
+        group2_matches=2,
+        group342_unresolved=2,
+        group342_matches=0,
+        hatch_in_dxf_prefix=1,
+        hatch_in_both_audits=1,
+        hatch_observation_only=1,
+        target_block_verified=False,
+        geometry_verified=False,
+        review_only=True,
+    )
+    assert all(key not in json.dumps(summary) for key in ("*T1", "control-a", "O:2", "44"))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "class_count",
+        "class_kind",
+        "flag",
+        "anonymous",
+        "missing_member",
+        "owner",
+        "reverse",
+        "record_order",
+        "group2",
+        "resolved",
+        "absent",
+        "name_absent",
+        "probe_reordered",
+        "swap_classes",
+        "negative_link",
+        "negative_type",
+        "type",
+        "negative_pointer",
+        "negative_in_prefix",
+        "negative_audit",
+        "negative_audit_missing",
+        "hidden_control",
+    ],
+)
+def test_v7_refuses_unsupported_members_and_forged_polarities(change):
+    rows, observed, reverse, raw, audited = _other_example()
+    if change == "class_count":
+        rows[0][3] = (91, 1)
+    elif change == "class_kind":
+        rows[0][2] = (2, "Unknown")
+    elif change == "flag":
+        rows[7][-1] = (70, 0)
+    elif change == "anonymous":
+        rows[5][2] = (2, "*D1")
+    elif change == "missing_member":
+        rows.pop(8)
+    elif change == "owner":
+        rows[8][1] = (330, "6")
+    elif change == "reverse":
+        rows[5][-2] = (331, "44")
+    elif change == "record_order":
+        rows[3], rows[4] = rows[4], rows[3]
+    elif change == "group2":
+        raw[7] = "O:2:ACAD_TABLE:2:?:3"
+    elif change == "resolved":
+        raw[7] = "O:2:ACAD_TABLE:2:2:2"
+    elif change == "absent":
+        raw[7] = "O:2:ACAD_TABLE:2:-:2"
+    elif change == "name_absent":
+        raw[7] = "O:2:ACAD_TABLE:2:?:-"
+    elif change == "probe_reordered":
+        raw[7], raw[8] = raw[8], raw[7]
+    elif change == "swap_classes":
+        raw[7:9] = ["O:2:ACAD_TABLE:3:?:3", "O:3:ACAD_TABLE:2:?:2"]
+        assert study.other._parse(raw, observed, reverse)["status"] == "done"
+    elif change == "negative_link":
+        raw[9] = "O:4:HATCH:2:-:-"
+    elif change == "negative_type":
+        raw[10] = "O:5:UNLISTED:-:-:-"
+    elif change == "type":
+        raw[7] = "O:2:TABLE:2:?:2"
+    elif change == "negative_pointer":
+        raw[9] = "O:4:HATCH:-:?:-"
+    elif change == "negative_in_prefix":
+        rows[-2][1] = (5, "42")
+    elif change == "negative_audit":
+        audited.add("42")
+    elif change == "negative_audit_missing":
+        audited.clear()
+    elif change == "hidden_control":
+        observed[4] = "S:44:LINE"
+    with pytest.raises(ValueError):
+        study._other_profile(rows, observed, reverse, raw, audited)
+
+
+def _other_evidence(root, version=7):
+    rows, observed, reverse, raw, _ = _other_example()
+    ev = object.__new__(study.Evidence)
+    ev.run = root
+    ev.first = root / "first"
+    ev.second = root / "second"
+    ev.files = {}
+    ev.first.mkdir()
+    b = ev.second
+    b.mkdir()
+    expected = [("C", "1")] * 2 + [("C", "0")] * 4 + [("T", "0"), ("T", "1")]
+    for folder in (ev.first, b):
+        (folder / "console.log").write_text(
+            "start _.AUDIT _No " + "AcDbHatch(44)\n" * 4 + "_.QUIT", "utf-16le"
+        )
+    (root / "source.dwg").write_bytes(b"AC1021")
+    record(b / "entity-identity.json", dict(audit=dict(errors=4, invalid_reference_ids=2)))
+    (b / "job.scr").write_bytes(study.blkrefs._script(b, expected, other_types=version == 7))
+    for name, lines in (("observations", observed), ("blkrefs", reverse), ("other-types", raw)):
+        (b / (name + ".txt")).write_text("\n".join(lines) + "\n", "ascii")
+    _, sel = record(b / "selection.json", {"fixture": True})
+    _, verified = record(b / "verification.json", {"fixture": True})
+    base = dict(
+        source_sha256=checked_digest(root / "source.dwg"),
+        verification_sha256=verified,
+        script_sha256=checked_digest(b / "job.scr"),
+        target_count=2,
+        btr_validity_verified=False,
+        geometry_verified=False,
+        complete_database=False,
+        review_only=True,
+        ok=False,
+        retry=False,
+        write_authorized=False,
+        engineering_verified=False,
+        signoff_verified=False,
+        plot_verified=False,
+    )
+    report, sha = record(
+        b / "blkrefs.json",
+        dict(
+            **base,
+            schema="cader.native-reference-blkrefs.v1",
+            scope="uninterpreted_block_record_reverse_links",
+            selection_sha256=sel,
+            observations_sha256=checked_digest(b / "observations.txt"),
+            raw_sha256=checked_digest(b / "blkrefs.txt"),
+            result=study.blkrefs._parse(reverse, expected),
+        ),
+    )
+    record(
+        b / "other-types.json",
+        {
+            **report,
+            "schema": "cader.native-other-types.v1",
+            "scope": "readable_model_other_only",
+            "blkrefs_sha256": sha,
+            "raw_sha256": checked_digest(b / "other-types.txt"),
+            "result": study.other._parse(raw, observed, reverse),
+        },
+    )
+    return ev, rows, expected, {"40": "3", "41": "4"}, base
+
+
+@pytest.mark.parametrize("version", [6, 7])
+def test_existing_blkrefs_can_read_both_scripts_but_only_v7_certifies_extension(tmp_path, version):
+    args = _other_evidence(tmp_path, version)
+    assert "other_types" not in study._read_blkrefs(*args)
+    if version == 6:
+        with pytest.raises(ValueError):
+            study._read_blkrefs(*args, other_types=True)
+    else:
+        assert study._read_blkrefs(*args, other_types=True)["other_types"]["hatch"] == 2
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "old_job",
+        "line_end",
+        "audit",
+        "duplicate",
+        "scope",
+        "extra",
+        "authority",
+        "parent",
+        "source",
+        "observations",
+        "selection",
+        "verification",
+        "result",
+        "hashed_raw",
+    ],
+)
+def test_v7_evidence_requires_whole_script_and_exact_report(tmp_path, change):
+    args = _other_evidence(tmp_path)
+    ev = args[0]
+    b = ev.second
+    path = b / "other-types.json"
+    data = json.loads(path.read_bytes())
+    if change == "old_job":
+        (b / "job.scr").write_bytes(study.blkrefs._script(b, args[2]))
+    elif change == "line_end":
+        job = b / "job.scr"
+        job.write_bytes(job.read_bytes().replace(b"\n", b"\r\n", 1))
+    elif change == "audit":
+        (ev.first / "console.log").write_text("start _.AUDIT _No AcDbHatch(45) _.QUIT", "utf-16le")
+    elif change == "duplicate":
+        path.write_bytes(path.read_bytes() + b"\n")
+    elif change == "scope":
+        data["scope"] = "anything"
+    elif change == "extra":
+        data["ignored"] = False
+    elif change == "authority":
+        data["write_authorized"] = True
+    elif change == "parent":
+        data["blkrefs_sha256"] = "f" * 64
+    elif change in ("source", "observations", "selection", "verification"):
+        data[change + "_sha256"] = "e" * 64
+    elif change == "result":
+        data["result"]["pointer_matches"] = 1
+    elif change == "hashed_raw":
+        raw = b / "other-types.txt"
+        raw.write_bytes(raw.read_bytes().replace(b"O:2:ACAD_TABLE:2:?:2", b"O:2:ACAD_TABLE:2:2:2"))
+        data["raw_sha256"] = checked_digest(raw)
+        data["result"].update(pointer_matches=1, pointer_unresolved=1)
+    if change != "duplicate":
+        path.write_text(json.dumps(data, indent=2), "utf8")
+    with pytest.raises(ValueError):
+        study._read_blkrefs(*args, other_types=True)
+
+
+def test_other_types_mode_binds_every_previous_stage(monkeypatch, capsys):
+    flags = []
+
+    def replaced(run, **kwargs):
+        flags.append(kwargs)
+        raise ValueError("private failure")
+
+    monkeypatch.setattr(study, "_study", replaced)
+    assert study.main(["--other-types", "a", "b"]) == 1
+    assert flags == [
+        dict(
+            with_names=True,
+            expanded=True,
+            with_bands=True,
+            fixed=True,
+            papers=True,
+            with_presence=True,
+            with_blkrefs=True,
+            other_types=True,
+        )
+    ]
+    assert json.loads(capsys.readouterr().out) == {"status": "unverified"}

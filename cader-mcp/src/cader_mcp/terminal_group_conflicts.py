@@ -6,6 +6,7 @@ from .native_block_index import _one, _rows
 from .terminal_device_source import _require, _snapshot
 from .terminal_device_wires import _TOL
 from .terminal_geometry import norm
+from .terminal_group_branches import observe_separate_branches
 from .terminal_group_fills import _layer
 from .terminal_group_source import _MAX_RECORDS, DEVICE, PORT, SLOT, _registered_steps
 from .terminal_group_steps import observe_group_steps
@@ -192,6 +193,7 @@ def _observe(doc, entries, unmatched, duplicates, fields, members, profiles, pat
     accepted = [row for row in rows if counts[row["text"]] == 1]
     verified = {h: v for h, v in profiles.items() if h in trace_lines}
     observe_conflict_traces(doc, accepted, claims, verified, lines, used)
+    observe_separate_branches(doc, entries, accepted, verified, lines, members, original, used)
     return accepted
 
 

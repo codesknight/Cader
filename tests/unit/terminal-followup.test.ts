@@ -1022,3 +1022,42 @@ test('trace identity, order, role isolation and no-write boundary are mandatory'
   trace.spans.reverse();
   assert.throws(()=>checkTerminalFollowup(value,counts));
 });
+
+function branchSample(n=1) {
+  const {value,counts,trace}=conflictTraceSample();
+  const branch={scope:'group_separate_branch',lines:Array.from({length:3*n+1},(_,i)=>'D1'+(i+100)),
+    other_arms:['D2A','D2B','D2C'],hatch:'D2D',gap_crossed:false,wire_number_verified:false,
+    electrical_verified:false,write_authorized:false};
+  Object.assign(trace,{separate_branch:branch});
+  const updated={...counts,group_separate_branches:1,group_separate_lines:1+branch.lines.length,
+    tasks:counts.tasks.flatMap(t=>t==='check_group_trace_gaps'?[t,'check_group_branch_legend']:[t])};
+  return {value,branch,updated};
+}
+
+test('a separate branch counts the approach once and omits the other three arms from its length',()=>{
+  for (const n of [1,12,16]) {
+    const {value,updated}=branchSample(n);
+    assert.deepEqual(checkTerminalFollowup(value,updated),updated);
+    for(const change of [{group_separate_branches:undefined},{group_separate_lines:undefined},
+      {group_separate_lines:3*n+1},{group_separate_lines:3*n+5},{group_separate_branches:2},
+      {tasks:updated.tasks.filter(t=>t!=='check_group_branch_legend')}])
+      assert.throws(()=>checkTerminalFollowup(value,{...updated,...change}));
+  }
+  for (const n of [0,17]) {
+    const {value,updated}=branchSample(n);
+    assert.throws(()=>checkTerminalFollowup(value,updated));
+  }
+});
+
+test('a branch cannot bridge the gap, disclose data or reuse any prior drawing role',()=>{
+  for (const change of [{scope:'group_conflict_trace'},{gap_crossed:true},{wire_number_verified:true},
+    {electrical_verified:true},{write_authorized:true},{point:'PRIVATE'},{other_arms:['1','2']},
+    {other_arms:['D2A','D2B','D2A']},{other_arms:['D2A','D2B','601']},
+    {hatch:'D2A'},{hatch:'600'},{hatch:'604'},{hatch:'70'},{hatch:'F5'},{hatch:'D1100'},
+    {lines:['D1100','D1101','D1102','D1103','D1104']},
+    ...['D1100','D2D','D2A','601','602','73','72','FA'].map(h=>({lines:['D1100','D1101','D1102',h]}))]) {
+    const {value,branch,updated}=branchSample();
+    Object.assign(branch,change);
+    assert.throws(()=>checkTerminalFollowup(value,{...updated,group_separate_lines:1+branch.lines.length}));
+  }
+});

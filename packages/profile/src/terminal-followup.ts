@@ -76,7 +76,15 @@ const conflictPosition=z.strictObject({
   point:pointerId,terminal_text:pointerId,stroke:pointerId,line:pointerId,side,
 });
 const traceSpan={middle:pointerId,opposite:pointerId};
+const separateBranch=z.strictObject({
+  scope:z.literal('group_separate_branch'),hatch:pointerId,
+  // The near line is already on the trace. Only new line identities belong here.
+  lines:z.array(pointerId).min(4).max(49).refine(items=>items.length%3===1),
+  other_arms:z.tuple([pointerId,pointerId,pointerId]),gap_crossed:z.literal(false),
+  wire_number_verified:z.literal(false),electrical_verified:z.literal(false),write_authorized:z.literal(false),
+});
 const conflictTrace=z.strictObject({
+  separate_branch:separateBranch.optional(),
   scope:z.literal('group_conflict_trace'),point:pointerId,step_line:pointerId,near_line:pointerId,
   spans:z.tuple([z.strictObject(traceSpan)],z.strictObject({...traceSpan,bridge:pointerId})).refine(s=>s.length<=8),
   stop:z.literal('near_perpendicular'),wire_number_verified:z.literal(false),
@@ -241,6 +249,7 @@ export const followupTasks={
   compare_group_text_repeats:'对照不同图组的同文标注，分别复核首段和未匹配文字，保留未确认的线号归属',
   check_group_point_conflicts:'核对同一设备和端号下的两个位置字段、点位与引线，查证前保留两个候选',
   check_group_trace_gaps:'逐段核对另一侧的属性变化和末端间隙，查到两端线号记录前不跨接',
+  check_group_branch_legend:'在间隙对侧独立核对远端四臂和圆形填充的图例，不跨越间隙或推断电气连接',
   check_wire_contacts:'对照原图核查同一线号标注下的线段接触位置和接点符号',
   trace_shared_wire_references:'逐条核对指向同一线号标注的端子和线段',
   compare_wire_labels:'按标注实例区分同名线号，核对各自的端子记录',
@@ -319,6 +328,8 @@ type WireCounts={
   group_point_conflicts?:number;
   group_conflict_traces?:number;
   group_conflict_spans?:number;
+  group_separate_branches?:number;
+  group_separate_lines?:number;
   group_far_ends?:Record<z.infer<typeof farEnd>['kind'],number>;
   group_terminal_unverified?:true;
 };
@@ -355,13 +366,19 @@ function repeatCounts(d:z.infer<typeof evidence>):WireCounts {
     check(groups.size>=2);
     unmatched+=row.unmatched.length;
   }
-  let traces=0,spans=0;
+  let traces=0,spans=0,branches=0,lines=0;
   for (const c of d.group_point_conflicts??[]) if (c.other_trace) {
     traces++;
     spans+=c.other_trace.spans.length;
+    const branch=c.other_trace.separate_branch;
+    if (branch) {
+      branches++;
+      lines+=1+branch.lines.length;
+    }
   }
   return {...(d.group_point_conflicts && {group_point_conflicts:d.group_point_conflicts.length}),
     ...(traces && {group_conflict_traces:traces,group_conflict_spans:spans}),
+    ...(branches && {group_separate_branches:branches,group_separate_lines:lines}),
     group_text_repeats:d.group_text_repeats.length,
     group_additional_lead_texts:seen.size,group_unmatched_texts:unmatched};
 }
@@ -557,6 +574,12 @@ function checkedDeviceWires(d:z.infer<typeof evidence>,circles:Set<string>):Wire
       check(trace.point!==conflict.near_point && conflict.positions.some(p=>p.point===trace.point));
       own(trace.step_line,'trace_step');
       own(trace.near_line,'trace_near');
+      const branch=trace.separate_branch;
+      if (branch) {
+        for (const line of branch.lines) own(line,'separate_line');
+        for (const arm of branch.other_arms) own(arm,'separate_arm');
+        own(branch.hatch,'separate_hatch');
+      }
       for (const span of trace.spans) {
         if ('bridge' in span) own(span.bridge,'trace_bridge');
         own(span.middle,'trace_middle');
@@ -670,6 +693,7 @@ function derive(value:unknown) {
   if (wires.group_text_repeats) tasks.push('compare_group_text_repeats');
   if (wires.group_point_conflicts) tasks.push('check_group_point_conflicts');
   if (wires.group_conflict_traces) tasks.push('check_group_trace_gaps');
+  if (wires.group_separate_branches) tasks.push('check_group_branch_legend');
   if (wires.device_wire_contacts) tasks.push('check_wire_contacts');
   if (wires.shared_wire_targets) tasks.push('trace_shared_wire_references');
   if (wires.repeated_wire_labels) tasks.push('compare_wire_labels');

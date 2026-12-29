@@ -9,6 +9,7 @@ import re
 from . import (
     native_block_graph,
     native_model_names,
+    native_other_types,
     native_reference_bands,
     native_reference_blkrefs,
     native_reference_names,
@@ -54,6 +55,7 @@ def commands(
     paper_names=False,
     presence=False,
     blkrefs=False,
+    other_types=False,
 ):
     properties = (
         native_reference_properties.commands(probe, controls) if crosscheck and controls else []
@@ -99,6 +101,11 @@ def commands(
         *(
             native_reference_blkrefs.commands(probe)
             if blkrefs and presence and paper_names and with_origin
+            else []
+        ),
+        *(
+            native_other_types.commands(probe)
+            if other_types and blkrefs and presence and paper_names and with_origin
             else []
         ),
         # Close the identity evidence before running AUDIT. Never depend on

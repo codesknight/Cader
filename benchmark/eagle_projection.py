@@ -10,6 +10,7 @@ from pathlib import Path
 import eagle_blind as blind
 import eagle_branches as branches
 import eagle_centered as centered
+import eagle_connectors as connectors
 import eagle_fanout as fanout
 import eagle_folded as folded
 import eagle_four_arm as crosses
@@ -150,6 +151,9 @@ def first_same_net(options):
 
 
 def replay(folder, key):
+    if key == connectors.KEY:
+        connectors.witness(folder)
+        return folded.replay(folder)
     if key == folded.KEY:
         return folded.replay(folder)
     if key in offsets.EXAMPLES:
@@ -278,6 +282,8 @@ def _visible_ref(space, rendered, x, y, height, rotation, label):
 
 
 def mic_title(key):
+    if key == connectors.KEY:
+        return connectors.TITLE
     if key == folded.KEY:
         return folded.TITLE
     if key in offsets.EXAMPLES:
@@ -313,7 +319,7 @@ def _verify_mic_title(space, title):
         size, label = 1.27, "CAM"
     if title in (flags.TITLES["p383-27"], flags.TITLES["p384-29"]):
         size, label = 1.778, "CAM"
-    if title == folded.TITLE:
+    if title in (folded.TITLE, connectors.TITLE):
         size, label = 1.778, "Robo-Badge"
     titles = [
         t.dxf
@@ -327,6 +333,7 @@ def _verify_mic_title(space, title):
             "P3.79",
             offsets.TITLE,
             folded.TITLE,
+            connectors.TITLE,
             *flags.TITLES.values(),
         )
         or near(t.dxf.insert, (x, y, 0))
@@ -352,10 +359,11 @@ def verify_geometry(
     """Recompute expected records from XML, without trusting any sidecar counts."""
     scheme = sheet.ET.fromstring(schematic).find("drawing/schematic")
     page = scheme.find("sheets/sheet")
-    if title == folded.TITLE:
+    if title in (folded.TITLE, connectors.TITLE):
         require(supply_review, "folded contours required")
         supply.check_layers(doc)
-        folded.check(doc, schematic, devices, pads, handles, native=native)
+        checker = folded if title == folded.TITLE else connectors
+        checker.check(doc, schematic, devices, pads, handles, native=native)
     elif title == offsets.TITLE:
         supply.check_layers(doc)
         offsets.check_display(doc.modelspace(), scheme, page, devices, pads)
@@ -506,7 +514,7 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
     damaged, fixed, devices, pads, edits, before, after = replay(folder, key)
     source = output / "before.dxf"
     mapping = output / "wire-order.json"
-    paired = key == folded.KEY or any(
+    paired = key in (folded.KEY, connectors.KEY) or any(
         key in m.EXAMPLES
         for m in (fanout, mic, branches, dual, blind, published, flags, offsets)
     )
@@ -551,6 +559,8 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
                 settings["center_names"] = True
         if key in offsets.EXAMPLES:
             settings["flag_drawer"] = offsets.draw
+        if key == connectors.KEY:
+            settings.update(connectors.settings(damaged))
         if key == folded.KEY:
             settings.update(folded.labels.settings(damaged))
         handles = cad.project(damaged, devices, pads, source, **settings)
@@ -655,6 +665,7 @@ if __name__ == "__main__":
             *flags.EXAMPLES,
             *offsets.EXAMPLES,
             folded.KEY,
+            connectors.KEY,
         ),
     )
     parser.add_argument("output", type=Path)
