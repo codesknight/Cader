@@ -1911,3 +1911,16 @@ A cut-ink refusal can include `cut_ink_diagnostic` (`source-cut-ink-boundary/1`)
 ### Font checks on edited DWG copies
 
 The native edit receipt for `live-smoke --engineering` records the count of reconciled font names in `revision.reexported_font_names`. AutoCAD may change ASCII filename case or omit a TTF filename with explicit family metadata. Family, bold and italic checks still apply. Rollback rejects further filename drift. The receipt does not certify plotted appearance or electrical design intent. See the [benchmark](../../benchmark/README.md) for terminal analysis.
+
+## P3.98 (2026-12-29) · Review via-only components and an unassigned pad
+
+Prepare one registered pair using the [file locations and examples](../../benchmark/README.md#p398-双面轮廓与孤立过孔). Pass two different SHA-256 digests as 64 lowercase hexadecimal digits each. Omit the PDF. Run `node benchmark/eagle_power_agent.mjs --help` for syntax.
+
+```text
+node benchmark/eagle_power_agent.mjs p398-20261229 <schematic-sha256> <board-sha256>
+```
+
+- For the SparkFun gyro board, open `supply_islands` and start at `next=review_via_only_components`. Three components contain only a via. Five ground pads lack explicit trace endpoints. On a different signal, the two faces of one through pad belong to separate trace trees. Follow `review_tasks` to check actual fill, plating and records for the same revision.
+- For Hothouse, open `pad_touch` and start at `next=confirm_unassigned_pad_intent`. Check why a pad with no pin mapping or signal shares a 1 mm edge with another pad. Use `p397-20261229` and that campaign's originals for the earlier four-arm review.
+- Exit 0 still means `needs_evidence` and `mapping=refused`. For exit 1 with `unverified`, check paths, revision, digests and authorization. Invalid argument counts, malformed digests and duplicate digests return exit 2. This review grants no electrical, manufacturing or engineering approval. It runs without CAD or paid models.
+- The power and repair review agents now check the binding before the run, before returning tool output and after runtime cleanup. Each dispatches once. If the final result is `unverified`, discard preliminary observations.

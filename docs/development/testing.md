@@ -2705,3 +2705,15 @@ R 为本机 `.cader/runs/p395-20261229`，H 为 R/holdout，D 为 H/new/34。Nod
 3. **只读 Agent。** Python 与 Node 两个研究入口的 `--help` 通过。按基准手册执行 `snapshot`、`inspect` 和 Node 入口，绑定与离线结果一致。`node --test dist/tests/unit/power-review.test.js` 20 项通过。`python -I -B R/qa/agent.py` 复跑确认一条确定性 DSH 流、一次只读派发，状态 `needs_evidence`、映射 `refused`。七个绑定错误均在派发前退出 1，五个参数错误退出 2，三个历史模式与 P3.94 输出逐字节一致。未运行真实模型、CAD 或完整 DSH 应用。
 4. **原生快照。** `python -I -B R/native/verify.py check` 核对三版四次截断和四族八次正常导出。三版未解析的不同指针值为 951、880、994，正常件均为零。五对双向核验只容许指定计时字段及同成员命名反链次序差异。52 个反例均拒绝，含删线、符号零、相邻浮点值和代理字节变化。专项 115 项、联合 302 项通过。停用 ezdxf 时两项通过、113 项跳过。未重试异常原图。
 5. **全量回归。** `pnpm typecheck`、`pnpm test`、`pnpm smoke` 通过，Node 2,550 项。用 `uv run --project cader-mcp` 执行 `ruff check cader-mcp`、`ruff format --check cader-mcp`、`cader-mcp smoke`、`pytest -q -rs cader-mcp/tests`，格式 643 个文件，9,824 项通过、两项因 Windows 文件及目录链接权限跳过。独立临时环境 `uv sync --project cader-mcp --locked` 后 4,012 项通过、1,153 项跳过。以 `--locked --group corpus` 复跑八个相关文件，587 项通过。基准目录改动的六份 Python 文件 Ruff 与格式通过。`python -I -B R/qa/preflight.py` 核对版次、四份私有复验结果和 Agent 历史输出。
+
+## P3.98 双面轮廓与孤立过孔
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · [当日记录](2026-12-29.md#p398-双面轮廓与孤立过孔) · [固定版本与示例](../../benchmark/README.md#p398-双面轮廓与孤立过孔)。下文 R 指本机 `.cader/runs/p398-20261229/`。用 Node 24.9.0、pnpm 11.28.5 和项目锁定的 Python 环境执行。
+
+1. **配对登记。** `python -I -B` 下分别运行 `R/qa/register.py` 和 `R/qa/register-touch.py`，各首次排他 stage 后只运行 check。保留 P3.94 第十对、P3.90 第九对原始文件顺序及摘要。首次独立脚本停用 site 时缺 cader_mcp，显式加载项目源码后可复算。
+2. **供电与接点。** `python -I -S -B` 下复跑 `R/branches/controls.py`、`experiments.py`。四份已揭盲对照一份符合限定判据。移除 13 个供电口、三处本地及五处旁证标签，重复两个三岔标记或在 38 段中逐段给主交点加标签，常规整图三项检查仍通过，专项拒绝 61/61。倒转网络、分段及每线首尾不改变输出。供电专项 pytest 70 项通过，联合 182 项通过。
+3. **分层走线。** `R/qa/check.py`、`cuts.py` 同样使用 `-I -S -B`。五个相关信号逐条去掉 44 条边，触点映射均未变，分量复核拒绝 44/44。对调同一通孔附近两条走线的层别仍保留逐层焊盘及过孔端点次数，复核拒绝。三个无走线过孔各向左右平移 0.000001 mm，六份分量统计不变，版本复核全部拒绝。`test_eagle_island_review.py` 105 项通过。
+4. **矩形几何。** `python -I -S -B R/board/verify.py`、`R/board/grid.py` 和 `R/qa/touch-check.py`。89 项变异均拒绝，含五个版次和 84 个结构对照。独立整数网格 441 个矩形含自身共 97,461 对，分类、长度和距离平方一致。专项 140 项通过。
+5. **原生导出。** `python -I -B R/native/verify.py check` 对账三版四次截断、四族八次完整导出。30 项摘要、属主、声明、标志、调序及提前终止反例拒绝。另四个有效的实例隐藏位变化均检出并保留默认计数。专项 39 项通过。未重放旧失败。
+6. **Agent。** 执行三个受影响入口的 `--help` 和手册两组示例。`node --test dist/tests/unit/power-review.test.js dist/tests/unit/repair-review.test.js` 48 项通过。`python -I -B R/qa/agent-final.py` 两份新观察分别一次确定性 DSH 流及一次派发，九个错绑定在派发前退出 1，六个参数错误退出 2，四份旧模式输出不变。`python -I -B R/qa/repair-series.py` 读取 9–35 号旧回执，27 件逐字节相同。`R/qa/preflight.py` 再对账。未接真实 CAD、付费模型或完整 DSH 应用。
+7. **回归。** 在允许测试硬链接与本机缓存的环境执行 `pnpm typecheck`、`pnpm test` 和 `pnpm smoke`，2,557 项通过。执行 `uv run --project cader-mcp` 下的 `ruff check cader-mcp`、`ruff format --check cader-mcp`、`cader-mcp smoke` 及 `pytest -q -rs cader-mcp/tests`，649 份文件格式通过，10,178 项通过，两项 Windows 文件及目录链接权限跳过。另以 `uv sync --project cader-mcp --locked` 配置独立临时基础环境，不含 corpus 时 4,328 项通过、1,191 项跳过。使用 `--locked --group corpus` 定向八个文件，582 项通过。四个改动的基准 Python 文件 Ruff 和格式检查通过。

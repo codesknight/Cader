@@ -6,18 +6,22 @@ const [campaign,sch,brd,pdf]=args;
 const differences=campaign==='p393-20261229';
 const supplyPrint=campaign==='p394-20261229';
 const peer=campaign==='p397-20261229';
+const boardPaths=campaign==='p398-20261229';
+const islandSource='cd91f7c73091537c021224ae7881ab877059897201d2a442b594361c2159b148';
 const published=supplyPrint || campaign==='p390-20261229' || campaign==='p392-20261229' ||
   (differences && args.length===4);
-const usage='Usage: node benchmark/eagle_power_agent.mjs <p369-20261228|p372-20261228|p378-20261229|p383-20261229|p391-20261229|p393-20261229|p397-20261229> <schematic-sha256> <board-sha256>\n'+
+const usage='Usage: node benchmark/eagle_power_agent.mjs <p369-20261228|p372-20261228|p378-20261229|p383-20261229|p391-20261229|p393-20261229|p397-20261229|p398-20261229> <schematic-sha256> <board-sha256>\n'+
   '       node benchmark/eagle_power_agent.mjs <p390-20261229|p392-20261229|p393-20261229|p394-20261229> <schematic-sha256> <board-sha256> <publication-sha256>';
 if (args.length===1 && campaign==='--help') {
   console.log(usage);
   console.log('Read-only local comparison. No CAD, provider calls or writing to either input.');
   console.log('p397-20261229 reviews the two remote pins, shared return paths and board legends. No repair or electrical sign-off.');
+  console.log('p398-20261229 checks via-only components or unassigned pad edges for the selected pair. No connectivity decision.');
+  console.log('Checks binding before the run, before tool output and after cleanup. Discard provisional observations on failure.');
   process.exit(0);
 }
 if (args.length!==(published ? 4 : 3) ||
-    !(published || differences || peer || /^p(?:(369|372)-20261228|(378|383|391)-20261229)$/.test(campaign)) ||
+    !(published || differences || peer || boardPaths || /^p(?:(369|372)-20261228|(378|383|391)-20261229)$/.test(campaign)) ||
     !args.slice(1).every(v=>/^[a-f0-9]{64}$/.test(v)) || new Set(args.slice(1)).size!==args.length-1) {
   console.error(usage);
   process.exit(2);
@@ -26,7 +30,8 @@ const {offline,read,stats}=localReview('power',args);
 const result=await runPowerReview(process.cwd(),{
   currentPair:{schematic_sha256:sch,board_sha256:brd,...(published && {publication_sha256:pdf}),
     ...(differences && {scope:published?'ground_sites':'supply_alias'}),
-    ...(supplyPrint && {scope:'supply_print'}),...(peer && {scope:'supply_peer'})},
+    ...(supplyPrint && {scope:'supply_print'}),...(peer && {scope:'supply_peer'}),
+    ...(boardPaths && {scope:sch===islandSource?'supply_islands':'pad_touch'})},
   authorized:()=>true,
   snapshot:signal=>read('snapshot',signal),inspect:signal=>read('inspect',signal),
 },offline);

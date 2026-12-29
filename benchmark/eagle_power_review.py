@@ -9,6 +9,7 @@ from eagle_power_contacts import inspect
 from eagle_recheck import _direct
 from walrus_sheet import require, sha
 
+BOARD_PATHS = "p398-20261229"
 SUPPLY_PEER = "p397-20261229"
 SUPPLY_PRINT = "p394-20261229"
 POWER_DIFFERENCES = "p393-20261229"
@@ -33,10 +34,15 @@ def _registered(campaign):
         from eagle_blind import P378
 
         return P378
-    if campaign == SUPPLY_PEER:
+    if campaign in (SUPPLY_PEER, BOARD_PATHS):
         import eagle_peer_review as peer
 
-        return {peer.NAME: (peer.SOURCE_SHA256, peer.BOARD_SHA256)}
+        registered = {peer.NAME: (peer.SOURCE_SHA256, peer.BOARD_SHA256)}
+        if campaign == BOARD_PATHS:
+            import eagle_island_review as islands
+
+            registered[islands.NAME] = (islands.SOURCE_SHA256, islands.BOARD_SHA256)
+        return registered
     if campaign == SUPPLY_PRINT:
         import eagle_supply_alias as alias
 
@@ -148,8 +154,22 @@ def review(
         binding["scope"] = "supply_print"
     elif campaign == SUPPLY_PEER:
         binding["scope"] = "supply_peer"
+    elif campaign == BOARD_PATHS:
+        import eagle_island_review as islands
+
+        # Both files and the campaign have already been checked by _read_files.
+        binding["scope"] = (
+            "supply_islands" if source_hash == islands.SOURCE_SHA256 else "pad_touch"
+        )
     if action == "snapshot":
         return binding
+    if campaign == BOARD_PATHS:
+        if binding["scope"] == "supply_islands":
+            from eagle_island_review import inspect as review_board
+        else:
+            from eagle_pad_touch import inspect as review_board
+
+        return {"binding": binding, "observations": review_board(*files)}
     if campaign == SUPPLY_PEER:
         from eagle_peer_review import inspect as inspect_peer
 
@@ -193,6 +213,11 @@ if __name__ == "__main__":
         print(
             "p397-20261229 requires the registered schematic and board only. "
             "Review remote supply crossings without CAD, edits or sign-off."
+        )
+        print(
+            "p398-20261229 takes one registered schematic and board pair. "
+            "Examine via-only components or unassigned pad edges. No publication, "
+            "connectivity decision or write."
         )
         raise SystemExit(0)
     try:

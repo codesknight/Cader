@@ -48,6 +48,7 @@ export async function runEvidenceReview<Binding, Result extends {status:string}>
   const allowed=()=>requireReview(!signal?.aborted && host.authorized()===true);
   let runtime:Awaited<ReturnType<typeof createLiveRuntime>>|undefined;
   let result:Result|undefined;
+  let completed:{expected:Binding;result:Result}|undefined;
   let claimed=false,invalid=false,dispatches=0,successes=0;
   try {
     allowed();
@@ -70,7 +71,12 @@ export async function runEvidenceReview<Binding, Result extends {status:string}>
           const observed=await host.inspect(exec.signal??signal);
           allowed();
           requireReview(!exec.signal?.aborted);
-          result=compare(observed,expected);
+          const checked=compare(observed,expected);
+          // Recheck before the tool makes even the sanitized plan visible.
+          requireReview(isDeepStrictEqual(await snapshot(),expected));
+          allowed();
+          requireReview(!invalid && !exec.signal?.aborted);
+          result=checked;
           return JSON.stringify({...result,...reviewFlags});
         } catch {
           invalid=true;
@@ -97,15 +103,20 @@ export async function runEvidenceReview<Binding, Result extends {status:string}>
     allowed();
     requireReview(main.status==='succeeded' && !main.errorCode && !main.handoff && main.modelSteps===1 &&
       isDeepStrictEqual(main.tools,[toolName]) && !invalid && dispatches===1 && successes===1 && result);
-    requireReview(isDeepStrictEqual(await snapshot(),expected));
-    allowed();
+    completed={expected,result};
   } catch {
-    result=undefined;
+    completed=undefined;
   }
   try {
     await runtime?.dispose();
+    if (!completed) return failed;
+    // Revocation or a changed target during shutdown invalidates the final receipt.
+    allowed();
+    requireReview(isDeepStrictEqual(await snapshot(),completed.expected));
+    allowed();
+    requireReview(!invalid && dispatches===1 && successes===1);
+    return {...completed.result,...reviewFlags} as const;
   } catch {
     return failed;
   }
-  return result ? {...result,...reviewFlags} as const : failed;
 }

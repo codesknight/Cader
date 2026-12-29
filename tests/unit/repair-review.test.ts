@@ -62,7 +62,7 @@ function host() {
   return {state,controller,options};
 }
 
-test('one deterministic DSH turn, a read-only tool and two matching snapshots',async()=>{
+test('one deterministic DSH turn, a read-only tool and three matching snapshots',async()=>{
   const {state,options}=host();
   let turns=0;
   const prior=process.env[key];
@@ -87,7 +87,7 @@ test('one deterministic DSH turn, a read-only tool and two matching snapshots',a
     assert.deepEqual(result,{status:'scoped_match',next:'human_review',restored_pairs:6,matched_pairs:46,checked_entities:95,
       before_fixed_changed_pixels:{'72':2,'144':5},review_only:true,write_authorized:false,
       signoff_verified:false,engineering_verified:false});
-    assert.deepEqual([turns,state.calls,state.samples],[1,1,2]);
+    assert.deepEqual([turns,state.calls,state.samples],[1,1,3]);
   } finally {
     if (prior===undefined) delete process.env[key];
     else process.env[key]=prior;
@@ -143,7 +143,7 @@ test('the two Mic branch repairs are bound to their own fault and dispatch',asyn
       assert.equal(result.matched_pairs,matched);
       assert.equal(result.checked_entities,entities);
       assert.equal(result.next,'human_review');
-      assert.deepEqual([state.samples,state.calls],[2,1]);
+      assert.deepEqual([state.samples,state.calls],[3,1]);
       assert.deepEqual([result.write_authorized,result.engineering_verified,result.signoff_verified],
         [false,false,false]);
     }
@@ -175,7 +175,7 @@ test('out-of-range repair cases cannot fall back to the generic historical check
 });
 
 test('switching cases or the active DWG invalidates even a consistent historical receipt',async()=>{
-  for(const phase of ['inspect','final-snapshot'])for(const field of ['case','drawing']) {
+  for(const phase of ['inspect','pre-output','final-snapshot'])for(const field of ['case','drawing']) {
     const {state,options}=host();
     const switchTarget=()=>{
       if(field==='case')options.caseNumber++;
@@ -187,7 +187,7 @@ test('switching cases or the active DWG invalidates even a consistent historical
       return inspect();
     };
     options.snapshot=async()=>{
-      if(phase==='final-snapshot' && state.samples===1)switchTarget();
+      if((phase==='pre-output' && state.samples===1)||(phase==='final-snapshot' && state.samples===2))switchTarget();
       return snapshot();
     };
     const result=await runRepairReview(root,options,runner());
@@ -622,7 +622,7 @@ test('case 33 keeps one rejected trial, the full six-endpoint check and the prin
   assert.deepEqual(result.double_tee,obs.double_tee);
   assert.deepEqual(result.print_paths,obs.print_paths);
   assert.deepEqual(result.review_tasks,['check_both_tees','verify_six_endpoints','check_arm_membership','review_plot_strokes']);
-  assert.deepEqual([state.samples,state.calls,result.write_authorized,result.signoff_verified],[2,1,false,false]);
+  assert.deepEqual([state.samples,state.calls,result.write_authorized,result.signoff_verified],[3,1,false,false]);
 });
 
 test('six-wire evidence and four-wire evidence are not interchangeable',async()=>{
@@ -684,7 +684,7 @@ test('the switch needs the remote supply and evidence of both label orientations
   assert.deepEqual(result.review_tasks,['review_text_crossings','trace_remote_supply','check_both_tees','verify_six_endpoints',
     'inspect_central_cross','review_mirrored_labels','review_plot_strokes']);
   assert.deepEqual([state.samples,state.calls,result.write_authorized,result.engineering_verified,
-    result.signoff_verified],[2,1,false,false,false]);
+    result.signoff_verified],[3,1,false,false,false]);
 });
 
 test('case 34 cannot import local-only evidence or accept a partial plot',async()=>{
@@ -749,7 +749,7 @@ test('35 keeps four-arm ambiguity separate from the six endpoints on the printed
     'verify_six_endpoints','inspect_central_cross','compare_supply_partitions','check_secondary_forks',
     'review_mirrored_labels','review_plot_strokes']);
   assert.deepEqual([state.samples,state.calls,result.write_authorized,result.engineering_verified,
-    result.signoff_verified],[2,1,false,false,false]);
+    result.signoff_verified],[3,1,false,false,false]);
 });
 
 test('35 requires both measured gaps and the independent remote pad controls',async()=>{

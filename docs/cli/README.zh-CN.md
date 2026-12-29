@@ -1911,3 +1911,16 @@ Native选择导出明确恢复并清理截图现场后，可保留观察失败�
 ### 原生 DWG 副本的字体复核
 
 `live-smoke --engineering` 的原生修改回执在 `revision.reexported_font_names` 记录复开后重新核对的字体文件名数量。只在字体家族及粗斜体等检查通过后处理 ASCII 文件名大小写变化或有明确家族的 TTF 文件名省略。回滚不接受新的文件名漂移。回执不证明出图视觉一致或电气签认。端子候选分析见 [benchmark](../../benchmark/README.md)。
+
+## P3.98 (2026-12-29) · 复核只有过孔的分量与未分网焊盘
+
+按[原件目录与示例](../../benchmark/README.md#p398-双面轮廓与孤立过孔)准备一对已登记的原理图和配板。使用各自的 64 位小写十六进制 SHA-256，不传 PDF。可用 `node benchmark/eagle_power_agent.mjs --help` 查看语法。
+
+```text
+node benchmark/eagle_power_agent.mjs p398-20261229 <原理图摘要> <配板摘要>
+```
+
+- SparkFun 陀螺仪板返回 `supply_islands`。从 `next=review_via_only_components` 开始，逐一核对三个只含过孔的分量。共享地有五个焊盘没有显式走线端点。另一个信号的一只通孔在上下层分别接到两棵树。请按 `review_tasks` 查实际铺铜、镀孔及同版记录。
+- Hothouse 返回 `pad_touch`。从 `next=confirm_unassigned_pad_intent` 开始，核实一个无引脚映射、无信号归属的焊盘为何与另一焊盘共边 1 mm。要查看上一批的远端交叉及四臂对照，仍使用 `p397-20261229` 和对应批次原件。
+- 成功退出 0 仍为 `needs_evidence`、`mapping=refused`。退出 1 且返回 `unverified` 时核对目录、版次、摘要及权限。参数数量或摘要格式错误、重复摘要均退出 2。只读复核不判定导通、工艺合格或工程签认，不启动 CAD 或付费模型。
+- 电源和修复回执的 Agent 现在均在运行前、工具输出前、运行时清理后核对同一目标。只派发一次。最终核对未通过时，以 `unverified` 为准，不据中间输出继续修复。

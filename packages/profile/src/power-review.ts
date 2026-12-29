@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
+import { boardBinding, boardReport, reservedBoardDigest } from './board-observations.js';
 import type { createLiveRuntime } from '@cader/dsh-adapter';
 import { runEvidenceReview, type ReviewHost } from './evidence-review.js';
 
@@ -68,52 +69,12 @@ const groundControl={
   whole_sheet_verified:false,physical_continuity_verified:false,pour_verified:false,
   write_authorized:false,review_only:true,
 } as const;
-// Only this registered edition has the two independent single-pad paths
-// and the separate board legend controls. No implicit ground edges.
-const peerEdition={
-  schematic_sha256:'9e594315870e1755e1015b7adcb21a3a8eb64f1cac91eed09087e23f54461d7b',
-  board_sha256:'62cf7bbb747ec8ddf0e51cee6b38c9bed7e8dd07b0756274c88e371646bab673',
-} as const;
-const peerBinding=z.strictObject({
-  scope:z.literal('supply_peer'),
-  schematic_sha256:z.literal(peerEdition.schematic_sha256),
-  board_sha256:z.literal(peerEdition.board_sha256),
-});
-const peerControl={
-  schematic:{
-    status:'bounded_candidate_only',free_tips:4,secondary_forks:2,local_pads:5,remote_pads:1,remote_edges:2,
-    missing_local:8,missing_including_remote:13,subsets:16,local_complete:2,all_complete:1,
-    partitions:15,local_partition_solutions:2,network_partition_solutions:1,
-    review_only:true,write_authorized:false,engineering_verified:false,
-    remote_crossings:1,crossing_pads:1,crossing_edges:2,crossing_supplies:1,crossing_unmarked:true,
-    crossing_same_device:true,crossing_signal_segments:22,crossing_signal_pads:33,
-    crossing_signal_other_crossings:7,isolation_verified:false,
-  },
-  inventory:{
-    status:'board_legends_only',board_elements:53,predicted_devices:51,board_only:2,legacy_omitted:1,
-    legacy_device_delta:1,placed_pads:171,connected_pads:155,connected_pins:155,signals:44,
-    polygons:1,vertices:33,wires:86,circles:38,dimensions:8,texts:3,legend_contacts:0,
-    review_only:true,write_authorized:false,engineering_verified:false,electrical_verified:false,
-  },
-  traces:{
-    supply_endpoints:6,supply_tracks:19,supply_vias:2,supply_cut_refusals:21,shared_tracks:29,shared_vias:18,
-    shared_endpoints:19,shared_no_endpoint:14,single_pad_trees:17,two_pad_trees:1,unassigned_envelope_touches:1,
-    foreign_zero_traces:1,supply_inside_chords:6,shared_inside_chords:33,opposite_endpoint:false,
-    supply_endpoint:true,physical_continuity_verified:false,pour_verified:false,review_only:true,write_authorized:false,
-  },
-  trial:{
-    prior_refused:true,crossing_unchanged:true,exact_inverse:true,matched_before:675,matched_after:688,
-    checked_masks:16,alternate_encodings:16,same_wire_count:1,exact_original:1,
-    repair_authorized:false,review_only:true,
-  },
-} as const;
 const pair=z.union([
-  peerBinding,
+  boardBinding,
   z.strictObject({schematic_sha256:digest,board_sha256:digest})
     .refine(p=>p.schematic_sha256!==p.board_sha256 &&
       p.schematic_sha256!==aliasEdition.schematic_sha256 && p.board_sha256!==aliasEdition.board_sha256 &&
-      ![p.schematic_sha256,p.board_sha256].some(key=>
-        key===peerEdition.schematic_sha256 || key===peerEdition.board_sha256)),
+      ![p.schematic_sha256,p.board_sha256].some(reservedBoardDigest)),
   z.strictObject(shield),
   z.strictObject({...shield,scope:z.literal('ground_sites')}),
   aliasBinding,printBinding,
@@ -278,14 +239,8 @@ export async function runPowerReview(root:string,host:ReviewHost & {
     return actual;
   },(value,binding)=>{
     check(isDeepStrictEqual(pair.parse(host.currentPair),binding));
-    if ('scope' in binding && binding.scope==='supply_peer') {
-      check(isDeepStrictEqual(value,{binding,observations:peerControl}));
-      const tasks=['review_unassigned_pad_touch','verify_shared_power_net','compare_remote_pin_endpoints',
-        'check_unmarked_supply_crossing','compare_supply_partitions','review_board_legends',
-        'compare_same_revision_records'];
-      return {status:'needs_evidence',mapping:'refused',next:tasks[0]!,review_tasks:tasks,
-        supply_peer:structuredClone(peerControl),physical_continuity_verified:false,pour_verified:false} as const;
-    }
+    if ('scope' in binding && (binding.scope==='supply_peer' ||
+      binding.scope==='supply_islands' || binding.scope==='pad_touch')) return boardReport(value,binding);
     if ('scope' in binding && (binding.scope==='supply_alias' || binding.scope==='supply_print')) {
       const printed=binding.scope==='supply_print';
       check(isDeepStrictEqual(value,{binding,observations:aliasControl,

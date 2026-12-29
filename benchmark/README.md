@@ -1083,3 +1083,31 @@ node benchmark/eagle_power_agent.mjs p397-20261229 $sch $brd
 第 16 层只用 12 个轮廓顶点的连弦围成多边形。6 个供电和 33 个地网焊盘中心的投影都在其内部。该对照未重建圆弧、实际铺铜或绝缘间距。另有一条零长走线位于两个目标信号以外，专用检查要求该点恰有两个同网、同层、同宽且方向相反的邻接线端。只在内存副本中处理这条记录，通用走线入口仍拒绝。
 
 Python 检查失败时退出 1 并提示 `unverified`。Node 参数不合法时退出 2，绑定或证据不符时退出 1。Node 退出 0 表示确定性 DSH 流已完成一次只读派发，并返回 `needs_evidence` 与 `mapping=refused`。按 `review_tasks` 核对焊盘相切、共享地网、远端引脚、无标记交叉、分组、图例和同版资料。本流程不调用 CAD 或付费模型，不授权写入，也未验证物理导通、绝缘、铺铜或工程签认。
+
+## P3.98 双面轮廓与孤立过孔
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · [材料与许可](#材料与许可)。使用已经登记的两对原始资料复验，保留两批首次成绩。将以下文件按原始字节放在 `.cader/runs/p398-20261229/holdout/public/` 下的对应子目录。不要覆盖其他批次的原件或使用链接。
+
+| 版本 | 本机子目录及文件名，分别取 .sch 和 .brd | 接口和观察 |
+|---|---|---|
+| [SparkFun 陀螺仪板](https://github.com/sparkfun/Gyro_Breakout-LPY503AL/tree/6293e034e962cd9ccbc718bb12b840d01dd280fa/Hardware) | `Gyro_Breakout-LPY503AL/SparkFun_Gyro_Breakout-LPY503AL` | [eagle_island_review](eagle_island_review.py) 复核五脚器件、走线和过孔 |
+| [Cleveland Music Co. Hothouse](https://github.com/clevelandmusicco/open-source-pedals/tree/d128145407931f273000ef2ec0bb7d3c7c7a1ada/hothouse/eagle) | `open-source-pedals/hothouse-no-branding` | [eagle_pad_touch](eagle_pad_touch.py) 复核上一批的一处未分网焊盘 |
+
+在仓库根目录使用项目 Python 环境及已构建的 Node 包。可只选择其中一对。第一对的两个摘要对照 `eagle_island_review.py`，第二对沿用 `eagle_peer_review.py` 中的原件摘要。两种模式均不接收 PDF。
+
+```powershell
+$root = ".cader/runs/p398-20261229/holdout/public"
+$names = @("Gyro_Breakout-LPY503AL/SparkFun_Gyro_Breakout-LPY503AL", "open-source-pedals/hothouse-no-branding")
+foreach ($name in $names) {
+    $sch = (Get-FileHash -LiteralPath "$root/$name.sch" -Algorithm SHA256).Hash.ToLowerInvariant()
+    $brd = (Get-FileHash -LiteralPath "$root/$name.brd" -Algorithm SHA256).Hash.ToLowerInvariant()
+    python -B benchmark/eagle_power_review.py snapshot p398-20261229 $sch $brd
+    python -B benchmark/eagle_power_review.py inspect p398-20261229 $sch $brd
+    node benchmark/eagle_power_agent.mjs p398-20261229 $sch $brd
+}
+```
+
+- **供电内交。** [eagle_supply_pair.inspect](eagle_supply_pair.py) 单独接收原理图字节。两条供电支路各接一只物理脚和一个供电符号。用两网的分支结构区分两侧。五脚器件余下三脚各有独立标签引线，也与分支供电网相交。遇多个候选或额外接触时拒绝选择。交叉不增加接点。
+- **走线分量。** `supply_islands.board` 按层和相同端点构图，只有显式过孔提供跨层边。供电侧 14 条边分别去除都会影响六端可达性。共享地侧的分量按焊盘、走线、过孔计为 (3,2,0)、(1,1,1) 及三组 (0,0,1)。原先从端点出发的检查仍会拒绝。两个矩形同时包住全部 58 个焊盘中心，这一条件不判定铜覆盖。三个附加信号在设计中共八对，其中六对有显式走线通路。一只通孔在上下层分别处于不同树，检查不补入假想镀孔边。
+- **焊盘共边。** `pad_touch` 先核对封装及引脚，依据三条独立信号的端点核对姿态，再比较 90 个顶层矩形焊盘的 4,005 对关系。仅一对共边，长 1,000 µm，重叠面积为零。其余配对的最小间隙为 300 µm。文件内 127 µm 仅用作比较值。结果不证明工艺符合性、设计意图或实物导通。
+- **Agent 读取时序。** `eagle_power_agent.mjs` 和 `eagle_agent.mjs` 都在运行前、工具交付观察前、运行时清理后复核绑定。只读派发仍为一次。第二次核对不符会阻止工具交付，清理期间的变更会阻止最终确认。返回 `unverified` 时不采纳中间观察。这里没有发起 CAD、修复或模型服务请求。

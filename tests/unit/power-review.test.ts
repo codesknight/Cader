@@ -40,7 +40,10 @@ function runtime(state:ReturnType<typeof sample>['state'],mode='ok'):typeof crea
     assert.deepEqual(config.executionTools!.map(t=>t.name),[name]);
     assert.equal(config.mcp,undefined);
     return {
-      enableTaskBudget(){},async dispose(){if(mode==='cleanup')throw Error('PRIVATE');},
+      enableTaskBudget(){},async dispose(){
+        if(mode==='cleanup')throw Error('PRIVATE');
+        if(mode==='revoke-on-dispose')state.allowed=false;
+      },
       async run(_profile:string,instruction:string,req:{onlyTools:string[],maxModelSteps:number}) {
         assert.deepEqual(req.onlyTools,[name]);
         assert.equal(req.maxModelSteps,1);
@@ -78,7 +81,7 @@ test('the shared power net takes priority without granting connectivity or editi
       ...(kind==='shared'?[]:['check_single_contact_signals']),'compare_same_revision_records']);
     assert.equal(result.next,result.review_tasks[0]);
     assert.equal(result.mapping,'refused');
-    assert.deepEqual([state.calls,state.reads],[1,2]);
+    assert.deepEqual([state.calls,state.reads],[1,3]);
     assert.ok('other_explicit_contacts' in result);
     assert.equal(result.other_explicit_contacts,kind==='single'?0:2);
     assert.deepEqual([result.physical_continuity_verified,result.pour_verified,result.engineering_verified,
@@ -205,7 +208,7 @@ test('the registered print adds a limited comparison, retaining the shared-net r
   assert.deepEqual(result.publication,s.publication);
   assert.deepEqual(result.review_tasks,['verify_shared_power_net','check_single_contact_signals',
     'review_unmatched_publication_wires','compare_same_revision_records']);
-  assert.deepEqual([s.state.calls,s.state.reads],[1,2]);
+  assert.deepEqual([s.state.calls,s.state.reads],[1,3]);
   assert.deepEqual(JSON.parse(s.state.output),result);
   assert.doesNotMatch(s.state.output,/[0-9a-f]{64}|binding|TOS100|ARD|\.pdf/);
 });
@@ -301,7 +304,7 @@ test('the multi-sheet comparison retains the original refusal for both explicit 
     assert.equal(result.next,result.review_tasks[0]);
     assert.equal(result.mapping,'refused');
     assert.equal(result.write_authorized,false);
-    assert.deepEqual([state.calls,state.reads],[1,2]);
+    assert.deepEqual([state.calls,state.reads],[1,3]);
     assert.doesNotMatch(state.output,/PRIVATE|[0-9a-f]{64}|\.brd|\.sch/);
   }
 });
@@ -360,7 +363,7 @@ test('a registered assembly map locates a pad but keeps all single-contact and c
   assert.equal(result.mapping,'refused');
   assert.equal(result.pages.board_geometry_verified,false);
   assert.equal(result.write_authorized,false);
-  assert.deepEqual([state.reads,state.calls],[2,1]);
+  assert.deepEqual([state.reads,state.calls],[3,1]);
   assert.doesNotMatch(state.output,/PRIVATE|[0-9a-f]{64}|\.pdf|\.brd|\.sch|VBAT|IC5/);
 });
 
@@ -445,7 +448,7 @@ test('the publication review retains the original unpaired wires after a conditi
   assert.deepEqual(result.review_tasks,['verify_shared_power_net','check_single_contact_signals',
     'review_unmatched_publication_wires','compare_shifted_ground_sites','verify_printed_pin_order',
     'compare_same_revision_records']);
-  assert.deepEqual([state.calls,state.reads],[1,2]);
+  assert.deepEqual([state.calls,state.reads],[1,3]);
   assert.doesNotMatch(state.output,/PRIVATE|[0-9a-f]{64}|binding|\.pdf|TOS100/);
 });
 
@@ -458,7 +461,7 @@ test('supply alias evidence compares four explanations without changing the mapp
   assert.equal(result.mapping,'refused');
   assert.deepEqual(result.review_tasks,['check_supply_value_override','compare_explicit_pad_assignments',
     'verify_published_supply_text','compare_same_revision_records']);
-  assert.deepEqual([state.calls,state.reads,result.write_authorized],[1,2,false]);
+  assert.deepEqual([state.calls,state.reads,result.write_authorized],[1,3,false]);
   assert.doesNotMatch(state.output,/PRIVATE|[0-9a-f]{64}|binding|\.brd|boron/);
 });
 
@@ -530,7 +533,7 @@ test('printed supply evidence adds symbol exceptions and intent checks while pre
   assert.equal(result.mapping,'refused');
   assert.deepEqual(result.review_tasks,['check_supply_value_override','compare_explicit_pad_assignments',
     'verify_published_supply_text','review_excluded_supply_symbols','confirm_supply_intent','compare_same_revision_records']);
-  assert.deepEqual([state.calls,state.reads,result.write_authorized,result.physical_continuity_verified],[1,2,false,false]);
+  assert.deepEqual([state.calls,state.reads,result.write_authorized,result.physical_continuity_verified],[1,3,false,false]);
   assert.doesNotMatch(state.output,/PRIVATE|[0-9a-f]{64}|binding|\.pdf|boron/);
 });
 
@@ -569,13 +572,8 @@ test('the print edition cannot be downgraded, transferred to two files or suppli
       };
       assert.equal((await runPowerReview(root,host,runtime(state))).status,'unverified');
       if(point==='before'||point==='snapshot')assert.equal(state.calls,0);
-      if (point==='after'||point==='host') {
-        // A post-run mismatch invalidates the final result. The single
-        // tool already returned its sanitized observations before that read.
-        assert.equal(state.calls,1);
-        assert.equal(JSON.parse(state.output).write_authorized,false);
-        assert.doesNotMatch(state.output,/PRIVATE|[0-9a-f]{64}|binding|\.pdf/);
-      } else assert.equal(state.output,'');
+      if (point==='after'||point==='host') assert.equal(state.calls,1);
+      assert.equal(state.output,'');
     }
   }
   const downgraded=supplyPrintSample();
@@ -631,7 +629,7 @@ test('the independent remote paths retain distinct evidence for the two terminal
     'compare_remote_pin_endpoints','check_unmarked_supply_crossing','compare_supply_partitions',
     'review_board_legends','compare_same_revision_records']);
   assert.equal(result.next,'review_unassigned_pad_touch');
-  assert.deepEqual([state.calls,state.reads,result.mapping],[1,2,'refused']);
+  assert.deepEqual([state.calls,state.reads,result.mapping],[1,3,'refused']);
   assert.deepEqual([result.physical_continuity_verified,result.pour_verified,result.engineering_verified,
     result.signoff_verified,result.write_authorized],[false,false,false,false,false]);
   assert.doesNotMatch(state.output,/binding|sha256|[0-9a-f]{64}|hothouse|PRIVATE/);
@@ -676,5 +674,122 @@ test('the registered peer cannot fall back to a general comparison or a differen
     Object.assign(record.binding,host.currentPair);
     assert.equal((await runPowerReview(root,host,runtime(state))).status,'unverified');
     assert.equal(state.calls,0);
+  }
+});
+
+function boardExample(mode:'supply_islands'|'pad_touch'){
+  const {host,state}=sample();
+  const islands={
+    scope:'supply_islands',
+    schematic_sha256:'cd91f7c73091537c021224ae7881ab877059897201d2a442b594361c2159b148',
+    board_sha256:'092791a556fce67c5b92dbf981b82b2ae9cc7737012d89fcd86856bc9c0ee65b',
+  } as const;
+  const touch={
+    scope:'pad_touch',
+    schematic_sha256:'9e594315870e1755e1015b7adcb21a3a8eb64f1cac91eed09087e23f54461d7b',
+    board_sha256:'62cf7bbb747ec8ddf0e51cee6b38c9bed7e8dd07b0756274c88e371646bab673',
+  } as const;
+  const binding=mode==='supply_islands'?islands:touch;
+  const observations=mode==='pad_touch'?{
+    status:'edge_contact_only',rectangular_pads:90,assigned_pads:89,unassigned_pads:1,pairs:4005,
+    shared_edges:1,corner_touches:0,area_overlaps:0,near_gaps:0,other_pairs:4004,comparison_um:127,next_gap_um:300,
+    edge_length_um:1000,vertical_edge:true,footprint_pads:4,mapped_pins:3,distinct_signals:3,ground_pads:33,
+    review_only:true,write_authorized:false,physical_continuity_verified:false,drc_verified:false,engineering_verified:false,
+  }:{
+    schematic:{
+      status:'observed_pair_only',branched_segments:4,branched_pads:6,branched_edges:10,branched_forks:2,
+      branched_crossing_edges:2,branched_other_crossings:3,single_segments:9,single_pads:9,single_edges:11,
+      single_crossing_edges:2,single_other_crossings:0,supply_symbols:13,mutual_crossings:1,same_device:true,
+      isolation_verified:false,engineering_verified:false,review_only:true,write_authorized:false,
+    },
+    inventory:{status:'matched',connected_devices:19,connected_pins:58,multi_pad_pins:0,connected_pads:58,signals:17},
+    board:{
+      centres_inside_both:58,supply:{supply_endpoints:6,supply_tracks:13,supply_vias:1,supply_cut_refusals:14},
+      shared:{components:5,via_only:3,tracks:3,vias:4,endpoints:4,without_endpoint:5,routed_pairs:3,
+        one_pad_trees:1,three_pad_trees:1,terminal_only_refused:true},
+      additional:{single_layer_pins:2,split_layer_pins:1,routed_pairs:6,declared_pairs:8,plating_verified:false},
+    },
+    review_only:true,write_authorized:false,physical_continuity_verified:false,pour_verified:false,
+    engineering_verified:false,
+  };
+  const record={binding:{...binding},observations};
+  return {state,record,host:{...host,currentPair:{...binding},
+    snapshot:async():Promise<unknown>=>{state.reads++;return {...binding};},
+    inspect:async()=>{state.calls++;return record;}}};
+}
+
+for(const mode of ['supply_islands','pad_touch'] as const){
+  test(mode+' plans only the evidence tasks justified by this specific pair',async()=>{
+    const {host,state,record}=boardExample(mode);
+    const result=await runPowerReview(root,host,runtime(state));
+    assert.ok(result.status==='needs_evidence');
+    assert.deepEqual([result.mapping,state.calls,state.reads],['refused',1,3]);
+    const tasks=mode==='supply_islands'?['review_via_only_components','compare_missing_ground_endpoints',
+      'verify_split_layer_pad','verify_actual_pour','check_unmarked_supply_crossing','compare_same_revision_records']:
+      ['confirm_unassigned_pad_intent','compare_footprint_pin_map','verify_manufactured_clearance','compare_same_revision_records'];
+    assert.deepEqual(result.review_tasks,tasks);
+    assert.equal(result.next,tasks[0]);
+    assert.deepEqual(Reflect.get(result,mode),record.observations);
+    assert.deepEqual([result.physical_continuity_verified,result.pour_verified,result.engineering_verified,
+      result.signoff_verified,result.write_authorized],[false,false,false,false,false]);
+    assert.deepEqual(JSON.parse(state.output),result);
+    assert.doesNotMatch(state.output,/binding|sha256|[0-9a-f]{64}|PRIVATE|\.brd|\.sch/);
+  });
+
+  test(mode+' rejects scope drift and cross-campaign receipt substitution',async()=>{
+    for(const fault of ['mixed','extra','no-scope','peer','after','wrong-result','different-snapshot','generic','cancel']){
+      const {host,state,record}=boardExample(mode);
+      const other=boardExample(mode==='pad_touch'?'supply_islands':'pad_touch');
+      if(fault==='mixed')Object.assign(host.currentPair,{board_sha256:other.host.currentPair.board_sha256});
+      if(fault==='extra')Object.assign(host.currentPair,{publication_sha256:'f'.repeat(64)});
+      if(fault==='no-scope')Reflect.deleteProperty(host.currentPair,'scope');
+      if(fault==='peer')Object.assign(record,peerSample().receipt);
+      if(fault==='after')host.snapshot=async()=>++state.reads===1?{...host.currentPair}:other.host.currentPair;
+      if(fault==='wrong-result')Object.assign(record,{observations:other.record.observations});
+      if(fault==='different-snapshot')host.snapshot=async()=>peerSample().host.currentPair;
+      if(fault==='generic')Object.assign(record,{observations:sample().record.observations});
+      if(fault==='cancel')state.allowed=false;
+      const result=await runPowerReview(root,host,runtime(state));
+      assert.equal(result.status,'unverified',fault);
+      assert.equal(state.output,'');
+      if(['mixed','extra','no-scope','cancel','different-snapshot'].includes(fault))assert.equal(state.calls,0);
+    }
+  });
+
+  test(mode+' requires every scalar and rejects unbound instructions',async()=>{
+    function paths(o:object):string[][]{
+      return [['unbound'],...Object.entries(o).flatMap(([k,v])=>
+        typeof v==='object' && v!==null?paths(v).map(p=>[k,...p]):[[k]])];
+    }
+    for(const path of paths(boardExample(mode).record.observations)){
+      const {host,state,record}=boardExample(mode);
+      const item=path.slice(0,-1).reduce<object>((p,k)=>Reflect.get(p,k),record.observations);
+      const key=path.at(-1)!;
+      const old=Reflect.get(item,key);
+      Reflect.set(item,key,typeof old==='boolean'?!old:typeof old==='number'?old+1:'PRIVATE');
+      const result=await runPowerReview(root,host,runtime(state));
+      assert.equal(result.status,'unverified',path.join('.'));
+      assert.equal(state.output,'');
+    }
+  });
+}
+
+test('late scope changes and revocation at disposal withhold the final review',async()=>{
+  for(const change of ['final','revoke-on-dispose','second','abort']){
+    const {host,state,controller}=sample();
+    host.snapshot=async()=>{
+      state.reads++;
+      if(change==='abort' && state.reads===2)controller.abort();
+      if(change==='second' && state.reads===2)state.allowed=false;
+      if(change==='final' && state.reads===3)return {...pair,board_sha256:'7'.repeat(64)};
+      return {...pair};
+    };
+    const result=await runPowerReview(root,host,runtime(state,change));
+    assert.equal(result.status,'unverified',change);
+    assert.equal('review_tasks' in result,false);
+    assert.equal(state.calls,1);
+    if(change==='second'||change==='abort')assert.equal(state.output,'');
+    else assert.equal(JSON.parse(state.output).write_authorized,false);
+    assert.equal(state.reads,change==='final'?3:2);
   }
 });
