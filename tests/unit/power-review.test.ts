@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import type { createLiveRuntime } from '@cader/dsh-adapter';
-import { runPowerReview } from '@cader/profile';
+import { runPowerReview, runRepairReview } from '@cader/profile';
 import { assertReviewWorkspace, useReviewFixture } from './evidence-review-fixture.js';
 
 const name='cader_review_power_contacts';
@@ -156,8 +156,8 @@ test('the tool requires exactly one authorized dispatch and the same source pair
 test('offline entry point refuses arbitrary paths and absent pairs before opening a model stream',()=>{
   const cwd=mkdtempSync(join(tmpdir(),'cader-power-'));
   try {
-    const invalid=['../p383-20261229','p369-20261229','p372-20261229','p378-20261228'];
-    for (const id of [...invalid,'p369-20261228','p372-20261228','p383-20261229','p397-20261229']) {
+    const invalid=['../p383-20261229','p369-20261229','p372-20261229','p378-20261228','p3103-20261229'];
+    for (const id of [...invalid,'p369-20261228','p372-20261228','p383-20261229','p397-20261229','p3103-20261230']) {
       const run=spawnSync(process.execPath,[agent,id,
         pair.schematic_sha256,pair.board_sha256],{cwd,encoding:'utf8',timeout:30000});
       assert.ifError(run.error);
@@ -903,18 +903,132 @@ test('four-arm review rejects receipt substitution, cancellation and late bindin
   }
 });
 
-test('every count, relationship and negative attestation is bound in all three trials',async()=>{
-  function paths(obj:object):string[][]{
-    return Object.entries(obj).flatMap(([k,v])=>
-      v && typeof v==='object'?paths(v).map(p=>[k,...p]):[[k]]);
+function replaySample(){
+  const {state,controller,receipt:prior}=fourArmSample();
+  const binding={...prior.binding,scope:'six_terminal_replay'} as const;
+  const receipt={binding:{...binding},observations:{
+    status:'six_terminal_memory_replay',matched_pairs:[1936,1948,1936,1948],
+    subset_missing_pairs:[12,12,12,11,12,9,9,5,12,11,11,9,9,5,5,0],complete_subsets:1,
+    arms:4,secondary_junctions:2,wires:325,objects_per_state:2541,changed_endpoints:4,unchanged_objects:2537,
+    model_items:934,model_texts:340,block_texts:208,reference_chains:176,unrouted_elsewhere:1,
+    review_only:true,dot_geometry_verified:false,stroke_widths_verified:false,printed_appearance_verified:false,
+    cad_verified:false,engineering_verified:false,physical_continuity_verified:false,
+    repair_authorized:false,projection_authorized:false,write_authorized:false,
+  }};
+  const host={currentPair:{...binding},authorized:()=>state.allowed,signal:controller.signal,
+    snapshot:async()=>{state.reads++;return {...binding};},
+    inspect:async()=>{state.calls++;return receipt;}};
+  return {host,state,controller,receipt,prior};
+}
+
+test('trial three ranks the secondary arm by missing pairs without promoting memory evidence',async()=>{
+  const {state,host,receipt}=replaySample();
+  const result=await runPowerReview(root,host,runtime(state));
+  assert.ok(result.status==='needs_evidence' && 'six_terminal_replay' in result);
+  assert.deepEqual([state.calls,state.reads,result.mapping,result.trial],[1,3,'matched',3]);
+  assert.deepEqual(result.six_terminal_replay,receipt.observations);
+  assert.deepEqual(result.arm_review,[
+    {arm:3,terminals:3,missing_if_omitted:9},
+    {arm:1,terminals:1,missing_if_omitted:5},
+    {arm:2,terminals:1,missing_if_omitted:5},
+    {arm:4,terminals:1,missing_if_omitted:5},
+  ]);
+  assert.equal(result.next,'check_secondary_branch_anchors');
+  assert.deepEqual(result.review_tasks,[result.next,'verify_endpoint_identity_and_inverse',
+    'compare_same_revision_pin_symbols','verify_stroke_widths','review_unrouted_stub',
+    'verify_native_reopen_and_rollback','compare_whole_sheet_prints']);
+  assert.deepEqual([result.repair_authorized,result.projection_authorized,result.board_complete,
+    result.write_authorized,result.signoff_verified,result.pour_verified,result.engineering_verified,
+    result.cad_verified,result.physical_continuity_verified],Array(9).fill(false));
+  assert.deepEqual(JSON.parse(state.output),result);
+  assert.doesNotMatch(state.output,/branch_diagnosis|sha256|[0-9a-f]{64}|PRIVATE|\.brd|\.sch|binding/);
+  receipt.observations.matched_pairs.reverse();
+  assert.deepEqual(result.six_terminal_replay.matched_pairs,[1936,1948,1936,1948]);
+  result.six_terminal_replay.subset_missing_pairs.pop();
+  const fresh=replaySample();
+  const again=await runPowerReview(root,fresh.host,runtime(fresh.state));
+  assert.ok('six_terminal_replay' in again);
+  assert.deepEqual(again.six_terminal_replay,fresh.receipt.observations);
+});
+
+test('replay requires its own scope at all three checks, even for identical input files',async()=>{
+  for(const fault of ['initial','second','final','late','abort','revoke','host','binding','prior',
+    'proposal','controls','ordinal','subset','omit','flip','pdf','missing','foreign']){
+    const {host,receipt,prior,controller,state}=replaySample();
+    const selected={...host.currentPair};
+    host.snapshot=async()=>{
+      if(++state.reads===['','initial','second','final'].indexOf(fault)){
+        return Object.assign({},selected,prior.binding);
+      }
+      return {...selected};
+    };
+    if(fault==='abort')controller.abort();
+    if(fault==='revoke')state.allowed=false;
+    if(fault==='host')host.inspect=async()=>{
+      state.calls++;
+      Object.assign(host.currentPair,prior.binding);
+      return receipt;
+    };
+    if(fault==='binding')Object.assign(receipt.binding,prior.binding);
+    if(fault==='prior')Reflect.set(receipt,'observations',prior.observations);
+    if(fault==='proposal')Reflect.set(receipt,'review_tasks',['PRIVATE']);
+    if(fault==='controls')Reflect.set(receipt.observations,'board_complete',true);
+    if(fault==='ordinal')receipt.observations.matched_pairs.reverse();
+    if(fault==='subset')receipt.observations.subset_missing_pairs.sort((a,b)=>b-a);
+    if(fault==='omit')Reflect.deleteProperty(receipt.observations,'write_authorized');
+    if(fault==='flip')Object.assign(host.currentPair,{
+      schematic_sha256:selected.board_sha256,board_sha256:selected.schematic_sha256,
+    });
+    if(fault==='pdf')Reflect.set(host.currentPair,'publication_sha256','0'.repeat(64));
+    if(fault==='missing')Reflect.deleteProperty(host.currentPair,'scope');
+    if(fault==='foreign')Reflect.set(host.currentPair,'board_sha256',pair.board_sha256);
+    const result=await runPowerReview(root,host,runtime(state,fault==='late'?'revoke-on-dispose':'ok'));
+    assert.equal(result.status,'unverified',fault);
+    assert.equal('six_terminal_replay' in result || 'arm_review' in result || 'review_tasks' in result,false);
+    const beforeRead=['abort','revoke','flip','pdf','missing','foreign'].includes(fault);
+    if(beforeRead)assert.equal(state.reads,0,fault);
+    assert.equal(state.calls,beforeRead || fault==='initial'?0:1,fault);
+    if(fault!=='final' && fault!=='late')assert.equal(state.output,'',fault);
   }
-  for(const path of paths(fourArmSample().receipt.observations)){
-    const {host,state,receipt}=fourArmSample();
-    const row=path.slice(0,-1).reduce<object>((p,k)=>Reflect.get(p,k),receipt.observations);
-    const key=path.at(-1)!;
-    const old=Reflect.get(row,key);
-    Reflect.set(row,key,typeof old==='boolean'?!old:typeof old==='number'?old+1:'PRIVATE');
-    assert.equal((await runPowerReview(root,host,runtime(state))).status,'unverified',path.join('.'));
-    assert.equal(state.output,'');
-  }
+  const {host,state,receipt}=fourArmSample();
+  Reflect.set(receipt,'observations',replaySample().receipt.observations);
+  assert.equal((await runPowerReview(root,host,runtime(state))).status,'unverified');
+  assert.equal(state.output,'');
+});
+
+for(const fixture of [fourArmSample,replaySample]){
+  test(`every measurement and negative attestation is bound in ${fixture.name}`,async()=>{
+    function paths(obj:object):string[][]{
+      return Object.entries(obj).flatMap(([k,v])=>
+        v && typeof v==='object'?paths(v).map(p=>[k,...p]):[[k]]);
+    }
+    for(const path of paths(fixture().receipt.observations)){
+      const {host,state,receipt}=fixture();
+      const row=path.slice(0,-1).reduce<object>((p,k)=>Reflect.get(p,k),receipt.observations);
+      const key=path.at(-1)!;
+      const old=Reflect.get(row,key);
+      Reflect.set(row,key,typeof old==='boolean'?!old:typeof old==='number'?old+1:'PRIVATE');
+      assert.equal((await runPowerReview(root,host,runtime(state))).status,'unverified',path.join('.'));
+      assert.equal(state.output,'');
+    }
+  });
+}
+
+test('caller annotations on a denial cannot change later power or repair receipts',async()=>{
+  const {state,host}=replaySample();
+  state.allowed=false;
+  const refused={status:'unverified',next:'check_evidence',review_only:true,engineering_verified:false,
+    signoff_verified:false,write_authorized:false};
+  const denied=await runPowerReview(root,host,runtime(state));
+  assert.deepEqual(denied,refused);
+  Object.assign(denied,{status:'needs_evidence',write_authorized:true,review_tasks:['PRIVATE']});
+  assert.deepEqual(await runPowerReview(root,host,runtime(state)),refused);
+  const repair={...host,caseNumber:35,currentSha256:'a'.repeat(64)};
+  assert.deepEqual(await runRepairReview(root,repair,runtime(state)),refused);
+  assert.deepEqual([state.reads,state.calls,state.output],[0,0,'']);
+  const late=replaySample();
+  const withdrawn=await runPowerReview(root,late.host,runtime(late.state,'revoke-on-dispose'));
+  assert.deepEqual(withdrawn,refused);
+  Object.assign(withdrawn,{write_authorized:true});
+  assert.deepEqual(await runPowerReview(root,host,runtime(state)),refused);
 });

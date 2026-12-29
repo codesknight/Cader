@@ -1227,3 +1227,28 @@ print(json.dumps(replay.inspect(read("sch"), read("brd")), indent=2))
 - 功能脚的显示、实际线宽和印刷效果均待验证。此处按既有图层约定检查几何，未采用其他工程的圆圈半径。独立洁净态与受损态使用同一种构造器，仍须同版外部资料复核。正例不授予 DWG 输出、修复或工程签认。
 
 另有一项独立的[合成属性链检查](native_attribute_chain.py)。复测命令为 `uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_native_attribute_chain.py`。先在合成对象图中固定每个引用、子属性及终止记录的预期，再与两次 AC1032 二进制写出的组 330、链内归属、次序及显式锁位比较。组 280 缺失单列，不能补零。该基准不接收用户 DWG，不用作原生读取失败后的替代通道。
+
+## P3.103 六端树复验接入只读规划
+
+沿用 [OpenEVSE 已登记版次及许可](#p399-新工程首测与整板分层核对)。在 `.cader/runs/p3103-20261230/holdout/public/OpenEVSE_PLUS/` 下放入 `OpenEVSE_PLUS_v6.5.1.sch` 和 `OpenEVSE_PLUS_v6.5.1.brd` 的独立普通副本。保留原字节，禁用链接。准备好 Node 依赖和 Python 的 corpus 组后在仓库根目录执行。
+
+```powershell
+pnpm build
+uv sync --project cader-mcp --locked --group corpus --inexact
+$campaign = "p3103-20261230"
+$stem = ".cader/runs/$campaign/holdout/public/OpenEVSE_PLUS/OpenEVSE_PLUS_v6.5.1"
+$sch = (Get-FileHash -LiteralPath "$stem.sch" -Algorithm SHA256).Hash.ToLowerInvariant()
+$brd = (Get-FileHash -LiteralPath "$stem.brd" -Algorithm SHA256).Hash.ToLowerInvariant()
+$python = "cader-mcp/.venv/Scripts/python.exe"
+& $python -B benchmark/eagle_power_review.py snapshot $campaign $sch $brd
+& $python -B benchmark/eagle_power_review.py inspect $campaign $sch $brd
+node benchmark/eagle_power_agent.mjs $campaign $sch $brd
+```
+
+[Python 入口](eagle_power_review.py)按本批目录和双摘要重读原件。`snapshot` 只核绑定，`inspect` 另运行[第三处四态复验](#p3102-六端树四态复验与属性归属)。[Agent](eagle_power_agent.mjs) 独立执行一次复验，无需先运行前两条诊断命令。旧批次 `branch_diagnosis` 和本批 `six_terminal_replay` 共用原始字节，各自的绑定与回执不能互换。
+
+[规划代码](../packages/profile/src/board-observations.ts)按中央四线在源文件中的次序核对 1、1、3、1 个端子的分布。任意两臂之间若断开，缺失的端子对数等于两臂端子数的乘积。先按此规则独立计算 16 个组合，再逐项比对内存读回结果。四臂全部断开时缺 12 对。第三臂独缺时丢失 3 × 3 = 9 对，故优先核查其两个次级接点。其余各臂独缺时丢失 1 × 5 = 5 对。顺序号只用于这次复核，不能拿来定位 CAD 对象。
+
+在 `needs_evidence` 下，`mapping=matched` 只表示原理图与配板清单相符。`review_tasks` 不带写入参数。显示、原生复开和整图打印仍需另验，另一信号的未布线段也未消除。故障一与二沿用 [P3.100](#p3100-四臂分项诊断与只读规划) 的结论。若报告 `unverified`，丢弃先前观察，核对输入和依赖。更多输出说明见[中文手册](../docs/cli/README.zh-CN.md#p3103--复核第三处六端树)。
+
+另有[合成属性内容比较](native_attribute_values.py)，以 [P3.102 属性链](native_attribute_chain.py) 和另一份导出前固定的清单为前提，复测命令为 `uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_native_attribute_values.py`。比较选定块成员、次序、文字、标签、位置、标志与线段端点。组 280 缺失仍单列。两侧改动相同字段时，另报其新值是否也相同。仅改属性字高的两个对照说明，所选字段无差异仍不能证明完整保真。未解析异常 DWG 的缺失目标。

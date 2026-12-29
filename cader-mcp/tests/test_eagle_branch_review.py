@@ -1,7 +1,9 @@
 """Read-only review of the three different post-reveal outcomes."""
 
 import importlib
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -12,11 +14,12 @@ def review(monkeypatch):
     return importlib.import_module("eagle_branch_review")
 
 
-@pytest.fixture
-def registered(review, tmp_path, monkeypatch):
+@pytest.fixture(params=["branch_diagnosis", "six_terminal_replay"])
+def registered(review, tmp_path, monkeypatch, request):
     host = importlib.import_module("eagle_power_review")
     trial = review.trial
-    args = [host.BRANCHES, review.sheet.sha(b"sheet"), review.sheet.sha(b"board")]
+    campaign = host.REPLAY if request.param == "six_terminal_replay" else host.BRANCHES
+    args = [campaign, review.sheet.sha(b"sheet"), review.sheet.sha(b"board")]
     monkeypatch.setattr(trial, "SOURCE_SHA256", args[1])
     monkeypatch.setattr(trial, "BOARD_SHA256", args[2])
     path = tmp_path / ".cader" / "runs" / args[0] / "holdout" / "public" / trial.NAME
@@ -24,27 +27,51 @@ def registered(review, tmp_path, monkeypatch):
     sheet, board = (Path(str(path) + ext) for ext in (".sch", ".brd"))
     sheet.write_bytes(b"sheet")
     board.write_bytes(b"board")
-    return host, args, sheet, board
+    return host, args, sheet, board, request.param
 
 
 @pytest.mark.parametrize(
     "fault",
-    ["ok", "old", "pdf", "flip", "same", "case", "other", "empty", "different", "edit", "binding"],
+    [
+        "ok",
+        "old",
+        "other_scope",
+        "pdf",
+        "flip",
+        "same",
+        "case",
+        "other",
+        "empty",
+        "different",
+        "edit",
+        "binding",
+    ],
 )
 def test_bound_campaign_only(review, registered, tmp_path, monkeypatch, fault):
-    host, args, sheet, board = registered
+    host, args, sheet, board, scope = registered
     seen = []
 
     def observe(*data):
         seen.append(data)
         return {"review_only": True}
 
-    monkeypatch.setattr(review, "inspect", observe)
+    # Stand in for the optional DXF backend even in the base CI environment.
+    # An accidental call into the other scope must never yield this receipt.
+    def wrong_backend(*_):
+        pytest.fail("crossed review scopes")
+
+    replay = scope == "six_terminal_replay"
+    monkeypatch.setitem(
+        sys.modules,
+        "eagle_six_replay",
+        SimpleNamespace(inspect=observe if replay else wrong_backend),
+    )
+    monkeypatch.setattr(review, "inspect", wrong_backend if replay else observe)
     snapshot = host.review(tmp_path, "snapshot", *args)
     assert snapshot == {
         "schematic_sha256": args[1],
         "board_sha256": args[2],
-        "scope": "branch_diagnosis",
+        "scope": scope,
     }
     assert not seen
     action = "inspect"
@@ -58,6 +85,8 @@ def test_bound_campaign_only(review, registered, tmp_path, monkeypatch, fault):
             return
         case "old":
             args[0] = host.BOARD_PATHS
+        case "other_scope":
+            args[0] = host.BRANCHES if replay else host.REPLAY
         case "pdf":
             args.append("3" * 64)
         case "flip":
@@ -85,7 +114,7 @@ def test_bound_campaign_only(review, registered, tmp_path, monkeypatch, fault):
     "slot", ["first", "second", "on_last_open", "wrong_handle", "alter_earlier"]
 )
 def test_files_must_stay_bound_during_one_comparison(registered, tmp_path, monkeypatch, slot):
-    host, args, sheet, board = registered
+    host, args, sheet, board, _ = registered
     original = Path.open
     replacement = tmp_path / "same-bytes"
     replacement.write_bytes(b"board" if slot == "second" else b"sheet")

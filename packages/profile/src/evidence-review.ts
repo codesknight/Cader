@@ -17,7 +17,11 @@ export interface ReviewHost {
 const reviewFlags={
   review_only:true,engineering_verified:false,signoff_verified:false,write_authorized:false,
 } as const;
-const failed={status:'unverified',next:'check_evidence',...reviewFlags} as const;
+// A caller may annotate its receipt. Reusing a mutable failure object would
+// leak those annotations into later denials, including other review kinds.
+function failed(){
+  return {status:'unverified',next:'check_evidence',...reviewFlags} as const;
+}
 const reviews={
   repair:{
     toolName:'cader_recheck_repair',
@@ -27,8 +31,8 @@ const reviews={
   },
   power:{
     toolName:'cader_review_power_contacts',
-    description:'Compare the bound schematic and board for extra power contacts once. Review only.',
-    instruction:'只读复核当前原理图与配板的电源触点差异。仅调用 cader_review_power_contacts，参数为空对象。列出待查资料，不判定导通，不写入或签认。',
+    description:'Review the bound schematic and board once for the selected contact or branch comparison. Read-only.',
+    instruction:'按已绑定范围只读复核当前原理图与配板的电源触点或分支差异。仅调用 cader_review_power_contacts，参数为空对象。列出待查资料，不判定导通，不写入或签认。',
     error:'POWER_REVIEW_UNVERIFIED',
   },
 };
@@ -109,7 +113,7 @@ export async function runEvidenceReview<Binding, Result extends {status:string}>
   }
   try {
     await runtime?.dispose();
-    if (!completed) return failed;
+    if (!completed) return failed();
     // Revocation or a changed target during shutdown invalidates the final receipt.
     allowed();
     requireReview(isDeepStrictEqual(await snapshot(),completed.expected));
@@ -117,6 +121,6 @@ export async function runEvidenceReview<Binding, Result extends {status:string}>
     requireReview(!invalid && dispatches===1 && successes===1);
     return {...completed.result,...reviewFlags} as const;
   } catch {
-    return failed;
+    return failed();
   }
 }

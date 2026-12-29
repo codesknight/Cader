@@ -10,6 +10,7 @@ from eagle_power_contacts import inspect
 from eagle_recheck import _direct
 from walrus_sheet import require, sha
 
+REPLAY = "p3103-20261230"
 BRANCHES = "p3100-20261229"
 BOARD_PATHS = "p398-20261229"
 SUPPLY_PEER = "p397-20261229"
@@ -23,7 +24,7 @@ PUBLISHED_NAME = "TOS100-Shield/TOS100-Shield_v16"
 
 
 def _registered(campaign):
-    if campaign == BRANCHES:
+    if campaign in (BRANCHES, REPLAY):
         import eagle_p399 as trial
 
         return {trial.NAME: (trial.SOURCE_SHA256, trial.BOARD_SHA256)}
@@ -188,8 +189,15 @@ def review(
         )
     elif campaign == BRANCHES:
         binding["scope"] = "branch_diagnosis"
+    elif campaign == REPLAY:
+        binding["scope"] = "six_terminal_replay"
     if action == "snapshot":
         return binding
+    if campaign == REPLAY:
+        # Snapshots and earlier campaigns do not require the DXF reader.
+        from eagle_six_replay import inspect as inspect_replay
+
+        return {"binding": binding, "observations": inspect_replay(*files)}
     if campaign == BRANCHES:
         from eagle_branch_review import inspect as inspect_branches
 
@@ -253,6 +261,10 @@ if __name__ == "__main__":
         print(
             "p3100-20261229 rechecks three separate four-arm trials after reveal. "
             "Registered schematic and board only. No repair or electrical approval."
+        )
+        print(
+            "p3103-20261230 replays trial 3 in memory with the corpus dependencies. "
+            "Registered schematic and board only. No CAD or repair authorization."
         )
         raise SystemExit(0)
     try:

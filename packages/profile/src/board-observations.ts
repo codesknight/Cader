@@ -53,12 +53,13 @@ const branchEdition={
 const reserved=new Set<string>([peerEdition,islandEdition,branchEdition].flatMap(pair=>Object.values(pair)));
 export function reservedBoardDigest(key:string){return reserved.has(key);}
 
+const branchFiles={
+  schematic_sha256:z.literal(branchEdition.schematic_sha256),
+  board_sha256:z.literal(branchEdition.board_sha256),
+};
 export const boardBinding=z.discriminatedUnion('scope',[
-  z.strictObject({
-    scope:z.literal('branch_diagnosis'),
-    schematic_sha256:z.literal(branchEdition.schematic_sha256),
-    board_sha256:z.literal(branchEdition.board_sha256),
-  }),
+  z.strictObject({...branchFiles,scope:z.literal('branch_diagnosis')}),
+  z.strictObject({...branchFiles,scope:z.literal('six_terminal_replay')}),
   z.strictObject({...peerFiles,scope:z.literal('supply_peer')}),
   z.strictObject({...peerFiles,scope:z.literal('pad_touch')}),
   z.strictObject({
@@ -136,6 +137,41 @@ const branchControls={
   },
 } as const;
 
+// Trial 3 only. In source wire order the third arm feeds both secondary
+// junctions. Across a cut, each terminal on one side loses a pair with
+// every terminal on the other. Pairs within an arm always stay connected.
+function replayControl(){
+  const tree=branchControls.transfer.six_terminal;
+  const sizes=[1,1,3,1];
+  const full=(1<<sizes.length)-1;
+  const gaps=Array.from({length:full+1},(_,mask)=>{
+    let missing=0;
+    for(const [i,a] of sizes.entries()){
+      for(const [j,b] of sizes.entries()){
+        if(i<j && !((mask & (1<<i)) && (mask & (1<<j))))missing+=a*b;
+      }
+    }
+    return missing;
+  });
+  const observations={
+    ...observationOnly,status:'six_terminal_memory_replay',
+    matched_pairs:[tree.matched_before,tree.matched_after,tree.matched_before,tree.matched_after],
+    subset_missing_pairs:gaps,complete_subsets:gaps.filter(n=>n===0).length,
+    arms:sizes.length,secondary_junctions:tree.secondary_junctions,wires:325,
+    objects_per_state:2541,changed_endpoints:sizes.length,unchanged_objects:2541-sizes.length,
+    model_items:934,model_texts:340,block_texts:208,reference_chains:176,
+    unrouted_elsewhere:tree.route.other_signals.unrouted,
+    dot_geometry_verified:false,stroke_widths_verified:false,printed_appearance_verified:false,
+    cad_verified:false,repair_authorized:false,projection_authorized:false,
+  } as const;
+  // Rank checks by the loss if this is the only arm still disconnected.
+  // The one-based ordinal is local to this trial, never a CAD identifier.
+  const arm_review=sizes.map((terminals,i)=>({
+    arm:i+1,terminals,missing_if_omitted:gaps[full^(1<<i)]!,
+  })).sort((a,b)=>b.missing_if_omitted-a.missing_if_omitted || a.arm-b.arm);
+  return {observations,arm_review};
+}
+
 export function boardReport(value:unknown,binding:z.infer<typeof boardBinding>){
   // Require the full independent control, including all negative attestations.
   // Never forward raw values, identifiers, coordinates or host-supplied tasks.
@@ -145,6 +181,18 @@ export function boardReport(value:unknown,binding:z.infer<typeof boardBinding>){
     return {status:'needs_evidence',mapping:'refused',next:tasks[0],review_tasks:tasks} as const;
   }
   switch(binding.scope){
+    case 'six_terminal_replay': {
+      const {observations,arm_review}=replayControl();
+      if(!isDeepStrictEqual(value,{binding,observations}))throw Error('POWER_REVIEW_UNVERIFIED');
+      const tasks=['check_secondary_branch_anchors','verify_endpoint_identity_and_inverse',
+        'compare_same_revision_pin_symbols','verify_stroke_widths','review_unrouted_stub',
+        'verify_native_reopen_and_rollback','compare_whole_sheet_prints'] as const;
+      return {
+        status:'needs_evidence',mapping:'matched',next:tasks[0],review_tasks:tasks,
+        trial:3,arm_review,six_terminal_replay:observations,...limits,board_complete:false,
+        cad_verified:false,repair_authorized:false,projection_authorized:false,
+      } as const;
+    }
     case 'branch_diagnosis': {
       // Object identity takes priority over topology. No local count can
       // establish which of the two identical XML records an editor targets.

@@ -2835,3 +2835,25 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 ```powershell
 uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_six_replay.py cader-mcp/tests/test_eagle_six_topology.py cader-mcp/tests/test_eagle_six_display.py cader-mcp/tests/test_native_attribute_chain.py cader-mcp/tests/test_eagle_projection.py cader-mcp/tests/test_eagle_p375.py cader-mcp/tests/test_eagle_p377.py cader-mcp/tests/test_eagle_six_tree.py cader-mcp/tests/test_eagle_display_inventory.py cader-mcp/tests/test_eagle_branch_review.py
 ```
+
+## P3.103 六端树复验接入只读规划
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · Milestone 3 进行中 · [当日日志](2026-12-30.md#p3103-六端树复验接入只读规划) · [命令与输入](../../benchmark/README.md#p3103-六端树复验接入只读规划) · [限制](bugs.md#p3103-复核结果隔离与文字定位)
+
+| 执行项 | 结果 |
+|---|---|
+| `pnpm typecheck`、`pnpm test`、`pnpm smoke` | 类型检查通过，2,565 项通过。DSH 组件夹具通过 |
+| `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp cader-mcp smoke` | 通过，格式检查覆盖 664 个文件，协议离线检查通过 |
+| `uv run --project cader-mcp pytest -q -rs cader-mcp/tests` | 10,949 通过，Windows 文件与目录符号链接各跳过 1 项 |
+| 新临时环境 `uv sync --project cader-mcp --locked` 和 `uv run --project cader-mcp --locked pytest -q cader-mcp/tests` | 独立确认不含 corpus 依赖，4,881 通过、1,317 跳过 |
+| 两个改动的基准 Python 模块 | Ruff 检查与格式复检通过。绑定和属性值两文件 77 项通过，十文件专项 443 项通过，存在重叠 |
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_six_replay.py cader-mcp/tests/test_eagle_six_topology.py cader-mcp/tests/test_eagle_six_display.py cader-mcp/tests/test_native_attribute_chain.py cader-mcp/tests/test_eagle_projection.py cader-mcp/tests/test_native_attribute_values.py cader-mcp/tests/test_eagle_power_review.py cader-mcp/tests/test_eagle_six_tree.py cader-mcp/tests/test_eagle_display_inventory.py cader-mcp/tests/test_eagle_branch_review.py
+```
+
+- **本地图对。** 重新校验三组双摘要与目录身份，执行新批次的 `snapshot`、`inspect` 和确定性 Agent。三次快照、一次派发、一次工具结果。25 个汇总字段与 P3.102 观察一致。七条旧成功输出逐字节相同。11 组未登记、错序或跨批图对均零派发，另 7 组参数错误返回 2。
+- **复核拒绝。** 分别扰动四态、16 个子集、全部计数和限制声明。确定性 DSH 故障注入另跑 13 组，含正常对照、三个阶段更换范围、复用旧回执、撤权及中止。未授权和初始绑定变化均零派发。清理后发现变化则不返回计划。
+- **原生证据边界。** 24 项合成记录共列 127 个字段，健康件 125 个可比，另两个定义缺锁位。旧 22 对按原配方重建，21 对可比、1 对缺子项拒绝。另 7 对检出定义、基点、末位坐标和成员差异。旧原生入口对 29 对全部拒绝。两项额外字高负控分开计。
+- **既有实机证据。** 9 至 32 号各核两份首读，另核 33 至 35 号。仅复查历史回执。35 号另做两个内存属主变异，原始组核对均拒绝。新件的 548 个可见文字含 228 项左对齐冗余次点、132 项非左对齐首点。13 个定向异常均被独立合成对照拒绝。没有执行新实机、模型服务或完整 DSH 应用。
+- **目录隔离。** 定向 `node --test dist/tests/unit/agent-text-trial.test.js` 279 项通过。278 个新目录均释放，仓库原有同前缀目录集合未变。筛选、模拟初始化失败与同路径换目录分别复查。

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdir,mkdtemp,readFile,writeFile} from 'node:fs/promises';
+import {lstatSync,mkdtempDisposableSync,realpathSync} from 'node:fs';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
-import {join,resolve} from 'node:path';
-import test from 'node:test';
+import {tmpdir} from 'node:os';
+import {dirname,join,resolve} from 'node:path';
+import test,{type TestContext} from 'node:test';
 import {pathToFileURL} from 'node:url';
 import {runVectorRedraw} from '@cader/profile';
 
@@ -17,17 +19,25 @@ const ready={status:'ready',safe:true,delivery:false,added:1,sha256:hash(copy)};
 type Batch=NonNullable<Parameters<typeof runVectorRedraw>[3]>;
 type Trial=NonNullable<Parameters<typeof runVectorRedraw>[4]>;
 
-async function input(){
-  const base=join(root,'.cader/tests');
-  await mkdir(base,{recursive:true});
-  const workspace=await mkdtemp(join(base,'text-agent-'));
+async function input(ctx:TestContext){
+  const temp=mkdtempDisposableSync(join(realpathSync.native(tmpdir()),'text-agent-'));
+  const workspace=temp.path;
+  const owner=lstatSync(workspace,{bigint:true});
+  // Allocate only for selected tests. Register cleanup before image setup can fail.
+  ctx.after(()=>{
+    const current=lstatSync(workspace,{bigint:true});
+    assert.ok(current.isDirectory()&&current.dev===owner.dev&&current.ino===owner.ino);
+    assert.equal(realpathSync.native(workspace),workspace);
+    temp.remove();
+  });
   const image=join(workspace,'source.png');
   await sharp({create:{width:128,height:80,channels:3,background:'#fff'}}).png().toFile(image);
   return {workspace,image,authorizeWrite:true,localOnly:true,smallTextTrial:true};
 }
 
 // Exercise actual receipt verification on a synthetic private batch. No COM or model.
-const batch:Batch=async(_root,dir,source)=>{
+const batch:Batch=async(batchRoot,dir,source)=>{
+  assert.equal(batchRoot,root);
   const {verifyBatch}=await import(pathToFileURL(resolve('packages/profile/dist/vector-redraw.js')).href);
   const name='engine/final/B'+source.slice(0,12);
   const data=Buffer.from(JSON.stringify({source:{sha256:source},entities:[{type:'TEXT'}],blocks:{}}));
@@ -68,9 +78,9 @@ async function observation(dir:string,source:string,added:number,counts:Record<s
 
 for(const fault of ['none','mixed','extra','bad-index','stale-window','missing','unbound','writable',
   'counted','overflow','numeric','truncated','changed-source','changed-budget','changed-space','word']){
-  test('private inclined layout cannot expand the Agent trial: '+fault,async()=>{
+  test('private inclined layout cannot expand the Agent trial: '+fault,async ctx=>{
     const valid=fault==='none'||fault==='mixed';
-    const report=await runVectorRedraw(root,await input(),undefined,batch,async({dir,source})=>{
+    const report=await runVectorRedraw(root,await input(ctx),undefined,batch,async({dir,source})=>{
       await candidate(dir);
       const text=(fault==='numeric'?'1.2':'1.注')+'编号X1的本地核对说明fixture-private';
       const row={
@@ -107,10 +117,10 @@ for(const fault of ['none','mixed','extra','bad-index','stale-window','missing',
 for(const fault of ['none','empty','missing-pin','wrong-pin','changed-binding','stale-peer','renumbered',
     'self-peer','bar-at-one','unknown','marker','absent','strip','downgrade','overlap','writable',
     'expanded','dropped','changed-score','prior-space','weak-reference','binary-denial']){
-  test('private geometry pin and source binding: '+fault,async()=>{
+  test('private geometry pin and source binding: '+fault,async ctx=>{
     const valid=fault==='none'||fault==='empty';
     const added=fault==='empty'?0:1;
-    const report=await runVectorRedraw(root,await input(),undefined,batch,async({dir,source})=>{
+    const report=await runVectorRedraw(root,await input(ctx),undefined,batch,async({dir,source})=>{
       if(added)await candidate(dir);
       const title='𠀀要：<导线安装>>另见<<QF-01>>。';
       const label=(fault==='renumbered'?'2':'川')+'电压测量表';
@@ -172,9 +182,9 @@ for(const fault of ['none','empty','missing-pin','wrong-pin','changed-binding','
 
 for(const fault of ['none','same','second','wrong-at','overlap','same-frame','bad-box','angle','weak','symbol',
     'number','protected','self','different-peer','wrong-bar','legacy','write','extra','drop','no-pin']){
-  test('indexed three-region comparison: '+fault,async()=>{
+  test('indexed three-region comparison: '+fault,async ctx=>{
     const valid=fault==='none';
-    const report=await runVectorRedraw(root,await input(),undefined,batch,async({dir,source})=>{
+    const report=await runVectorRedraw(root,await input(ctx),undefined,batch,async({dir,source})=>{
       await candidate(dir);
       const target=fault==='number'?'电压测两表':fault==='symbol'?'电压测\u4dc0表':fault==='same'?'电压测量表':
         fault==='second'?'电流测童表':'电压测童表';
@@ -222,10 +232,10 @@ for(const fault of ['none','empty','no-pin','old-pin','v1','self','half','third'
     'unknown','copy-text','writable','identifier','ordinary-colon','unbalanced','binary','no-ending',
     'weak','weak-other','callout','overlap','frame','angle','height','short','unaligned','excess',
     'prior-spacing','deleted','protected-change','unbound','unexpected-cost','total-area']){
-  test('paired dash-dot hints remain private: '+fault,async()=>{
+  test('paired dash-dot hints remain private: '+fault,async ctx=>{
     const valid=fault==='none'||fault==='empty';
     const added=fault==='empty'?0:1;
-    const report=await runVectorRedraw(root,await input(),undefined,batch,async({dir,source})=>{
+    const report=await runVectorRedraw(root,await input(ctx),undefined,batch,async({dir,source})=>{
       if(added)await candidate(dir);
       const legacy=fault==='v1';
       const schema=legacy?'cader.inclined-notes.v1':'cader.inclined-notes.v2';
@@ -291,10 +301,10 @@ for(const fault of ['none','empty','slash','punctuation','same-body','both','v1'
     'id','content','zero','moving','class','width','height','angle','frame','overlap','donors','reader',
     'blank','binary','other','column','duplicate','bounds','prior','observer','observed-id','no-height',
     'unrelated','heavy','many','total','pair-hash','target-id','alias']){
-  test('slanted line position preserves prefix and both witnesses: '+fault,async()=>{
+  test('slanted line position preserves prefix and both witnesses: '+fault,async ctx=>{
     const valid=['none','empty','slash','punctuation','same-body','both'].includes(fault);
     const added=fault==='empty'?0:1;
-    const report=await runVectorRedraw(root,await input(),undefined,batch,async({dir,source})=>{
+    const report=await runVectorRedraw(root,await input(ctx),undefined,batch,async({dir,source})=>{
       if(added)await candidate(dir);
       const legacy=fault==='v1';
       const schema=legacy?'cader.inclined-notes.v1':'cader.inclined-notes.v2';
@@ -370,10 +380,10 @@ for(const fault of ['none','empty','reverse','v1','no-pin','unbound','same','let
     'choice','width','height','angle','overlap','frame','weak','weak-binary','context','ambiguous',
     'third-choice','agreement','attempt','no-conflict','changed','fee','other','different','deskew',
     'wrong-flags','insufficient','other-code']){
-  test('protected identifiers have only reciprocal positions: '+fault,async()=>{
+  test('protected identifiers have only reciprocal positions: '+fault,async ctx=>{
     const valid=['none','empty','reverse'].includes(fault);
     const added=fault==='empty'?0:1;
-    const report=await runVectorRedraw(root,await input(),undefined,batch,async({dir,source})=>{
+    const report=await runVectorRedraw(root,await input(ctx),undefined,batch,async({dir,source})=>{
       if(added)await candidate(dir);
       const legacy=fault==='v1';
       const schema=legacy?'cader.inclined-notes.v1':'cader.inclined-notes.v2';
@@ -439,10 +449,10 @@ for(const fault of ['none','empty','double','missing-pin','v1','same','unchallen
     'self','third','twice','overlap','frame','angle','pitch','height','neighbor','competing',
     'weak','weak-other','no-conflict','id','numeric','finance','binary-number','code','prior',
     'punctuation','added-words','unbound','drop','cost','changed']){
-  test('read-only local Han glyph comparison: '+fault,async()=>{
+  test('read-only local Han glyph comparison: '+fault,async ctx=>{
     const valid=fault==='none'||fault==='empty'||fault==='double';
     const added=fault==='empty'?0:1;
-    const report=await runVectorRedraw(root,await input(),undefined,batch,async({dir,source})=>{
+    const report=await runVectorRedraw(root,await input(ctx),undefined,batch,async({dir,source})=>{
       if(added)await candidate(dir);
       const legacy=fault==='v1';
       const schema=legacy?'cader.inclined-notes.v1':'cader.inclined-notes.v2';
@@ -496,13 +506,15 @@ for(const fault of ['none','empty','double','missing-pin','v1','same','unchallen
   });
 }
 
-test('local text trial keeps the reviewed DWG, binding and independent receipt',async()=>{
-  const request=await input();
+test('local text trial keeps the reviewed DWG, binding and independent receipt',async ctx=>{
+  const request=await input(ctx);
   let calls=0;
   const report=await runVectorRedraw(root,request,async()=>assert.fail(),batch,async(args,signal)=>{
     calls++;
     assert.equal(args.root,root);
     assert.notEqual(args.workspace,root);
+    assert.equal(args.workspace,request.workspace);
+    assert.equal(dirname(realpathSync.native(args.dir)),join(request.workspace,'.cader','runs'));
     assert.equal(signal.aborted,false);
     assert.equal(args.authorized(),true);
     const claim=JSON.parse(await readFile(join(args.dir,'text-trial-claim.json'),'utf8'));
@@ -526,9 +538,9 @@ test('local text trial keeps the reviewed DWG, binding and independent receipt',
 });
 
 for(const [status,safe] of [['empty',true],['held',false],['unavailable',false]] as const){
-  test('no candidate for '+status,async()=>{
+  test('no candidate for '+status,async ctx=>{
     const message={status,safe,added:0,delivery:false};
-    const report=await runVectorRedraw(root,await input(),undefined,batch,async({dir,source})=>{
+    const report=await runVectorRedraw(root,await input(ctx),undefined,batch,async({dir,source})=>{
       if(status==='empty')await observation(dir,source,0);
       return JSON.stringify(message);
     });
@@ -539,8 +551,8 @@ for(const [status,safe] of [['empty',true],['held',false],['unavailable',false]]
 }
 
 for(const fault of ['none','digest','oversize','writable']){
-  test('oblique observations stay local and review-only: '+fault,async()=>{
-    const report=await runVectorRedraw(root,await input(),undefined,batch,async({dir,source})=>{
+  test('oblique observations stay local and review-only: '+fault,async ctx=>{
+    const report=await runVectorRedraw(root,await input(ctx),undefined,batch,async({dir,source})=>{
       const folder=join(dir,'text-trial');
       await mkdir(folder);
       const proof=Buffer.from(JSON.stringify({
@@ -568,10 +580,10 @@ for(const fault of ['none','digest','oversize','writable']){
 }
 
 for(const fault of ['none','mixed','over-budget','over-count','writable','unknown-kind','null','non-orthogonal']){
-  test('tall ink is counted separately and cannot justify DXF insertions: '+fault,async()=>{
+  test('tall ink is counted separately and cannot justify DXF insertions: '+fault,async ctx=>{
     const mixed=fault==='mixed'||fault==='over-budget';
     const valid=fault==='none'||fault==='mixed';
-    const report=await runVectorRedraw(root,await input(),undefined,batch,async({dir,source})=>{
+    const report=await runVectorRedraw(root,await input(ctx),undefined,batch,async({dir,source})=>{
       await candidate(dir);
       const folder=join(dir,'text-trial');
       const packet=Buffer.from(JSON.stringify({
@@ -605,9 +617,9 @@ for(const fault of ['none','mixed','over-budget','over-count','writable','unknow
 
 const reviewItems=(n:number)=>Array(n).fill({review_only:true,text:'review-only-private'});
 for(const [code,repeat,attempts]of [[0,0,0],[1,0,39],[0,13,77],[192,192,1440]] as const){
-  test('code review reports only local counts, including discarded reads in its budget: '+code+'/'+repeat,async()=>{
+  test('code review reports only local counts, including discarded reads in its budget: '+code+'/'+repeat,async ctx=>{
     const full=attempts===1440;
-    const report=await runVectorRedraw(root,await input(),async()=>assert.fail(),batch,async({dir,source})=>{
+    const report=await runVectorRedraw(root,await input(ctx),async()=>assert.fail(),batch,async({dir,source})=>{
       if(full)await candidate(dir);
       await observation(dir,source,full?1:0,{
         orthogonal:full?800:0,oblique_rows:reviewItems(full?160:0),tall_rows:reviewItems(full?96:0),
@@ -633,8 +645,8 @@ for(const [code,repeat,attempts]of [[0,0,0],[1,0,39],[0,13,77],[192,192,1440]] a
 }
 
 const label={kind:'spaced_han',review_only:true,proposal:'review-only-private'};
-test('spaced labels are summarized without exposing suggestions or incrementing added',async()=>{
-  const report=await runVectorRedraw(root,await input(),undefined,batch,async({dir,source})=>{
+test('spaced labels are summarized without exposing suggestions or incrementing added',async ctx=>{
+  const report=await runVectorRedraw(root,await input(ctx),undefined,batch,async({dir,source})=>{
     await observation(dir,source,0,{orthogonal:1344,oblique_rows:[],code_rows:[],repeat_rows:[],
       spaced_rows:Array(96).fill(label),review_attempts:1440});
     return JSON.stringify({status:'empty',added:0,safe:true,delivery:false});
@@ -658,8 +670,8 @@ const packetFaults={
   codeWritable:{code_rows:[{review_only:false}]},repeatUnknown:{repeat_rows:[{}]},
 };
 for(const [name,change]of Object.entries(packetFaults)){
-  test('code review rejects incomplete or unsafe accounting: '+name,async()=>{
-    const report=await runVectorRedraw(root,await input(),async()=>assert.fail(),batch,async({dir,source})=>{
+  test('code review rejects incomplete or unsafe accounting: '+name,async ctx=>{
+    const report=await runVectorRedraw(root,await input(ctx),async()=>assert.fail(),batch,async({dir,source})=>{
       await candidate(dir);
       await observation(dir,source,1,{
         orthogonal:1,oblique_rows:reviewItems(1),tall_rows:reviewItems(1),
@@ -716,7 +728,7 @@ test('engineering review shares the detection budget without raising the writabl
 });
 
 for(const fault of ['hash','extra-line','over-budget','input-changed','delivery','unsafe','file','missing','missing-proof','threw','cancel']){
-  test('a failed independent trial preserves the original without retry: '+fault,async()=>{
+  test('a failed independent trial preserves the original without retry: '+fault,async ctx=>{
     const controller=new AbortController();
     let calls=0;
     const run:Trial=async({dir,source},signal)=>{
@@ -734,7 +746,7 @@ for(const fault of ['hash','extra-line','over-budget','input-changed','delivery'
         'over-budget':{added:1441},unsafe:{safe:false},file:{file:'../export.dxf'}};
       return JSON.stringify({...ready,...patch[fault]});
     };
-    const report=await runVectorRedraw(root,{...await input(),signal:controller.signal},undefined,batch,run);
+    const report=await runVectorRedraw(root,{...await input(ctx),signal:controller.signal},undefined,batch,run);
     assert.equal(calls,1);
     assert.equal(report.ok,true);
     assert.equal(report.artifact,join(report.runDirectory,'native/result.dwg'));
@@ -744,8 +756,8 @@ for(const fault of ['hash','extra-line','over-budget','input-changed','delivery'
   });
 }
 
-test('changed original after trial invalidates the combined proof and suppresses both artifacts',async()=>{
-  const result=await runVectorRedraw(root,await input(),undefined,batch,async({dir})=>{
+test('changed original after trial invalidates the combined proof and suppresses both artifacts',async ctx=>{
+  const result=await runVectorRedraw(root,await input(ctx),undefined,batch,async({dir})=>{
     await candidate(dir);
     await writeFile(join(dir,'native/result.dwg'),'AC1032 changed');
     return JSON.stringify(ready);
@@ -757,8 +769,8 @@ test('changed original after trial invalidates the combined proof and suppresses
   await assert.rejects(readFile(join(result.runDirectory,'text-trial-receipt.json')),{code:'ENOENT'});
 });
 
-test('the diagnostic cannot run for existing reviews, revoked writes or an unknown CAD result',async()=>{
-  const request=await input();
+test('the diagnostic cannot run for existing reviews, revoked writes or an unknown CAD result',async ctx=>{
+  const request=await input(ctx);
   let allowed=true;
   const never=async()=>assert.fail('unauthorized trial');
   await assert.rejects(runVectorRedraw(root,{...request,existing:'old',localOnly:false,authorizeWrite:false},
@@ -774,9 +786,9 @@ test('the diagnostic cannot run for existing reviews, revoked writes or an unkno
   assert.match(failed.failure!,/NO_AUTOMATIC_RETRY/);
 });
 
-test('an existing claim blocks replay, even if no receipt was recorded',async()=>{
+test('an existing claim blocks replay, even if no receipt was recorded',async ctx=>{
   let calls=0;
-  const result=await runVectorRedraw(root,await input(),undefined,async(...args)=>{
+  const result=await runVectorRedraw(root,await input(ctx),undefined,async(...args)=>{
     const receipt=await batch(...args);
     await writeFile(join(args[1],'text-trial-claim.json'),'pending');
     return receipt;

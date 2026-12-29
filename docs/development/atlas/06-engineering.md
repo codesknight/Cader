@@ -1243,3 +1243,18 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 属性核验 | 22 对合成二进制 DXF | 21 对可比、1 对拒绝。分清 2 个逻辑父变化与 9 个物理属主变化 | 公版原生入口仍全拒绝，异常 DWG 为 0/5 |
 
 本机 `.cader/runs/p3102-20261230/` 保存 qa/verified.json、qa/mutations.json、qa/recheck.json、qa/archive.json、branches/verified.json、display/final.json、native/results.json 和 qa/preflight.py。
+
+## P3.103 六端树复验接入只读规划
+
+[实施](../2026-12-30.md#p3103-六端树复验接入只读规划) · [测试](../testing.md#p3103-六端树复验接入只读规划) · [问题](../bugs.md#p3103-复核结果隔离与文字定位) · [复验命令](../../../benchmark/README.md#p3103-六端树复验接入只读规划)
+
+| 指标 | 证据 | 观察 | 限制 |
+|---|---|---|---|
+| 复核顺序 | 中央四臂各有 1、1、3、1 个端子 | 单缺第三臂时少 9 对，其他各少 5 对 | 仅第三处，首次盲测保持 0/3 |
+| 只读规划 | 25 个字段及 16 种组合 | 1 次派发、3 次绑定、7 项待查 | 不下发编辑或投影操作 |
+| 历史兼容 | 7 份旧结果 | 逐字节一致，11 组错配零派发 | 另有 7 组用法错误 |
+| 文字定位 | 9 至 32 号共 48 次历史首读，10,066 项文字 | 174 项左对齐省略次点、196 项居中重算首点 | 观察来自重复版次，竖向显式左对齐仍待证 |
+| 重存反例 | 新件 548 个可见文字、13 种合成异常 | 通用检查共同漏 6 种，合成补查拒绝全部 | 首点缺真实对照 |
+| 合成属性 | 22 对历史配方与 7 对增补 | 先前漏掉的 11 类中 9 类检出字段变化、2 类缺成员 | 两个字高负控未检出，异常图目标仍为 0/5 |
+
+本机 `.cader/runs/p3103-20261230/` 保存 agent/replay.json、qa/topology.json、qa/scope.log、legacy/roles.json、branches/NOTES.md、fixtures/NOTES.md、native/results.json、native/height-controls.json 和 qa/preflight.py。

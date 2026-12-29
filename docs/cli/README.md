@@ -1946,3 +1946,17 @@ Read `blockers` in priority order. `next=verify_duplicate_marker_identity` start
 Exit 0 grants neither repair nor projection. Exit 1 means `unverified`. Discard preliminary observations and check the pair, authorization and file stability. Invalid argument counts, malformed or identical digests exit 2. The run checks both files before starting, before releasing tool output and after cleanup. A replacement observed during a single read is rejected even when the new bytes match. These checks do not provide a continuous file lock.
 
 For trial 3, the [offline four-state comparison](../../benchmark/README.md#p3102-六端树四态复验与属性归属) checks repaired and restored endpoints against separate controls. It runs independently of the command above. Print appearance, native DWG behavior and physical continuity remain unverified.
+
+## P3.103 · Review the six-terminal replay
+
+Prepare the [registered files and corpus dependencies](../../benchmark/README.md#p3103-六端树复验接入只读规划) in the new campaign directory. The command takes the same two digests as P3.100. It revisits **trial 3 only**.
+
+```text
+node benchmark/eagle_power_agent.mjs p3103-20261230 <schematic-sha256> <board-sha256>
+```
+
+Start with `next=check_secondary_branch_anchors`. Follow the third arm to its two secondary junctions and three terminals. The four arms are numbered from 1 in source wire order. In `arm_review`, `missing_if_omitted` counts disconnected terminal pairs when the other three arms are joined. Omitting arm 3 loses nine pairs. Omitting any other arm loses five. These counts overlap and should never be added together.
+
+- `six_terminal_replay.matched_pairs` lists the damaged, repaired, rolled-back and separately constructed clean states. The expected counts are 1,936, 1,948, 1,936 and 1,948. Only one of the sixteen subsets restores all pairs.
+- `review_tasks` also covers endpoint identity, the inverse operation, pin symbols on the same edition, stroke widths, an unrouted stub on another signal, native reopening and whole-sheet print comparisons. The tool issues no edit instructions.
+- Exit 0 returns `needs_evidence`. The run checks an in-memory DXF and uses a deterministic Agent. CAD, printed appearance and physical continuity remain unverified. Exit 1 discards the comparison. Check the registered copies, corpus environment and authorization. Exit 2 indicates invalid arguments. Do not pass a PDF.
