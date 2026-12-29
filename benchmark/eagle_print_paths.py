@@ -96,9 +96,10 @@ def register(reference, printed, changed):
     return assigned, Counter(frozenset(g) for g in groups)
 
 
-def compare(states, plans):
+def compare(states, plans, *, double_tee=False):
     changed = {e["handle"] for e in plans}
-    require(len(changed) == len(plans) == 4, "unexpected wire edits")
+    size = 6 if double_tee else 4
+    require(len(changed) == len(plans) == size, "unexpected wire edits")
     before, groups = states["before"]
     fixed, after = states["fixed"]
     require(

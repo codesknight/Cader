@@ -17,10 +17,12 @@ from collections import Counter
 from math import isfinite
 from pathlib import Path
 
+import eagle_backpack as backpack
 import eagle_blind as blind
 import eagle_branches as branches
 import eagle_centered as centered
 import eagle_connectors as connectors
+import eagle_double_tee as double_tee_checks
 import eagle_fanout as fanout
 import eagle_folded as folded
 import eagle_net_flags as flags
@@ -100,8 +102,10 @@ def _reference(root, folder, *, p367=False, publication=None):
     offset = f"p382-{folder.name}" in offsets.EXAMPLES
     bent = f"p385-{folder.name}" == folded.KEY
     revised = connectors.CASES.get(folder.name)
+    double_tee = f"p391-{folder.name}" == backpack.KEY
     paired = (
-        revised
+        double_tee
+        or revised
         or bent
         or oriented
         or offset
@@ -119,6 +123,8 @@ def _reference(root, folder, *, p367=False, publication=None):
             key in eagle_projection.multi.P367_EXAMPLES,
             "case not in pinned projections",
         )
+    elif double_tee:
+        key = backpack.KEY
     elif revised:
         key = revised
     elif bent:
@@ -152,6 +158,8 @@ def _reference(root, folder, *, p367=False, publication=None):
         publication["supply_arms"] = flags.cohort.supply_evidence(
             root / "public", flags.EXAMPLES[key], trial
         )
+    if publication is not None and double_tee:
+        publication["double_tee"] = double_tee_checks.evidence(root / "public", trial)
     if publication is not None and key == folded.KEY:
         publication["folded_arms"] = folded.evidence(root / "public", trial)
     if publication is not None and key in connectors.EDITIONS:
@@ -202,6 +210,8 @@ def _reference(root, folder, *, p367=False, publication=None):
             and {p["handle"] for p in plans} == set(handles),
             "expected four independent leads",
         )
+    elif double_tee:
+        backpack.check_plans(inverse, handles, plans, damaged=damaged)
     elif paired:
         fanout.check_plans(inverse, handles, plans)
     elif experimental:
@@ -222,6 +232,7 @@ def _runs(folder, *, p367=False):
         or f"p378-{folder.name}" in blind.EXAMPLES
         or f"p379-{folder.name}" in published.EXAMPLES
         or f"p385-{folder.name}" == folded.KEY
+        or f"p391-{folder.name}" == backpack.KEY
         or folder.name in connectors.CASES
         or flags.key_for(folder.name) is not None
         or f"p382-{folder.name}" in offsets.EXAMPLES
@@ -381,6 +392,7 @@ def assess(root, case, *, p367=False):
         or f"p378-{case}" in blind.EXAMPLES
         or f"p379-{case}" in published.EXAMPLES
         or f"p385-{case}" == folded.KEY
+        or f"p391-{case}" == backpack.KEY
         or str(case) in connectors.CASES
         or flags.key_for(case) is not None
         or f"p382-{case}" in offsets.EXAMPLES
@@ -396,6 +408,7 @@ def assess(root, case, *, p367=False):
         or eagle_projection.mic_title(f"p375-{case}")
         or eagle_projection.mic_title(f"p372-{case}")
     )
+    double_tee = f"p391-{case}" == backpack.KEY
     publication = {}
     clean, damaged, devices, pads, handles, plans = _reference(
         root, folder, p367=p367, publication=publication
@@ -440,7 +453,8 @@ def assess(root, case, *, p367=False):
         )
         proofs[tag] = _print(folder, tag, saved[tag], doc, p367=p367)
         if (
-            title in (offsets.TITLE, folded.TITLE, *connectors.EDITIONS.values())
+            double_tee
+            or title in (offsets.TITLE, folded.TITLE, *connectors.EDITIONS.values())
             or title in flags.TITLES.values()
         ):
             plot, file = proofs[tag][0][1]["plot"], proofs[tag][1]
@@ -453,6 +467,14 @@ def assess(root, case, *, p367=False):
                     plotter = shield
                 printed, inspection = plotter.plot(proofs[tag][2], plot, file)
                 shield_checks.append(inspection)
+            elif double_tee:
+                require(
+                    plot["window"] == [-12, -12, 275, 192],
+                    "different double-tee plot window",
+                )
+                with pdfplumber.open(file) as book:
+                    (page,) = book.pages
+                    printed = paths.strokes(page)
             elif title == offsets.TITLE:
                 printed = offsets.check_plot(schematic, plot, file)
             else:
@@ -485,6 +507,10 @@ def assess(root, case, *, p367=False):
                 title=title,
                 native=True,
             )
+    if double_tee:
+        publication["print_paths"] = paths.compare(
+            vector_states, plans, double_tee=True
+        )
     if title in (folded.TITLE, *connectors.EDITIONS.values()):
         require(
             len(shield_checks) == 4

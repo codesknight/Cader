@@ -62,6 +62,50 @@ function check(condition:unknown):asserts condition {
   if (!condition) throw Error('POWER_REVIEW_UNVERIFIED');
 }
 
+// Pinned, post-reveal results for three explicitly multi-sheet pairs. Keep the
+// one-sheet refusal separate from the independent pin-to-pad comparison.
+const somPages={sheets:3,cross_page_nets:22,supply_refs:87,multi_pad_pins:6,
+  label_only_segments:1,empty_signals:0,contour_only_signals:1,board_geometry_verified:false};
+const multiSheet=[
+  {schematic_sha256:'946b7a787f3a8017ca2cb7ba43b803a4a5ffe052f14c4cea10ea7cf1701da793',
+    board_sha256:'b2e6d39788874e6db026eb5ea864275bb397289436d733e150ec342f47066fce',
+    explicit:693,extra:0,pages:{...somPages,pinrefs:762,package_checks:220}},
+  {schematic_sha256:'cacfdd0d1ea4e2ddafe7fd9c93d88294161deeb9e52840ee377642d608a4843b',
+    board_sha256:'d716ddd4d8dcae2039769b7109558343c9298fda59da1c5e2861051fe393c860',
+    explicit:699,extra:0,pages:{...somPages,pinrefs:768,package_checks:223}},
+  {schematic_sha256:'a6f298cd626f58052b6dc2be218c263395c606f06c78372b4cd761d1968f31fd',
+    board_sha256:'b04cfff1fa93df2800e5bf72850cc3653c512d579b89e029e189a92cdb2d1670',
+    explicit:450,extra:1,pages:{sheets:4,cross_page_nets:29,pinrefs:540,supply_refs:97,multi_pad_pins:3,
+      package_checks:151,label_only_segments:0,empty_signals:1,contour_only_signals:0,board_geometry_verified:false}},
+] as const;
+
+function pageControl(binding:z.infer<typeof pair>) {
+  const ref=multiSheet.find(r=>r.schematic_sha256===binding.schematic_sha256 ||
+    r.board_sha256===binding.board_sha256);
+  if(ref)check(isDeepStrictEqual(binding,{schematic_sha256:ref.schematic_sha256,board_sha256:ref.board_sha256}));
+  return ref;
+}
+
+function pageReport(value:unknown,binding:z.infer<typeof pair>,ref:typeof multiSheet[number]) {
+  const {explicit,extra,pages}=ref;
+  const details=extra?[{kind:'single_reference',direction:'pwr',signal_elements:{contactref:1},
+    explicit_schematic_reference:false,schematic_wire_at_anchor:false,schematic_junction_at_anchor:false,
+    schematic_label_at_anchor:false,non_orthogonal_board_rotation:true}]:[];
+  check(isDeepStrictEqual(value,{binding,observations:{
+    mapping:{status:'refused',reason:'expected one sheet'},
+    status:extra?'power_discrepancy':'explicit_match',
+    counts:{explicit_contacts:explicit,board_contacts:explicit+extra,matched_contacts:explicit,board_only:extra,
+      schematic_only:0,signal_conflicts:0,single_reference:extra,shared_signal:0,other_board_only:0},
+    details,pages,review_only:true,write_authorized:false,pour_verified:false,physical_continuity_verified:false,
+  }}));
+  const tasks=extra?['check_single_contact_signals','verify_board_rotation']:
+    ['check_cross_page_labels','review_contour_only_signals'];
+  tasks.push('verify_cross_page_supply_names','compare_same_revision_records');
+  return {status:'needs_evidence',mapping:'refused',next:tasks[0]!,review_tasks:tasks,
+    explicit_contacts:explicit,board_contacts:explicit+extra,single_reference:extra,shared_signal:0,
+    other_explicit_contacts:0,pages:{...pages},physical_continuity_verified:false,pour_verified:false} as const;
+}
+
 // Keep component, net and file identifiers on the host. Only publish observations
 // that can be reconciled against the complete set of differences.
 function summarize(value:unknown,expected:z.infer<typeof pair>) {
@@ -110,11 +154,13 @@ export async function runPowerReview(root:string,host:ReviewHost & {
   let expected:z.infer<typeof pair>|undefined;
   return runEvidenceReview(root,host,factory,'power',async()=>{
     expected??=pair.parse(host.currentPair);
+    pageControl(expected);
     const actual=pair.parse(await host.snapshot(signal));
     check(isDeepStrictEqual(actual,expected) && isDeepStrictEqual(pair.parse(host.currentPair),expected));
     return actual;
   },(value,binding)=>{
     check(isDeepStrictEqual(pair.parse(host.currentPair),binding));
-    return summarize(value,binding);
+    const ref=pageControl(binding);
+    return ref?pageReport(value,binding,ref):summarize(value,binding);
   });
 }

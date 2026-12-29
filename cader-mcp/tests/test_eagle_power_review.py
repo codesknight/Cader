@@ -173,3 +173,40 @@ def test_publication_is_mandatory_only_for_the_registered_triple(tmp_path, api, 
 def test_publication_registration_narrows_the_original_inventory(api):
     original = api._registered("p383-20261229")
     assert api._registered(api.PUBLISHED) == {api.PUBLISHED_NAME: original[api.PUBLISHED_NAME]}
+
+
+def test_multi_sheet_registry_rejects_different_edition_or_campaign(api, tmp_path):
+    from eagle_power_pages import P391
+
+    cases = api._registered(api.MULTI_SHEET)
+    assert cases == P391 and len(cases) == 3
+    a, b, _ = cases.values()
+    with pytest.raises(ValueError, match="unregistered pair"):
+        api.review(tmp_path, "inspect", api.MULTI_SHEET, a[0], b[1])
+    with pytest.raises(ValueError, match="unregistered pair"):
+        api.review(tmp_path, "inspect", "p383-20261229", *a)
+    with pytest.raises(ValueError, match="publication required"):
+        api.review(tmp_path, "inspect", api.MULTI_SHEET, *a, "0" * 64)
+
+
+@pytest.mark.parametrize("stem", ["SOM EVAL BOARD V101", "SOM EVAL BOARD V1.1"])
+def test_multi_sheet_host_keeps_exact_registered_spaces(api, tmp_path, monkeypatch, stem):
+    import eagle_power_pages
+
+    key = "som-eval-board/" + stem
+    base = tmp_path / ".cader/runs" / api.MULTI_SHEET / "holdout/public"
+    (base / "som-eval-board").mkdir(parents=True)
+    for ext in (".sch", ".brd"):
+        (base / (key + ext)).write_bytes(ext.encode())
+    pair = tuple(api.sha(raw) for raw in (b".sch", b".brd"))
+    monkeypatch.setattr(eagle_power_pages, "P391", {key: pair})
+    monkeypatch.setattr(eagle_power_pages, "inspect", lambda *args: args)
+    binding = api.review(tmp_path, "snapshot", api.MULTI_SHEET, *pair)
+    assert api.review(tmp_path, "inspect", api.MULTI_SHEET, *pair) == {
+        "binding": binding,
+        "observations": (b".sch", b".brd"),
+    }
+    for bad in (key + " ", key.replace(" ", "  "), key.replace(" ", "/"), "other/" + stem):
+        monkeypatch.setattr(eagle_power_pages, "P391", {bad: pair})
+        with pytest.raises(ValueError):
+            api.review(tmp_path, "snapshot", api.MULTI_SHEET, *pair)

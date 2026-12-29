@@ -1048,3 +1048,19 @@ SparkFun 四个固定版本的原理图、板图参与。双缺口与跨网焊�
 | 主机变异 | 两份真实导出生成的观察 | 各 214 个变异均被拒绝 | 不替代原始图纸核对 |
 
 本机 `.cader/runs/p390-20261229/` 留存 branches/inventory.json、branches/publication.json、branches/raster-checked.json、semantics/group-inspection.json、agent/published.json、native/implementation.json、qa/checked-dual-mutations.json、qa/publication-agent.log、qa/final-node-test.log 及 qa/final-python-pytest.log。
+
+## P3.91 跨工程盲测与双三臂修复
+
+[当日记录](../2026-12-29.md#p391-跨工程盲测与双三臂修复) · [测试](../testing.md#p391-跨工程盲测与双三臂修复) · [问题](../bugs.md#p391-多页拒绝和六端点复核) · [版次、原作者及操作](../../../benchmark/README.md#p391-多页触点与双三臂复核)
+
+| 指标 | 基线 | 本轮核对 | 限制 |
+|---|---|---|---|
+| 未见资料 | 历史 201 对 | 7 工程、6 个账号，首版 7、附版 4 | 4 对直连成功，7 对按原始版本补取，全量另计 |
+| 原有准入 | 冻结首版预测后再看配板 | 首版 4/7、附版 1/4 | 三份多页和一处异名供电保留原拒绝 |
+| 双三臂修复 | 首版 5/11，附版 4/4 | 33 号副本，6 项，恢复 14 对，核对 69 对 | 揭盲后试验，64 组合中仅全部补齐可恢复 |
+| 实机打印 | 四态共 8 份回执 | 375 实体、96 条线，72/144 dpi 前后差 15/41 像素 | 两组还原对照均零差，72 dpi 有 2 条线无独占变化像素 |
+| 自然四臂 | 首版 0/2、附版 0/4 | 新受限方法揭盲后首版 0/2、附版 1/4 | 另有一个非目标信号多边形未建模 |
+| 多页显式触点 | 原映射不支持多页 | 1,842/1,843 同名，1 个额外单触点 | 不认证覆铜及导通 |
+| 确定性组件 | 原 24 套受控记录 | 原结果逐字节不变，另核 33 号和 3 版多页 | 无真实模型或自动写入 |
+
+本机首次与补取记录分别见 `.cader/runs/p390-20261229/qa/transfer/` 内 first/score.json、supplement-first/score.json、RESULTS.md、seal.json、supplement.json。后验及实机资料在 `.cader/runs/p391-20261229/`，包括 holdout/new/33/summary.json、selection/native_results.json、trees/replay.json、qa/accepted.json、qa/rechecked.json、qa/agent.log、qa/repair-summary.json、qa/final-python-pytest.log 及 qa/final-node-test.log。

@@ -39,7 +39,7 @@ def _direct(file, directory):
     return info
 
 
-def _replay(folder, request, revision, reverse, data_sha):
+def _replay(folder, request, revision, reverse, data_sha, *, edit_count=4):
     """Rebuild the command payload and fingerprints in memory. Never dispatch."""
     import ezdxf
     from cader_mcp import native_dwg_edit, native_revision
@@ -51,7 +51,7 @@ def _replay(folder, request, revision, reverse, data_sha):
     ops = request["edits"]
     scope, commands = native_dwg_edit._commands(expected, ops)
     require(
-        scope == 4 and sha(commands.encode("utf8")) == data_sha,
+        scope == edit_count and sha(commands.encode("utf8")) == data_sha,
         "command payload differs",
     )
     targets, handles = native_revision.targets_for(initial, ops)
@@ -71,7 +71,9 @@ def _replay(folder, request, revision, reverse, data_sha):
     )
 
 
-def _revision(verification, receipt, plan, reverse, rollback_sha, undo):
+def _revision(
+    verification, receipt, plan, reverse, rollback_sha, undo, *, edit_count=4
+):
     rev = receipt["revision"]
     require(
         rev == verification["dwg_revision"]
@@ -80,8 +82,8 @@ def _revision(verification, receipt, plan, reverse, rollback_sha, undo):
         and len(plan["edits"])
         == len({op["handle"] for op in plan["edits"]})
         == rev["scoped_entities"]
-        == 4
-        and rev["unchanged_entities"] + 4 == receipt["checked"]
+        == edit_count
+        and rev["unchanged_entities"] + edit_count == receipt["checked"]
         and rev["rollback"] == dict(file="rollback.json", sha256=rollback_sha)
         and rev["inverse_checked"] is True
         and rev["rollback_verified"] is undo
@@ -96,7 +98,9 @@ def _revision(verification, receipt, plan, reverse, rollback_sha, undo):
 class Inventory:
     """Allow only fixed paths and eight distinct directly nested run folders."""
 
-    def __init__(self, runs, replay=False):
+    def __init__(self, runs, replay=False, *, case=None):
+        # The scope follows the registered case, never the submitted plan.
+        self.edit_count = 6 if case == 33 else 4
         self.replay = replay
         self.runs = runs
         self.files = {}
@@ -173,7 +177,8 @@ class Inventory:
                 self.record(folder / "manifest.json"), ok=True, runDirectory=str(folder)
             )
             and self.record(folder / "claim.json") == dict(source=source, autocad=True)
-            and body["edits"] == (4 if edit else 0)
+            and type(body["edits"]) is int
+            and body["edits"] == (self.edit_count if edit else 0)
             and body["source"]["sha256"] == source
             and body["original_unchanged"] is True
             and body["engineering_verified"] is False,
@@ -227,7 +232,7 @@ class Inventory:
             )
             expected.update(
                 operation="DIRECT_EDIT",
-                scope=4,
+                scope=self.edit_count,
                 edits=self.add(saved / "edits.dat"),
                 expected=sheet["dxf_sha256"],
             )
@@ -250,10 +255,16 @@ class Inventory:
                 reverse,
                 self.files[saved / "rollback.json"],
                 log.stem == "undo",
+                edit_count=self.edit_count,
             )
             if self.replay:
                 _replay(
-                    folder, request, receipt["revision"], reverse, expected["edits"]
+                    folder,
+                    request,
+                    receipt["revision"],
+                    reverse,
+                    expected["edits"],
+                    edit_count=self.edit_count,
                 )
         return folder.name, digest
 
@@ -268,6 +279,10 @@ def _reference(case):
     from eagle_p371 import P371
     from eagle_projection import P369_EXAMPLES
 
+    if case == 33:
+        from eagle_backpack import INPUTS, NAME
+
+        return NAME, INPUTS
     if case in (30, 31, 32):
         from eagle_robo import NAME, PAIR
 
@@ -321,7 +336,9 @@ def snapshot(root, case, run, current, replay=False):
         and re.fullmatch("[0-9a-f]{64}", current),
         "invalid review request",
     )
-    inv = Inventory(root.parents[1], replay)
+    if case == 33:
+        require(root.parent.name == "p391-20261229", "different double-tee campaign")
+    inv = Inventory(root.parents[1], replay, case=case)
     name, pins = _reference(case)
     for ext, expected in zip((".sch", ".brd"), pins, strict=True):
         require(
@@ -362,9 +379,10 @@ def snapshot(root, case, run, current, replay=False):
     inv.record(folder / "wire-order.json")
     request = inv.record(folder / "dwg-edits.json")
     sources = {k: inv.add(folder / f"{k}.dxf") for k in ("before", "clean")}
-    pin_damage = case in (15, 16, 17, 18, 19, 20, 21, 25, 30, 31, 32) or flag_case
+    pin_damage = case in (15, 16, 17, 18, 19, 20, 21, 25, 30, 31, 32, 33) or flag_case
     if pin_damage:
         # Pin each reviewed damage, even when pristine schematics coincide.
+        import eagle_backpack as backpack
         from eagle_blind import DAMAGE as watt_damage
         from eagle_branches import DAMAGE as branch_damage
         from eagle_net_flags import DAMAGE as flag_damage
@@ -375,7 +393,9 @@ def snapshot(root, case, run, current, replay=False):
         from eagle_robo_labels import DC
 
         expected = (
-            {folded_name: DC}
+            {backpack.NAME: backpack.DAMAGE}
+            if case == 33
+            else {folded_name: DC}
             if case in (30, 31, 32)
             else offset_damage
             if case == 25
@@ -391,7 +411,7 @@ def snapshot(root, case, run, current, replay=False):
         )
         label = (
             name.split("/")[0]
-            if flag_case or case in (25, 30, 31, 32)
+            if flag_case or case in (25, 30, 31, 32, 33)
             else "Wattuino"
             if case in (20, 21)
             else "XBee"
@@ -434,7 +454,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["snapshot", "inspect"])
     parser.add_argument("campaign")
-    parser.add_argument("case", type=int, choices=range(9, 33))
+    parser.add_argument("case", type=int, choices=range(9, 34))
     parser.add_argument("run")
     parser.add_argument("current")
     args = parser.parse_args()

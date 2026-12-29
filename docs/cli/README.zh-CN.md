@@ -1,5 +1,12 @@
 # Cader CLI 使用手册
 
+## P3.91 (2026-12-29) · 核对多页供电与双三臂修复
+
+以下为根目录的只读基准入口，需先按[样本说明](../../benchmark/README.md#p391-多页触点与双三臂复核)准备同版资料。两条命令均使用本地确定性模型。
+
+- `node benchmark/eagle_power_agent.mjs p391-20261229 <原理图摘要> <配板摘要>` 复核已登记的两版 SOM 或四页 uClouds。遇到 `check_single_contact_signals` 先检查板侧单触点，再查旋转及镜像。遇到 `check_cross_page_labels` 先检查同名网和仅含标签的段。显式触点一致仍保留原单页限制。
+- `node benchmark/eagle_agent.mjs p391-20261229 33 <修复运行短名> <修复件摘要>` 复核 33 号隔离件的八份已有回执。按 `check_both_tees` 检查同一段的两个三臂接点，再逐个核对六个端点、分支归属与打印路径。结果只覆盖该次副本和校样。命令不启动 CAD、修改图纸或签认工程。
+
 ## P3.90 (2026-12-29) · 区分框边与引线
 
 执行 `/drawing --terminal-review "sheet.dxf"` 或 `/drawing --terminal-plan "sheet.dxf"`。引线端的标记点可能同时落在矩形框上边的中段。若标题为空白且能一起核对至少两处这样的接触，`terminal_followup.group_frame_contacts` 统计框数，`group_frame_symbols` 统计相关块实例数。这些接触与 `group_symbol_pairs` 分开计数。

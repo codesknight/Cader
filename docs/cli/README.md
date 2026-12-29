@@ -1,5 +1,12 @@
 # Cader CLI User Guide
 
+## P3.91 (2026-12-29) · Review multi-sheet power contacts and two tees
+
+Prepare the [registered editions](../../benchmark/README.md#p391-多页触点与双三臂复核) first. Both read-only benchmark commands run from the repository root using a local deterministic model.
+
+- `node benchmark/eagle_power_agent.mjs p391-20261229 <schematic-sha256> <board-sha256>` checks either SOM revision or the four-sheet uClouds pair. For `check_single_contact_signals`, inspect the board-only contact, then verify rotation and mirroring. For `check_cross_page_labels`, compare repeated net names and label-only segments. Matching explicit contacts leaves the single-sheet restriction in place.
+- `node benchmark/eagle_agent.mjs p391-20261229 33 <fixed-run-id> <fixed-dwg-sha256>` checks eight existing receipts for case 33. Start with `check_both_tees`, then review six endpoints, branch membership and printed paths. The result applies only to that copy and those proofs. Neither command launches CAD, edits a drawing or grants engineering sign-off.
+
 ## P3.90 (2026-12-29) · Distinguish a frame edge from a lead
 
 Use `/drawing --terminal-review "sheet.dxf"` or `/drawing --terminal-plan "sheet.dxf"`. A marked point on a lead may also lie along the top edge of a rectangular frame. If at least two such contacts can be checked together and the title is blank, `terminal_followup.group_frame_contacts` counts the frames and `group_frame_symbols` counts the block instances. These contacts stay separate from `group_symbol_pairs`.

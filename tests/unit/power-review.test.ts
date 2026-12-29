@@ -200,6 +200,7 @@ test('the registered print adds a limited comparison, retaining the shared-net r
   assert.equal(result.status,'needs_evidence');
   assert.equal(result.next,'verify_shared_power_net');
   assert.equal(result.mapping,'refused');
+  assert.ok('publication' in result);
   assert.deepEqual(result.publication,s.publication);
   assert.deepEqual(result.review_tasks,['verify_shared_power_net','check_single_contact_signals',
     'review_unmatched_publication_wires','compare_same_revision_records']);
@@ -254,4 +255,79 @@ test('a publication digest is required for the three-file campaign and refused e
     assert.equal(run.stdout,'');
     assert.match(run.stderr,/publication-sha256/);
   }
+});
+
+const pagesPins=[
+  ['946b7a787f3a8017ca2cb7ba43b803a4a5ffe052f14c4cea10ea7cf1701da793',
+    'b2e6d39788874e6db026eb5ea864275bb397289436d733e150ec342f47066fce'],
+  ['cacfdd0d1ea4e2ddafe7fd9c93d88294161deeb9e52840ee377642d608a4843b',
+    'd716ddd4d8dcae2039769b7109558343c9298fda59da1c5e2861051fe393c860'],
+  ['a6f298cd626f58052b6dc2be218c263395c606f06c78372b4cd761d1968f31fd',
+    'b04cfff1fa93df2800e5bf72850cc3653c512d579b89e029e189a92cdb2d1670'],
+] as const;
+
+function pageSample(i:0|1|2) {
+  const {state,host}=sample();
+  const [schematic_sha256,board_sha256]=pagesPins[i];
+  const binding={schematic_sha256,board_sha256};
+  Object.assign(host.currentPair,binding);
+  host.snapshot=async()=>{state.reads++;return {...binding};};
+  const multi=i===2,extra=multi?1:0,total=[693,699,450][i]!;
+  const pages={sheets:multi?4:3,cross_page_nets:multi?29:22,pinrefs:[762,768,540][i]!,
+    supply_refs:multi?97:87,multi_pad_pins:multi?3:6,package_checks:[220,223,151][i]!,
+    label_only_segments:1-extra,empty_signals:extra,contour_only_signals:1-extra,
+    board_geometry_verified:false};
+  const counts={explicit_contacts:total,board_contacts:total+extra,matched_contacts:total,board_only:extra,
+    schematic_only:0,signal_conflicts:0,single_reference:extra,shared_signal:0,other_board_only:0};
+  const detail={kind:'single_reference',direction:'pwr',signal_elements:{contactref:1},
+    explicit_schematic_reference:false,schematic_wire_at_anchor:false,schematic_junction_at_anchor:false,
+    schematic_label_at_anchor:false,non_orthogonal_board_rotation:true};
+  const record={binding,observations:{mapping:{status:'refused',reason:'expected one sheet'},
+    status:multi?'power_discrepancy':'explicit_match',pages,counts,details:multi?[detail]:[],
+    physical_continuity_verified:false,pour_verified:false,write_authorized:false,review_only:true}};
+  return {state,host:{...host,inspect:async()=>{state.calls++;return record;}},record,pages,counts,detail};
+}
+
+test('the multi-sheet comparison retains the original refusal for both explicit matches and differences',async()=>{
+  for (const i of [0,1,2] as const) {
+    const {state,host,pages}=pageSample(i);
+    const result=await runPowerReview(root,host,runtime(state));
+    assert.equal(result.status,'needs_evidence');
+    assert.ok('pages' in result);
+    assert.deepEqual(result.pages,pages);
+    assert.deepEqual(result.review_tasks,[...(i===2?['check_single_contact_signals','verify_board_rotation']:
+      ['check_cross_page_labels','review_contour_only_signals']),'verify_cross_page_supply_names','compare_same_revision_records']);
+    assert.equal(result.next,result.review_tasks[0]);
+    assert.equal(result.mapping,'refused');
+    assert.equal(result.write_authorized,false);
+    assert.deepEqual([state.calls,state.reads],[1,2]);
+    assert.doesNotMatch(state.output,/PRIVATE|[0-9a-f]{64}|\.brd|\.sch/);
+  }
+});
+
+test('reject a missing, stale or mismatched sheet group, including changes in the disputed pin',async()=>{
+  type Item=ReturnType<typeof pageSample>;
+  const base=pageSample(2);
+  const mutations:((s:Item)=>void)[]=[
+    s=>{s.record.observations.status='explicit_match';},
+    s=>{s.record.observations.mapping.reason='pin-to-signal mismatch';},
+    s=>{s.record.observations.details.length=0;},
+    s=>{Object.assign(s.record.observations,{pages:undefined});},
+    s=>{Object.assign(s.record.observations,{extra:'PRIVATE'});},
+    s=>{s.host.currentPair.board_sha256=pagesPins[0][1];},
+    s=>{s.record.binding.schematic_sha256=pagesPins[1][0];},
+    ...(['pages','counts','detail'] as const).flatMap(k=>Object.keys(base[k]).map(key=>(s:Item)=>{
+      Object.assign(s[k],{[key]:-1});
+    })),
+  ];
+  for(const mutate of mutations) {
+    const s=pageSample(2);
+    mutate(s);
+    const result=await runPowerReview(root,s.host,runtime(s.state));
+    assert.equal(result.status,'unverified');
+    assert.ok(!('pages' in result));
+  }
+  const s=pageSample(0);
+  Object.assign(s.record.observations,pageSample(1).record.observations);
+  assert.equal((await runPowerReview(root,s.host,runtime(s.state))).status,'unverified');
 });

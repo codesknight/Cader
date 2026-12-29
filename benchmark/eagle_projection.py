@@ -7,6 +7,7 @@ from itertools import combinations
 from math import isclose
 from pathlib import Path
 
+import eagle_backpack as backpack
 import eagle_blind as blind
 import eagle_branches as branches
 import eagle_centered as centered
@@ -151,6 +152,8 @@ def first_same_net(options):
 
 
 def replay(folder, key):
+    if key == backpack.KEY:
+        return backpack.replay(folder)
     if key in connectors.EDITIONS:
         connectors.witness(folder)
         if key == connectors.TURN_KEY:
@@ -528,7 +531,7 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
     damaged, fixed, devices, pads, edits, before, after = replay(folder, key)
     source = output / "before.dxf"
     mapping = output / "wire-order.json"
-    paired = key in (folded.KEY, *connectors.EDITIONS) or any(
+    paired = key in (backpack.KEY, folded.KEY, *connectors.EDITIONS) or any(
         key in m.EXAMPLES
         for m in (fanout, mic, branches, dual, blind, published, flags, offsets)
     )
@@ -559,6 +562,8 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
             title = "P3.69"
         if experimental:
             title = "P3.71" if paired else "P3.70"
+        if key == backpack.KEY:
+            title = backpack.TITLE
         if key in mic.EXAMPLES:
             title = "P3.72"
         if review_title:
@@ -651,7 +656,9 @@ def run(folder, key, output, *, bind=None, check=None, version=None):
             plans = bind_endpoints(
                 doc, cad.plans_for(damaged, devices, pads, edits, handles)
             )
-            if paired:
+            if key == backpack.KEY:
+                backpack.check_plans(edits, handles, plans, damaged=damaged)
+            elif paired:
                 fanout.check_plans(edits, handles, plans)
             elif experimental:
                 supply.check_plans(key, handles, plans)
@@ -681,6 +688,7 @@ if __name__ == "__main__":
             *flags.EXAMPLES,
             *offsets.EXAMPLES,
             folded.KEY,
+            backpack.KEY,
             *connectors.EDITIONS,
         ),
     )

@@ -219,13 +219,16 @@ def test_revision_scope_inverse_and_model_cannot_disagree(api):
         api._revision(*args)
 
 
-def test_recompute_four_actions_and_reject_rehashed_blank_dispatch(api, tmp_path, monkeypatch):
+@pytest.mark.parametrize("edit_count", [4, 6])
+def test_recompute_actions_and_reject_rehashed_blank_dispatch(
+    api, tmp_path, monkeypatch, edit_count
+):
     ezdxf = pytest.importorskip("ezdxf")
     from cader_mcp import native_dwg_edit, native_revision
 
     def build(width):
         doc = ezdxf.new()
-        for i in range(4):
+        for i in range(edit_count):
             doc.modelspace().add_line((0, i), (width, i))
         return doc
 
@@ -241,7 +244,7 @@ def test_recompute_four_actions_and_reject_rehashed_blank_dispatch(api, tmp_path
     ]
     targets, handles = native_revision.targets_for(initial, ops)
     count, data = native_dwg_edit._commands(target, ops)
-    assert count == len(handles) == 4
+    assert count == len(handles) == edit_count
     before, unchanged = native_dwg_edit._seal(initial, handles)
     after, _ = native_dwg_edit._seal(target, handles)
     revision = dict(
@@ -259,9 +262,22 @@ def test_recompute_four_actions_and_reject_rehashed_blank_dispatch(api, tmp_path
         lambda path: build(2 if path == tmp_path / "dwg-read/database.dxf" else 3),
     )
     args = [tmp_path, dict(edits=ops), revision, inverse]
-    api._replay(*args, api.sha(data.encode()))
+    api._replay(*args, api.sha(data.encode()), edit_count=edit_count)
     with pytest.raises(ValueError, match="command payload differs"):
-        api._replay(*args, api.sha(b" " * len(data)))
+        api._replay(*args, api.sha(data.encode()), edit_count=10 - edit_count)
+    with pytest.raises(ValueError, match="command payload differs"):
+        api._replay(*args, api.sha(b" " * len(data)), edit_count=edit_count)
     inverse["edits"].pop()
     with pytest.raises(ValueError, match="edit or inverse differs"):
-        api._replay(*args, api.sha(data.encode()))
+        api._replay(*args, api.sha(data.encode()), edit_count=edit_count)
+
+
+def test_new_edition_does_not_expand_other_revision_scopes(api, runs):
+    import eagle_backpack
+
+    assert api._reference(33) == (eagle_backpack.NAME, eagle_backpack.INPUTS)
+    assert api.Inventory(runs, case=33).edit_count == 6
+    for n in range(9, 33):
+        assert api.Inventory(runs, case=n).edit_count == 4
+    with pytest.raises(ValueError, match="different double-tee campaign"):
+        api.snapshot(runs / "p387-20261229" / "holdout", 33, folder(runs, 1).name, "b" * 64)

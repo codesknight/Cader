@@ -106,10 +106,17 @@ const flagCases=new Map([
   [24,{...lanFlags,wires:137,pairs:693,fixedStrokes:85}],
   [26,camFlags],[27,camFlags],[28,camFlags],[29,camFlags],
 ]);
+const doubleTee=z.strictObject({
+  rejected_before_selection:z.literal(1),detached_marks:z.literal(2),endpoints:z.literal(6),
+  verified_pads:z.literal(52),signal_pads:z.literal(6),signal_wires:z.literal(13),
+  evaluated_subsets:z.literal(64),complete_subsets:z.literal(1),best_partial_missing:z.literal(5),
+  one_endpoint_omitted:z.tuple([z.literal(5),z.literal(5),z.literal(5),z.literal(5),z.literal(8),z.literal(8)]),
+  review_only:z.literal(true),
+});
 const receipt=z.strictObject({
   binding:stamp,
   observations:z.strictObject({
-    folded_arms:foldedArms.optional(),
+    double_tee:doubleTee.optional(),folded_arms:foldedArms.optional(),
     connector_revision:z.union([connectorRevision,alignedConnectors]).optional(),
     release_links:releaseLinks.optional(),offset_links:offsetLinks.optional(),supply_arms:supplyArms.optional(),
     supply_spacing:supplySpacing.optional(),centered_captions:centeredCaptions.optional(),
@@ -176,7 +183,16 @@ function compare(value:unknown,expected:z.infer<typeof stamp>,caseNumber:number)
   requireReview((caseNumber===31 || caseNumber===32)===(connectors!==undefined));
   const rotated=connectors && 'halfturn_source' in connectors;
   requireReview((caseNumber===32)===!!rotated);
-  if (folded || connectors) requireReview(
+  const tees=obs.double_tee;
+  requireReview((caseNumber===33)===(tees!==undefined));
+  if (tees) requireReview(
+    !labels && paths && fixed.wires===96 && fixed.instances===17 && fixed.pins===56 &&
+    fixed.contours===133 && fixed.junctions===18 && fixed.pairs===69 && missed===14 &&
+    entities===375 && text.characters===0 && text.shx_annotations===94 &&
+    paths.printed_wires===fixed.wires && paths.changed_endpoints===tees.endpoints &&
+    paths.before_strokes===40 && paths.fixed_strokes===38 && paths.stroke_grouping_changed,
+  );
+  else if (folded || connectors) requireReview(
     !labels && paths && fixed.wires===101 && fixed.instances===72 && fixed.pins===119 &&
     fixed.contours===423 && fixed.junctions===21 && fixed.pairs===985 && missed===6 &&
     entities===(connectors?997:996) && text.shx_annotations===(connectors?198:197) && text.characters===0 &&
@@ -201,6 +217,8 @@ function compare(value:unknown,expected:z.infer<typeof stamp>,caseNumber:number)
     paths.fixed_strokes===ref.fixedStrokes && paths.stroke_grouping_changed,
   );
   return {restored_pairs:missed,matched_pairs:fixed.pairs,checked_entities:entities,
+    ...(tees && paths && {double_tee:tees,print_paths:paths,
+      review_tasks:['check_both_tees','verify_six_endpoints','check_arm_membership','review_plot_strokes'] as const}),
     ...(labels && paths && {net_flags:labels,print_paths:paths}),
     ...(links && {release_links:links}),
     ...(connectors && paths && {connector_revision:connectors,print_paths:paths,
@@ -227,7 +245,7 @@ export async function runRepairReview(root:string,host:Host,factory:typeof creat
   const checkActive=()=>requireReview(host.currentSha256===currentSha256 && host.caseNumber===caseNumber);
   const snapshot=async()=>{
     digest.parse(currentSha256);
-    count.min(9).max(32).parse(caseNumber);
+    count.min(9).max(33).parse(caseNumber);
     const expected=stamp.parse(await host.snapshot(signal));
     checkActive();
     requireReview(expected.drawing_sha256===currentSha256);
@@ -238,7 +256,7 @@ export async function runRepairReview(root:string,host:Host,factory:typeof creat
     return {status:'scoped_match' as const,...compare(value,binding,caseNumber)};
   });
   if (result.status==='unverified') return result;
-  const next=result.connector_revision && 'resistor_contacts' in result.connector_revision?
+  const next=result.double_tee?'check_both_tees':result.connector_revision && 'resistor_contacts' in result.connector_revision?
     'review_resistor_contacts':result.connector_revision?'check_bottom_stub':
     result.folded_arms?'review_shield_caption':
     result.centered_captions?'review_resistor_contacts':result.supply_arms?'review_supply_arms':

@@ -9,6 +9,7 @@ from eagle_power_contacts import inspect
 from eagle_recheck import _direct
 from walrus_sheet import require, sha
 
+MULTI_SHEET = "p391-20261229"
 PUBLISHED = "p390-20261229"
 PUBLISHED_NAME = "TOS100-Shield/TOS100-Shield_v16"
 
@@ -33,6 +34,10 @@ def _registered(campaign):
         if campaign == PUBLISHED:
             return {PUBLISHED_NAME: P383[PUBLISHED_NAME]}
         return P383
+    if campaign == MULTI_SHEET:
+        from eagle_power_pages import P391
+
+        return P391
     raise ValueError("unknown campaign")
 
 
@@ -47,8 +52,13 @@ def _read_files(root, campaign, source_hash, board_hash, publication_hash):
     ]
     require(len(matches) == 1, "unregistered pair")
     family, stem = matches[0].split("/")
-    for key in (family, stem):
-        require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", key), "invalid name")
+    # Only the two registered SOM editions have space-separated filenames.
+    token = r"[A-Za-z0-9][A-Za-z0-9_.-]*"
+    require(re.fullmatch(token, family), "invalid name")
+    if campaign == MULTI_SHEET and family == "som-eval-board":
+        require(stem in ("SOM EVAL BOARD V101", "SOM EVAL BOARD V1.1"), "invalid name")
+    else:
+        require(re.fullmatch(token, stem), "invalid name")
     d = root
     for component in (".cader", "runs", campaign, "holdout", "public", family):
         d /= component
@@ -102,6 +112,10 @@ def review(
         binding["publication_sha256"] = publication_hash
     if action == "snapshot":
         return binding
+    if campaign == MULTI_SHEET:
+        from eagle_power_pages import inspect as inspect_pages
+
+        return {"binding": binding, "observations": inspect_pages(*files)}
     result = {"binding": binding, "observations": inspect(*files[:2])}
     if publication_hash is not None:
         from eagle_power_publication import inspect as inspect_publication

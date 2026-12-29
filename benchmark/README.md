@@ -898,3 +898,40 @@ node benchmark/eagle_power_agent.mjs p390-20261229 a765c8f4d24beb2cbad12ba4a4b81
 
 3. 先核对 `verify_shared_power_net`。原理图上第三个地脚处未见接线，另两个显式地脚是正对照。配板页同一位置的重复笔画只计一个焊盘。按 `review_unmatched_publication_wires` 核对 33 条未能配上的线段，其中 4 条涉及该地网。最近绿色线段的距离以千分之一 PDF 点记录。局部相符不等于整页通过，保留原映射拒绝、未核实覆铜和实物通断。
 4. `python -B benchmark/native_reverse_refs.py --audit-phases <运行短名>` 在一次已有的 v7 或 v8 失败运行中，对照模型和身份检查的两份完整中文审计记录。逐阶段核实每项问题及随后的未修复状态，对照已绑定的对象和非布局块计数。只读回放不启动 CAD，不确定未读目标，不签发整库通过。
+
+## P3.91 多页触点与双三臂复核
+
+本节只适用已登记的公开版次。根目录运行 `uv sync --project cader-mcp --locked --group corpus` 与 `pnpm build`，下文 Python 指这个环境的解释器。H 表示本机 `.cader/runs/p391-20261229/holdout`。请保留现有运行，勿在同一目录覆盖生成。
+
+### 材料与许可
+
+每一行在相应提交中取同名 `.sch` 和 `.brd`。本批只引用原作以进行局部投影、受控缺口和复验。公开提交不包含原图或派生图。除特别标出的一行，其余均为 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。
+
+| 原作者或项目与固定版本 | 仓库内文件主名 | 版数 |
+|---|---|---:|
+| [C. Schnarel · uChip](https://github.com/uChip/VoltageReferenceProgrammable/tree/3bb1a2b9694786bde43b86c7517c1e5dfa608293/Hardware) | Hardware/VoltageReferenceProgrammableRevD | 1 |
+| [Technoblogy](https://github.com/technoblogy/universal-tft-display-backpack/tree/03a08592fd0ad6b2d7bc87f5cd29e9248ad16b58) | TFTBackpack | 1 |
+| [Particle SOM](https://github.com/particle-iot/som-eval-board/tree/b56ffd205ce809b10079fc44913dd3007d8c8ded/eagle) | eagle/v1.0.1/SOM EVAL BOARD V101 和 eagle/v1.1/SOM EVAL BOARD V1.1 | 2 |
+| [Particle Boron](https://github.com/particle-iot/boron/tree/bc0e56015aaea350d627b8f199ba69fc7943cad1/eagle/boron-v1.00) | eagle/boron-v1.00/boron-v1.00 | 1 |
+| [HeTPro](https://github.com/HeTpro/HeTPro_RaspDuino_eagle_sch_brd/tree/9d5acf2f8b99984997b17fccdad8ce1b9323a3c2) | pi_shield_R4 | 1 |
+| [Mutable Instruments 与 Jason H. J. Lim](https://github.com/jhjlim/AsmallerClouds/tree/0c076fbbaf58add3205aad5e1864e80aedb8e17d) · [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | uClouds_002 | 1 |
+| [Cleveland Music Co.](https://github.com/clevelandmusicco/open-source-pedals/tree/d128145407931f273000ef2ec0bb7d3c7c7a1ada) | hothouse/eagle 下的 hothouse-io-no-branding、hothouse-no-branding、hothouse-switching-no-branding，以及 superior/eagle/superior-no-branding | 4 |
+
+### 33 号隔离副本
+
+1. 将 [eagle_backpack.py](eagle_backpack.py) 登记的同版两个文件放在 `H/public/universal-tft-display-backpack/`。运行 `python -B benchmark/eagle_projection.py H/public p391-33 H/new/33`。同段两处三臂按既定顺序检查，第一组因缺独立设备拒绝。第二组只用受损原理图产生六个线端提案，再对照原件和配板。只有这次登记可用 33 号。
+2. 按 [20 号的隔离流程](#p378-陌生工程与远端复核)，对新建的受损投影执行 `pnpm live-smoke --engineering <before.dxf> --authorize-write --save-dwg`。读回并核对该副本后，在第 1 步命令末尾追加 `--bind <本次运行的 sheet-1/dwg-save>`，检查六个独立句柄、原坐标和目标端点。经授权对受损副本用 `--edits <dwg-edits.json>`，对修复副本用相应的 `--edits <rollback.json>`，均不附加另存选项。另用洁净投影新建参照。逐步看保存及复开回执，结果不明先对账，勿重复执行。
+3. 受损、修复、撤销、洁净四次保存的 DWG 各单独经 `pnpm live-smoke --engineering <DWG> --authorize-write --proof-window -12,-12,275,192 --proof-monochrome` 打印。保持 [验收器要求的八份日志](eagle_acceptance.py)。运行 `python -B benchmark/eagle_acceptance.py H 33`，复核 96 条线、两组三臂、64 种端点组合、整图几何、打印路径、文字与像素。
+4. `node benchmark/eagle_agent.mjs p391-20261229 33 <修复运行短名> <修复件SHA256>` 只读取已存资料。确认 `check_both_tees` 和其余三项跟进。面板中的 64 种组合只是既有六项修改的子集，完整恢复仅见于全选。不能外推为任意走线中的全局唯一解。
+
+### 三份多页材料
+
+将同版输入平铺在 `H/public/som-eval-board/` 或 `H/public/AsmallerClouds/`，保留文件名中的空格。按 [eagle_power_pages.py](eagle_power_pages.py) 的 P391 取每份资料按原理图、配板排序的摘要。例如用下列命令核对四页的 uClouds。
+
+```sh
+node benchmark/eagle_power_agent.mjs p391-20261229 a6f298cd626f58052b6dc2be218c263395c606f06c78372b4cd761d1968f31fd b04cfff1fa93df2800e5bf72850cc3653c512d579b89e029e189a92cdb2d1670
+```
+
+多页只对显式器件、门、引脚和焊盘引用。两版 SOM 的逐项对应仍需复核跨页电源名、纯标签段与仅有轮廓的信号。uClouds 有一处板侧单触点，另查非正交放置。原单页映射继续拒绝。没有从同名地网、近邻或覆铜推导实物通断。
+
+四臂的揭盲后实验用 [eagle_five_tree.py](eagle_five_tree.py) 中的 `simulate(damaged, board)`，只接受已受损的单页原理图与对应配板字节。独立的 `grade` 再以原文和注入记录查验。它仅支持五个独立器件的单段树及可核对的显式板线。用 `uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_five_tree.py` 复验合成用例。拒绝的旧样本保留原始评分。
