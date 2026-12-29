@@ -4,6 +4,7 @@ import errno
 import importlib
 import json
 import stat
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -272,7 +273,9 @@ def test_recompute_actions_and_reject_rehashed_blank_dispatch(
         api._replay(*args, api.sha(data.encode()), edit_count=edit_count)
 
 
-def test_new_edition_does_not_expand_other_revision_scopes(api, runs):
+def test_new_edition_does_not_expand_other_revision_scopes(api, runs, monkeypatch):
+    # The registration check also runs in CI without the optional CAD stack.
+    monkeypatch.setitem(sys.modules, "eagle_projection", None)
     import eagle_backpack
 
     assert api._reference(33) == (eagle_backpack.NAME, eagle_backpack.INPUTS)

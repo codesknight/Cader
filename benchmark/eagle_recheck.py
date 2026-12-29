@@ -270,6 +270,11 @@ class Inventory:
 
 
 def _reference(case):
+    if case == 33:
+        from eagle_backpack import INPUTS, NAME
+
+        return NAME, INPUTS
+
     from eagle_branches import EXAMPLES as branches
     from eagle_fanout import EXAMPLES
     from eagle_net_flags import EXAMPLES as flag_examples
@@ -279,10 +284,6 @@ def _reference(case):
     from eagle_p371 import P371
     from eagle_projection import P369_EXAMPLES
 
-    if case == 33:
-        from eagle_backpack import INPUTS, NAME
-
-        return NAME, INPUTS
     if case in (30, 31, 32):
         from eagle_robo import NAME, PAIR
 
