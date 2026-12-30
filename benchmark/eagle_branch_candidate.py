@@ -136,10 +136,24 @@ def _roles(snapshot, selected, site, owners):
     if entries or remote:
         require(len(bridge) == 1, "ambiguous net entry")
         ((witnesses, linked),) = bridge
-        require(linked == entries and remote, "unverified net entry")
-        witnesses.update(remote)
+        require(linked == entries, "unverified net entry")
+        if remote:
+            witnesses.update(remote)
+        else:
+            # A local supply name cannot stand in for a missing physical
+            # endpoint. Keep all four pad groups intact, with one unique
+            # supply leaf, no aliases and no labels anywhere on this net.
+            require(
+                entries.verified
+                and len(entries) == len(entries.supplies) == 1
+                and not entries.label_count
+                and not entries.intersection(marks)
+                and degree[next(iter(entries))] == 1
+                and all(groups),
+                "unverified local supply",
+            )
     total, good = _partitions(groups, proof["missing"])
-    return remote, total, good
+    return remote, total, good, bool(entries and not remote)
 
 
 def _assess(raw):
@@ -178,7 +192,7 @@ def _assess(raw):
         forbidden.update(dots - {site.center} if j == selected else dots)
     probe._clear(wires, widths, site, forbidden)
     records = probe._markers(raw, page, selected, site.center, marks - {site.center})
-    remote, total, good = _roles(snapshot, selected, site, owners)
+    remote, total, good, local_supply = _roles(snapshot, selected, site, owners)
     require(
         local.keys() | remote == {k for k, v in pads.items() if v == net},
         "incomplete witnesses",
@@ -218,6 +232,7 @@ def _assess(raw):
             "partitions_restored": good,
             "missing_before": len(proof["missing"]),
             "remote_pads": len(remote),
+            "local_supply_leaf": local_supply,
             "candidate_only": True,
             "marker_identity_unique": records == 1,
             "physical_continuity_verified": False,

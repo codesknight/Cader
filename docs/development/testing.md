@@ -3145,3 +3145,26 @@ Windows，Node 24.9.0、pnpm 11.28.5、Python 3.11，使用本机已锁定的离
 **原生对照。** 28 份失败前缀中 22 份具备双轮记录，分三个修订各 11、10、1 份。每份 15 个可见完整引用涉及四个目标，有 79 组异目标对照可选。6 份历史匿名类别记录的 78 个其余引用均能按类核对。没有独立直接回传。1,333 条存档的版本均可读，1,323 条指纹有效，未发现同版。未发起 CAD、真实模型或完整 DSH app profile。
 
 首测、回放、登记和日志保留在 `.cader/runs/p3115-20261230/` 的 `qa`、`branches`、`holdout` 与 `native`。供电规则的后续试验单列，不能替换首测。
+
+## P3.116 本地供电四臂与显式板端路径
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · Milestone 3 进行中 · [实施](2026-12-30.md#p3116-本地供电四臂与显式板端路径) · [问题](bugs.md#p3116-同网名称不能补足路径证据) · [离线复验](../../benchmark/README.md#p3116-本地供电四臂与显式板端路径)
+
+Windows，Node 24.9.0、pnpm 11.28.5、Python 3.11，已锁定离线依赖。新增两份合成测试，CI 的两个平台均登记了带语料依赖的复验。
+
+| 实际命令 | 本机结果 |
+|---|---|
+| `pnpm typecheck`、`pnpm test`、`pnpm smoke`、`pnpm build` | 通过，2,593 项通过，确定性 DSH 组件夹具通过 |
+| `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp cader-mcp smoke` | 通过，707 份格式通过，协议发现、往返、错误传播通过 |
+| `uv run --project cader-mcp pytest -q -rs -p no:cacheprovider cader-mcp/tests` | 13,225 通过，Windows 的文件和目录符号链接各跳过 1 项 |
+| 独立环境 `uv sync --project cader-mcp --locked`、`uv run --project cader-mcp --locked pytest -q -p no:cacheprovider cader-mcp/tests` | 5,991 通过、2,482 跳过 |
+| `uv run --project cader-mcp --locked --group corpus pytest -q -p no:cacheprovider cader-mcp/tests/test_eagle_branch_trial.py cader-mcp/tests/test_eagle_branch_candidate.py cader-mcp/tests/test_native_prefix_controls.py cader-mcp/tests/test_eagle_local_supply.py cader-mcp/tests/test_eagle_branch_routes.py` | 224 项通过 |
+
+- **合成。** 本地供电 44 项、显式路径 21 项。覆盖端点朝向、次级分支、供电重复或错误、缺臂、标签、错层、跨层、缺过孔、换摘要、异网接触、重复焊盘与环路。与上一阶段共 224 项定向测试通过。四份本次修改的 Python 文件单独通过 Ruff 检查与格式验证。
+- **旧批。** 对六份资料按原试题顺序逐一生成输入，公版结果与私有原型的记录逐项一致。1/7 同时通过完整映射和显式路径检查。对 31 条显式边各做一次移除，单次影响 3 至 9 对。
+- **新批。** 以 452 个旧文件摘要及另行锁定的 12 个摘要核对输入。18 份原件和 20 处单点损伤、20 份阻挡对照共 58 次观察。重算一致后才取同版配板，二次评分一致。保留主分母 18 对，完整配板比较匹配 6 对、差异 5 对、不支持 7 对。11 处响应同时命中原件和逆操作，9 处拒绝，38 份负控零误提议，技术错误 0。精确恢复且匹配配板的两处均未通过严格路径检查。
+- **独立核算。** 第二份评分脚本未导入观察器与本次评分模块，复用相同的原理图基线解析。另行枚举和修改天然四臂，重建 58 份输入及评分，整份评分摘要相同。20 题来自 16 个不同试题网，显式原理图键 148 个，板端 150 个。
+- **投影。** 第 12 对两题各用 176 根线、1,054 个设备线端与 56 个接点独立定位。四态内存核对每次 4 个端点变化，4,689 项不变。正逆共 64 个负控均拒绝。另用 `vertex_red.py` 在模型、布局、块三种位置逐一改动三角形与四边形的每个顶点坐标及厚度或隐藏边，234 个变体均未被现有复开通用检查识别。保留失败。
+- **限制。** 预先锁定的私有元数据采集器保留两项 C408、两项 BLE001 提示，其余六个私有登记脚本通过检查。公开测试不依赖私有数据。没有调用真实模型或 CAD、运行完整 DSH 应用、修改权限或改变 CLI。
+
+原始记录 `.cader/runs/p3116-20261230/qa/`，首轮预登记与观察记录 `.cader/runs/p3115-20261230/reserve/`。

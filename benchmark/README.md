@@ -1449,3 +1449,18 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 - `eagle_branch_trial.predict(source, observer)` 使用一份原理图，逐一产生完整输入、天然标记四臂的缩短样本和有阻挡的负控。宿主负责隔离，每次观察只能看见当次 XML。观察结果包含输入摘要 `sample`、状态 `refused`、`error` 或 `proposed`。提议还要提供候选原始字节与四项修改的 SHA-256，字段为 `candidate`、`edits`。后者按导线序号排序，编码为无多余空白的 ASCII JSON 数组，每项为序号和包含字段名、旧值、新值的数组。封存返回的私有记录后方可开板。
 - `eagle_branch_trial.grade(source, board, sealed, expected=(a, b, c))` 依次核对三份字节和外部锁定的小写 SHA-256，独立重建试题。恢复原件和命中逆动作同时成立才计为精确。全量器件、封装和已接焊盘映射同步通过才计入 `exact_with_board_map`。分开报告不支持、误提议和技术失败。摘要本身不能证明取样先后与观察进程隔离。
 - `native_prefix_controls.inspect` 接收已截断的 DXF、调查、两轮直接身份观测和各自摘要。只从截断前的完整同层引用选不同目标，核对选择位次和遍历位次。可选 `direct_controls` 及 `direct_sha256` 按函数说明比较两个直接目标，无法由包内容确认采集独立性。无修复、写入或通断权限。
+
+## P3.116 本地供电四臂与显式板端路径
+
+[实施](../docs/development/2026-12-30.md#p3116-本地供电四臂与显式板端路径) · [测试](../docs/development/testing.md#p3116-本地供电四臂与显式板端路径) · [问题](../docs/development/bugs.md#p3116-同网名称不能补足路径证据)
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_local_supply.py cader-mcp/tests/test_eagle_branch_routes.py
+```
+
+`eagle_branch_candidate.inspect` 的 `local_supply_leaf` 表示只有一个本地供电入口、没有同网远端，供电臂仍有实体端子。供电符号必须是独立端点，不得与接点标记重合或另有标签。保留四臂缺失端对全量核查。
+
+先封存单图观察，随后才可使用 `eagle_branch_routes.inspect(damaged, board, expected=(a, b, c))`。前两项是受损原理图和配板的原始字节。三个外部摘要依次绑定受损图、配板和独立原件。宿主负责验证来源、版本、观察隔离和登记时序。
+
+- 函数在内存中核对恢复的原件、整份器件和封装清单、引脚及焊盘归网。先按图层和坐标还原连通分量，再比较目标网络。只支持 4 至 32 个单面贴装端子组成的显式无环网络。全图至多 1,024 个放置焊盘、4,096 条显式边，目标分量至多 256 条边。
+- 每段导线或过孔单独视为一条边。逐一删除并重算两侧连通分量，返回受影响的原理图缺失端对数量上下限。额外支线、内交、孤岛、目标覆铜、未布线路径、身份不符或证据不足均拒绝。其他铜箔、工艺和实测没有得到全面验证，报告不允许写入或签认。
