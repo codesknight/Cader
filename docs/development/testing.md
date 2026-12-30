@@ -3270,3 +3270,25 @@ Windows，Node 24.9.0、pnpm 11.28.5、项目 Python 3.11。私有复跑位于 `
 | `node benchmark/eagle_pair_study.mjs p3119-20261230 <first-sha256> <second-sha256>` 及调序 | 正序一次流、一次分派，九项待核。调序零分派。全部字段与独立预期相符 |
 
 在仓库根由项目解释器带 `-I -S -B` 运行私有 `qa/compare.py register`、`observe <登记摘要>`、`score <登记摘要> <观察摘要>`。相同步骤另跑 `qa/baseline.py`。两批原件、受损与阻挡各由默认和显式入口独立复验，每版 78 个隔离观察进程。观察仅经标准输入收单份数据。评分阶段再核对原件字节、逆操作和同版配板映射。正式版本观察与评分摘要均与先前私有草稿一致。第一批无新增，第二批第 6 对两题新增精确恢复。封存首测结果与揭盲后复验分开报告。
+
+## P3.122 第三批独立工程与异网重叠诊断
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · Milestone 3 进行中 · [实施](2026-12-30.md#p3122-第三批独立工程与异网重叠诊断) · [问题](bugs.md#p3122-配板单触点与重叠记录误判) · [基准](../../benchmark/README.md#p3122-异网导线与端子检查)
+
+Windows，Node 24.9.0、pnpm 11.28.5、Python 3.11。全量回归最终对应 96 项新增测试。
+
+| 实际命令 | 结果 |
+|---|---|
+| `pnpm typecheck`、`pnpm test`、`pnpm smoke`、`pnpm build` | 通过，2,613 项，确定性 DSH 组件通过 |
+| `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` | 通过，712 份格式通过。另分别检查 `benchmark/eagle_net_review.py`，通过 |
+| `uv run --project cader-mcp cader-mcp smoke` | 协议烟测通过 |
+| `uv run --project cader-mcp --locked --group corpus pytest -q -p no:cacheprovider` 指定上阶段九个文件和 `test_eagle_net_review.py` | 早版 479 项，最终 507 项通过 |
+| `uv run --project cader-mcp pytest -q -rs -p no:cacheprovider cader-mcp/tests` | 早版 13,442 项，最终 13,470 项通过，两项因主机符号链接权限跳过 |
+| 临时默认环境 `uv sync --project cader-mcp --locked` 和 `uv run --project cader-mcp --locked pytest -q -p no:cacheprovider cader-mcp/tests` | 82 项专项版本时独立运行 6,185 通过，2,482 跳过 |
+| 项目解释器 `-I -B -m pytest -p no:cacheprovider -q --tb=short cader-mcp/tests/test_eagle_net_review.py` | 67 过 1 败，修正后 68 过。扩充后 72 过 10 败、81 过 1 败、82 过，最终 96 过 |
+
+**首测顺序。** 私有目录 `.cader/runs/p3121-20261230/blind/`，项目解释器带 `-I -S -B`。先 `register.py check` 验证 33 份材料，再以 `fetch.py check` 和 `host.py sample` 复核登记与旧样本，执行 `host.py freeze` 封存 63 份依赖。按外部摘要依次运行 `fetch.py schematic`、`host.py predict`、`host.py replay`、`fetch.py board`、`host.py grade`、`host.py regrade`。二次观察与评分均逐字节一致。每次仅经标准输入向独立进程传一份样本。观察者不读原件答案或配板，禁用后续文件、网络及子进程访问。所有原始许可、版本及权利人记录留在本地。
+
+**独立复核。** 同级 `post-check/` 五个脚本复核九份成绩、配板缺口和重复布局。另在 `.cader/runs/p3122-20261230/` 用 `qa/proof.py` 分别核对三批 6、18、9 份。异网检查各有 4、12、8 份可核，逐对行列式和轴投影结果一致，另 9 份不支持。第三批四份损伤与四份阻挡复验未改变原有三类发现。未把独立几何检查记作盲测。
+
+**专项。** 同目录 `net-audit/verify.py --record` 对 145,920 次线对进行独立算术比对。65,536 对边界通过，65,537 对拒绝。八组异常方向、尺寸、层与孔径均拒绝。反向、异序、同段和跨段复制的计数与见证归属符合预期。双侧见证、一个单焊盘与另一个多焊盘、单纯相交等情形分别覆盖。该阶段未启用真实模型、实机或完整应用。
