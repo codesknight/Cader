@@ -1436,3 +1436,16 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 - 标签 `classes` 表示能区分的状态类数。`min_classes` 对应达到该上限的最小固定查询数。
 - `min_full`、`min_drop`、`min_edge` 分别为正常、缺一次查询、缺任意一条边上的所有查询时隔离完整态的最小固定查询数。无法区分时返回 `None`。对应的 `choices_*` 给出最优组合数。
 - 每态至多 4,096 对，最多 4,096 条路径，每条至多 256 步，总步数不超过 32,768。至多 18 个能改变观察结果的端对，超出时拒绝，不截断。模块不读文件、不输出键名，不给出实物通断结论、测量规程或写入许可。
+
+## P3.115 跨工程四臂候选与独立评分
+
+[实施](../docs/development/2026-12-30.md#p3115-跨工程四臂候选与独立评分) · [测试](../docs/development/testing.md#p3115-跨工程四臂候选与独立评分) · [问题](../docs/development/bugs.md#p3115-仅有本地供电与板端附加铜箔)
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_branch_trial.py cader-mcp/tests/test_eagle_branch_candidate.py cader-mcp/tests/test_native_prefix_controls.py
+```
+
+- `eagle_branch_candidate.inspect(damaged)` 只接收单份受损原理图字节。若四臂各有独立端子、全图缺失端对吻合且四个端点可逆，返回匿名统计。多解和证据不足抛出 `ValueError`。没有原件和板端输入，不输出编辑指令。
+- `eagle_branch_trial.predict(source, observer)` 使用一份原理图，逐一产生完整输入、天然标记四臂的缩短样本和有阻挡的负控。宿主负责隔离，每次观察只能看见当次 XML。观察结果包含输入摘要 `sample`、状态 `refused`、`error` 或 `proposed`。提议还要提供候选原始字节与四项修改的 SHA-256，字段为 `candidate`、`edits`。后者按导线序号排序，编码为无多余空白的 ASCII JSON 数组，每项为序号和包含字段名、旧值、新值的数组。封存返回的私有记录后方可开板。
+- `eagle_branch_trial.grade(source, board, sealed, expected=(a, b, c))` 依次核对三份字节和外部锁定的小写 SHA-256，独立重建试题。恢复原件和命中逆动作同时成立才计为精确。全量器件、封装和已接焊盘映射同步通过才计入 `exact_with_board_map`。分开报告不支持、误提议和技术失败。摘要本身不能证明取样先后与观察进程隔离。
+- `native_prefix_controls.inspect` 接收已截断的 DXF、调查、两轮直接身份观测和各自摘要。只从截断前的完整同层引用选不同目标，核对选择位次和遍历位次。可选 `direct_controls` 及 `direct_sha256` 按函数说明比较两个直接目标，无法由包内容确认采集独立性。无修复、写入或通断权限。

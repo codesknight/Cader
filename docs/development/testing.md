@@ -3125,3 +3125,23 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 - **回执审计。** 成功和失败清单共 1,191 份。80 次失败中 12 次无 CAD 派发、53 次未派发 DWG 写入、15 次已落盘。核对 139 次保存、242 次直接编辑的实际结果、复开副本、调查与读回。已有失败不改判。没有重放、真实模型调用或新实机作业。
 
 私有记录在 `.cader/runs/p3114-20261230/` 和 `.cader/runs/p3113-20261230/native/`。
+
+## P3.115 跨工程四臂候选与独立评分
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · Milestone 3 进行中 · [实施](2026-12-30.md#p3115-跨工程四臂候选与独立评分) · [问题](bugs.md#p3115-仅有本地供电与板端附加铜箔) · [基准接口](../../benchmark/README.md#p3115-跨工程四臂候选与独立评分)
+
+Windows，Node 24.9.0、pnpm 11.28.5、Python 3.11，使用本机已锁定的离线依赖。三份新增测试一并登记到双平台 CI 语料组。未变更 CLI、模型或 CAD 权限。
+
+| 本地命令 | 结果 |
+|---|---|
+| `pnpm typecheck`、`pnpm test`、`pnpm smoke`、`pnpm build` | 通过，2,593 项通过，确定性 DSH 组件夹具通过 |
+| `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp cader-mcp smoke` | 通过，705 份格式通过，协议发现、往返、错误传播均通过 |
+| `uv run --project cader-mcp pytest -q -rs -p no:cacheprovider cader-mcp/tests` | 13,160 通过，Windows 的文件和目录符号链接检查各跳过 1 项 |
+| 独立临时环境 `uv sync --project cader-mcp --locked`、`uv run --project cader-mcp --locked pytest -q -p no:cacheprovider cader-mcp/tests` | 无 corpus，5,926 通过、2,482 跳过 |
+| `uv run --project cader-mcp --locked --group corpus pytest -q -p no:cacheprovider cader-mcp/tests/test_eagle_branch_trial.py cader-mcp/tests/test_eagle_branch_candidate.py cader-mcp/tests/test_native_prefix_controls.py` | 159 项通过。六份新文件单独通过 Ruff 和格式检查 |
+
+**四臂。** 已揭盲材料隔离 139 次，另换缺口、增加竞争交点或去中心标记各 29 次。基线 12/29 精确，其中去重主组 7/15。新数据登记与读取分离，按同一顺序对六份原件、七处缩短和七处阻挡分别运行独立进程。沿四个方向依次缩短 0.301、0.337、0.373、0.409。结果封存和重算一致后读取配板，重新生成题目评分两次，结果逐字节一致。6/7 精确，1/7 拒绝，原件和阻挡误提议均为 0，技术异常 0。全量配板匹配为 3/6，一份差异、两份不支持。与精确恢复同时成立的有 0/7。
+
+**原生对照。** 28 份失败前缀中 22 份具备双轮记录，分三个修订各 11、10、1 份。每份 15 个可见完整引用涉及四个目标，有 79 组异目标对照可选。6 份历史匿名类别记录的 78 个其余引用均能按类核对。没有独立直接回传。1,333 条存档的版本均可读，1,323 条指纹有效，未发现同版。未发起 CAD、真实模型或完整 DSH app profile。
+
+首测、回放、登记和日志保留在 `.cader/runs/p3115-20261230/` 的 `qa`、`branches`、`holdout` 与 `native`。供电规则的后续试验单列，不能替换首测。
