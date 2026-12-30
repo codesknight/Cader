@@ -13,6 +13,7 @@ from math import comb, isfinite
 
 from . import native_dimstyle as base
 from .native_dimstyle import _handle, _name, _one, _require
+from .native_layer_direct import mirrors
 from .native_layer_objects import _layer_objects
 
 _PLAIN = {
@@ -111,31 +112,35 @@ def _layers(tables, apps, types):
     return names, plots, materials, extensions, echoes
 
 
-def _insert(row, names, apps):
+def _insert(row, names, apps, mirrored):
     """Check the observed tag positions. Do not count a name in a different context."""
     layer = _one(row, 8)
     _require(layer in names and tuple(c for c, _ in row[:5]) == (0, 5, 330, 100, 8))
     marker = row.index((100, "AcDbBlockReference"))
     _require(marker == 5 or (marker == 6 and row[5][0] in (62, 370)))
+    _require(marker + 1 < len(row))
     attributes = row[marker + 1] == (66, 1)
     i = marker + 1 + attributes
     _require([c for c, _ in row[i : i + 4]] == [2, 10, 20, 30])
     end = next((j for j, (c, _) in enumerate(row) if c >= 1000), len(row))
     codes = tuple(c for c, _ in row[i + 4 : end])
-    _require(codes in ((), (42,), (50,), (41, 42), (41, 42, 43)))
+    if row[1][1] in mirrored:
+        _require(attributes and codes in ((41,), (41, 50)) and end == len(row))
+    else:
+        _require(codes in ((), (42,), (50,), (41, 42), (41, 42, 43)))
     _require(all(isfinite(v) and (c not in (41, 42, 43) or v) for c, v in row[i + 1 : end]))
     used = set()
     for j in range(end, len(row), 4):
         group = row[j : j + 4]
         app = group[0][1]
-        _require(group[0][0] == 1001 and app in apps and app not in used)
+        _require(len(group) == 4 and group[0][0] == 1001 and app in apps and app not in used)
         _require(group[1] == (1002, "{") and group[3] == (1002, "}"))
         _require(group[2][0] == 1000 or group[2] == (1005, row[1][1]))
         used.add(app)
     return layer, attributes
 
 
-def _peers(sections, links, names, apps, incomplete):
+def _peers(sections, links, names, apps, incomplete, mirrored):
     groups = defaultdict(set)
     peers = Counter()
     tail = sections["ENTITIES"][-1] if incomplete else None
@@ -158,7 +163,7 @@ def _peers(sections, links, names, apps, incomplete):
                 _require(base._owner(r) not in links)
             if kind != "INSERT" or r is tail:
                 continue
-            layer, has_attrs = _insert(r, names, apps)
+            layer, has_attrs = _insert(r, names, apps, mirrored)
             if has_attrs:
                 seq, attrs = r[1][1], 0
             if section == "BLOCKS":
@@ -233,7 +238,8 @@ def _count(data, incomplete):
     table = tables["LAYER"][0]
     header_dict = _one(table, 360)
     _require(header_dict not in values)
-    counts = _peers(sections, links, names, apps, incomplete)
+    mirrored = set()
+    counts = {}
     other_apps = apps - echoes.keys()
     if incomplete:
         _require(values.isdisjoint(identities) and header_dict not in identities)
@@ -241,10 +247,13 @@ def _count(data, incomplete):
         tail = _one(sections["ENTITIES"][-1], 5)
         _check_roles(data, sections, values, Counter(), other_apps, tail)
     else:
-        counts["layer_xrecords"], expected = _layer_objects(
+        counts["layer_xrecords"], expected, direct = _layer_objects(
             sections["OBJECTS"], table, plots, materials, extensions
         )
+        if direct is not None:
+            mirrored = mirrors(data, sections, direct, layouts, records, links, names)
         _check_roles(data, sections, expected, expected, other_apps, None)
+    counts.update(_peers(sections, links, names, apps, incomplete, mirrored))
     return {
         **base._SCOPE,
         "status": "counted",

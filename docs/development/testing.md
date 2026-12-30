@@ -3055,3 +3055,25 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 - **备用对照。** `python -B benchmark/native_alternate_read.py <原运行短名> <对照短名>` 通过 54 对已登记读回，另核 54 份同档导出。旧原生及 ASCII 对照的返回逐字段不变。新增拒绝的误判反例保留。没有直接读取异常目标，也未宣称导出独立。
 - **预登记。** 既有四批 28、23、11、14 对，来自 38 个仓库、12 个账号，73 种平移去重布局。取每仓首份且布局首次出现者为主组，保留 38 对，30 份过无故障基线，7 份含 15 个天然四臂点，预筛供电 2 个。全体 76 份配板中，52 通过、11 有差异、13 未能核实。首轮与复验各 139 次独立请求。全体 29 次单点损伤均按原规则在四向分别缩短 0.301、0.337、0.373、0.409。解题进程只读单份受损图，先封存结果后读板。全部 29 次第三线反例和 5 次供电名冲突均拒绝。首轮封存与复放结果一致。
 - **早期失败。** 预登记后的私有启动脚本缺少模块搜索路径，在读图前退出，保留原锁，补登记启动器。宿主初测 46 通过、3 失败，合成目录漏了二元路径，补齐后 6 个分支用例通过。备用对照初测 58 通过、1 失败，修正错误类型后扩至 73 通过。独立基础环境初次 5,436 通过、2,263 跳过、62 项因未装 ezdxf 在导入时出错。投影专项依赖原生导出类，改按原生回读测试惯例声明可选依赖并明确列入 corpus CI。基础环境复查跳过该组，含依赖时 62 项全部执行。所有早期记录保留。
+
+## P3.112 远端异网交叉与双标记复核
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · Milestone 3 进行中 · [当日日志](2026-12-30.md#p3112-远端异网交叉与双标记复核) · [复现](../../benchmark/README.md#p3112-远端异网交叉与双标记复核) · [排障](bugs.md#p3112-远端单脚支路与直接属主)
+
+| 执行项 | 结果 |
+|---|---|
+| `pnpm typecheck`、`pnpm test`、`pnpm smoke`、`pnpm build` | 2,576 项通过，DSH 组件夹具通过，三种 CLI 帮助及 Node 和 Python 复核帮助通过 |
+| `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp cader-mcp smoke` | 通过，697 份文件格式通过，离线协议通过 |
+| `uv run --project cader-mcp pytest -q -rs -p no:cacheprovider cader-mcp/tests` | 12,767 通过，Windows 文件和目录符号链接各跳过 1 项 |
+| 独立临时环境 `uv sync --project cader-mcp --locked`、`uv run --project cader-mcp --locked pytest -q -p no:cacheprovider cader-mcp/tests` | 无 corpus，5,632 通过、2,383 跳过 |
+| 专项 | 4 份基准脚本通过 Ruff 和格式检查，以下 5 个文件 254 项通过 |
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_remote_board.py cader-mcp/tests/test_eagle_remote_crossings.py cader-mcp/tests/test_eagle_remote_supply.py cader-mcp/tests/test_eagle_remote_trial.py cader-mcp/tests/test_native_layer_direct.py
+```
+
+- 隔离进程每次只接收一份 XML，禁用目录、文件再读、外部进程和旧注入函数。两轮先封存后评分，输入、预测、评分及汇总四份记录均逐字节复现。76 份原输入、29 份第三线与 5 份错供电名均未提出修复。29 个损伤中几何位置唯一 25 个，只有 1 个通过全套复核。
+- 实际重读四端的 16 个子集，缺口数量只有 5 种，缺失端对集合有 12 种，仅四端齐全通过。将四条导线各自反写或保持，配合四档缺口，共 64 个同源变体。原宽、0.75 倍、1.125 倍的 48 个均逐字节还原对应原件，半宽的 16 个因线宽包络冲突拒绝。三个登记摘要分别改错均拒绝。
+- 交点、标记、锚点、标签及弧线变体 157/157 拒绝。板端逐一互换 26 个终端、修改 28 个焊盘尺寸、删除 48 条边均拒绝。独立有理数路径复算一致。额外内层反证覆盖 273 种跨网换键、84 种保总数换层及 112 种过孔移位。
+- 原生关联测试 514 项通过。历史 162 份层级及覆盖通过，54 对同源比较通过，162 份成员核验因缺 ATTDEF 拒绝。旧 8 份完整和 4 份截断材料的成员报告逐字段不变。旧合成见证 7 组及 376 个变体重放一致。
+- 原始记录在 `.cader/runs/p3112-20261230/`。未启动 CAD、付费模型或完整 DSH 应用。

@@ -1389,3 +1389,17 @@ uv run --project cader-mcp --locked --group corpus python -B benchmark/native_al
 - `--ground` 只能放在最后。Python 的 `eagle_sheet_review.py snapshot|inspect` 在相同位置接受该选项，快照增加 `scope=shared_ground`。模型不能选择路径、版本、范围或动作。旧范围的回执不能跨用。新增 `eagle_ground_projection.inspect` 要求宿主先核对同一登记中的六个角色，次序为受损、修复前、修复后、撤销前、撤销后、原版。其中受损、修复前及撤销后应定位到四臂。另两处是内存试验。
 - 备用对照输入为两个不同的短名，首项 `engineering-UUID`，次项为另一个成功的 `engineering-UUID` 或 `alternate-UUID`。备用目录须含 `source.dwg`、`result.dxf` 及 `evidence.json`，后者仅含 `schema=cader.alternate-export.v1`、`source_sha256`、`export_sha256`。该声明只绑定字节。新增含 ACDSDATA 的 AC1032 路径仅适用于原生完成回执及已验证的单属性、模型空间导出类型。严格复核段、缩略图及控制关系。未识别结构不得降级推断块目标。
 - 新损伤试验仅使用已登记、已揭盲的四批输入。使用全部原理图作为不应触发候选的对照。在无故障单页上枚举天然四臂，再独立按供电臂、三条局部臂、次级三叉和远端单线叶预筛。逐份封存候选后才比较配板。未通过不改原图，原始输出仅留本机。
+
+## P3.112 远端异网交叉与双标记复核
+
+[实施](../docs/development/2026-12-30.md#p3112-远端异网交叉与双标记复核) · [测试](../docs/development/testing.md#p3112-远端异网交叉与双标记复核) · [问题](../docs/development/bugs.md#p3112-远端单脚支路与直接属主)
+
+在仓库根运行合成回归，无需图纸、CAD 或网络模型。
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_remote_board.py cader-mcp/tests/test_eagle_remote_crossings.py cader-mcp/tests/test_eagle_remote_supply.py cader-mcp/tests/test_eagle_remote_trial.py cader-mcp/tests/test_native_layer_direct.py
+```
+
+在获授权的隔离宿主内，`eagle_remote_supply.inspect(damaged)` 仅接收受损原理图字节。先封存其结果，再调用 `eagle_remote_trial.inspect(damaged, reference, board, expected=pins)`。三项摘要按受损、原件、配板次序由外部登记给出。不要在评分时用待核材料自行生成期望摘要。
+
+该方法只覆盖已揭盲的特定供电结构。多线支路包含异网内交时，逐一核对两侧角色、第三线、接点和间距。另用独立单线证人检查漏接供电臂。评分重读全部 16 个子集，检查其余端点、原始标记和正反字节变化，再比较同版板图的显式路径。不能凭原理图恢复或板网声明推断实物通断。方法不输出补丁、不写图，也不改既有首测。实际资料仅留 `.cader/runs/p3112-20261230/`。
