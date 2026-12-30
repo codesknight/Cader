@@ -32,6 +32,107 @@ def test_only_insert_rotation_is_periodic(tmp_path, initial, reopened):
         bridge._verify(before, after)
 
 
+@pytest.mark.parametrize("kind", ["SOLID", "TRACE", "3DFACE"])
+@pytest.mark.parametrize("space", ["model", "paper", "block"])
+@pytest.mark.parametrize("triangle", [False, True])
+def test_face_slots_are_preserved_in_reopened_layouts(tmp_path, kind, space, triangle):
+    src = tmp_path / "faces.dxf"
+    doc = ezdxf.new("R2018")
+    block = doc.blocks.new("FACE")
+    doc.modelspace().add_blockref("FACE", (1, 1))
+    target = {"model": doc.modelspace(), "paper": doc.layouts.get("Layout1"), "block": block}[space]
+    points = [(1, 1, 2), (5, 1, 2), (1, 4, 2)]
+    if not triangle:
+        points.append((5, 4, 2))
+    entity = getattr(target, "add_" + kind.lower())(points)
+    doc.saveas(src)
+    before, after = (ezdxf.readfile(src) for _ in range(2))
+    twin = after.entitydb[entity.dxf.handle]
+    assert (twin.dxf.vtx2 == twin.dxf.vtx3) is triangle
+    bridge._verify(before, after)
+    for field in ("vtx0", "vtx1", "vtx2", "vtx3"):
+        point = twin.dxf.get(field)
+        for axis in range(3):
+            changed = list(point)
+            changed[axis] += 0.125
+            setattr(twin.dxf, field, changed)
+            with pytest.raises(ValueError, match=f"changed {field}"):
+                bridge._verify(before, after)
+        setattr(twin.dxf, field, point)
+    field = "invisible_edges" if kind == "3DFACE" else "thickness"
+    setattr(twin.dxf, field, 1)
+    with pytest.raises(ValueError, match=f"changed {field}"):
+        bridge._verify(before, after)
+    setattr(twin.dxf, field, 0)
+    bridge._verify(before, after)
+
+
+@pytest.mark.parametrize("kind", ["SOLID", "TRACE", "3DFACE"])
+def test_face_identity_is_ordered_and_follows_existing_tolerance(kind):
+    doc = ezdxf.new("R2018")
+    face = getattr(doc.modelspace(), "add_" + kind.lower())(
+        [(1, 2, 0), (3, 2, 0), (1, 4, 0), (3, 4, 0)]
+    )
+    original = bridge._fields(face)
+    face.dxf.vtx3 = (3, 4, 1e-8)
+    assert bridge._equal(original["vtx3"], bridge._fields(face)["vtx3"])
+    face.dxf.vtx3, face.dxf.vtx2 = original["vtx2"], original["vtx3"]
+    assert not bridge._equal(original["vtx3"], bridge._fields(face)["vtx3"])
+    face.dxf.vtx2 = (float("inf"), 4, 0)
+    with pytest.raises(ValueError, match="invalid face vertex"):
+        bridge._fields(face)
+
+
+@pytest.mark.parametrize("kind", ["SOLID", "TRACE", "3DFACE"])
+@pytest.mark.parametrize("field", ["vtx0", "vtx1", "vtx2", "vtx3"])
+def test_missing_persisted_face_vertex_cannot_match_origin(kind, field):
+    doc = ezdxf.new("R2018")
+    entity = getattr(doc.modelspace(), "add_" + kind.lower())(
+        [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0)]
+    )
+    entity.dxf.discard(field)
+    with pytest.raises(ValueError, match="invalid face vertex"):
+        bridge._fields(entity)
+
+
+@pytest.mark.parametrize("kind", ["SOLID", "TRACE"])
+def test_nonfinite_face_thickness_rejected(kind):
+    doc = ezdxf.new("R2018")
+    face = getattr(doc.modelspace(), "add_" + kind.lower())(
+        [(1, 1, 0), (2, 1, 0), (1, 2, 0), (2, 2, 0)]
+    )
+    face.dxf.thickness = float("inf")
+    with pytest.raises(ValueError, match="invalid face thickness"):
+        bridge._fields(face)
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_face_verification_precedes_save_receipt(workspace, monkeypatch, changed):
+    _, parent, src = workspace
+    doc = ezdxf.readfile(src)
+    face = doc.blocks.get("test-block").add_solid([(1, 1, 0), (5, 1, 0), (1, 2, 0), (5, 2, 0)])
+    doc.saveas(src)
+    original = bridge.digest(src)
+    if changed:
+        face.dxf.vtx3 = (5, 2.125, 0)
+    returned = parent / "reexport.dxf"
+    doc.saveas(returned)
+    monkeypatch.setattr(bridge, "_command", command(returned))
+    work = parent / "dwg-save"
+    if changed:
+        with pytest.raises(ValueError, match="changed vtx3"):
+            bridge.save_copy(src, parent)
+        assert (work / "dispatch.json").is_file()
+        assert (work / "result.dwg").is_file()
+        assert not (work / "receipt.json").exists()
+        with pytest.raises(FileExistsError):
+            bridge.save_copy(src, parent)
+    else:
+        assert bridge.save_copy(src, parent).resolve() == (work / "result.dwg").resolve()
+        assert json.loads((work / "receipt.json").read_bytes())["reopened"]
+    assert bridge.digest(src) == original
+
+
 @pytest.fixture
 def workspace(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)

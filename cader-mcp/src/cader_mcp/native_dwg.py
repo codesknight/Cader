@@ -650,6 +650,20 @@ def _fields(e):
         attrs["closed"] = int(e.closed)
     if kind == "SPLINE":
         attrs.update(control=list(e.control_points), fit=list(e.fit_points))
+    if kind in ("SOLID", "TRACE", "3DFACE"):
+        # Compare DXF vertex slots in their stored order. A persisted
+        # triangle repeats its third vertex. Never infer a missing slot.
+        for key in ("vtx0", "vtx1", "vtx2", "vtx3"):
+            point = e.dxf.get(key)
+            if point is None or not all(math.isfinite(v) for v in point):
+                raise ValueError(f"invalid face vertex {key}")
+            attrs[key] = point
+        if kind == "3DFACE":
+            attrs["invisible_edges"] = e.dxf.invisible_edges
+        else:
+            if not math.isfinite(e.dxf.thickness):
+                raise ValueError("invalid face thickness")
+            attrs["thickness"] = e.dxf.thickness
     return attrs
 
 

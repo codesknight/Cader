@@ -3168,3 +3168,24 @@ Windows，Node 24.9.0、pnpm 11.28.5、Python 3.11，已锁定离线依赖。新
 - **限制。** 预先锁定的私有元数据采集器保留两项 C408、两项 BLE001 提示，其余六个私有登记脚本通过检查。公开测试不依赖私有数据。没有调用真实模型或 CAD、运行完整 DSH 应用、修改权限或改变 CLI。
 
 原始记录 `.cader/runs/p3116-20261230/qa/`，首轮预登记与观察记录 `.cader/runs/p3115-20261230/reserve/`。
+
+## P3.117 原生复开面实体顶点核对
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · Milestone 3 进行中 · [实施](2026-12-30.md#p3117-原生复开面实体顶点核对) · [问题](bugs.md#p3117-面实体顶点与重复末点)
+
+Windows，Node 24.9.0、pnpm 11.28.5、Python 3.11。已有 `test_native_dwg.py` 已在双平台语料组内。
+
+| 实际命令 | 本机结果 |
+|---|---|
+| `pnpm typecheck`、`pnpm test`、`pnpm smoke`、`pnpm build` | 通过，2,593 项通过，确定性 DSH 组件夹具通过 |
+| `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp cader-mcp smoke` | 通过，707 份格式通过，发现、往返及错误传播均符合预期 |
+| `uv run --project cader-mcp pytest -q -rs -p no:cacheprovider cader-mcp/tests` | 13,262 通过，Windows 的文件和目录符号链接各跳过 1 项 |
+| 默认临时环境 `uv sync --project cader-mcp --locked`、`uv run --project cader-mcp --locked pytest -q -p no:cacheprovider cader-mcp/tests` | 5,991 通过、2,482 跳过 |
+| `uv run --project cader-mcp --locked --group corpus pytest -q -p no:cacheprovider cader-mcp/tests/test_native_dwg.py cader-mcp/tests/test_native_dwg_edit.py` | 122 项通过 |
+| 项目解释器 `-I -B -m pytest -q --tb=short -p no:cacheprovider cader-mcp/tests/test_native_dwg.py -k face` | 改前 36 失败、1 通过，改后 37 通过。另有 52 项未选入本次筛选 |
+
+**合成。** 三种实体、三种空间、两种面形，各做 12 次单一坐标漂移和一次专用字段变动。独立脚本同一批 234 次变异，修改前均被接纳，修改后均被拒绝。包含 3DFACE 的隐藏边与 SOLID、TRACE 的厚度。另测非有限数、未提供槽位、末点顺序及容差。模拟保存构造复开顶点变化，确认派发凭证和结果保留，未生成保存成功回执。实机命令替身不打开 CAD。
+
+**历史导出核对。** 从绑定的 56 次首次保存复开中取 52 次有面记录的样本。共 14,912 个块内 SOLID、59,648 个顶点、178,944 个坐标分量。1,600 个实体的 3,248 个分量相差一个相邻浮点间隔，最大绝对差约 1.78e-15。若要求浮点逐位相等，14 次复开会被拒绝。另选两份含历史改线的工作记录，首读、已改和复开三份导出共核 38 个未改 TRACE 的 456 个坐标分量，逐值相同。两组均未取得 3DFACE 的真实正例。没有重新打开历史 DWG。
+
+**新工程离线准入。** 第 12 对首题的受损版、参考版先确定初始视口，再分别封存首次序列化 DXF。独立重载两版核对 4,693 个实体和 3,535 个 SOLID。匿名定位所得四项与原理图预期相同，实际只在内存中应用与撤回。未派发新 CAD 作业或调用真实模型、完整 DSH 应用。原始记录在 `.cader/runs/p3117-20261230/`、`.cader/runs/p3116-20261230/history/` 和 `.cader/runs/p3116-20261230/projection/`。

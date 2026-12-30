@@ -511,6 +511,7 @@ pnpm live-smoke --engineering "sheet.dwg" --authorize-write --edits plan.json
 `drawing` 必须显式选 `workspace-write` 或 `full-access`。实机核验入口用 `live-smoke --engineering <文件> --authorize-write`。两者均支持可选项 `--edits`、`--network`、`--repair-branch`、`--page` 和 `--save-dwg`。对话中可输入 `/drawing "sheet.dxf"` 或 `解析图纸 "sheet.dxf"` 新建副本。默认 ask 先确认，只读模式和冻结工作区拒绝。此入口不在当前 AutoCAD 文档中打开或覆盖原件，`/open` 继续用于原有引用流程。
 
 - DXF 直接读库，无修改时逐字节复制。DWG 从隔离副本导出数据库，附加属性与块内实体保留句柄关联。编辑 DWG 会自动另存并复开。其他输入加 `--save-dwg` 才额外生成 DWG。AutoCAD 打开 DWG 后才能检查其外部依赖，含活动外参的导出会停止。
+- 另存 DWG 后，复开时按句柄核对 `SOLID`、`TRACE`、`3DFACE` 存储顺序中的四个顶点，包括纸空间与块定义。另查前两类的厚度及三维面的隐藏边。缺少坐标或变化超过现有数值容差时停止验收。此时副本可能已经落盘，请保留输出和派发记录，先对账再决定是否重新保存。外观和填充效果仍须单独检查。
 - 矢量 PDF 提取文字、线和曲线。混合页对嵌图区域调用本机 OCR 并遮挡已读文字。轮廓字保留线条，识别建议单独存放。扫描页、PNG 和 JPG/JPEG 走像素重建。PDF 默认处理全部页，超过 50 页用从 1 开始的 `--page` 指定单页。图纸毫米与像素都不代表实际工程尺寸。字体替代、重叠内容、填充和纸面比例需要复核。
 - 查看返回的 `runDirectory`。成功时 `manifest.json` 绑定源摘要与每页文件摘要。`sheet-N/model.json` 的 `drawing.entities` 含 `handle`、`type`、`layer`、`geometry`、`editable` 等字段。每页有 `drawing.dxf`，另存的 DWG 在 `dwg-save/result.dwg`。图片或 PDF 要继续编辑时，以上一步的 DXF 为新输入，绑定 `backing.sha256`。模糊处查 `route.review` 和 `route.warnings`，不自动上传视觉服务。
 
