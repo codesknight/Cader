@@ -23,6 +23,12 @@ function failed(){
   return {status:'unverified',next:'check_evidence',...reviewFlags} as const;
 }
 const reviews={
+  contacts:{
+    toolName:'cader_review_contact_study',
+    description:'Review two registered post-reveal contact studies. Separate schematic pins, pad keys and board paths.',
+    instruction:'只读复核已登记的多焊盘逻辑针与远端异网交叉。仅调用一次 cader_review_contact_study，参数为空对象。不得写入、判定实物通断或签认。',
+    error:'CONTACT_STUDY_UNVERIFIED',
+  },
   repair:{
     toolName:'cader_recheck_repair',
     description:'Recheck the bound repair, independent reference, reopened DWG, rollback and whole-sheet proofs once. Read-only.',
@@ -68,7 +74,7 @@ export async function runEvidenceReview<Binding, Result extends {status:string}>
   let runtime:Awaited<ReturnType<typeof createLiveRuntime>>|undefined;
   let result:Result|undefined;
   let completed:{expected:Binding;result:Result}|undefined;
-  const registeredSheet=kind==='sheet' || kind==='ground';
+  const registeredSheet=kind==='sheet' || kind==='ground' || kind==='contacts';
   let sheetCall:string|undefined;
   let claimed=false,invalid=false,dispatches=0,successes=0;
   try {

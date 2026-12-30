@@ -1403,3 +1403,22 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 在获授权的隔离宿主内，`eagle_remote_supply.inspect(damaged)` 仅接收受损原理图字节。先封存其结果，再调用 `eagle_remote_trial.inspect(damaged, reference, board, expected=pins)`。三项摘要按受损、原件、配板次序由外部登记给出。不要在评分时用待核材料自行生成期望摘要。
 
 该方法只覆盖已揭盲的特定供电结构。多线支路包含异网内交时，逐一核对两侧角色、第三线、接点和间距。另用独立单线证人检查漏接供电臂。评分重读全部 16 个子集，检查其余端点、原始标记和正反字节变化，再比较同版板图的显式路径。不能凭原理图恢复或板网声明推断实物通断。方法不输出补丁、不写图，也不改既有首测。实际资料仅留 `.cader/runs/p3112-20261230/`。
+
+## P3.113 多焊盘逻辑针与分层复核
+
+[实施](../docs/development/2026-12-30.md#p3113-多焊盘逻辑针与分层复核) · [测试](../docs/development/testing.md#p3113-多焊盘逻辑针与分层复核) · [排障](../docs/development/bugs.md#p3113-多焊盘端对虚增与属性声明缺席) · [调用](../docs/cli/README.zh-CN.md#p3113--复核多焊盘逻辑针与远端交叉)
+
+在仓库根运行合成回归。离线 Agent 另需获授权的两组历史登记和本地 Python 环境。
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_contact_study.py cader-mcp/tests/test_eagle_multi_contact.py cader-mcp/tests/test_eagle_multi_lands.py cader-mcp/tests/test_native_instance_attributes.py
+node benchmark/eagle_contact_study.mjs p3113-20261230 <multi-sha256> <remote-sha256>
+```
+
+只读六份固定文件。根目录为 `.cader/runs/p3113-20261230/cases/`。两个角色依次为 `multi`、`remote`，文件名由角色名分别加上 `-damaged.sch`、`-source.sch`、`.brd`。六份文件必须互异，每份小于 2 MiB。每组登记摘要按下列方法计算。
+
+1. 从独立保存的版次与试题登记取出三项小写 SHA-256，按受损、原件、配板排序。不得从待验目录反向登记。
+2. 将 `cader.branch-study.v1`、角色名、三项摘要各写为一行，用 ASCII 和 LF 编码，最后一行也以 LF 结束。对这五行求 SHA-256 小写十六进制摘要。
+3. 宿主在三次快照和只读复核时各重读六份文件。某角色换版、互换文件、摘要不符或权限失效时均不得发布计划。复核的两类证据分别为多焊盘针的分层计数与远端交叉的可逆候选，不合计为修复数。
+
+原生实例核验另用 `native_instance_attributes.inspect`，由获授权的宿主绑定 ASCII、保存与导出回执、实际导出及调查摘要。它只核对既有实例属性链，不补造缺失的属性定义，也不授权重试。

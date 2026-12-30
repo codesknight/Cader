@@ -2011,3 +2011,19 @@ uv run --project cader-mcp --locked --group corpus python -B benchmark/native_al
 ```
 
 Use short run names from `.cader/runs/`. The second run can also be a [bound alternate export](../../benchmark/README.md#p3111-共享地网分项复核与原生对照). The restricted AC1032 reader requires a completed native receipt. Exit 0 returns comparison counts only. On exit 1, retain the original records and check their binding. Leave unknown block targets unresolved.
+
+## P3.113 · Review multi-pad pins and remote crossings
+
+Run the offline benchmark from the repository root with the locked Python environment, a built workspace and the authorized [six-file registration](../../benchmark/README.md#p3113-多焊盘逻辑针与分层复核).
+
+```powershell
+pnpm build
+node benchmark/eagle_contact_study.mjs --help
+node benchmark/eagle_contact_study.mjs p3113-20261230 <multi-sha256> <remote-sha256>
+```
+
+Supply two **different** lowercase SHA-256 digests from the trusted registration, in order. The agent cannot choose files. One deterministic DSH tool call compares the damaged schematics with the two original versions and their boards. All three snapshots must agree, including the one after shutdown.
+
+- Exit 0 with `needs_evidence` lists six follow-up checks. `multi.logical_missing` counts schematic pin pairs and `multi.terminal_missing` counts pad-key pairs. Never add them. `unwitnessed_board_pairs` counts target pairs without an explicit endpoint path in each study. It cannot establish an open circuit.
+- Exit 1 discards the plan. Verify input versions, continued authorization and the local environment. Exit 2 indicates invalid arguments.
+- Both cases are post-reveal. The command runs without a provider or CAD. It cannot authorize repairs, verify field continuity or sign off a drawing.

@@ -2011,3 +2011,19 @@ uv run --project cader-mcp --locked --group corpus python -B benchmark/native_al
 ```
 
 使用 `.cader/runs/` 中的运行短名。第二项也可为[已绑定的备用导出](../../benchmark/README.md#p3111-共享地网分项复核与原生对照)。受限 AC1032 读取要求原生完成回执。退出码 0 仅返回对比计数。退出码 1 时保留原有资料，核对来源和绑定。未知块目标继续待核。
+
+## P3.113 · 复核多焊盘逻辑针与远端交叉
+
+在仓库根目录使用已锁定的 Python 环境和获授权的[六文件登记](../../benchmark/README.md#p3113-多焊盘逻辑针与分层复核)。先构建工作区，再运行离线复核。
+
+```powershell
+pnpm build
+node benchmark/eagle_contact_study.mjs --help
+node benchmark/eagle_contact_study.mjs p3113-20261230 <multi-sha256> <remote-sha256>
+```
+
+依次传入可信登记提供的两项不同的小写 SHA-256 摘要。Agent 无权选择文件。通过一次确定性 DSH 工具调用，分别对照两份受损图、原件及同版配板。三次快照须一致，最后一次在运行时关闭后读取。
+
+- 退出码 0 且状态为 `needs_evidence` 时，列出六项待核任务。`multi.logical_missing` 按逻辑针对计，`multi.terminal_missing` 按焊盘键对计，二者不能相加。`unwitnessed_board_pairs` 分项列出目标网上没有显式端点路径的对数，不能据此判为开路。
+- 退出码 1 时丢弃计划，核查输入版本、授权和本地依赖。退出码 2 表示参数错误。
+- 两例均为揭盲后复核。命令不调用模型服务或 CAD，不能授权修复、验证实物通断或签认图纸。

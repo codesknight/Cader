@@ -3077,3 +3077,33 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 - 交点、标记、锚点、标签及弧线变体 157/157 拒绝。板端逐一互换 26 个终端、修改 28 个焊盘尺寸、删除 48 条边均拒绝。独立有理数路径复算一致。额外内层反证覆盖 273 种跨网换键、84 种保总数换层及 112 种过孔移位。
 - 原生关联测试 514 项通过。历史 162 份层级及覆盖通过，54 对同源比较通过，162 份成员核验因缺 ATTDEF 拒绝。旧 8 份完整和 4 份截断材料的成员报告逐字段不变。旧合成见证 7 组及 376 个变体重放一致。
 - 原始记录在 `.cader/runs/p3112-20261230/`。未启动 CAD、付费模型或完整 DSH 应用。
+
+## P3.113 多焊盘逻辑针与分层复核
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · Milestone 3 进行中 · [当日日志](2026-12-30.md#p3113-多焊盘逻辑针与分层复核) · [复现](../../benchmark/README.md#p3113-多焊盘逻辑针与分层复核) · [排障](bugs.md#p3113-多焊盘端对虚增与属性声明缺席)
+
+| 执行项 | 结果 |
+|---|---|
+| `pnpm typecheck`、`pnpm test`、`pnpm smoke`、`pnpm build` | 2,593 项通过，DSH 组件夹具通过，构建通过 |
+| `node --test --test-concurrency=3 dist/tests/unit/contact-study.test.js dist/tests/unit/sheet-review.test.js dist/tests/unit/power-review.test.js dist/tests/unit/repair-review.test.js` | 84 项通过 |
+| 三种 CLI 帮助、两套 Agent 和 Python 复核帮助 | 通过，已同步双语手册 |
+| `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp cader-mcp smoke` | 通过，701 份格式通过，离线协议通过 |
+| `uv run --project cader-mcp pytest -q -rs -p no:cacheprovider cader-mcp/tests` | 12,959 通过，Windows 文件和目录符号链接各跳过 1 项 |
+| 独立临时环境 `uv sync --project cader-mcp --locked`、`uv run --project cader-mcp --locked pytest -q -p no:cacheprovider cader-mcp/tests` | 无 corpus，5,777 通过、2,430 跳过 |
+| 专项 | 4 份基准脚本 Ruff 及格式通过，以下 4 个文件 192 项通过。新旧分支复核文件联合测试 103 项通过 |
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_contact_study.py cader-mcp/tests/test_eagle_multi_contact.py cader-mcp/tests/test_eagle_multi_lands.py cader-mcp/tests/test_native_instance_attributes.py
+```
+
+**隔离重放。** 冻结 31 项程序、登记及观察，再以旧试题进行两轮各 139 次独立进程重放。每次仅给一份输入，不给配板、原件、题号、答案位置或损伤器。76 份原图、29 份第三线和 5 份错名对照均未触发诊断。29 个损伤中仅第 35 对第一处符合，结果与独立受损图复核一致。原图、试题、评分和汇总四份记录两轮逐字节复现。此入口没有修复输出。另有受损图 81 个变体均拒绝。配板 173 个单项变体均拒绝，保留交换后几何相同的反例。
+
+**端对可辨性。** 分开重建受损图 16 态的缺失键对和完好版配板的逐层路径，在内存按真实键交集复核。全体 276 对中有 66 对随状态变化。只取 71 对显式路径时有 17 对随状态变化，漏供电臂仍可观察到其中 14 对。另排除 10 条孔内线后，58 对路径中仍有 16 对随状态变化，漏供电臂影响其中 13 对。三个集合最多都能区分 12 类。全不接和任一单臂接入的五种状态，端对关系完全相同，需另查几何。
+
+在预设四端子集内，只辨别完整态至少需两个端对。仅限排除孔内线后仍有路径的键，可选组合共 13 种。要区分上述 12 类至少需 6 对，可选组合 80 种。以上均为原理图状态的区分能力，不能作为只测两对即可验收的依据。
+
+**只读任务。** 对六份材料重排 720 次，仅原顺序通过。首中尾各改一位共 18 次、五种错原件和两次错板均拒绝。两次实际运行返回相同结果，各一次本地确定性流和一次 DSH 派发。互换或逐个改错两项摘要均在派发前退出 1，四类错误参数退出 2。另在运行时清理后变更范围、撤权，以及在工具返回前伪造满分或授权，四项均得到 `unverified`，无计划。
+
+**原生。** 54 次原始保存重读、54 次打印前读取和 27 次编辑前读取共 135 对，跨组按字节去重后 77 份。串换同案两个原件并随之改写保存回执及摘要的 54 个对照均拒绝。另 135 次编辑衍生单列。全部 270 次按字节去重为 162 份、8,239 条实例。按顶层读取次数计也为 162 次，但对应 8,136 条实例和 130 份不同导出。两个分母不可混用。
+
+私有复验材料在 `.cader/runs/p3113-20261230/`。未启动 CAD、付费模型或完整 DSH 应用。
