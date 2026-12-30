@@ -12,7 +12,7 @@ import eagle_ground_scope as scope
 import walrus_sheet as sheet
 from walrus_sheet import require
 
-__all__ = ["inspect"]
+__all__ = ["inspect", "inspect_staged"]
 
 probe = scope.probe
 
@@ -156,8 +156,8 @@ def _roles(snapshot, selected, site, owners):
     return remote, total, good, bool(entries and not remote)
 
 
-def _assess(raw):
-    site, before, owners, rows, doc, page = probe._discover(raw)
+def _assess(raw, *, staged=False):
+    site, before, owners, rows, doc, page = probe._discover(raw, staged=staged)
     devices, pads = probe.boards.predict(raw)
     require(len(pads) <= 512, "terminal bound")
     snapshot = sheet.inspect_sheet(raw, devices, pads)
@@ -246,11 +246,12 @@ def _assess(raw):
     )
 
 
-def _observe(damaged: bytes) -> tuple[bytes, dict, dict]:
+def _observe(damaged: bytes, *, staged=False) -> tuple[bytes, dict, dict]:
     """Internal in-memory proposal. Never write XML or edit a drawing."""
     try:
         with probe.supply.tree._validation():
-            return _assess(damaged)
+            require(type(staged) is bool, "unsupported budget")
+            return _assess(damaged, staged=staged)
     except ValueError:
         raise ValueError("unverified branch candidate") from None
 
@@ -258,3 +259,8 @@ def _observe(damaged: bytes) -> tuple[bytes, dict, dict]:
 def inspect(damaged: bytes) -> dict:
     """Return only the aggregate report for a unique verifiable proposal."""
     return _observe(damaged)[2]
+
+
+def inspect_staged(damaged: bytes) -> dict:
+    """Check placement costs first and connection costs after unique localization."""
+    return _observe(damaged, staged=True)[2]

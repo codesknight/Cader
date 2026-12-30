@@ -85,12 +85,14 @@ def _locations(doc, page):
             yield sheet.transform(instance, sheet.xy(pin))
 
 
-def _discover(data):
-    doc, page, _ = supply._schematic(data)
+def _discover(data, *, staged=False):
+    doc, page, _ = supply._schematic(data, staged=staged)
     rows = page.findall("nets/net/segment/wire")
     wires = tuple((sheet.xy(e, "1"), sheet.xy(e, "2")) for e in rows)
     owners = Counter(_locations(doc, page))
     candidate = _locate(wires, frozenset(owners))
+    if staged is True:
+        supply.budget.connections(doc, page)
     return candidate, wires, owners, rows, doc, page
 
 

@@ -3252,3 +3252,21 @@ Windows，Node 24.9.0、pnpm 11.28.5、项目 Python 3.11。双题程序使用�
 **定向。** 用项目解释器 `-I -B -m pytest -q -p no:cacheprovider` 对 `test_eagle_pair_checks.py` 筛选 `-k 'inner_failure or empty_board'`，修改前五项均失败。修正后连同配对资料、定位与分支专项共 317 项通过。之后追加过孔坐标的有限值与重复检查，单文件 40 项及上述语料组通过。过孔只校验登记属性、坐标有限且互异、钻孔为正及显式直径大于孔径，不能作为导通证明。
 
 **执行边界。** 测试组件检查了额外参数、调用次数、错误角色、重复回执、越权肯定、撤权、取消、清理失败及最后一次快照读取中的变化。真实本地三件上的确定性流调用一次工具，任务清单只在最终复核后发布。顺序错误在开流前被拒绝。两次复查输入文件一致。真实模型、真实 CAD 和完整 DSH 应用均未在本阶段运行。私有试验和原始回执保存在 `.cader/runs/p3120-20261230/`，原登记在 `.cader/runs/p3119-20261230/cases/`。
+
+## P3.121 四臂复杂器件按实际放置计数
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · Milestone 3 进行中 · [实施](2026-12-30.md#p3121-四臂复杂器件按实际放置计数) · [问题](bugs.md#p3121-小乘积漏算焊盘与重复查表) · [入口](../../benchmark/README.md#p3121-四臂分阶段复核)
+
+Windows，Node 24.9.0、pnpm 11.28.5、项目 Python 3.11。私有复跑位于 `.cader/runs/p3121-20261230/qa/`。
+
+| 实际命令 | 结果 |
+|---|---|
+| `pnpm typecheck`、`pnpm test`、`pnpm smoke`、`pnpm build` | 全通过，2,613 项，确定性 DSH 组件通过 |
+| `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` | 通过，711 份格式通过。另对四份改动的 benchmark Python 文件运行相同两项检查，通过 |
+| `uv run --project cader-mcp cader-mcp smoke` | 协议烟测通过 |
+| `uv run --project cader-mcp --locked --group corpus pytest -q -p no:cacheprovider` 指定分支候选、试题、预算及其边界、接地探针和作用域、跨供电、双题与双题核查九个文件 | 411 项通过。新增 29 + 11 项，双平台语料组已列入 |
+| `uv run --project cader-mcp pytest -q -rs -p no:cacheprovider cader-mcp/tests` | 13,374 项通过，两项符号链接因本机权限跳过 |
+| 独立临时环境 `uv sync --project cader-mcp --locked` 后 `uv run --project cader-mcp --locked pytest -q -p no:cacheprovider cader-mcp/tests` | 默认组 6,103 通过，2,482 跳过。单独指定两份新文件 40 项通过 |
+| `node benchmark/eagle_pair_study.mjs p3119-20261230 <first-sha256> <second-sha256>` 及调序 | 正序一次流、一次分派，九项待核。调序零分派。全部字段与独立预期相符 |
+
+在仓库根由项目解释器带 `-I -S -B` 运行私有 `qa/compare.py register`、`observe <登记摘要>`、`score <登记摘要> <观察摘要>`。相同步骤另跑 `qa/baseline.py`。两批原件、受损与阻挡各由默认和显式入口独立复验，每版 78 个隔离观察进程。观察仅经标准输入收单份数据。评分阶段再核对原件字节、逆操作和同版配板映射。正式版本观察与评分摘要均与先前私有草稿一致。第一批无新增，第二批第 6 对两题新增精确恢复。封存首测结果与揭盲后复验分开报告。

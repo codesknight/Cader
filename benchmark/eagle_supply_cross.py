@@ -9,6 +9,7 @@ from collections import Counter
 from dataclasses import dataclass
 from itertools import combinations, product
 
+import eagle_branch_budget as budget
 import eagle_branches as branches
 import eagle_crossings as crossings
 import eagle_five_tree as tree
@@ -20,12 +21,11 @@ from walrus_sheet import require
 __all__ = ["inspect", "witness"]
 
 
-def _schematic(data):
+def _schematic(data, *, staged=False):
     doc = tree._document(data, "schematic")
     page = doc.find("sheets/sheet")
     nodes = page.findall("nets/net/segment")
     rows = page.findall("nets/net/segment/wire")
-    largest = max((len(x.findall("pin")) for x in doc.iter("symbol")), default=0)
     require(
         not page.findall("busses/bus")
         and all(x.tag == "net" for x in page.find("nets"))
@@ -34,7 +34,7 @@ def _schematic(data):
         and nodes == list(doc.iter("segment"))
         and 4 <= len(rows) <= 1024
         and max(len(x.findall("wire")) for x in nodes) <= 128
-        and len(page.findall("instances/instance")) * largest <= 8192
+        and budget.geometry(doc, page, staged=staged)
         and len(page.findall("nets/net/segment/pinref")) <= 512
         and page.findall("nets/net/segment/label") == list(doc.iter("label"))
         and [x for x in doc.iter("wire") if x.get("layer") == "91"] == rows,
