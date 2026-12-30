@@ -3189,3 +3189,23 @@ Windows，Node 24.9.0、pnpm 11.28.5、Python 3.11。已有 `test_native_dwg.py`
 **历史导出核对。** 从绑定的 56 次首次保存复开中取 52 次有面记录的样本。共 14,912 个块内 SOLID、59,648 个顶点、178,944 个坐标分量。1,600 个实体的 3,248 个分量相差一个相邻浮点间隔，最大绝对差约 1.78e-15。若要求浮点逐位相等，14 次复开会被拒绝。另选两份含历史改线的工作记录，首读、已改和复开三份导出共核 38 个未改 TRACE 的 456 个坐标分量，逐值相同。两组均未取得 3DFACE 的真实正例。没有重新打开历史 DWG。
 
 **新工程离线准入。** 第 12 对首题的受损版、参考版先确定初始视口，再分别封存首次序列化 DXF。独立重载两版核对 4,693 个实体和 3,535 个 SOLID。匿名定位所得四项与原理图预期相同，实际只在内存中应用与撤回。未派发新 CAD 作业或调用真实模型、完整 DSH 应用。原始记录在 `.cader/runs/p3117-20261230/`、`.cader/runs/p3116-20261230/history/` 和 `.cader/runs/p3116-20261230/projection/`。
+
+## P3.118 新工程首题的隔离副本实机验证
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · Milestone 3 进行中 · [实施](2026-12-30.md#p3118-新工程首题的隔离副本实机验证) · [问题](bugs.md#p3118-任务来源与撤回记录错配)
+
+在 Windows 使用 Node 24.9.0、pnpm 11.28.5 与项目 Python 3.11。本阶段只更新实验记录及索引。以下路径为工作副本占位符，每行独立执行一次。
+
+| 实际命令 | 结果 |
+|---|---|
+| `pnpm live-smoke --engineering <受损.dxf> --authorize-write --save-dwg` | 复开通过，827 对，缺 6 对 |
+| `pnpm live-smoke --engineering <参考.dxf> --authorize-write --save-dwg` | 复开通过，833 对，缺 0 对 |
+| `pnpm live-smoke --engineering <受损副本.dwg> --authorize-write --edits <四端计划.json>` | 修复后复开通过，833 对，目标外 4,689 个不变 |
+| `pnpm live-smoke --engineering <修复副本.dwg> --authorize-write --edits <原生逆操作副本.json>` | 撤回后复开通过，827 对，目标外 4,689 个不变 |
+| `pnpm typecheck`、`pnpm test`、`pnpm smoke`、`pnpm build` | 通过，2,593 项通过，确定性 DSH 组件夹具通过 |
+| `uv run --project cader-mcp cader-mcp smoke` | 发现、往返与错误传播通过 |
+| `uv run --project cader-mcp --locked --group corpus pytest -q -p no:cacheprovider cader-mcp/tests/test_native_dwg.py cader-mcp/tests/test_native_dwg_edit.py` | 122 项通过 |
+
+**交叉验证。** 私有记录位于 `.cader/runs/p3118-20261230/qa/`。以 `python -I -S -B` 运行 `gate.py` 与 `editctl.py` 登记和验证计划，`audit.py`、`edited.py` 校核每份保存作业，`postflight.py` 复查四份完整记录。开始时有 1,191 份工程目录，结束时 1,195 份，每次只增一份。依次核对 20、20、31、31 份文件及各自的 CLI 输出。确认受损 DWG 和修复 DWG 各自输出与下一次编辑输入逐字节相同，修复回执绑定的原生回滚文件与撤回输入逐字节相同。
+
+四份复开几何两两比较。受损与撤回、参考与修复各自相同，其他四组只差同一组四端。非目标集合一致，均未发现额外端对。另对每份分别调换 CLI 结果、登记索引、来源摘要，再对两份编辑分别调换计划摘要。14 次均返回需对账，未给写权限或触发重试。未运行真实模型、完整 DSH 应用或打印。此处工程验收标志仍为否。
