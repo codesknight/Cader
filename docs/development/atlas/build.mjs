@@ -225,7 +225,7 @@ if(verify){
     assert.equal(sha(readFileSync(resolve(deployed,name))),sha(readFileSync(resolve(runs,folder))));
   }
   assert.equal(miss.length,0);assert.equal(meta.warnings.length,0);assert.ok(stages.length>=62);
-  for(const id of ['P0','P1','P2','P3',...Array.from({length:118},(_,i)=>'P3.'+(i+1))])assert(known.has(id));
+  for(const id of ['P0','P1','P2','P3',...Array.from({length:119},(_,i)=>'P3.'+(i+1))])assert(known.has(id));
   for(const n of ['requirements','bugs','testing'])assert(docs.some(d=>d.file.endsWith('/'+n+'.md')));
   assert.equal(evolution.length,16);assert.ok(guides.length>0);
   assert.ok(Object.values(roots).every(x=>x[2]),'Check local data settings');
