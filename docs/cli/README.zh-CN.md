@@ -2028,3 +2028,18 @@ node benchmark/eagle_contact_study.mjs p3113-20261230 <multi-sha256> <remote-sha
 - 退出码 0 且状态为 `needs_evidence` 时，列出六项待核任务。`multi.logical_missing` 按逻辑针对计，`multi.terminal_missing` 按焊盘键对计，二者不能相加。`unwitnessed_board_pairs` 分项列出目标网上没有显式端点路径的对数，不能据此判为开路。
 - 退出码 1 时丢弃计划，核查输入版本、授权和本地依赖。退出码 2 表示参数错误。
 - 两例均为揭盲后复核。命令不调用模型服务或 CAD，不能授权修复、验证实物通断或签认图纸。
+
+## P3.120 · 分别复核两道四臂试题
+
+在仓库根目录执行。按试题顺序填入可信登记方提供的两项不同的小写 SHA-256 摘要。命令只读已登记的原理图、配板和原始观察，不接受文件路径。详见[登记约定](../../benchmark/README.md#p3120-双题四臂只读复核)。
+
+```text
+uv sync --project cader-mcp --locked --group corpus
+pnpm build
+node benchmark/eagle_pair_study.mjs --help
+node benchmark/eagle_pair_study.mjs p3119-20261230 <first-sha256> <second-sha256>
+```
+
+- 退出码 0 且状态为 `needs_evidence` 时返回九项待核任务，从核对八角形过孔开始。`first` 和 `second` 分别表示同一设计中的两次单独损伤。每题各恢复六个端对，不能相加或合并操作。
+- 退出码 1 且状态为 `unverified` 时不发布清单。检查登记、题序、本地依赖和授权。退出码 2 表示参数错误。
+- 确定性 DSH 只调用一次只读工具，复核前、复核后和运行时关闭后的三次快照必须一致。本次揭盲后复核不调用 CAD 或模型服务，不授权修复，不确认整板、现场通断或线芯归属。

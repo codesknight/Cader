@@ -3230,3 +3230,25 @@ Windows，AutoCAD 2026，Node 24.9.0、pnpm 11.28.5、项目 Python 3.11。仅�
 **负控。** `negative2.py` 重验四份正例，另将同形的两个阶段对调，以及改动来源、角色、摘要、窗口数值类型、单色与只读标志，28 项均拒绝。再分别改动变换、裁剪、笔宽、端帽、填色或坐标等，40 项均拒绝，未改任何实体或 PDF。首版反例程序的计数错误和异常回溯限制另见问题记录。
 
 **薄面。** 另在 `.cader/runs/p3119-20261230/fill-shapes/` 的 `units119.py` 按实际子路径计数。每页 1,093 个正面积矩形在打印网格上合计 31,733 平方格，正面积重叠为 0。2,442 条退化线全部落在这些面及其边界内，其中 565 条各只出现一次、637 组各出现两次、201 组各出现三次。1,877 条线记录仅凭印件不能逐一分辨。四页填色路径顺序、坐标及重数一致。用导线约束变换范围，逐轴独立拟合比例和偏移，按各轴排序后证明存在与全部原生面同时相容的舍入。若强制横纵等比且只进行一次最近整格舍入，按有理数比较，两轴允许的比例区间相隔约 114.28 ppm，无共同解。这只排除了所设的单步量化模型，不能据此认定打印设备形变，也不能反推每个面的身份。
+
+## P3.120 双题四臂诊断接入只读 Agent
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · Milestone 3 进行中 · [实施](2026-12-30.md#p3120-双题四臂诊断接入只读-agent) · [问题](bugs.md#p3120-内部故障与预期几何拒绝) · [登记与复验说明](../../benchmark/README.md#p3120-双题四臂只读复核)
+
+Windows，Node 24.9.0、pnpm 11.28.5、项目 Python 3.11。双题程序使用原理图、配板、观察三件，原始文件和实际摘要均保存在本地。
+
+| 实际命令 | 结果 |
+|---|---|
+| `pnpm typecheck`、`pnpm test`、`pnpm smoke`、`pnpm build` | 通过，2,613 项通过，确定性 DSH 组件通过。新增第三次快照期间的三个反例之前为 2,610 项 |
+| `node --test --test-concurrency=2 dist/tests/unit/pair-study.test.js dist/tests/unit/contact-study.test.js` | 首轮 34 项通过，后增的三个反例在全量中通过 |
+| `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp` | 通过，709 份格式通过 |
+| `uv run --project cader-mcp ruff check` 和 `ruff format --check` 指定 `benchmark/eagle_ground_probe.py` 与三份 `eagle_pair_*.py` | 4 份通过 |
+| `uv run --project cader-mcp cader-mcp smoke` | 发现、往返及错误传播通过 |
+| `uv run --project cader-mcp --locked --group corpus pytest -q -p no:cacheprovider cader-mcp/tests/test_eagle_contact_study.py cader-mcp/tests/test_eagle_pair_study.py cader-mcp/tests/test_eagle_pair_checks.py` | 117 项通过，新增两个测试文件已列入双平台语料组 |
+| `uv run --project cader-mcp pytest -q -rs -p no:cacheprovider cader-mcp/tests` | 首轮 13,316 项通过，2 项跳过。修订后 13,334 项通过、2 项因本机不允许创建文件与目录符号链接跳过。 |
+| 独立临时环境 `uv sync --project cader-mcp --locked` 后运行 `uv run --project cader-mcp --locked pytest -q -p no:cacheprovider cader-mcp/tests` | 默认依赖下双题专项 72 项通过，默认全量 6,063 项通过、2,482 项跳过 |
+| `node benchmark/eagle_pair_study.mjs --help`、`node benchmark/eagle_pair_study.mjs p3119-20261230 <first-sha256> <second-sha256>` 以及倒序 | 正序退出 0，九项待核。倒序退出 1，零流、零工具、无任务。两份输出的全部字段分别与独立预期相符 |
+
+**定向。** 用项目解释器 `-I -B -m pytest -q -p no:cacheprovider` 对 `test_eagle_pair_checks.py` 筛选 `-k 'inner_failure or empty_board'`，修改前五项均失败。修正后连同配对资料、定位与分支专项共 317 项通过。之后追加过孔坐标的有限值与重复检查，单文件 40 项及上述语料组通过。过孔只校验登记属性、坐标有限且互异、钻孔为正及显式直径大于孔径，不能作为导通证明。
+
+**执行边界。** 测试组件检查了额外参数、调用次数、错误角色、重复回执、越权肯定、撤权、取消、清理失败及最后一次快照读取中的变化。真实本地三件上的确定性流调用一次工具，任务清单只在最终复核后发布。顺序错误在开流前被拒绝。两次复查输入文件一致。真实模型、真实 CAD 和完整 DSH 应用均未在本阶段运行。私有试验和原始回执保存在 `.cader/runs/p3120-20261230/`，原登记在 `.cader/runs/p3119-20261230/cases/`。

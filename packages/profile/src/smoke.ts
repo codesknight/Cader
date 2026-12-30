@@ -151,4 +151,5 @@ export { runEngineering } from './engineering.js';
 export { runRepairReview } from './repair-review.js';
 export { runPowerReview } from './power-review.js';
 export { runContactStudy } from './contact-study.js';
+export { runPairStudy } from './pair-study.js';
 export { runGroundReview, runSheetReview } from './sheet-review.js';

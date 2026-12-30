@@ -1464,3 +1464,25 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 
 - 函数在内存中核对恢复的原件、整份器件和封装清单、引脚及焊盘归网。先按图层和坐标还原连通分量，再比较目标网络。只支持 4 至 32 个单面贴装端子组成的显式无环网络。全图至多 1,024 个放置焊盘、4,096 条显式边，目标分量至多 256 条边。
 - 每段导线或过孔单独视为一条边。逐一删除并重算两侧连通分量，返回受影响的原理图缺失端对数量上下限。额外支线、内交、孤岛、目标覆铜、未布线路径、身份不符或证据不足均拒绝。其他铜箔、工艺和实测没有得到全面验证，报告不允许写入或签认。
+
+## P3.120 双题四臂只读复核
+
+本地确定性 DSH 与 Cordis 入口见[中文手册](../docs/cli/README.zh-CN.md#p3120--分别复核两道四臂试题)及[英文手册](../docs/cli/README.md#p3120--review-two-separate-four-arm-trials)。本研究仅用于复核第 12 对资料中已经揭盲的两道独立试题，保留首次观察。
+
+```text
+uv sync --project cader-mcp --locked --group corpus
+pnpm build
+node benchmark/eagle_pair_study.mjs --help
+node benchmark/eagle_pair_study.mjs p3119-20261230 <first-sha256> <second-sha256>
+```
+
+登记方预先核对版本及首测封存，登记目录限定为 `.cader/runs/p3119-20261230/cases/`，按顺序为 `source.sch`、`source.brd` 与 `observation.json`。前两份各小于 2 MiB，观察至多 4,096 字节。观察记录须为 `cader.four-arm.v1` 规范 JSON，含两个按原序登记的 `sites`。每题的外部摘要取下列六行 ASCII 的 SHA-256，各行末均有一个 LF，使用小写十六进制。
+
+1. 固定字符串 `cader.branch-pair.v1`。
+2. 第一题为 `first`，第二题为 `second`。
+3. 原理图原始字节摘要。
+4. 配板原始字节摘要。
+5. 完整观察原始字节摘要。
+6. 对应题目对象的规范 JSON 摘要，使用 `eagle_sheet_archive._canonical`。
+
+摘要只核对材料绑定，登记来源和时间仍由外部保证。复核器从原图重建两个单题，逐项比对观察记录、完整恢复、逆操作、原件和阻挡拒绝，以及叠加损伤拒绝。每题枚举 16 个端点组合，检查端对及本地显式路径。整板路径仍被拒绝，单条共用边丢失可能影响多项端对观察。工具仅向 Agent 返回聚合事实。九项复核任务在运行时清理及最后一次授权快照通过后才发布，不能作为写入许可。

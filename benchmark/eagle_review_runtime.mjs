@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { createLiveRuntime } from '@cader/dsh-adapter';
 
 const reviews=new Map([
+  ['pair',['cader_review_pair_study','eagle_pair_study']],
   ['contacts',['cader_review_contact_study','eagle_contact_study']],
   ['repair',['cader_recheck_repair','eagle_recheck']],
   ['power',['cader_review_power_contacts','eagle_power_review']],
@@ -13,15 +14,14 @@ const reviews=new Map([
   ['ground',['cader_review_ground_branches','eagle_sheet_review']],
 ]);
 
-export function contactStudyArgs(args) {
-  return args.length===3 && args[0]==='p3113-20261230' && args[1]!==args[2] &&
+function boundArgs(args,campaign) {
+  return args.length===3 && args[0]===campaign && args[1]!==args[2] &&
     args.slice(1).every(value=>typeof value==='string' && /^[a-f0-9]{64}$/.test(value));
 }
 
-export function sheetReviewArgs(args) {
-  return args.length===3 && args[0]==='p3109-20261230' && args[1]!==args[2] &&
-    args.slice(1).every(value=>typeof value==='string' && /^[a-f0-9]{64}$/.test(value));
-}
+export const pairStudyArgs=args=>boundArgs(args,'p3119-20261230');
+export const contactStudyArgs=args=>boundArgs(args,'p3113-20261230');
+export const sheetReviewArgs=args=>boundArgs(args,'p3109-20261230');
 
 // The sheet reader emits one sorted compact ASCII object. Re-encode to
 // catch duplicate keys (including nested ones) before TS sees the result.
@@ -46,6 +46,7 @@ export function localReview(kind,args) {
   const [name,moduleName]=reviews.get(kind);
   const inputs=[...args];
   const registered=kind==='sheet' || kind==='ground';
+  if (kind==='pair' && !pairStudyArgs(inputs)) throw Error('Invalid paired study binding');
   if (kind==='contacts' && !contactStudyArgs(inputs)) throw Error('Invalid contact binding');
   if (registered && !sheetReviewArgs(inputs)) throw Error('Invalid sheet binding');
   if (kind==='ground') inputs.push('--ground');
@@ -58,7 +59,7 @@ export function localReview(kind,args) {
     if (action!=='snapshot' && action!=='inspect') throw Error('Unknown review action');
     const {stdout}=await execute(python,['-I','-B','-c',load,action,...inputs],
       {signal,env,windowsHide:true,maxBuffer:1<<18,timeout:90000});
-    return registered || kind==='contacts'?parseSheetResponse(stdout):JSON.parse(stdout);
+    return registered || kind==='contacts' || kind==='pair'?parseSheetResponse(stdout):JSON.parse(stdout);
   }
 
   let streams=0,dispatches=0;

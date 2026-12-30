@@ -20,6 +20,14 @@ from walrus_sheet import require
 __all__ = ["inspect"]
 
 
+class _NoOpposedRays(ValueError):
+    """No four-arm intersection survives the geometry filters."""
+
+
+class _CompetingIntersections(ValueError):
+    """Two or more geometric intersections compete for a single proposal."""
+
+
 @dataclass(frozen=True, repr=False)
 class _Candidate:
     center: tuple
@@ -50,12 +58,14 @@ def _locate(wires, anchors):
     found = None
     for (y, left, right), (x, bottom, top) in product(*spans):
         if left[0] < x < right[0] and bottom[0] < y < top[0] and (x, y) not in anchors:
-            require(found is None, "competing geometric intersections")
+            if found is not None:
+                raise _CompetingIntersections("competing geometric intersections")
             heads = tuple(v[2:] for v in (left, right, bottom, top))
             found = _Candidate(
                 (x, y), heads, sum(map(len, rows.values())), tuple(map(len, spans))
             )
-    require(found is not None, "no opposed rays")
+    if found is None:
+        raise _NoOpposedRays("no opposed rays")
     return found
 
 

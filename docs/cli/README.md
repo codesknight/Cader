@@ -2028,3 +2028,18 @@ Supply two **different** lowercase SHA-256 digests from the trusted registration
 - Exit 0 with `needs_evidence` lists six follow-up checks. `multi.logical_missing` counts schematic pin pairs and `multi.terminal_missing` counts pad-key pairs. Never add them. `unwitnessed_board_pairs` counts target pairs without an explicit endpoint path in each study. It cannot establish an open circuit.
 - Exit 1 discards the plan. Verify input versions, continued authorization and the local environment. Exit 2 indicates invalid arguments.
 - Both cases are post-reveal. The command runs without a provider or CAD. It cannot authorize repairs, verify field continuity or sign off a drawing.
+
+## P3.120 · Review two separate four-arm trials
+
+Run from the repository root with the two distinct lowercase SHA-256 digests supplied by the trusted registration host, in trial order. This local benchmark reads the registered schematic, board and original observations. It accepts no file paths. See [the registration contract](../../benchmark/README.md#p3120-双题四臂只读复核).
+
+```text
+uv sync --project cader-mcp --locked --group corpus
+pnpm build
+node benchmark/eagle_pair_study.mjs --help
+node benchmark/eagle_pair_study.mjs p3119-20261230 <first-sha256> <second-sha256>
+```
+
+- Exit 0 with `needs_evidence` returns nine review tasks. Start with the octagonal vias. The `first` and `second` entries describe different injected faults on the same design. Each trial recovers six missing pairs independently. Do not add the deficits or merge the edits.
+- Exit 1 with `unverified` withholds the task list. Check registration, trial order, local dependencies and authorization. Exit 2 indicates invalid arguments.
+- The deterministic DSH turn uses one read-only tool. The registration must match before inspection, after inspection and after shutdown. This post-reveal review does not run CAD or a hosted model. It cannot authorize repairs, confirm the whole board, prove field continuity or assign cable cores.
