@@ -3107,3 +3107,21 @@ uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/tes
 **原生。** 54 次原始保存重读、54 次打印前读取和 27 次编辑前读取共 135 对，跨组按字节去重后 77 份。串换同案两个原件并随之改写保存回执及摘要的 54 个对照均拒绝。另 135 次编辑衍生单列。全部 270 次按字节去重为 162 份、8,239 条实例。按顶层读取次数计也为 162 次，但对应 8,136 条实例和 130 份不同导出。两个分母不可混用。
 
 私有复验材料在 `.cader/runs/p3113-20261230/`。未启动 CAD、付费模型或完整 DSH 应用。
+
+## P3.114 四臂端对的可辨性与路径依赖
+
+[工作项 #32](https://github.com/codesknight/Cader/issues/32) · Milestone 3 进行中 · [实施](2026-12-30.md#p3114-四臂端对的可辨性与路径依赖) · [方法](../../benchmark/README.md#p3114-四臂端对的可辨性与路径依赖) · [排障](bugs.md#p3114-共用边导致冗余失效)
+
+| 执行项 | 结果 |
+|---|---|
+| `pnpm typecheck`、`pnpm test`、`pnpm smoke`、`pnpm build` | 通过，2,593 项通过，确定性 DSH 组件夹具通过，CLI 与离线复核帮助正常 |
+| `uv run --project cader-mcp ruff check cader-mcp`、`uv run --project cader-mcp ruff format --check cader-mcp`、`uv run --project cader-mcp cader-mcp smoke` | 通过，702 份格式通过，离线协议通过 |
+| `uv run --project cader-mcp pytest -q -rs -p no:cacheprovider cader-mcp/tests` | 13,001 通过，Windows 两项符号链接测试跳过 |
+| 独立临时环境 `uv sync --project cader-mcp --locked`、`uv run --project cader-mcp --locked pytest -q -p no:cacheprovider cader-mcp/tests` | 无 corpus，5,819 通过、2,430 跳过 |
+| `uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_contact_capacity.py` | 42 项通过，基准模块另过 Ruff 和格式检查 |
+
+- **独立穷举。** 另一个实现逐次删去查询或某条边关联的全部查询。对 120 组历史端对子集和 360 组合成状态逐一比较可辨类数和四种最小值，结果一致。用 18 个有效查询验证上限，19 个拒绝。
+- **实样对照。** 将已登记第 35 对的 16 个受损状态与同版配板显式路径按键配对。另由原件差异重建 16 态，分别穷举从 17 个和 16 个有效查询中选取 1 到 5 项的所有组合。逐个对照 15 个非完整态及 56 条或 46 条边的缺失，最少项数和组合数均一致。第 73 对以原件、受损和配板登记核实，零显式目标路径时三种判别完整态的方法都返回不可判。
+- **回执审计。** 成功和失败清单共 1,191 份。80 次失败中 12 次无 CAD 派发、53 次未派发 DWG 写入、15 次已落盘。核对 139 次保存、242 次直接编辑的实际结果、复开副本、调查与读回。已有失败不改判。没有重放、真实模型调用或新实机作业。
+
+私有记录在 `.cader/runs/p3114-20261230/` 和 `.cader/runs/p3113-20261230/native/`。

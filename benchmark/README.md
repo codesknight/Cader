@@ -1422,3 +1422,17 @@ node benchmark/eagle_contact_study.mjs p3113-20261230 <multi-sha256> <remote-sha
 3. 宿主在三次快照和只读复核时各重读六份文件。某角色换版、互换文件、摘要不符或权限失效时均不得发布计划。复核的两类证据分别为多焊盘针的分层计数与远端交叉的可逆候选，不合计为修复数。
 
 原生实例核验另用 `native_instance_attributes.inspect`，由获授权的宿主绑定 ASCII、保存与导出回执、实际导出及调查摘要。它只核对既有实例属性链，不补造缺失的属性定义，也不授权重试。
+
+## P3.114 四臂端对的可辨性与路径依赖
+
+[实施](../docs/development/2026-12-30.md#p3114-四臂端对的可辨性与路径依赖) · [测试](../docs/development/testing.md#p3114-四臂端对的可辨性与路径依赖) · [问题](../docs/development/bugs.md#p3114-共用边导致冗余失效)
+
+```powershell
+uv run --project cader-mcp --locked --group corpus pytest -q cader-mcp/tests/test_eagle_contact_capacity.py
+```
+
+`eagle_contact_capacity.inspect(states, paths)` 用于已登记的离线观测。按索引 0 到 15 提供元组，每项为该四臂状态缺失键对的 `frozenset`。每个键是两个字符串组成的 `(part, pad)`，两个键按升序组成端对。四位分别表示接入的四臂，接入后缺失集合只能缩小，最后状态须为空。路径字典将端对映射到非空、无重复的整数边号元组。反向经过同一条边也要使用同一编号。宿主须事先独立核对版本、网络、端子与路径。
+
+- 标签 `classes` 表示能区分的状态类数。`min_classes` 对应达到该上限的最小固定查询数。
+- `min_full`、`min_drop`、`min_edge` 分别为正常、缺一次查询、缺任意一条边上的所有查询时隔离完整态的最小固定查询数。无法区分时返回 `None`。对应的 `choices_*` 给出最优组合数。
+- 每态至多 4,096 对，最多 4,096 条路径，每条至多 256 步，总步数不超过 32,768。至多 18 个能改变观察结果的端对，超出时拒绝，不截断。模块不读文件、不输出键名，不给出实物通断结论、测量规程或写入许可。
